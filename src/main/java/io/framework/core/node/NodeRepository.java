@@ -1,0 +1,86 @@
+package io.framework.core.node;
+
+import org.jooq.Condition;
+import org.jooq.DSLContext;
+import org.jooq.Record;
+import org.springframework.stereotype.Repository;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.jooq.impl.DSL.*;
+
+@Repository
+public class NodeRepository {
+    private final DSLContext dsl;
+    public NodeRepository(DSLContext dsl) { this.dsl = dsl; }
+
+    public boolean activeTypeExists(UUID id) {
+        return dsl.fetchExists(selectOne().from("fw_node_type")
+            .where(field(name("id")).eq(id).and(field(name("status")).eq("ACTIVE"))));
+    }
+
+    public boolean activeNodeExists(UUID id) {
+        return dsl.fetchExists(selectOne().from("fw_node")
+            .where(field(name("id")).eq(id).and(field(name("status")).eq("ACTIVE"))));
+    }
+
+    public boolean hasActiveChildren(UUID id) {
+        return dsl.fetchExists(selectOne().from("fw_node")
+            .where(field(name("parent_node_id")).eq(id).and(field(name("status")).ne("TOMBSTONED"))));
+    }
+
+    public void insert(UUID id, NodeDtos.CreateRequest r) {
+        dsl.execute("""
+            INSERT INTO fw_node(id,type_id,name,status,owner_node_id,parent_node_id,description)
+            VALUES (?,?,?, 'ACTIVE',?,?,?)
+            """, id, r.typeId(), r.name().trim(), r.ownerNodeId(), r.parentNodeId(), r.description());
+    }
+
+    public Optional<NodeDtos.NodeView> find(UUID id) {
+        return dsl.fetch("""
+            SELECT id,type_id,name,status,owner_node_id,parent_node_id,description,revision,created_at,updated_at
+            FROM fw_node WHERE id = ? AND status <> 'TOMBSTONED'
+            """, id).stream().findFirst().map(this::map);
+    }
+
+    public int update(UUID id, NodeDtos.UpdateRequest r) {
+        return dsl.execute("""
+            UPDATE fw_node SET name=?,description=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            WHERE id=? AND revision=? AND status <> 'TOMBSTONED'
+            """, r.name().trim(), r.description(), id, r.expectedRevision());
+    }
+
+    public int tombstone(UUID id, long expectedRevision) {
+        return dsl.execute("""
+            UPDATE fw_node SET status='TOMBSTONED',deleted_at=CURRENT_TIMESTAMP,
+            revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            WHERE id=? AND revision=? AND status <> 'TOMBSTONED'
+            """, id, expectedRevision);
+    }
+
+    public NodeDtos.PageView list(UUID parentId, UUID typeId, String status, int page, int size) {
+        Condition condition = field(name("status")).ne("TOMBSTONED");
+        if (parentId != null) condition = condition.and(field(name("parent_node_id")).eq(parentId));
+        if (typeId != null) condition = condition.and(field(name("type_id")).eq(typeId));
+        if (status != null && !status.isBlank()) condition = condition.and(field(name("status")).eq(status));
+        long total = dsl.fetchCount(selectFrom(table("fw_node")).where(condition));
+        List<NodeDtos.NodeView> items = dsl.select(
+                field(name("id")), field(name("type_id")), field(name("name")), field(name("status")),
+                field(name("owner_node_id")), field(name("parent_node_id")), field(name("description")),
+                field(name("revision")), field(name("created_at")), field(name("updated_at")))
+            .from(table("fw_node")).where(condition)
+            .orderBy(field(name("created_at")).asc(), field(name("id")).asc())
+            .limit(size).offset(page * size).fetch().map(this::map);
+        return new NodeDtos.PageView(items, page, size, total);
+    }
+
+    private NodeDtos.NodeView map(Record r) {
+        return new NodeDtos.NodeView(r.get("id", UUID.class), r.get("type_id", UUID.class),
+            r.get("name", String.class), r.get("status", String.class),
+            r.get("owner_node_id", UUID.class), r.get("parent_node_id", UUID.class),
+            r.get("description", String.class), r.get("revision", Long.class),
+            r.get("created_at", java.time.OffsetDateTime.class),
+            r.get("updated_at", java.time.OffsetDateTime.class));
+    }
+}

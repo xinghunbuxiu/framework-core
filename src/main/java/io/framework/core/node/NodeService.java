@@ -1,0 +1,52 @@
+package io.framework.core.node;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.UUID;
+
+@Service
+public class NodeService {
+    private final NodeRepository repository;
+    public NodeService(NodeRepository repository) { this.repository = repository; }
+
+    @Transactional
+    public NodeDtos.NodeView create(NodeDtos.CreateRequest request) {
+        if (!repository.activeTypeExists(request.typeId())) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NodeType is not active");
+        if (!repository.activeNodeExists(request.ownerNodeId())) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Owner Node is not active");
+        if (!repository.activeNodeExists(request.parentNodeId())) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Parent Node is not active");
+        UUID id = UUID.randomUUID();
+        repository.insert(id, request);
+        return repository.find(id).orElseThrow();
+    }
+
+    @Transactional(readOnly = true)
+    public NodeDtos.NodeView get(UUID id) {
+        return repository.find(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
+    }
+
+    @Transactional
+    public NodeDtos.NodeView update(UUID id, NodeDtos.UpdateRequest request) {
+        if (repository.update(id, request) == 0) {
+            if (repository.find(id).isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Node revision conflict");
+        }
+        return get(id);
+    }
+
+    @Transactional
+    public void delete(UUID id, long expectedRevision) {
+        if (repository.find(id).isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found");
+        if (repository.hasActiveChildren(id)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Node has active children");
+        if (repository.tombstone(id, expectedRevision) == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Node revision conflict");
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public NodeDtos.PageView list(UUID parentId, UUID typeId, String status, int page, int size) {
+        if (page < 0 || size < 1 || size > 200) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page or size");
+        return repository.list(parentId, typeId, status, page, size);
+    }
+}
