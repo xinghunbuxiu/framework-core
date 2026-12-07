@@ -11,6 +11,10 @@ Clean implementation of the Framework Core platform. No legacy application code 
 - jOOQ
 - Testcontainers for PostgreSQL integration tests
 
+## Platform bootstrap
+
+Application startup idempotently creates the reserved `SYS/PLATFORM` NodeType and the single active platform root Node. Their reserved IDs are stable; the bootstrap fails fast if those IDs already contain conflicting records.
+
 ## Node API
 
 REST base path: `/api/core/nodes`

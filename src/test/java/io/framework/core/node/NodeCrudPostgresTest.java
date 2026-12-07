@@ -34,6 +34,7 @@ class NodeCrudPostgresTest {
 
     @Autowired NodeService service;
     @Autowired NodeTypeService nodeTypeService;
+    @Autowired PlatformBootstrap platformBootstrap;
     @Autowired com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     @Autowired JdbcTemplate jdbc;
     UUID rootId;
@@ -41,18 +42,11 @@ class NodeCrudPostgresTest {
 
     @BeforeEach
     void seed() {
-        jdbc.update("DELETE FROM fw_node");
-        jdbc.update("DELETE FROM fw_node_type");
-        rootId = UUID.randomUUID();
+        rootId = PlatformBootstrap.PLATFORM_NODE_ID;
+        jdbc.update("DELETE FROM fw_node WHERE id <> ?", rootId);
+        jdbc.update("DELETE FROM fw_node_type WHERE id <> ?", PLATFORM_TYPE);
+        platformBootstrap.initialize();
         typeId = UUID.randomUUID();
-        jdbc.update("""
-            INSERT INTO fw_node_type(id,namespace,code,name,registered_by_node_id)
-            VALUES (?, 'SYS', 'PLATFORM', 'Platform', ?)
-            """, PLATFORM_TYPE, rootId);
-        jdbc.update("""
-            INSERT INTO fw_node(id,type_id,name,status,owner_node_id,parent_node_id)
-            VALUES (?,?,?,'ACTIVE',?,NULL)
-            """, rootId, PLATFORM_TYPE, "Platform Root", rootId);
         jdbc.update("""
             INSERT INTO fw_node_type(id,namespace,code,name,registered_by_node_id)
             VALUES (?, 'APP.demo', 'RESOURCE', 'Resource', ?)
@@ -191,6 +185,19 @@ class NodeCrudPostgresTest {
         nodeTypeService.update(type.id(), update);
         assertThatThrownBy(() -> nodeTypeService.update(type.id(), update))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void platformBootstrapIsIdempotentAndCreatesReservedRoot() {
+        platformBootstrap.initialize();
+        platformBootstrap.initialize();
+        assertThat(jdbc.queryForObject(
+            "SELECT count(*) FROM fw_node_type WHERE id=? AND namespace='SYS' AND code='PLATFORM'",
+            Integer.class, PlatformBootstrap.PLATFORM_TYPE_ID)).isEqualTo(1);
+        assertThat(jdbc.queryForObject(
+            "SELECT count(*) FROM fw_node WHERE id=? AND type_id=? AND owner_node_id=? AND parent_node_id IS NULL",
+            Integer.class, PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_TYPE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID)).isEqualTo(1);
     }
 
 }
