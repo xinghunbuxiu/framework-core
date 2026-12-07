@@ -227,7 +227,7 @@ class NodeCrudPostgresTest {
         assertThat(row.get("code")).isEqualTo(code);
         assertThat(row.get("status")).isEqualTo("ACTIVE");
         assertThat(row.get("registered_by_node_id")).isEqualTo(PlatformBootstrap.PLATFORM_NODE_ID);
-        var actualRules = objectMapper.readTree((String) row.get("relation_rules"));
+        var actualRules = objectMapper.readTree(String.valueOf(row.get("relation_rules")));
         assertThat(actualRules).isEqualTo(objectMapper.readTree(expectedRules));
     }
 
