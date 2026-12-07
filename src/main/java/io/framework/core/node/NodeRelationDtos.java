@@ -12,7 +12,7 @@ public final class NodeRelationDtos {
 
     public record CreateRequest(
         @NotNull UUID sourceNodeId,
-        @NotBlank @Pattern(regexp = "^[A-Z][A-Z0-9_]{0,119}$") String relationType,
+        @NotBlank @Pattern(regexp = "^[A-Z][A-Z0-9_]{0,119}(\\.[A-Z][A-Z0-9_]{0,119})?$") String relationType,
         @NotNull UUID targetNodeId,
         @NotNull UUID declaredByNodeId,
         OffsetDateTime validFrom,

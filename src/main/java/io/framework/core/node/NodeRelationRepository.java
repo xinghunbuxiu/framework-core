@@ -87,6 +87,14 @@ public class NodeRelationRepository {
                 """;
             return !dsl.fetch(sql, relationType, targetId, excludingId, excludingId).isEmpty();
         }
+        if ("MANY_TO_ONE".equals(cardinality)) {
+            sql = """
+                SELECT id FROM fw_node_relation
+                WHERE relation_type=? AND source_node_id=? AND status IN ('ACTIVE','SUSPENDED')
+                  AND (?::uuid IS NULL OR id<>?)
+                """;
+            return !dsl.fetch(sql, relationType, sourceId, excludingId, excludingId).isEmpty();
+        }
         return false;
     }
 

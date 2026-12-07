@@ -223,7 +223,7 @@ public class NodeRelationService {
             }
             String cardinality = textOr(item, "cardinality", "MANY_TO_MANY");
             String uniqueness = textOr(item, "uniqueness", "GLOBAL");
-            if (!Set.of("ONE_TO_ONE","ONE_TO_MANY","MANY_TO_MANY").contains(cardinality))
+            if (!Set.of("ONE_TO_ONE","ONE_TO_MANY","MANY_TO_ONE","MANY_TO_MANY").contains(cardinality))
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid relation cardinality rule");
             if (!Set.of("GLOBAL","PER_DECLARER","PER_SOURCE").contains(uniqueness))
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid relation uniqueness rule");

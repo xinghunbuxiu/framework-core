@@ -379,6 +379,39 @@ class NodeCrudPostgresTest {
         assertThat(replacement.status()).isEqualTo("ACTIVE");
     }
 
+
+    @Test
+    void namespacedManyToOneRelationsSupportSharedAppAndSingleAppPerInstance() throws Exception {
+        var appType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "APP", "Application", rootId, null, null, null, null, null));
+        var instanceRules = objectMapper.readTree("""
+            {"outgoing":[{"type":"SYS.INSTANCE_OF_APP","targetTypes":["APP.demo/APP"],
+              "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE"}]}
+            """);
+        var instanceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "APP_INSTANCE", "Application instance", rootId, null,
+            instanceRules, null, null, null));
+
+        UUID app = createActiveNode(appType.id(), "App");
+        UUID secondApp = createActiveNode(appType.id(), "Second App");
+        UUID firstInstance = createActiveNode(instanceType.id(), "Instance one");
+        UUID secondInstance = createActiveNode(instanceType.id(), "Instance two");
+
+        var first = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            firstInstance, "SYS.INSTANCE_OF_APP", app, rootId, null, null));
+        var second = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            secondInstance, "SYS.INSTANCE_OF_APP", app, rootId, null, null));
+
+        assertThat(first.status()).isEqualTo("ACTIVE");
+        assertThat(second.status()).isEqualTo("ACTIVE");
+        assertThat(nodeRelationService.list(null, app, "SYS.INSTANCE_OF_APP", "ACTIVE", 0, 20).total())
+            .isEqualTo(2);
+
+        assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            firstInstance, "SYS.INSTANCE_OF_APP", secondApp, rootId, null, null)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
     private UUID createActiveNode(UUID nodeTypeId, String name) {
         var node = service.create(new NodeDtos.CreateRequest(nodeTypeId, rootId, rootId, name, null));
         jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", node.id());
