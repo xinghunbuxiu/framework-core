@@ -19,7 +19,7 @@ CREATE TABLE fw_node_type (
         ((namespace = 'SYS' AND code = 'PLATFORM') = (id = '00000000-0000-4000-8000-000000000001'::uuid))
     ),
     CONSTRAINT ck_fw_node_type_namespace CHECK (
-        namespace = 'SYS' OR namespace ~ '^APP\\.[a-z0-9][a-z0-9_-]*(\\.[a-z0-9][a-z0-9_-]*)*$'
+        namespace = 'SYS' OR namespace ~ '^APP\.[a-z0-9][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)*$'
     ),
     CONSTRAINT ck_fw_node_type_status CHECK(status IN ('ACTIVE','RETIRED')),
     CONSTRAINT ck_fw_node_type_schema_version CHECK(schema_version > 0),
