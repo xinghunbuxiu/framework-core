@@ -53,7 +53,7 @@ class NodeCrudPostgresTest {
             """, rootId, PLATFORM_TYPE, "Platform Root", rootId);
         jdbc.update("""
             INSERT INTO fw_node_type(id,namespace,code,name,registered_by_node_id)
-            VALUES (?, 'APP.test', 'RESOURCE', 'Resource', ?)
+            VALUES (?, 'APP.demo', 'RESOURCE', 'Resource', ?)
             """, typeId, rootId);
     }
 
