@@ -1,0 +1,170 @@
+package io.framework.core.node;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.jooq.Condition;
+import org.jooq.DSLContext;
+import org.jooq.Record;
+import org.springframework.stereotype.Repository;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.jooq.impl.DSL.*;
+
+@Repository
+public class NodeRelationRepository {
+    private final DSLContext dsl;
+    private final ObjectMapper objectMapper;
+
+    public NodeRelationRepository(DSLContext dsl, ObjectMapper objectMapper) {
+        this.dsl = dsl;
+        this.objectMapper = objectMapper;
+    }
+
+    public int expireDue() {
+        return dsl.execute("""
+            UPDATE fw_node_relation
+            SET status='EXPIRED',revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            WHERE status IN ('ACTIVE','SUSPENDED')
+              AND valid_until IS NOT NULL AND valid_until <= CURRENT_TIMESTAMP
+            """);
+    }
+
+    public void insert(UUID id, NodeRelationDtos.CreateRequest request, String key, OffsetDateTime validFrom) {
+        dsl.execute("""
+            INSERT INTO fw_node_relation
+              (id,source_node_id,relation_type,target_node_id,declared_by_node_id,status,
+               uniqueness_key,valid_from,valid_until)
+            VALUES (?,?,?,?,?,'ACTIVE',?::jsonb,?,?)
+            """, id, request.sourceNodeId(), request.relationType(), request.targetNodeId(),
+            request.declaredByNodeId(), key, validFrom, request.validUntil());
+    }
+
+    public Optional<NodeRelationDtos.RelationView> find(UUID id) {
+        return dsl.fetch("""
+            SELECT id,source_node_id,relation_type,target_node_id,declared_by_node_id,status,
+                   uniqueness_key,valid_from,valid_until,revision,created_at,updated_at
+            FROM fw_node_relation WHERE id=?
+            """, id).stream().findFirst().map(this::map);
+    }
+
+    public Optional<NodeRelationDtos.RelationView> findForUpdate(UUID id) {
+        return dsl.fetch("""
+            SELECT id,source_node_id,relation_type,target_node_id,declared_by_node_id,status,
+                   uniqueness_key,valid_from,valid_until,revision,created_at,updated_at
+            FROM fw_node_relation WHERE id=? FOR UPDATE
+            """, id).stream().findFirst().map(this::map);
+    }
+
+    public boolean hasLiveKey(String key, UUID excludingId) {
+        return !dsl.fetch("""
+            SELECT id FROM fw_node_relation
+            WHERE uniqueness_key=?::jsonb AND status IN ('ACTIVE','SUSPENDED')
+              AND (?::uuid IS NULL OR id<>?)
+            """, key, excludingId, excludingId).isEmpty();
+    }
+
+    public boolean hasCardinalityConflict(String relationType, UUID sourceId, UUID targetId,
+                                          String cardinality, UUID excludingId) {
+        String sql;
+        if ("ONE_TO_ONE".equals(cardinality)) {
+            sql = """
+                SELECT id FROM fw_node_relation
+                WHERE relation_type=? AND status IN ('ACTIVE','SUSPENDED')
+                  AND (source_node_id=? OR target_node_id=? OR source_node_id=? OR target_node_id=?)
+                  AND (?::uuid IS NULL OR id<>?)
+                """;
+            return !dsl.fetch(sql, relationType, sourceId, sourceId, targetId, targetId,
+                excludingId, excludingId).isEmpty();
+        }
+        if ("ONE_TO_MANY".equals(cardinality)) {
+            sql = """
+                SELECT id FROM fw_node_relation
+                WHERE relation_type=? AND target_node_id=? AND status IN ('ACTIVE','SUSPENDED')
+                  AND (?::uuid IS NULL OR id<>?)
+                """;
+            return !dsl.fetch(sql, relationType, targetId, excludingId, excludingId).isEmpty();
+        }
+        return false;
+    }
+
+    public boolean createsCycle(UUID sourceId, UUID targetId, String relationType) {
+        return !dsl.fetch("""
+            WITH RECURSIVE reachable(node_id) AS (
+                SELECT ?::uuid
+                UNION
+                SELECT r.target_node_id
+                FROM fw_node_relation r
+                JOIN reachable p ON r.source_node_id=p.node_id
+                WHERE r.relation_type=? AND r.status='ACTIVE'
+                  AND r.valid_from <= CURRENT_TIMESTAMP
+                  AND (r.valid_until IS NULL OR r.valid_until > CURRENT_TIMESTAMP)
+            )
+            SELECT node_id FROM reachable WHERE node_id=?
+            """, targetId, relationType, sourceId).isEmpty();
+    }
+
+    public int updateValidity(UUID id, OffsetDateTime validUntil, long expectedRevision) {
+        return dsl.execute("""
+            UPDATE fw_node_relation
+            SET valid_until=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            WHERE id=? AND revision=? AND status IN ('ACTIVE','SUSPENDED')
+            """, validUntil, id, expectedRevision);
+    }
+
+    public int transition(UUID id, String fromStatus, String toStatus, long expectedRevision) {
+        return dsl.execute("""
+            UPDATE fw_node_relation SET status=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            WHERE id=? AND status=? AND revision=?
+            """, toStatus, id, fromStatus, expectedRevision);
+    }
+
+    public NodeRelationDtos.PageView list(UUID sourceId, UUID targetId, String relationType,
+                                          String status, int page, int size) {
+        Condition condition = noCondition();
+        if (sourceId != null) condition = condition.and(field(name("source_node_id")).eq(sourceId));
+        if (targetId != null) condition = condition.and(field(name("target_node_id")).eq(targetId));
+        if (relationType != null && !relationType.isBlank())
+            condition = condition.and(field(name("relation_type")).eq(relationType));
+        if (status != null && !status.isBlank())
+            condition = condition.and(field(name("status")).eq(status));
+        long total = dsl.fetchCount(selectFrom(table("fw_node_relation")).where(condition));
+        List<NodeRelationDtos.RelationView> items = dsl.select(
+                field(name("id")), field(name("source_node_id")), field(name("relation_type")),
+                field(name("target_node_id")), field(name("declared_by_node_id")), field(name("status")),
+                field(name("uniqueness_key")), field(name("valid_from")), field(name("valid_until")),
+                field(name("revision")), field(name("created_at")), field(name("updated_at")))
+            .from(table("fw_node_relation")).where(condition)
+            .orderBy(field(name("created_at")).desc(), field(name("id")).asc())
+            .limit(size).offset((long) page * size).fetch().map(this::map);
+        return new NodeRelationDtos.PageView(items, page, size, total);
+    }
+
+    private NodeRelationDtos.RelationView map(Record r) {
+        return new NodeRelationDtos.RelationView(
+            r.get("id", UUID.class), r.get("source_node_id", UUID.class),
+            r.get("relation_type", String.class), r.get("target_node_id", UUID.class),
+            r.get("declared_by_node_id", UUID.class), r.get("status", String.class), false,
+            json(r.get("uniqueness_key")), timestamp(r.get("valid_from")),
+            nullableTimestamp(r.get("valid_until")), r.get("revision", Long.class),
+            timestamp(r.get("created_at")), timestamp(r.get("updated_at")));
+    }
+
+    private JsonNode json(Object value) {
+        try { return objectMapper.readTree(value.toString()); }
+        catch (Exception e) { throw new IllegalStateException("Invalid relation uniqueness key", e); }
+    }
+
+    private OffsetDateTime nullableTimestamp(Object value) {
+        return value == null ? null : timestamp(value);
+    }
+
+    private OffsetDateTime timestamp(Object value) {
+        if (value instanceof OffsetDateTime dateTime) return dateTime;
+        if (value instanceof java.sql.Timestamp timestamp) return timestamp.toInstant().atOffset(java.time.ZoneOffset.UTC);
+        if (value instanceof java.time.LocalDateTime dateTime) return dateTime.atOffset(java.time.ZoneOffset.UTC);
+        throw new IllegalStateException("Unsupported database timestamp type: " + value.getClass().getName());
+    }
+}

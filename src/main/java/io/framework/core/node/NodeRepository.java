@@ -4,9 +4,12 @@ import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.springframework.stereotype.Repository;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static org.jooq.impl.DSL.*;
 
@@ -39,11 +42,26 @@ public class NodeRepository {
         dsl.execute("INSERT INTO fw_node_attr(node_id,attributes) VALUES (?,?::jsonb)", id, attributes);
     }
 
+    public Optional<NodeDtos.NodeView> findForShare(UUID id) {
+        return dsl.fetch("""
+            SELECT id,type_id,name,status,owner_node_id,parent_node_id,description,revision,created_at,updated_at
+            FROM fw_node WHERE id=? AND status <> 'TOMBSTONED' FOR SHARE
+            """, id).stream().findFirst().map(this::map);
+    }
+
     public Optional<NodeDtos.NodeView> find(UUID id) {
         return dsl.fetch("""
             SELECT id,type_id,name,status,owner_node_id,parent_node_id,description,revision,created_at,updated_at
             FROM fw_node WHERE id = ? AND status <> 'TOMBSTONED'
             """, id).stream().findFirst().map(this::map);
+    }
+
+    public Set<UUID> activeNodeIds(Collection<UUID> ids) {
+        if (ids.isEmpty()) return Set.of();
+        var idField = field(name("id"), UUID.class);
+        return dsl.select(idField).from(table("fw_node"))
+            .where(idField.in(ids).and(field(name("status")).eq("ACTIVE")))
+            .fetch(idField).stream().collect(Collectors.toSet());
     }
 
     public int update(UUID id, NodeDtos.UpdateRequest r) {

@@ -34,6 +34,7 @@ class NodeCrudPostgresTest {
 
     @Autowired NodeService service;
     @Autowired NodeAttrService nodeAttrService;
+    @Autowired NodeRelationService nodeRelationService;
     @Autowired NodeTypeService nodeTypeService;
     @Autowired PlatformBootstrap platformBootstrap;
     @Autowired com.fasterxml.jackson.databind.ObjectMapper objectMapper;
@@ -293,6 +294,95 @@ class NodeCrudPostgresTest {
         var node = service.create(new NodeDtos.CreateRequest(type.id(), rootId, rootId,
             "Has required attribute", null, objectMapper.readTree("{\"label\":\"present\"}")));
         assertThat(nodeAttrService.get(node.id()).attributes().get("label").asText()).isEqualTo("present");
+    }
+
+    @Test
+    void nodeRelationsSupportCreateReadUpdateSuspendActivateAndRevoke() throws Exception {
+        var rules = objectMapper.readTree("""
+            {"outgoing":[{"type":"USES","targetTypes":["APP.demo/RESOURCE"],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL"}]}
+            """);
+        var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "REL_SOURCE", "Relation source", rootId, null, rules, null, null, null));
+        UUID source = createActiveNode(sourceType.id(), "Relation source node");
+        UUID target = createActiveNode(typeId, "Relation target node");
+
+        var relation = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            source, "USES", target, rootId, null, null));
+        assertThat(relation.status()).isEqualTo("ACTIVE");
+        assertThat(relation.effective()).isTrue();
+        assertThat(nodeRelationService.get(relation.id()).targetNodeId()).isEqualTo(target);
+        assertThat(nodeRelationService.list(source, null, "USES", "ACTIVE", 0, 20).total()).isEqualTo(1);
+
+        var updated = nodeRelationService.update(relation.id(), new NodeRelationDtos.UpdateRequest(
+            java.time.OffsetDateTime.now().plusHours(1), relation.revision()));
+        var suspended = nodeRelationService.suspend(relation.id(), updated.revision());
+        assertThat(suspended.status()).isEqualTo("SUSPENDED");
+        assertThat(suspended.effective()).isFalse();
+        var activated = nodeRelationService.activate(relation.id(), suspended.revision());
+        assertThat(activated.status()).isEqualTo("ACTIVE");
+        assertThat(activated.effective()).isTrue();
+        nodeRelationService.revoke(relation.id(), activated.revision());
+        assertThat(nodeRelationService.get(relation.id()).status()).isEqualTo("REVOKED");
+        assertThatThrownBy(() -> nodeRelationService.activate(relation.id(), activated.revision() + 1))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void nodeRelationRulesEnforceTargetTypeUniquenessAndCardinality() throws Exception {
+        var rules = objectMapper.readTree("""
+            {"outgoing":[{"type":"OWNS","targetTypes":["APP.demo/RESOURCE"],
+              "cardinality":"ONE_TO_ONE","uniqueness":"GLOBAL"}]}
+            """);
+        var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "ONE_TO_ONE_SOURCE", "One to one source", rootId, null, rules, null, null, null));
+        UUID source = createActiveNode(sourceType.id(), "Owner");
+        UUID firstTarget = createActiveNode(typeId, "First target");
+        UUID secondTarget = createActiveNode(typeId, "Second target");
+
+        var relation = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            source, "OWNS", firstTarget, rootId, null, null));
+        assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            source, "OWNS", firstTarget, rootId, null, null)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            source, "OWNS", secondTarget, rootId, null, null)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(relation.status()).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void acyclicRelationRuleRejectsCyclesAndExpiredKeyCanBeReused() throws Exception {
+        var rules = objectMapper.readTree("""
+            {"outgoing":[{"type":"DEPENDS_ON","targetTypes":["APP.demo/ACYCLIC"],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","acyclic":true}]}
+            """);
+        var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "ACYCLIC", "Acyclic", rootId, null, rules, null, null, null));
+        UUID first = createActiveNode(sourceType.id(), "A");
+        UUID second = createActiveNode(sourceType.id(), "B");
+        var relation = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            first, "DEPENDS_ON", second, rootId, null, null));
+        assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            second, "DEPENDS_ON", first, rootId, null, null)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        jdbc.update("""
+            UPDATE fw_node_relation
+            SET valid_from=CURRENT_TIMESTAMP - INTERVAL '2 seconds',
+                valid_until=CURRENT_TIMESTAMP - INTERVAL '1 second'
+            WHERE id=?
+            """, relation.id());
+        var replacement = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            first, "DEPENDS_ON", second, rootId, null, null));
+        assertThat(nodeRelationService.get(relation.id()).status()).isEqualTo("EXPIRED");
+        assertThat(replacement.status()).isEqualTo("ACTIVE");
+    }
+
+    private UUID createActiveNode(UUID nodeTypeId, String name) {
+        var node = service.create(new NodeDtos.CreateRequest(nodeTypeId, rootId, rootId, name, null));
+        jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", node.id());
+        return node.id();
     }
 
 }

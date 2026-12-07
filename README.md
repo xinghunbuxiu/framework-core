@@ -51,6 +51,44 @@ One `fw_node_attr` row per Node stores the complete attribute document as JSONB.
 
 Every write validates the resulting JSON object against the owning NodeType's JSON Schema (Draft 2020-12). Undefined properties are rejected when the schema disallows additional properties. Writes use optimistic `version` checks. NodeType schema updates are rejected if they would invalidate attributes already stored on live Nodes; schema updates and attribute writes serialize on the NodeType row to avoid races.
 
+## Node relations
+
+`fw_node_relation` stores directed, non-tree Node-to-Node relations. Tree placement remains in `fw_node.parent_node_id`; a relation does not grant permissions. No separate relation-type table is used: the source NodeType declares allowed outgoing relation rules.
+
+Example `relationRules`:
+
+```json
+{
+  "outgoing": [
+    {
+      "type": "DEPENDS_ON",
+      "targetTypes": ["APP.demo/RESOURCE"],
+      "cardinality": "MANY_TO_MANY",
+      "uniqueness": "GLOBAL",
+      "acyclic": true,
+      "allowSelf": false
+    }
+  ]
+}
+```
+
+- Cardinality: `ONE_TO_ONE`, `ONE_TO_MANY`, `MANY_TO_MANY`
+- Uniqueness: `GLOBAL` (relation type + source + target), `PER_DECLARER` (also includes declarer), `PER_SOURCE` (relation type + source)
+- Lifecycle: `ACTIVE`, `SUSPENDED`, `REVOKED`, `EXPIRED`; revoked and expired records are terminal and retained
+- Effective means ACTIVE, within its validity window, and both endpoint Nodes are ACTIVE
+- Due relations are transitioned to EXPIRED transactionally before create/read/list operations, releasing their live uniqueness key
+
+REST base path: `/api/core/node-relations`
+
+- `POST /` — create, after source NodeType outgoing-rule validation
+- `GET /{id}` — read including computed `effective`
+- `PUT /{id}` — update validity end time with optimistic revision
+- `DELETE /{id}?expectedRevision=n` — revoke without physical deletion
+- `POST /{id}/suspend` and `POST /{id}/activate` — lifecycle transitions
+- `GET /` — paginated filters by source, target, relation type and status
+
+Relation creation locks endpoint Nodes in UUID order before cardinality/cycle checks to serialize competing writes. The database enforces live uniqueness with a partial unique index.
+
 ## Run
 
 Set `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD`, then run:
