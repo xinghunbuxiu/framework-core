@@ -412,6 +412,44 @@ class NodeCrudPostgresTest {
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
 
+    @Test
+    void appNodeCannotCreateSystemRelation() {
+        UUID appNode = createActiveNode(typeId, "Application-owned node");
+        UUID identity = createActiveNode(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID, "Service identity");
+
+        assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            appNode, "SYS.APP_SERVICE_IDENTITY", identity, rootId, null, null)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("SYS relations require a SYS source NodeType");
+    }
+
+    @Test
+    void publicRelationApiCannotCreateSystemRelationFromSystemNode() {
+        UUID instance = createActiveNode(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "System app instance");
+        UUID app = createActiveNode(PlatformBootstrap.APP_TYPE_ID, "System app");
+
+        assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            instance, "SYS.INSTANCE_OF_APP", app, rootId, null, null)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("trusted Framework services");
+    }
+
+    @Test
+    void systemNodeTypesCannotBeUpdatedOrRetiredThroughPublicService() {
+        var systemType = nodeTypeService.get(PlatformBootstrap.APP_TYPE_ID);
+        var update = new NodeTypeDtos.UpdateRequest("Attempted mutation",
+            objectMapper.createObjectNode(), objectMapper.createObjectNode(),
+            objectMapper.createObjectNode(), objectMapper.createObjectNode(),
+            "must be rejected", systemType.revision());
+
+        assertThatThrownBy(() -> nodeTypeService.update(systemType.id(), update))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("System NodeTypes are managed by Framework bootstrap");
+        assertThatThrownBy(() -> nodeTypeService.retire(systemType.id(), systemType.revision()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("System NodeTypes cannot be retired");
+    }
+
     private UUID createActiveNode(UUID nodeTypeId, String name) {
         var node = service.create(new NodeDtos.CreateRequest(nodeTypeId, rootId, rootId, name, null));
         jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", node.id());
