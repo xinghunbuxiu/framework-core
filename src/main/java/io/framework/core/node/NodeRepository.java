@@ -33,7 +33,7 @@ public class NodeRepository {
     public void insert(UUID id, NodeDtos.CreateRequest r) {
         dsl.execute("""
             INSERT INTO fw_node(id,type_id,name,status,owner_node_id,parent_node_id,description)
-            VALUES (?,?,?, 'ACTIVE',?,?,?)
+            VALUES (?,?,?,'PENDING',?,?,?)
             """, id, r.typeId(), r.name().trim(), r.ownerNodeId(), r.parentNodeId(), r.description());
     }
 
@@ -71,7 +71,7 @@ public class NodeRepository {
                 field(name("revision")), field(name("created_at")), field(name("updated_at")))
             .from(table("fw_node")).where(condition)
             .orderBy(field(name("created_at")).asc(), field(name("id")).asc())
-            .limit(size).offset(page * size).fetch().map(this::map);
+            .limit(size).offset((long) page * size).fetch().map(this::map);
         return new NodeDtos.PageView(items, page, size, total);
     }
 

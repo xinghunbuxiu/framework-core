@@ -60,6 +60,7 @@ class NodeCrudPostgresTest {
     @Test
     void createReadUpdateListAndTombstone() {
         var created = service.create(new NodeDtos.CreateRequest(typeId, rootId, rootId, "Alpha", "first"));
+        assertThat(created.status()).isEqualTo("PENDING");
         assertThat(service.get(created.id()).name()).isEqualTo("Alpha");
         var updated = service.update(created.id(), new NodeDtos.UpdateRequest("Beta", "changed", created.revision()));
         assertThat(updated.name()).isEqualTo("Beta");
@@ -81,6 +82,7 @@ class NodeCrudPostgresTest {
     @Test
     void refusesDeletingNodeWithChildren() {
         var parent = service.create(new NodeDtos.CreateRequest(typeId, rootId, rootId, "Parent", null));
+        jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", parent.id());
         service.create(new NodeDtos.CreateRequest(typeId, rootId, parent.id(), "Child", null));
         assertThatThrownBy(() -> service.delete(parent.id(), parent.revision()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
