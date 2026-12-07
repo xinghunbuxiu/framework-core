@@ -38,6 +38,24 @@ public class NodeTypeRepository {
             attributes, relations, lifecycle, parent, r.description());
     }
 
+    public Optional<NodeTypeDtos.NodeTypeView> findForUpdate(UUID id) {
+        return dsl.fetch("""
+            SELECT id,namespace,code,name,registered_by_node_id,status,schema_version,
+                   attributes_schema,relation_rules,lifecycle_rules,parent_rules,
+                   description,revision,created_at,updated_at
+            FROM fw_node_type WHERE id=? FOR UPDATE
+            """, id).stream().findFirst().map(this::map);
+    }
+
+    public Optional<NodeTypeDtos.NodeTypeView> findForShare(UUID id) {
+        return dsl.fetch("""
+            SELECT id,namespace,code,name,registered_by_node_id,status,schema_version,
+                   attributes_schema,relation_rules,lifecycle_rules,parent_rules,
+                   description,revision,created_at,updated_at
+            FROM fw_node_type WHERE id=? FOR SHARE
+            """, id).stream().findFirst().map(this::map);
+    }
+
     public Optional<NodeTypeDtos.NodeTypeView> find(UUID id) {
         return dsl.fetch("""
             SELECT id,namespace,code,name,registered_by_node_id,status,schema_version,

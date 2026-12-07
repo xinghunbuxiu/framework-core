@@ -1,0 +1,112 @@
+package io.framework.core.node;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class NodeAttrService {
+    private final NodeAttrRepository attributes;
+    private final NodeRepository nodes;
+    private final NodeTypeRepository types;
+    private final NodeSchemaValidator schemaValidator;
+    private final ObjectMapper objectMapper;
+
+    public NodeAttrService(NodeAttrRepository attributes, NodeRepository nodes,
+                           NodeTypeRepository types, NodeSchemaValidator schemaValidator,
+                           ObjectMapper objectMapper) {
+        this.attributes = attributes;
+        this.nodes = nodes;
+        this.types = types;
+        this.schemaValidator = schemaValidator;
+        this.objectMapper = objectMapper;
+    }
+
+    @Transactional(readOnly = true)
+    public NodeAttrDtos.NodeAttrView get(UUID nodeId) {
+        nodes.find(nodeId).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
+        return attributes.find(nodeId).orElseThrow(() ->
+            new IllegalStateException("NodeAttr row is missing for Node " + nodeId));
+    }
+
+    @Transactional
+    public NodeAttrDtos.NodeAttrView replace(UUID nodeId, NodeAttrDtos.ReplaceRequest request) {
+        requireObject(request.attributes(), "attributes");
+        return save(nodeId, request.attributes(), request.expectedVersion());
+    }
+
+    @Transactional
+    public NodeAttrDtos.NodeAttrView patch(UUID nodeId, NodeAttrDtos.PatchRequest request) {
+        requireObject(request.patch(), "patch");
+        NodeAttrDtos.NodeAttrView current = get(nodeId);
+        JsonNode merged = merge(current.attributes(), request.patch());
+        return save(nodeId, merged, request.expectedVersion());
+    }
+
+    @Transactional
+    public NodeAttrDtos.NodeAttrView clear(UUID nodeId, long expectedVersion) {
+        return save(nodeId, objectMapper.createObjectNode(), expectedVersion);
+    }
+
+    @Transactional(readOnly = true)
+    public NodeAttrDtos.BatchView batchGet(List<UUID> requestedIds) {
+        if (requestedIds == null || requestedIds.isEmpty() || requestedIds.size() > 200)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Batch nodeIds must contain 1 to 200 entries");
+        List<UUID> ids = List.copyOf(new LinkedHashSet<>(requestedIds));
+        for (UUID id : ids) {
+            if (!attributes.liveNodeExists(id))
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found: " + id);
+        }
+        List<NodeAttrDtos.NodeAttrView> items = attributes.findByNodeIds(ids);
+        if (items.size() != ids.size())
+            throw new IllegalStateException("NodeAttr row is missing for one or more Nodes");
+        return new NodeAttrDtos.BatchView(items);
+    }
+
+    private NodeAttrDtos.NodeAttrView save(UUID nodeId, JsonNode value, long expectedVersion) {
+        var node = nodes.find(nodeId).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
+        var type = types.findForShare(node.typeId()).orElseThrow(() ->
+            new IllegalStateException("NodeType is missing for Node " + nodeId));
+        schemaValidator.validate(type.attributesSchema(), value);
+        String json;
+        try { json = objectMapper.writeValueAsString(value); }
+        catch (Exception e) { throw new IllegalArgumentException("Cannot serialize Node attributes", e); }
+        if (attributes.replace(nodeId, json, expectedVersion) == 0) {
+            if (attributes.find(nodeId).isEmpty())
+                throw new IllegalStateException("NodeAttr row is missing for Node " + nodeId);
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeAttr version conflict");
+        }
+        return get(nodeId);
+    }
+
+    private JsonNode merge(JsonNode target, JsonNode patch) {
+        ObjectNode result = target != null && target.isObject()
+            ? ((ObjectNode) target.deepCopy()) : objectMapper.createObjectNode();
+        patch.fields().forEachRemaining(entry -> {
+            String key = entry.getKey();
+            JsonNode patchValue = entry.getValue();
+            if (patchValue.isNull()) {
+                result.remove(key);
+            } else if (patchValue.isObject()) {
+                result.set(key, merge(result.get(key), patchValue));
+            } else {
+                result.set(key, patchValue.deepCopy());
+            }
+        });
+        return result;
+    }
+
+    private void requireObject(JsonNode value, String field) {
+        if (value == null || !value.isObject())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " must be a JSON object");
+    }
+}

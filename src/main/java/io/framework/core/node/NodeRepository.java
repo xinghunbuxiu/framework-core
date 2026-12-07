@@ -36,6 +36,7 @@ public class NodeRepository {
             INSERT INTO fw_node(id,type_id,name,status,owner_node_id,parent_node_id,description)
             VALUES (?,?,?,'PENDING',?,?,?)
             """, id, r.typeId(), r.name().trim(), r.ownerNodeId(), r.parentNodeId(), r.description());
+        dsl.execute("INSERT INTO fw_node_attr(node_id) VALUES (?)", id);
     }
 
     public Optional<NodeDtos.NodeView> find(UUID id) {

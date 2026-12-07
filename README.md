@@ -39,6 +39,18 @@ REST base path: `/api/core/node-types`
 
 NodeType identity (`namespace` + `code`) and registrar are immutable. Updating `attributesSchema` increments `schemaVersion`; other metadata changes do not. Retired types cannot be updated or used to create new Nodes. The platform-reserved `SYS/PLATFORM` type is not creatable through this application API.
 
+## Node attributes
+
+One `fw_node_attr` row per Node stores the complete attribute document as JSONB. Node creation and platform bootstrap create the row; V2 migration backfills existing Nodes. No per-key rows or default GIN index are used.
+
+- `GET /api/core/nodes/{nodeId}/attributes` — read
+- `PUT /api/core/nodes/{nodeId}/attributes` — replace the full document with `attributes` and `expectedVersion`
+- `PATCH /api/core/nodes/{nodeId}/attributes` — JSON Merge Patch with `patch` and `expectedVersion`
+- `DELETE /api/core/nodes/{nodeId}/attributes?expectedVersion=n` — clear to an empty object, subject to the Type schema
+- `POST /api/core/node-attributes:batch-get` — batch read (1–200 Node IDs)
+
+Every write validates the resulting JSON object against the owning NodeType's JSON Schema (Draft 2020-12). Undefined properties are rejected when the schema disallows additional properties. Writes use optimistic `version` checks. NodeType schema updates are rejected if they would invalidate attributes already stored on live Nodes; schema updates and attribute writes serialize on the NodeType row to avoid races.
+
 ## Run
 
 Set `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD`, then run:

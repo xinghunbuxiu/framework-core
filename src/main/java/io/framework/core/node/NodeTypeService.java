@@ -13,21 +13,27 @@ import java.util.UUID;
 public class NodeTypeService {
     private final NodeTypeRepository repository;
     private final ObjectMapper objectMapper;
+    private final NodeSchemaValidator schemaValidator;
+    private final NodeAttrRepository attributes;
 
-    public NodeTypeService(NodeTypeRepository repository, ObjectMapper objectMapper) {
+    public NodeTypeService(NodeTypeRepository repository, ObjectMapper objectMapper,
+                           NodeSchemaValidator schemaValidator, NodeAttrRepository attributes) {
         this.repository = repository;
         this.objectMapper = objectMapper;
+        this.schemaValidator = schemaValidator;
+        this.attributes = attributes;
     }
 
     @Transactional
     public NodeTypeDtos.NodeTypeView create(NodeTypeDtos.CreateRequest request) {
         if (!repository.activeRegistrarExists(request.registeredByNodeId()))
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Registering Node is not active");
-        JsonNode attributes = valueOrDefault(request.attributesSchema(), "{\"type\":\"object\"}");
+        JsonNode attributes = valueOrDefault(request.attributesSchema(), "{\"type\":\"object\",\"additionalProperties\":false}");
         JsonNode relations = valueOrDefault(request.relationRules(), "{\"outgoing\":[]}");
         JsonNode lifecycle = valueOrDefault(request.lifecycleRules(), "{}");
         JsonNode parent = valueOrDefault(request.parentRules(), "{}");
         requireObject(attributes, "attributesSchema");
+        schemaValidator.assertSchema(attributes);
         requireObject(relations, "relationRules");
         requireObject(lifecycle, "lifecycleRules");
         requireObject(parent, "parentRules");
@@ -49,6 +55,19 @@ public class NodeTypeService {
     @Transactional
     public NodeTypeDtos.NodeTypeView update(UUID id, NodeTypeDtos.UpdateRequest request) {
         requireObject(request.attributesSchema(), "attributesSchema");
+        schemaValidator.assertSchema(request.attributesSchema());
+        var currentType = repository.findForUpdate(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeType not found"));
+        if (!"ACTIVE".equals(currentType.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeType is retired");
+        for (var existing : attributes.findByTypeId(id)) {
+            try {
+                schemaValidator.validate(request.attributesSchema(), existing.attributes());
+            } catch (ResponseStatusException invalid) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "New attributesSchema would invalidate existing Node " + existing.nodeId() + " attributes");
+            }
+        }
         requireObject(request.relationRules(), "relationRules");
         requireObject(request.lifecycleRules(), "lifecycleRules");
         requireObject(request.parentRules(), "parentRules");

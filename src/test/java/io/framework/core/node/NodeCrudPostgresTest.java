@@ -33,6 +33,7 @@ class NodeCrudPostgresTest {
     }
 
     @Autowired NodeService service;
+    @Autowired NodeAttrService nodeAttrService;
     @Autowired NodeTypeService nodeTypeService;
     @Autowired PlatformBootstrap platformBootstrap;
     @Autowired com.fasterxml.jackson.databind.ObjectMapper objectMapper;
@@ -43,6 +44,7 @@ class NodeCrudPostgresTest {
     @BeforeEach
     void seed() {
         rootId = PlatformBootstrap.PLATFORM_NODE_ID;
+        jdbc.update("DELETE FROM fw_node_attr WHERE node_id <> ?", rootId);
         jdbc.update("DELETE FROM fw_node WHERE id <> ?", rootId);
         jdbc.update("DELETE FROM fw_node_type WHERE id <> ?", PLATFORM_TYPE);
         platformBootstrap.initialize();
@@ -198,6 +200,83 @@ class NodeCrudPostgresTest {
             "SELECT count(*) FROM fw_node WHERE id=? AND type_id=? AND owner_node_id=? AND parent_node_id IS NULL",
             Integer.class, PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_TYPE_ID,
             PlatformBootstrap.PLATFORM_NODE_ID)).isEqualTo(1);
+    }
+
+    @Test
+    void nodeAttributesAreCreatedAndSupportReplacePatchAndClear() throws Exception {
+        var node = service.create(new NodeDtos.CreateRequest(typeId, rootId, rootId, "With attrs", null));
+        var initial = nodeAttrService.get(node.id());
+        assertThat(initial.attributes().isEmpty()).isTrue();
+        assertThat(initial.version()).isEqualTo(1);
+
+        var replaced = nodeAttrService.replace(node.id(), new NodeAttrDtos.ReplaceRequest(
+            objectMapper.readTree("{\"title\":\"first\",\"nested\":{\"x\":1}}"), initial.version()));
+        assertThat(replaced.version()).isEqualTo(2);
+        var patched = nodeAttrService.patch(node.id(), new NodeAttrDtos.PatchRequest(
+            objectMapper.readTree("{\"title\":\"next\",\"nested\":{\"x\":null,\"y\":2}}"),
+            replaced.version()));
+        assertThat(patched.attributes().get("title").asText()).isEqualTo("next");
+        assertThat(patched.attributes().get("nested").has("x")).isFalse();
+        assertThat(patched.attributes().get("nested").get("y").asInt()).isEqualTo(2);
+
+        var cleared = nodeAttrService.clear(node.id(), patched.version());
+        assertThat(cleared.attributes().isEmpty()).isTrue();
+        assertThat(cleared.version()).isEqualTo(4);
+    }
+
+    @Test
+    void nodeAttributesEnforceNodeTypeSchemaAndOptimisticVersion() throws Exception {
+        var schema = objectMapper.readTree("""
+            {"type":"object","properties":{"label":{"type":"string"}},"additionalProperties":false}
+            """);
+        var type = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "STRICT_ATTRS", "Strict attributes", rootId, schema, null, null, null, null));
+        var node = service.create(new NodeDtos.CreateRequest(type.id(), rootId, rootId, "Strict node", null));
+        var initial = nodeAttrService.get(node.id());
+        assertThatThrownBy(() -> nodeAttrService.replace(node.id(), new NodeAttrDtos.ReplaceRequest(
+            objectMapper.readTree("{\"unknown\":true}"), initial.version())))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        var saved = nodeAttrService.replace(node.id(), new NodeAttrDtos.ReplaceRequest(
+            objectMapper.readTree("{\"label\":\"valid\"}"), initial.version()));
+        assertThatThrownBy(() -> nodeAttrService.replace(node.id(), new NodeAttrDtos.ReplaceRequest(
+            objectMapper.readTree("{\"label\":\"stale\"}"), initial.version())))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(saved.version()).isEqualTo(2);
+    }
+
+    @Test
+    void nodeTypeSchemaCannotInvalidateExistingNodeAttributes() throws Exception {
+        var schema = objectMapper.readTree("""
+            {"type":"object","properties":{"label":{"type":"string"}},"additionalProperties":false}
+            """);
+        var type = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "SCHEMA_GUARD", "Schema guard", rootId, schema, null, null, null, null));
+        var node = service.create(new NodeDtos.CreateRequest(type.id(), rootId, rootId, "Guarded node", null));
+        var attr = nodeAttrService.get(node.id());
+        nodeAttrService.replace(node.id(), new NodeAttrDtos.ReplaceRequest(
+            objectMapper.readTree("{\"label\":\"text\"}"), attr.version()));
+
+        var incompatible = objectMapper.readTree("""
+            {"type":"object","properties":{"label":{"type":"integer"}},"additionalProperties":false}
+            """);
+        var request = new NodeTypeDtos.UpdateRequest("Schema guard v2", incompatible,
+            objectMapper.readTree("{\"outgoing\":[]}"), objectMapper.createObjectNode(),
+            objectMapper.createObjectNode(), null, type.revision());
+        assertThatThrownBy(() -> nodeTypeService.update(type.id(), request))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(nodeTypeService.get(type.id()).schemaVersion()).isEqualTo(type.schemaVersion());
+        assertThat(nodeAttrService.get(node.id()).attributes().get("label").asText()).isEqualTo("text");
+    }
+
+    @Test
+    void nodeAttributesSupportBatchRead() {
+        var first = service.create(new NodeDtos.CreateRequest(typeId, rootId, rootId, "Batch one", null));
+        var second = service.create(new NodeDtos.CreateRequest(typeId, rootId, rootId, "Batch two", null));
+        var batch = nodeAttrService.batchGet(java.util.List.of(first.id(), second.id(), first.id()));
+        assertThat(batch.items()).hasSize(2);
+        assertThat(batch.items()).extracting(NodeAttrDtos.NodeAttrView::nodeId)
+            .containsExactlyInAnyOrder(first.id(), second.id());
     }
 
 }
