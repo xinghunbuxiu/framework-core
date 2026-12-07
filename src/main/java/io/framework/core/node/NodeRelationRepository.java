@@ -37,7 +37,7 @@ public class NodeRelationRepository {
             INSERT INTO fw_node_relation
               (id,source_node_id,relation_type,target_node_id,declared_by_node_id,status,
                uniqueness_key,valid_from,valid_until)
-            VALUES (?,?,?,?,?,'ACTIVE',?::jsonb,?,?)
+            VALUES (?,?,?,?,?,'ACTIVE',?::jsonb,?::timestamptz,?::timestamptz)
             """, id, request.sourceNodeId(), request.relationType(), request.targetNodeId(),
             request.declaredByNodeId(), key, validFrom, request.validUntil());
     }
@@ -109,7 +109,7 @@ public class NodeRelationRepository {
     public int updateValidity(UUID id, OffsetDateTime validUntil, long expectedRevision) {
         return dsl.execute("""
             UPDATE fw_node_relation
-            SET valid_until=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            SET valid_until=?::timestamptz,revision=revision+1,updated_at=CURRENT_TIMESTAMP
             WHERE id=? AND revision=? AND status IN ('ACTIVE','SUSPENDED')
             """, validUntil, id, expectedRevision);
     }
