@@ -385,7 +385,7 @@ class NodeCrudPostgresTest {
         var appType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "APP", "Application", rootId, null, null, null, null, null));
         var instanceRules = objectMapper.readTree("""
-            {"outgoing":[{"type":"SYS.INSTANCE_OF_APP","targetTypes":["APP.demo/APP"],
+            {"outgoing":[{"type":"APP.INSTANCE_OF_APP","targetTypes":["APP.demo/APP"],
               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE"}]}
             """);
         var instanceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
@@ -398,17 +398,17 @@ class NodeCrudPostgresTest {
         UUID secondInstance = createActiveNode(instanceType.id(), "Instance two");
 
         var first = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            firstInstance, "SYS.INSTANCE_OF_APP", app, rootId, null, null));
+            firstInstance, "APP.INSTANCE_OF_APP", app, rootId, null, null));
         var second = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            secondInstance, "SYS.INSTANCE_OF_APP", app, rootId, null, null));
+            secondInstance, "APP.INSTANCE_OF_APP", app, rootId, null, null));
 
         assertThat(first.status()).isEqualTo("ACTIVE");
         assertThat(second.status()).isEqualTo("ACTIVE");
-        assertThat(nodeRelationService.list(null, app, "SYS.INSTANCE_OF_APP", "ACTIVE", 0, 20).total())
+        assertThat(nodeRelationService.list(null, app, "APP.INSTANCE_OF_APP", "ACTIVE", 0, 20).total())
             .isEqualTo(2);
 
         assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            firstInstance, "SYS.INSTANCE_OF_APP", secondApp, rootId, null, null)))
+            firstInstance, "APP.INSTANCE_OF_APP", secondApp, rootId, null, null)))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
 
