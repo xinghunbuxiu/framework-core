@@ -33,6 +33,8 @@ class NodeCrudPostgresTest {
     }
 
     @Autowired NodeService service;
+    @Autowired NodeTypeService nodeTypeService;
+    @Autowired com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     @Autowired JdbcTemplate jdbc;
     UUID rootId;
     UUID typeId;
@@ -118,6 +120,77 @@ class NodeCrudPostgresTest {
         assertThat(firstPage.items()).hasSize(1);
         assertThat(secondPage.items()).hasSize(1);
         assertThat(firstPage.items().get(0).id()).isNotEqualTo(secondPage.items().get(0).id());
+    }
+
+    @Test
+    void nodeTypeCanBeRegisteredReadAndUsedToCreateNode() {
+        var type = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "SERVICE", "Service", rootId, null, null, null, null, "service node type"));
+        assertThat(type.status()).isEqualTo("ACTIVE");
+        assertThat(type.attributesSchema().get("type").asText()).isEqualTo("object");
+        assertThat(nodeTypeService.get(type.id()).code()).isEqualTo("SERVICE");
+
+        var node = service.create(new NodeDtos.CreateRequest(type.id(), rootId, rootId, "Service instance", null));
+        assertThat(node.typeId()).isEqualTo(type.id());
+    }
+
+    @Test
+    void nodeTypeUpdateIncrementsRevisionAndSchemaVersionOnlyWhenSchemaChanges() throws Exception {
+        var type = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "SCHEMA_TEST", "Schema test", rootId, null, null, null, null, null));
+        var schema = objectMapper.readTree("{\"type\":\"object\",\"required\":[\"key\"]}");
+        var update = new NodeTypeDtos.UpdateRequest("Schema test v2", schema,
+            objectMapper.readTree("{\"outgoing\":[]}"), objectMapper.readTree("{}"),
+            objectMapper.readTree("{}"), "updated", type.revision());
+        var changed = nodeTypeService.update(type.id(), update);
+        assertThat(changed.revision()).isEqualTo(type.revision() + 1);
+        assertThat(changed.schemaVersion()).isEqualTo(type.schemaVersion() + 1);
+
+        var sameSchema = new NodeTypeDtos.UpdateRequest("Schema test v3", schema,
+            objectMapper.readTree("{\"outgoing\":[]}"), objectMapper.readTree("{}"),
+            objectMapper.readTree("{}"), "updated again", changed.revision());
+        var unchanged = nodeTypeService.update(type.id(), sameSchema);
+        assertThat(unchanged.schemaVersion()).isEqualTo(changed.schemaVersion());
+    }
+
+    @Test
+    void nodeTypeRejectsInactiveRegistrarAndNonObjectSchema() throws Exception {
+        var pending = service.create(new NodeDtos.CreateRequest(typeId, rootId, rootId, "Pending registrar", null));
+        assertThatThrownBy(() -> nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "BAD_REGISTRAR", "Bad registrar", pending.id(), null, null, null, null, null)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        var invalidSchema = objectMapper.readTree("[]");
+        assertThatThrownBy(() -> nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "BAD_SCHEMA", "Bad schema", rootId, invalidSchema, null, null, null, null)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void nodeTypeRetirementIsLogicalAndRevisionProtected() {
+        var type = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "RETIRABLE", "Retirable", rootId, null, null, null, null, null));
+        nodeTypeService.retire(type.id(), type.revision());
+        assertThat(nodeTypeService.get(type.id()).status()).isEqualTo("RETIRED");
+        assertThat(nodeTypeService.list("APP.demo", "RETIRED", 0, 20).total()).isEqualTo(1);
+        assertThatThrownBy(() -> nodeTypeService.update(type.id(), new NodeTypeDtos.UpdateRequest(
+            "No update", objectMapper.createObjectNode(), objectMapper.createObjectNode(),
+            objectMapper.createObjectNode(), objectMapper.createObjectNode(), null, type.revision())))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void nodeTypeRejectsStaleRevisionAndDuplicateCode() {
+        var type = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "UNIQUE_TYPE", "Unique", rootId, null, null, null, null, null));
+        assertThatThrownBy(() -> nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "UNIQUE_TYPE", "Duplicate", rootId, null, null, null, null, null)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        var update = new NodeTypeDtos.UpdateRequest("Updated", objectMapper.createObjectNode(),
+            objectMapper.createObjectNode(), objectMapper.createObjectNode(), objectMapper.createObjectNode(),
+            null, type.revision());
+        nodeTypeService.update(type.id(), update);
+        assertThatThrownBy(() -> nodeTypeService.update(type.id(), update))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
 
 }

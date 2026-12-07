@@ -11,17 +11,29 @@ Clean implementation of the Framework Core platform. No legacy application code 
 - jOOQ
 - Testcontainers for PostgreSQL integration tests
 
-## Current delivery: Node CRUD
+## Node API
 
 REST base path: `/api/core/nodes`
 
-- `POST /` — create a Node
+- `POST /` — create a Node (initial status: `PENDING`)
 - `GET /{id}` — read a Node
 - `PUT /{id}` — update name/description using optimistic revision
 - `DELETE /{id}?expectedRevision=n` — tombstone a Node
 - `GET /` — paginated list with parent/type/status filters
 
-Generic update deliberately does not change Node identity, type, owner or tree placement. Lifecycle transitions are not CRUD. Delete is logical; active children block deletion.
+Generic update does not change Node identity, type, owner or tree placement. Lifecycle transitions are not CRUD. Delete is logical and is rejected while another non-tombstoned Node refers to it as parent or owner.
+
+## NodeType API
+
+REST base path: `/api/core/node-types`
+
+- `POST /` — register an `APP.*` NodeType; registering Node must be active
+- `GET /{id}` — read a NodeType
+- `PUT /{id}` — update name, description and JSON rules with optimistic revision
+- `DELETE /{id}?expectedRevision=n` — retire a NodeType (logical retirement)
+- `GET /` — paginated list with namespace/status filters
+
+NodeType identity (`namespace` + `code`) and registrar are immutable. Updating `attributesSchema` increments `schemaVersion`; other metadata changes do not. Retired types cannot be updated or used to create new Nodes. The platform-reserved `SYS/PLATFORM` type is not creatable through this application API.
 
 ## Run
 
