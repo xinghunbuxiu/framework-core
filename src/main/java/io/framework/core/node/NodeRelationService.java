@@ -76,7 +76,6 @@ public class NodeRelationService {
 
     @Transactional
     public NodeRelationDtos.RelationView get(UUID id) {
-        relations.expireDue();
         var relation = relations.find(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         Set<UUID> endpoints = new HashSet<>();
@@ -87,7 +86,6 @@ public class NodeRelationService {
 
     @Transactional
     public NodeRelationDtos.RelationView update(UUID id, NodeRelationDtos.UpdateRequest request) {
-        relations.expireDue();
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         if (!"ACTIVE".equals(current.status()) && !"SUSPENDED".equals(current.status()))
@@ -100,7 +98,6 @@ public class NodeRelationService {
 
     @Transactional
     public NodeRelationDtos.RelationView suspend(UUID id, long expectedRevision) {
-        relations.expireDue();
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         if (!"ACTIVE".equals(current.status()))
@@ -112,7 +109,6 @@ public class NodeRelationService {
 
     @Transactional
     public NodeRelationDtos.RelationView activate(UUID id, long expectedRevision) {
-        relations.expireDue();
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         if (!"SUSPENDED".equals(current.status()))
@@ -136,7 +132,6 @@ public class NodeRelationService {
 
     @Transactional
     public void revoke(UUID id, long expectedRevision) {
-        relations.expireDue();
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         if (!"ACTIVE".equals(current.status()) && !"SUSPENDED".equals(current.status()))
@@ -148,7 +143,6 @@ public class NodeRelationService {
     @Transactional
     public NodeRelationDtos.PageView list(UUID sourceId, UUID targetId, String relationType,
                                           String status, int page, int size) {
-        relations.expireDue();
         if (page < 0 || size < 1 || size > 200)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page or size");
         if (status != null && !status.isBlank()
