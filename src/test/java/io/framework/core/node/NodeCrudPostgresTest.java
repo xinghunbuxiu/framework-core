@@ -191,16 +191,44 @@ class NodeCrudPostgresTest {
     }
 
     @Test
-    void platformBootstrapIsIdempotentAndCreatesReservedRoot() {
+    void platformBootstrapIsIdempotentAndCreatesReservedRootAndIdentityTypes() throws Exception {
         platformBootstrap.initialize();
         platformBootstrap.initialize();
+
         assertThat(jdbc.queryForObject(
-            "SELECT count(*) FROM fw_node_type WHERE id=? AND namespace='SYS' AND code='PLATFORM'",
+            "SELECT count(*) FROM fw_node_type WHERE id=? AND namespace='SYS' AND code='PLATFORM' AND status='ACTIVE'",
             Integer.class, PlatformBootstrap.PLATFORM_TYPE_ID)).isEqualTo(1);
         assertThat(jdbc.queryForObject(
-            "SELECT count(*) FROM fw_node WHERE id=? AND type_id=? AND owner_node_id=? AND parent_node_id IS NULL",
+            "SELECT count(*) FROM fw_node WHERE id=? AND type_id=? AND status='ACTIVE' AND owner_node_id=? AND parent_node_id IS NULL",
             Integer.class, PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_TYPE_ID,
             PlatformBootstrap.PLATFORM_NODE_ID)).isEqualTo(1);
+
+        assertSystemType(PlatformBootstrap.APP_TYPE_ID, "APP", """
+            {"outgoing":[{"type":"SYS.APP_SERVICE_IDENTITY",
+              "targetTypes":["SYS/SERVICE_IDENTITY"],"cardinality":"ONE_TO_ONE",
+              "uniqueness":"GLOBAL","allowSelf":false}]}
+            """);
+        assertSystemType(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "APP_INSTANCE", """
+            {"outgoing":[
+              {"type":"SYS.INSTANCE_OF_APP","targetTypes":["SYS/APP"],
+               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false},
+              {"type":"SYS.INSTANCE_USES_IDENTITY","targetTypes":["SYS/SERVICE_IDENTITY"],
+               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false}
+            ]}
+            """);
+        assertSystemType(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID, "SERVICE_IDENTITY", "{\"outgoing\":[]}");
+        assertSystemType(PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, "HUMAN_IDENTITY", "{\"outgoing\":[]}");
+    }
+
+    private void assertSystemType(UUID id, String code, String expectedRules) throws Exception {
+        var row = jdbc.queryForMap(
+            "SELECT namespace,code,status,registered_by_node_id,relation_rules FROM fw_node_type WHERE id=?", id);
+        assertThat(row.get("namespace")).isEqualTo("SYS");
+        assertThat(row.get("code")).isEqualTo(code);
+        assertThat(row.get("status")).isEqualTo("ACTIVE");
+        assertThat(row.get("registered_by_node_id")).isEqualTo(PlatformBootstrap.PLATFORM_NODE_ID);
+        var actualRules = objectMapper.readTree((String) row.get("relation_rules"));
+        assertThat(actualRules).isEqualTo(objectMapper.readTree(expectedRules));
     }
 
     @Test
