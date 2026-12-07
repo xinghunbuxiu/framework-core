@@ -87,4 +87,37 @@ class NodeCrudPostgresTest {
         assertThatThrownBy(() -> service.delete(parent.id(), parent.revision()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
+    @Test
+    void rejectsUnknownTypeOwnerAndParent() {
+        assertThatThrownBy(() -> service.create(new NodeDtos.CreateRequest(
+            UUID.randomUUID(), rootId, rootId, "Bad type", null)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThatThrownBy(() -> service.create(new NodeDtos.CreateRequest(
+            typeId, UUID.randomUUID(), rootId, "Bad owner", null)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThatThrownBy(() -> service.create(new NodeDtos.CreateRequest(
+            typeId, rootId, UUID.randomUUID(), "Bad parent", null)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void tombstonedNodeIsNotReadable() {
+        var created = service.create(new NodeDtos.CreateRequest(typeId, rootId, rootId, "Disposable", null));
+        service.delete(created.id(), created.revision());
+        assertThatThrownBy(() -> service.get(created.id()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void listSupportsStablePaginationAndAllowsDuplicateNames() {
+        service.create(new NodeDtos.CreateRequest(typeId, rootId, rootId, "Same name", null));
+        service.create(new NodeDtos.CreateRequest(typeId, rootId, rootId, "Same name", null));
+        var firstPage = service.list(rootId, typeId, "PENDING", 0, 1);
+        var secondPage = service.list(rootId, typeId, "PENDING", 1, 1);
+        assertThat(firstPage.total()).isEqualTo(2);
+        assertThat(firstPage.items()).hasSize(1);
+        assertThat(secondPage.items()).hasSize(1);
+        assertThat(firstPage.items().get(0).id()).isNotEqualTo(secondPage.items().get(0).id());
+    }
+
 }
