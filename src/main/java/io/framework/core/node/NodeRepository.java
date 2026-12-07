@@ -25,9 +25,10 @@ public class NodeRepository {
             .where(field(name("id")).eq(id).and(field(name("status")).eq("ACTIVE"))));
     }
 
-    public boolean hasActiveChildren(UUID id) {
+    public boolean hasLiveDependents(UUID id) {
         return dsl.fetchExists(selectOne().from("fw_node")
-            .where(field(name("parent_node_id")).eq(id).and(field(name("status")).ne("TOMBSTONED"))));
+            .where((field(name("parent_node_id")).eq(id).or(field(name("owner_node_id")).eq(id)))
+                .and(field(name("status")).ne("TOMBSTONED"))));
     }
 
     public void insert(UUID id, NodeDtos.CreateRequest r) {

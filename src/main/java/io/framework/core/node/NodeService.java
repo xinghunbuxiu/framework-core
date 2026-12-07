@@ -38,7 +38,7 @@ public class NodeService {
     @Transactional
     public void delete(UUID id, long expectedRevision) {
         if (repository.find(id).isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found");
-        if (repository.hasActiveChildren(id)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Node has active children");
+        if (repository.hasLiveDependents(id)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Node still has live dependents");
         if (repository.tombstone(id, expectedRevision) == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Node revision conflict");
         }
