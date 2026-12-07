@@ -31,12 +31,12 @@ public class NodeRepository {
                 .and(field(name("status")).ne("TOMBSTONED"))));
     }
 
-    public void insert(UUID id, NodeDtos.CreateRequest r) {
+    public void insert(UUID id, NodeDtos.CreateRequest r, String attributes) {
         dsl.execute("""
             INSERT INTO fw_node(id,type_id,name,status,owner_node_id,parent_node_id,description)
             VALUES (?,?,?,'PENDING',?,?,?)
             """, id, r.typeId(), r.name().trim(), r.ownerNodeId(), r.parentNodeId(), r.description());
-        dsl.execute("INSERT INTO fw_node_attr(node_id) VALUES (?)", id);
+        dsl.execute("INSERT INTO fw_node_attr(node_id,attributes) VALUES (?,?::jsonb)", id, attributes);
     }
 
     public Optional<NodeDtos.NodeView> find(UUID id) {

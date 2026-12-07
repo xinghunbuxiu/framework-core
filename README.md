@@ -19,7 +19,7 @@ Application startup idempotently creates the reserved `SYS/PLATFORM` NodeType an
 
 REST base path: `/api/core/nodes`
 
-- `POST /` — create a Node (initial status: `PENDING`)
+- `POST /` — create a Node (initial status: `PENDING`); optional initial `attributes` are validated against its NodeType schema
 - `GET /{id}` — read a Node
 - `PUT /{id}` — update name/description using optimistic revision
 - `DELETE /{id}?expectedRevision=n` — tombstone a Node

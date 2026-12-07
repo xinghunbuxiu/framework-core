@@ -279,4 +279,20 @@ class NodeCrudPostgresTest {
             .containsExactlyInAnyOrder(first.id(), second.id());
     }
 
+    @Test
+    void nodeCreationValidatesAndPersistsInitialAttributes() throws Exception {
+        var schema = objectMapper.readTree("""
+            {"type":"object","properties":{"label":{"type":"string"}},"required":["label"],"additionalProperties":false}
+            """);
+        var type = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "REQUIRED_ATTR", "Required attribute", rootId, schema, null, null, null, null));
+        assertThatThrownBy(() -> service.create(new NodeDtos.CreateRequest(
+            type.id(), rootId, rootId, "Missing required attribute", null)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        var node = service.create(new NodeDtos.CreateRequest(type.id(), rootId, rootId,
+            "Has required attribute", null, objectMapper.readTree("{\"label\":\"present\"}")));
+        assertThat(nodeAttrService.get(node.id()).attributes().get("label").asText()).isEqualTo("present");
+    }
+
 }

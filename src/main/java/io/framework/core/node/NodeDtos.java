@@ -1,5 +1,6 @@
 package io.framework.core.node;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -14,8 +15,13 @@ public final class NodeDtos {
         @NotNull UUID ownerNodeId,
         @NotNull UUID parentNodeId,
         @NotBlank @Size(max = 200) String name,
-        String description
-    ) {}
+        String description,
+        JsonNode attributes
+    ) {
+        public CreateRequest(UUID typeId, UUID ownerNodeId, UUID parentNodeId, String name, String description) {
+            this(typeId, ownerNodeId, parentNodeId, name, description, null);
+        }
+    }
 
     public record UpdateRequest(
         @NotBlank @Size(max = 200) String name,
