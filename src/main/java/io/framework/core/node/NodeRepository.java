@@ -81,7 +81,14 @@ public class NodeRepository {
             r.get("name", String.class), r.get("status", String.class),
             r.get("owner_node_id", UUID.class), r.get("parent_node_id", UUID.class),
             r.get("description", String.class), r.get("revision", Long.class),
-            r.get("created_at", java.time.OffsetDateTime.class),
-            r.get("updated_at", java.time.OffsetDateTime.class));
+            toOffsetDateTime(r.get("created_at")),
+            toOffsetDateTime(r.get("updated_at")));
+    }
+
+    private java.time.OffsetDateTime toOffsetDateTime(Object value) {
+        if (value instanceof java.time.OffsetDateTime dateTime) return dateTime;
+        if (value instanceof java.sql.Timestamp timestamp) return timestamp.toInstant().atOffset(java.time.ZoneOffset.UTC);
+        if (value instanceof java.time.LocalDateTime dateTime) return dateTime.atOffset(java.time.ZoneOffset.UTC);
+        throw new IllegalStateException("Unsupported database timestamp type: " + value.getClass().getName());
     }
 }
