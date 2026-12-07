@@ -60,6 +60,8 @@ public class NodeTypeService {
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeType not found"));
         if (!"ACTIVE".equals(currentType.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeType is retired");
+        if ("SYS".equals(currentType.namespace()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "System NodeTypes are managed by Framework bootstrap");
         for (var existing : attributes.findByTypeId(id)) {
             try {
                 schemaValidator.validate(request.attributesSchema(), existing.attributes());
@@ -81,6 +83,10 @@ public class NodeTypeService {
 
     @Transactional
     public void retire(UUID id, long expectedRevision) {
+        var current = repository.find(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeType not found"));
+        if ("SYS".equals(current.namespace()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "System NodeTypes cannot be retired through the public service");
         if (repository.retire(id, expectedRevision) == 0) {
             if (repository.find(id).isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeType not found");
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeType is already retired or revision conflicts");

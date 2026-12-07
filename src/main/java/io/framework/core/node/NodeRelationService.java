@@ -29,6 +29,15 @@ public class NodeRelationService {
 
     @Transactional
     public NodeRelationDtos.RelationView create(NodeRelationDtos.CreateRequest request) {
+        return createInternal(request, false);
+    }
+
+    @Transactional
+    NodeRelationDtos.RelationView createSystem(NodeRelationDtos.CreateRequest request) {
+        return createInternal(request, true);
+    }
+
+    private NodeRelationDtos.RelationView createInternal(NodeRelationDtos.CreateRequest request, boolean trustedSystemCall) {
         relations.expireDue();
         NodePair endpoints = activeEndpoints(request.sourceNodeId(), request.targetNodeId());
         var source = endpoints.source();
@@ -36,9 +45,13 @@ public class NodeRelationService {
         activeNode(request.declaredByNodeId(), "Declarer");
         var sourceType = activeType(source.typeId(), "Source");
         var targetType = activeType(target.typeId(), "Target");
-        if ("SYS".equals(sourceType.namespace())
-            && !PlatformBootstrap.PLATFORM_NODE_ID.equals(request.declaredByNodeId()))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the platform may declare SYS relations");
+        boolean systemRelation = request.relationType().startsWith("SYS.");
+        if (systemRelation != "SYS".equals(sourceType.namespace()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "SYS relations require a SYS source NodeType");
+        if (systemRelation && (!trustedSystemCall
+            || !PlatformBootstrap.PLATFORM_NODE_ID.equals(request.declaredByNodeId())))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "SYS relations can only be created by trusted Framework services");
 
         RelationRule rule = findRule(sourceType.relationRules(), request.relationType());
         validateTargetType(rule, targetType);
