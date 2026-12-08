@@ -29,7 +29,7 @@ class PluginArtifactPipelineTest {
         writeArtifact(artifact);
         Files.writeString(source.resolve("alpha.jar.sha256"), sha256(artifact));
 
-        var pipeline = new PluginArtifactPipeline(directory.resolve("staging"), new ObjectMapper());
+        var pipeline = new PluginArtifactPipeline(directory.resolve("staging"), directory.resolve("artifact-store"), new ObjectMapper());
         try (var scanned = pipeline.scan(source, "0.1.0-SNAPSHOT")) {
             assertThat(scanned.plugins()).hasSize(1);
             Path stagedArtifact = scanned.plugins().get(0).path();
@@ -51,13 +51,37 @@ class PluginArtifactPipelineTest {
         writeArtifact(source.resolve("alpha.jar"));
         Files.writeString(source.resolve("alpha.jar.sha256"), sha256(source.resolve("alpha.jar")));
 
-        var pipeline = new PluginArtifactPipeline(directory.resolve("staging"), new ObjectMapper());
+        var pipeline = new PluginArtifactPipeline(directory.resolve("staging"), directory.resolve("artifact-store"), new ObjectMapper());
         try (var scanned = pipeline.scan(source, "0.1.0-SNAPSHOT")) {
             PluginArtifact forged = new PluginArtifact(directory.resolve("other.jar"), "0".repeat(64),
                 scanned.plugins().get(0).manifest(), scanned.plugins().get(0).providerClass());
             assertThatThrownBy(() -> scanned.load(forged, null))
                 .isInstanceOf(PluginLoadException.class)
                 .hasMessageContaining("not produced by this staged scan");
+        }
+    }
+
+    @Test
+    void persistsScannedArtifactAndLoadsFromDurableContentAddress() throws Exception {
+        Path source = Files.createDirectory(directory.resolve("durable-source"));
+        Path artifact = source.resolve("alpha.jar");
+        writeArtifact(artifact);
+        Files.writeString(source.resolve("alpha.jar.sha256"), sha256(artifact));
+
+        var pipeline = new PluginArtifactPipeline(directory.resolve("durable-staging"),
+            directory.resolve("durable-store"), new ObjectMapper());
+        PluginArtifact persisted;
+        try (var scanned = pipeline.scan(source, "0.1.0-SNAPSHOT")) {
+            persisted = scanned.persist(scanned.plugins().get(0));
+            assertThat(persisted.path()).isEqualTo(directory.resolve("durable-store")
+                .resolve(persisted.sha256() + ".jar"));
+            assertThat(persisted.path()).exists();
+            assertThat(Files.readAllBytes(persisted.path())).containsExactly(Files.readAllBytes(artifact));
+        }
+        assertThat(persisted.path()).exists();
+        try (var storedFiles = Files.list(directory.resolve("durable-store"))) {
+            assertThat(storedFiles.map(path -> path.getFileName().toString()).toList())
+                .contains(persisted.sha256() + ".jar");
         }
     }
 
