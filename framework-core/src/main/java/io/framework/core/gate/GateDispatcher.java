@@ -10,7 +10,6 @@ import com.networknt.schema.ValidationMessage;
 import io.framework.core.node.NodeAvailability;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Set;
@@ -30,26 +29,27 @@ public class GateDispatcher {
         this.nodeAvailability = nodeAvailability;
     }
 
-    @Transactional
     public JsonNode dispatch(InvocationRequest request) {
         if (request == null || request.action() == null || request.action().isBlank())
             throw new IllegalArgumentException("action is required");
 
-        GateRegistry.RegisteredEntry registered = registry.find(request.action());
-        if (registered == null) throw new UnknownEntryException(request.action());
+        GateRuntimeRegistry.InvocationLease lease = registry.acquire(request.action());
+        if (lease == null) throw new UnknownEntryException(request.action());
+        try (lease) {
+            GateRegistry.RegisteredEntry registered = lease.entry();
+            if (!nodeAvailability.isActive(registered.nodeId()))
+                throw new ResponseStatusException(HttpStatus.GONE, "Target Node is not active");
 
-        if (!nodeAvailability.isActive(registered.nodeId()))
-            throw new ResponseStatusException(HttpStatus.GONE, "Target Node is not active");
+            NodeManifest.Entry declaration = registered.declaration();
+            if (declaration.exposure() != NodeManifest.Exposure.EXTERNAL)
+                throw new EntryNotExposedException(request.action());
 
-        NodeManifest.Entry declaration = registered.declaration();
-        if (declaration.exposure() != NodeManifest.Exposure.EXTERNAL)
-            throw new EntryNotExposedException(request.action());
-
-        validate(declaration.inputSchema(), request.input(), "input");
-        AuthenticatedContext context = security.authenticateAndAuthorize(declaration, request);
-        JsonNode output = registered.handler().handle(request.input(), context);
-        validate(declaration.outputSchema(), output, "output");
-        return output;
+            validate(declaration.inputSchema(), request.input(), "input");
+            AuthenticatedContext context = security.authenticateAndAuthorize(declaration, request);
+            JsonNode output = registered.handler().handle(request.input(), context);
+            validate(declaration.outputSchema(), output, "output");
+            return output;
+        }
     }
 
     private void validate(com.fasterxml.jackson.databind.JsonNode schema, JsonNode value, String label) {
