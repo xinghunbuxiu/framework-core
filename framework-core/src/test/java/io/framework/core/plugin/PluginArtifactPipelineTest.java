@@ -140,9 +140,9 @@ class PluginArtifactPipelineTest {
             NodeManifest.Requirement.NOT_REQUIRED, schema, schema);
         var contribution = new PluginManifest.NodeContributionDescriptor("resource",
             "APP.example/RESOURCE", List.of(entry));
-        PluginManifest manifest = new PluginManifest(1, pluginId, "1.0.0",
+        PluginManifest manifest = new PluginManifest(2, pluginId, "1.0.0",
             new PluginManifest.ApiVersionRange("0.1.0-SNAPSHOT", "1.0.0"),
-            dependencies, List.of(contribution));
+            dependencies, List.of(), List.of(contribution));
         try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(path))) {
             add(jar, PluginScanner.MANIFEST_ENTRY, mapper.writeValueAsBytes(manifest));
             add(jar, PluginScanner.PROVIDER_ENTRY,
