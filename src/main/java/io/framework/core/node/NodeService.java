@@ -2,6 +2,7 @@ package io.framework.core.node;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,13 +15,16 @@ public class NodeService {
     private final NodeTypeRepository types;
     private final NodeSchemaValidator schemaValidator;
     private final ObjectMapper objectMapper;
+    private final ApplicationEventPublisher events;
 
     public NodeService(NodeRepository repository, NodeTypeRepository types,
-                       NodeSchemaValidator schemaValidator, ObjectMapper objectMapper) {
+                       NodeSchemaValidator schemaValidator, ObjectMapper objectMapper,
+                       ApplicationEventPublisher events) {
         this.repository = repository;
         this.types = types;
         this.schemaValidator = schemaValidator;
         this.objectMapper = objectMapper;
+        this.events = events;
     }
 
     @Transactional
@@ -29,10 +33,7 @@ public class NodeService {
             new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NodeType is not active"));
         if (!"ACTIVE".equals(type.status()))
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NodeType is not active");
-        if (!repository.activeNodeExists(request.ownerNodeId()))
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Owner Node is not active");
-        if (!repository.activeNodeExists(request.parentNodeId()))
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Parent Node is not active");
+        lockActiveOwnerAndParent(request.ownerNodeId(), request.parentNodeId());
         JsonNode initialAttributes = request.attributes() == null
             ? objectMapper.createObjectNode() : request.attributes();
         if (!initialAttributes.isObject())
@@ -44,6 +45,20 @@ public class NodeService {
         UUID id = UUID.randomUUID();
         repository.insert(id, request, attributes);
         return repository.find(id).orElseThrow();
+    }
+
+    private void lockActiveOwnerAndParent(UUID ownerNodeId, UUID parentNodeId) {
+        var ids = java.util.stream.Stream.of(ownerNodeId, parentNodeId).distinct().sorted().toList();
+        var locked = new java.util.HashMap<UUID, NodeDtos.NodeView>();
+        for (UUID id : ids) {
+            var node = repository.findForShare(id).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Owner or Parent Node is not active"));
+            locked.put(id, node);
+        }
+        if (!"ACTIVE".equals(locked.get(ownerNodeId).status()))
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Owner Node is not active");
+        if (!"ACTIVE".equals(locked.get(parentNodeId).status()))
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Parent Node is not active");
     }
 
     @Transactional(readOnly = true)
@@ -63,10 +78,30 @@ public class NodeService {
     @Transactional
     public void delete(UUID id, long expectedRevision) {
         if (repository.find(id).isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found");
+        var current = repository.findForUpdate(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
+        if ("ARCHIVED".equals(current.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Archived Nodes cannot be tombstoned");
         if (repository.hasLiveDependents(id)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Node still has live dependents");
         if (repository.tombstone(id, expectedRevision) == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Node revision conflict");
         }
+    }
+
+    @Transactional
+    public NodeDtos.NodeView archive(UUID id, long expectedRevision) {
+        var current = repository.findForUpdate(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
+        if (PlatformBootstrap.PLATFORM_NODE_ID.equals(id))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Platform root Node cannot be archived");
+        if ("ARCHIVED".equals(current.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Node is already archived");
+        if (repository.hasActiveDependents(id))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Node has active dependents; archive dependents first");
+        if (repository.archive(id, expectedRevision) == 0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Node revision conflict or lifecycle state is not archivable");
+        events.publishEvent(new NodeArchivedEvent(id));
+        return get(id);
     }
 
     @Transactional(readOnly = true)

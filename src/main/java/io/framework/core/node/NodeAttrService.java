@@ -74,6 +74,8 @@ public class NodeAttrService {
     private NodeAttrDtos.NodeAttrView save(UUID nodeId, JsonNode value, long expectedVersion) {
         var node = nodes.find(nodeId).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
+        if ("ARCHIVED".equals(node.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Archived Node attributes are read-only");
         var type = types.findForShare(node.typeId()).orElseThrow(() ->
             new IllegalStateException("NodeType is missing for Node " + nodeId));
         schemaValidator.validate(type.attributesSchema(), value);

@@ -92,7 +92,7 @@ class GateRegistryTest {
         GateDispatcher dispatcher = new GateDispatcher(registry, (declaration, request) -> {
             authCalls.incrementAndGet();
             return new AuthenticatedContext("client", null, null, Map.of());
-        });
+        }, nodeId -> true);
         assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("missing.entry", mapper.readTree("{}"), null)))
             .isInstanceOf(GateDispatcher.UnknownEntryException.class);
         assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("demo.internal", mapper.readTree("{}"), null)))
@@ -121,6 +121,26 @@ class GateRegistryTest {
         assertThat(registry.find("demo.secure")).isNull();
         assertThat(authPolicies.find("demo.secure")).isNull();
         assertThat(authPolicies.policyCount()).isZero();
+    }
+
+
+    @Test
+    void rejectsDispatchWhenRegisteredNodeIsNotActive() throws Exception {
+        GateRegistry registry = new GateRegistry();
+        UUID nodeId = UUID.randomUUID();
+        registry.register(new NodeManifest("1", nodeId, "APP.DEMO", java.util.List.of(entry("demo.archived"))),
+            Map.of("demo.archived", (input, context) -> input));
+        AtomicInteger authCalls = new AtomicInteger();
+        GateDispatcher dispatcher = new GateDispatcher(registry, (declaration, request) -> {
+            authCalls.incrementAndGet();
+            return new AuthenticatedContext(null, null, null, Map.of());
+        }, ignored -> false);
+
+        assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest(
+            "demo.archived", mapper.readTree("{}"), null)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Target Node is not active");
+        assertThat(authCalls).hasValue(0);
     }
 
     private NodeManifest.Entry entry(String action) throws Exception {

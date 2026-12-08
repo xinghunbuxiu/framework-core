@@ -29,10 +29,13 @@ public final class NodeDtos {
         @NotNull Long expectedRevision
     ) {}
 
+    public record TransitionRequest(@NotNull Long expectedRevision) {}
+
     public record NodeView(
         UUID id, UUID typeId, String name, String status, UUID ownerNodeId,
         UUID parentNodeId, String description, long revision,
-        OffsetDateTime createdAt, OffsetDateTime updatedAt
+        OffsetDateTime createdAt, OffsetDateTime updatedAt,
+        OffsetDateTime archivedAt, String archivedFromStatus
     ) {}
 
     public record PageView(java.util.List<NodeView> items, int page, int size, long total) {}

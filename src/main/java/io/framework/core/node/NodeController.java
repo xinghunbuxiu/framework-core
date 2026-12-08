@@ -20,6 +20,11 @@ public class NodeController {
     @PutMapping("/{id}")
     public NodeDtos.NodeView update(@PathVariable UUID id, @Valid @RequestBody NodeDtos.UpdateRequest request) { return service.update(id, request); }
 
+    @PostMapping("/{id}/archive")
+    public NodeDtos.NodeView archive(@PathVariable UUID id, @Valid @RequestBody NodeDtos.TransitionRequest request) {
+        return service.archive(id, request.expectedRevision());
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID id, @RequestParam long expectedRevision) { service.delete(id, expectedRevision); }

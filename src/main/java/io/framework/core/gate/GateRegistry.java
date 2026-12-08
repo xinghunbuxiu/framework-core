@@ -5,6 +5,9 @@ import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SpecVersion;
 import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+import io.framework.core.node.NodeArchivedEvent;
 
 import java.util.HashMap;
 import java.util.List;
@@ -65,6 +68,11 @@ public class GateRegistry {
         Map<UUID, List<String>> nextNodes = new HashMap<>(current.nodeActions());
         nextNodes.put(manifest.nodeId(), manifest.entries().stream().map(NodeManifest.Entry::action).toList());
         snapshot.set(new Snapshot(Map.copyOf(nextEntries), Map.copyOf(nextNodes)));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onNodeArchived(NodeArchivedEvent event) {
+        unregister(event.nodeId());
     }
 
     public synchronized void unregister(UUID nodeId) {

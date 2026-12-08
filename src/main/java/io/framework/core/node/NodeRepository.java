@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 import static org.jooq.impl.DSL.*;
 
 @Repository
-public class NodeRepository {
+public class NodeRepository implements NodeAvailability {
     private final DSLContext dsl;
     public NodeRepository(DSLContext dsl) { this.dsl = dsl; }
 
@@ -23,9 +23,28 @@ public class NodeRepository {
             .where(field(name("id")).eq(id).and(field(name("status")).eq("ACTIVE"))));
     }
 
+    @Override
+    public boolean isActive(UUID id) {
+        return !dsl.fetch("SELECT id FROM fw_node WHERE id=? AND status='ACTIVE' FOR SHARE", id).isEmpty();
+    }
+
     public boolean activeNodeExists(UUID id) {
         return dsl.fetchExists(selectOne().from("fw_node")
             .where(field(name("id")).eq(id).and(field(name("status")).eq("ACTIVE"))));
+    }
+
+    public Optional<NodeDtos.NodeView> findForUpdate(UUID id) {
+        return dsl.fetch("""
+            SELECT id,type_id,name,status,owner_node_id,parent_node_id,description,revision,created_at,updated_at,
+                   archived_at,archived_from_status
+            FROM fw_node WHERE id=? AND status <> 'TOMBSTONED' FOR UPDATE
+            """, id).stream().findFirst().map(this::map);
+    }
+
+    public boolean hasActiveDependents(UUID id) {
+        return dsl.fetchExists(selectOne().from("fw_node")
+            .where((field(name("parent_node_id")).eq(id).or(field(name("owner_node_id")).eq(id)))
+                .and(field(name("status")).in("PENDING","ACTIVE","SUSPENDED","DISABLED"))));
     }
 
     public boolean hasLiveDependents(UUID id) {
@@ -44,14 +63,16 @@ public class NodeRepository {
 
     public Optional<NodeDtos.NodeView> findForShare(UUID id) {
         return dsl.fetch("""
-            SELECT id,type_id,name,status,owner_node_id,parent_node_id,description,revision,created_at,updated_at
+            SELECT id,type_id,name,status,owner_node_id,parent_node_id,description,revision,created_at,updated_at,
+                   archived_at,archived_from_status
             FROM fw_node WHERE id=? AND status <> 'TOMBSTONED' FOR SHARE
             """, id).stream().findFirst().map(this::map);
     }
 
     public Optional<NodeDtos.NodeView> find(UUID id) {
         return dsl.fetch("""
-            SELECT id,type_id,name,status,owner_node_id,parent_node_id,description,revision,created_at,updated_at
+            SELECT id,type_id,name,status,owner_node_id,parent_node_id,description,revision,created_at,updated_at,
+                   archived_at,archived_from_status
             FROM fw_node WHERE id = ? AND status <> 'TOMBSTONED'
             """, id).stream().findFirst().map(this::map);
     }
@@ -67,15 +88,23 @@ public class NodeRepository {
     public int update(UUID id, NodeDtos.UpdateRequest r) {
         return dsl.execute("""
             UPDATE fw_node SET name=?,description=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP
-            WHERE id=? AND revision=? AND status <> 'TOMBSTONED'
+            WHERE id=? AND revision=? AND status NOT IN ('ARCHIVED','TOMBSTONED')
             """, r.name().trim(), r.description(), id, r.expectedRevision());
+    }
+
+    public int archive(UUID id, long expectedRevision) {
+        return dsl.execute("""
+            UPDATE fw_node SET status='ARCHIVED',archived_from_status=status,archived_at=CURRENT_TIMESTAMP,
+            revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            WHERE id=? AND revision=? AND status IN ('PENDING','ACTIVE','SUSPENDED','DISABLED')
+            """, id, expectedRevision);
     }
 
     public int tombstone(UUID id, long expectedRevision) {
         return dsl.execute("""
             UPDATE fw_node SET status='TOMBSTONED',deleted_at=CURRENT_TIMESTAMP,
             revision=revision+1,updated_at=CURRENT_TIMESTAMP
-            WHERE id=? AND revision=? AND status <> 'TOMBSTONED'
+            WHERE id=? AND revision=? AND status NOT IN ('ARCHIVED','TOMBSTONED')
             """, id, expectedRevision);
     }
 
@@ -88,7 +117,8 @@ public class NodeRepository {
         List<NodeDtos.NodeView> items = dsl.select(
                 field(name("id")), field(name("type_id")), field(name("name")), field(name("status")),
                 field(name("owner_node_id")), field(name("parent_node_id")), field(name("description")),
-                field(name("revision")), field(name("created_at")), field(name("updated_at")))
+                field(name("revision")), field(name("created_at")), field(name("updated_at")),
+                field(name("archived_at")), field(name("archived_from_status")))
             .from(table("fw_node")).where(condition)
             .orderBy(field(name("created_at")).asc(), field(name("id")).asc())
             .limit(size).offset((long) page * size).fetch().map(this::map);
@@ -101,7 +131,12 @@ public class NodeRepository {
             r.get("owner_node_id", UUID.class), r.get("parent_node_id", UUID.class),
             r.get("description", String.class), r.get("revision", Long.class),
             toOffsetDateTime(r.get("created_at")),
-            toOffsetDateTime(r.get("updated_at")));
+            toOffsetDateTime(r.get("updated_at")),
+            nullableOffsetDateTime(r.get("archived_at")), r.get("archived_from_status", String.class));
+    }
+
+    private java.time.OffsetDateTime nullableOffsetDateTime(Object value) {
+        return value == null ? null : toOffsetDateTime(value);
     }
 
     private java.time.OffsetDateTime toOffsetDateTime(Object value) {

@@ -5,6 +5,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.auth.HumanIdentityService;
 import io.framework.core.node.PlatformBootstrap;
+import io.framework.core.node.NodeDtos;
+import io.framework.core.node.NodeService;
+import io.framework.core.node.NodeTypeDtos;
+import io.framework.core.node.NodeTypeService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,13 +49,16 @@ class HumanGateIntegrationTest {
     }
 
     @Autowired PlatformBootstrap bootstrap;
+    @Autowired NodeService nodes;
+    @Autowired NodeTypeService nodeTypes;
     @Autowired HumanIdentityService humans;
     @Autowired GateRegistry gateRegistry;
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper mapper;
     @Autowired JdbcTemplate jdbc;
 
-    private final UUID businessNodeId = UUID.randomUUID();
+    private UUID businessNodeId;
+    private long businessNodeRevision;
     private static final String ACTION = "test.human.profile";
 
     @BeforeEach
@@ -60,7 +67,14 @@ class HumanGateIntegrationTest {
         jdbc.update("DELETE FROM fw_auth_human_refresh_token");
         jdbc.update("DELETE FROM fw_auth_human_session");
         jdbc.update("DELETE FROM fw_auth_human_credential");
+        var type = nodeTypes.create(new NodeTypeDtos.CreateRequest("APP.test", "BUSINESS_PROFILE",
+            "Business Profile", PlatformBootstrap.PLATFORM_NODE_ID, null, null, null, null, null));
+        var businessNode = nodes.create(new NodeDtos.CreateRequest(type.id(),
+            PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, "Business Profile", null));
+        businessNodeId = businessNode.id();
         gateRegistry.unregister(businessNodeId);
+        businessNodeRevision = businessNode.revision();
+        jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", businessNodeId);
     }
 
     @Test
@@ -116,6 +130,11 @@ class HumanGateIntegrationTest {
             JsonNode output = mapper.readTree(response);
             assertThat(output.path("businessNode").asText()).isEqualTo(businessNodeId.toString());
             assertThat(output.path("humanIdentity").asText()).isEqualTo(identity.humanIdentityNodeId().toString());
+
+            var archived = nodes.archive(businessNodeId, businessNodeRevision);
+            assertThat(archived.status()).isEqualTo("ARCHIVED");
+            assertThat(archived.archivedAt()).isNotNull();
+            assertThat(gateRegistry.find(ACTION)).isNull();
         } finally {
             gateRegistry.unregister(businessNodeId);
         }
