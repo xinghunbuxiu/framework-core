@@ -42,6 +42,7 @@ class HumanIdentityPostgresTest {
     @BeforeEach
     void setUp() {
         bootstrap.initialize();
+        jdbc.update("DELETE FROM fw_auth_human_session");
         jdbc.update("DELETE FROM fw_auth_human_credential");
     }
 
@@ -84,4 +85,41 @@ class HumanIdentityPostgresTest {
         assertThatThrownBy(() -> humans.authenticatePassword("other@example.com", "a-strong-password-123"))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
+
+    @Test
+    void humanAccessTokenIsSignedShortLivedAndOnlineRevocable() {
+        var created = humans.create("Token Human", "token@example.com", "a-strong-password-123");
+        var principal = humans.authenticatePassword("token@example.com", "a-strong-password-123");
+        var issued = humanTokens.issue(principal);
+        assertThat(issued.tokenType()).isEqualTo("Bearer");
+        assertThat(issued.expiresIn()).isEqualTo(300);
+
+        var context = humanTokens.validate(issued.accessToken());
+        assertThat(context.humanNodeId()).isEqualTo(created.humanIdentityNodeId());
+        assertThat(context.attributes()).containsEntry("credentialId", created.credentialId().toString());
+
+        String tampered = issued.accessToken().substring(0, issued.accessToken().length() - 1) + "x";
+        assertThatThrownBy(() -> humanTokens.validate(tampered))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        humans.suspend(created.credentialId(), 1);
+        assertThatThrownBy(() -> humanTokens.validate(issued.accessToken()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void humanAccessTokenIsInvalidatedByIdentityRevisionAndSessionRevocation() {
+        var created = humans.create("Token Human", "token2@example.com", "a-strong-password-123");
+        var issued = humanTokens.issue(humans.authenticatePassword("token2@example.com", "a-strong-password-123"));
+        jdbc.update("UPDATE fw_node SET revision=revision+1 WHERE id=?", created.humanIdentityNodeId());
+        assertThatThrownBy(() -> humanTokens.validate(issued.accessToken()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        humans.create("Logout Human", "logout@example.com", "a-strong-password-123");
+        var logoutToken = humanTokens.issue(humans.authenticatePassword("logout@example.com", "a-strong-password-123"));
+        humanTokens.revokeSession(logoutToken.sessionId().toString());
+        assertThatThrownBy(() -> humanTokens.validate(logoutToken.accessToken()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
 }
