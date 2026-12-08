@@ -118,15 +118,21 @@ class PluginScannerTest {
 
     private PluginManifest manifest(String pluginId, String pluginVersion,
                                     List<PluginManifest.PluginDependency> dependencies, String action) {
+        return manifest(pluginId, pluginVersion, dependencies, List.of(), action);
+    }
+
+    private PluginManifest manifest(String pluginId, String pluginVersion,
+                                    List<PluginManifest.PluginDependency> dependencies,
+                                    List<PluginManifest.ServiceRequirement> requiredServices, String action) {
         ObjectNode schema = mapper.createObjectNode().put("type", "object");
         var entry = new NodeManifest.Entry(action, NodeManifest.Exposure.EXTERNAL,
             NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
             NodeManifest.Requirement.NOT_REQUIRED, schema, schema);
         var contribution = new PluginManifest.NodeContributionDescriptor(
             "resource", "APP.example/RESOURCE", List.of(entry));
-        return new PluginManifest(1, pluginId, pluginVersion,
+        return new PluginManifest(2, pluginId, pluginVersion,
             new PluginManifest.ApiVersionRange("0.1.0-SNAPSHOT", "1.0.0"),
-            dependencies, List.of(contribution));
+            dependencies, requiredServices, List.of(contribution));
     }
 
     private Path writeArtifact(String fileName, PluginManifest manifest, boolean includeProvider) throws Exception {
