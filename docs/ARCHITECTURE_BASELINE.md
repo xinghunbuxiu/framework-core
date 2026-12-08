@@ -44,13 +44,21 @@ The current implementation projects Gate routing and Auth policy requirements in
 
 Manifest annotations and explicit manifest files are possible declaration sources, but both must compile into the same validated manifest model. Do not create parallel registration semantics.
 
-## 4. Gate
+## 4. Plugin boundary and runtime
+
+A Plugin is a versioned delivery unit and may contribute multiple Nodes. Node IDs are runtime identities and are never hardcoded into plugin artifacts. Plugin metadata declares contribution keys, NodeTypes, entries, schemas, authentication, and authorization requirements; the runtime binds these declarations to installed Node records.
+
+The Plugin Scanner is a dedicated discovery component. It reads package metadata, validates package identity, versions, dependencies, and API compatibility, and returns descriptors. It does not instantiate plugin code, register Gate entries, evaluate permissions, or implement business logic. Installation and uninstallation trigger a rescan; the Plugin Runtime Coordinator handles loading, draining, registration, and unloading.
+
+Version 1 targets trusted first-party plugins built and released by the Framework maintainers. Plugins load in-process through an isolated classloader with a shared parent-loaded Framework API. Classloaders isolate dependencies but are not a security sandbox. Untrusted or third-party executable plugins require an out-of-process protocol and are not supported by this version. Scanning happens at startup and lifecycle changes, never on the invocation hot path.
+
+## 5. Gate
 
 Gate has a narrow responsibility: accept the common invocation envelope; resolve a registered entry/action to its target handler; reject unknown, unavailable, or non-external entries at the external boundary; invoke the fixed Framework invocation pipeline.
 
 Gate does not authenticate Client Secrets itself, implement password verification, decide business permissions, or own App business rules. A caller cannot select an arbitrary handler or bypass the registry by supplying a target Node ID.
 
-## 5. Auth
+## 6. Auth
 
 Auth is the Framework security authority. Its responsibilities include App Client credential authentication, SERVICE principal authentication and token validation, HUMAN credential authentication and sessions, Framework capability authorization, credential/token lifecycle, and integration points for Host-managed developer/platform-administrator identity.
 
@@ -62,7 +70,7 @@ Identity domains remain distinct:
 
 Successful authentication does not imply authorization. Auth owns Framework-level capability authorization; an App owns its own business RBAC and business data scope. Host owns developer/platform-administrator management permissions. Core must integrate with Host rather than silently create a competing Host RBAC system.
 
-## 6. Invocation pipeline
+## 7. Invocation pipeline
 
 The intended protected invocation pipeline is:
 1. The caller obtains the required credential/token from Auth.
@@ -77,7 +85,7 @@ The login endpoint is a special authentication operation: it validates the submi
 
 Unregistered entries are denied by default. Caller-supplied Node IDs, user IDs, tenant IDs, merchant IDs, role names, or authorization booleans are not proof of identity or permission.
 
-## 7. Credentials and tokens
+## 8. Credentials and tokens
 
 - Client Secrets, Human passwords, Access Tokens, and Refresh Tokens are never stored in plaintext.
 - Human passwords use salted PBKDF2-HMAC-SHA256.
@@ -90,7 +98,7 @@ Unregistered entries are denied by default. Caller-supplied Node IDs, user IDs, 
 
 Exact cryptographic parameters and token claims are defined by the implementation and its tests. Any change requires a security-focused design record and regression tests.
 
-## 8. Data-model policy
+## 9. Data-model policy
 
 The Node foundation currently uses fw_node, fw_node_type, fw_node_attr, and fw_node_relation.
 
@@ -100,7 +108,7 @@ Before adding a table, document the domain responsibility and lifecycle; why the
 
 Do not merge distinct identity credential domains into one generic table merely to reduce table count. Do not add a table for a transient in-memory index without a demonstrated persistence requirement.
 
-## 9. Current implementation boundary
+## 10. Current implementation boundary
 
 Implemented with automated PostgreSQL integration coverage:
 - Node, NodeType, attributes, and directed Node relations, including validation, lifecycle constraints, optimistic concurrency, and relation integrity.
@@ -123,7 +131,7 @@ Implemented limitations that remain explicit:
 - Durable manifest persistence and multi-instance registry consistency are not implemented.
 - Host developer/platform-administrator identity integration is not implemented.
 
-## 10. Feature completion rule
+## 11. Feature completion rule
 
 A feature is complete only when its responsibility and boundaries are documented; data and API contracts are explicit; lifecycle and failure semantics are defined; security and concurrency behavior are considered; unit and integration tests cover success and rejection paths; migrations are tested where applicable; CI passes on main; implementation status and decision records are updated.
 

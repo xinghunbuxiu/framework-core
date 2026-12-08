@@ -21,11 +21,10 @@ Framework Core uses Node as its logical identity and capability unit. The platfo
 
 ## Not decided yet
 
-- Trusted in-process plugin execution versus out-of-process plugin services.
-- Artifact format and repository/distribution protocol.
+- Exact release registry, package signing format, and signing-key lifecycle.
 - Whether plugin metadata is persisted in PostgreSQL or reconstructed from installed artifacts.
-- Dependency resolution and upgrade ordering.
-- Signing authority and trust policy for third-party plugin publishers.
+- Dependency upgrade ordering and coordinated rollback.
+- Trust policy for third-party plugin publishers; third-party executable plugins are outside v1.
 
 These decisions require threat-model, operational, and performance analysis. A Java classloader is not a security sandbox; untrusted plugin code must not be treated as safe merely because it is loaded separately.
 

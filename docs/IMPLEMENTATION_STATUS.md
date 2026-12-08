@@ -49,11 +49,11 @@ Status meanings: DONE means implementation and required tests are present and CI
 | Capability | Status | Evidence / remaining work |
 |---|---|---|
 | Node as logical unit, separate from deployment | DONE | Architecture baseline |
-| Plugin package contract | NOT STARTED | Define plugin manifest, artifact identity, version, dependencies and API compatibility |
-| Plugin scanner/discovery | NOT STARTED | Scan install/uninstall changes and validate packages |
+| Plugin package architecture | PARTIAL | ADR-0004 accepted; API module, JSON schema and artifact implementation remain |
+| Plugin scanner/discovery | NOT STARTED | Implement metadata-only scan and validation; no code execution during scanning |
 | Plugin install/enable/disable/upgrade/rollback/uninstall | NOT STARTED | Lifecycle and atomicity design |
-| Plugin runtime isolation | NOT STARTED | Decide trusted in-process vs out-of-process execution; classloaders are not a security sandbox |
-| Independent plugin build/release | NOT STARTED | Maven module/artifact and release pipeline |
+| Plugin runtime isolation | PARTIAL | First-party in-process classloader model accepted; loader, lifecycle and isolation tests remain |
+| Independent plugin build/release | NOT STARTED | Create stable framework-api module and independently versioned Maven plugin artifacts |
 | Selective deployment (Core + chosen plugins) | NOT STARTED | Verify minimal deployment and dependency resolution |
 
 ## Engineering archive and traceability
@@ -63,7 +63,6 @@ Status meanings: DONE means implementation and required tests are present and CI
 | Architecture decision records | PARTIAL | ADRs introduced in this milestone; keep them current |
 | Feature implementation ledger | DONE | This file; update per delivery |
 | Runtime Node archive | DONE | ARCHIVED state is separate from TOMBSTONED; no restore in v1 |
-| Runtime audit/event history | NOT STARTED | Define retention, integrity, query, and privacy requirements before implementation |
 | Runtime audit/event history | NOT STARTED | Define retention, integrity, query, and privacy requirements before implementation |
 | Release notes and artifact provenance | NOT STARTED | Add with independent release pipeline |
 
