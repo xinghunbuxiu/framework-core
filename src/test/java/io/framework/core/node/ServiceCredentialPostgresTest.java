@@ -106,7 +106,7 @@ class ServiceCredentialPostgresTest {
     void credentialCannotAuthenticateWhenSystemRelationChainIsBroken() {
         var issued = credentials.create(instanceId, identityId, null);
         var identityRelation = relations.list(instanceId, identityId,
-            "SYS.INSTANCE_USES_IDENTITY", "ACTIVE", 0, 10).items().getFirst();
+            "SYS.INSTANCE_USES_IDENTITY", "ACTIVE", 0, 10).items().get(0);
         relations.revoke(identityRelation.id(), identityRelation.revision());
 
         assertThatThrownBy(() -> credentials.authenticate(issued.clientId(), issued.clientSecret()))
