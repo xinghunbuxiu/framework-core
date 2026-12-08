@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.time.Duration;
 import java.util.regex.Pattern;
 
 @Component
@@ -62,6 +63,14 @@ public class GateRegistry {
 
     public RegisteredEntry find(String action) {
         return runtime.findEntry(action);
+    }
+
+    public GateRuntimeRegistry.InvocationLease acquire(String action) {
+        return runtime.acquire(action);
+    }
+
+    public boolean awaitDrained(UUID nodeId, Duration timeout) throws InterruptedException {
+        return runtime.awaitDrained(nodeId, timeout);
     }
 
     public int entryCount() {
