@@ -153,9 +153,12 @@ class PluginRuntimeCoordinatorPostgresTest {
             installations.transition(PLUGIN_ID, "ACTIVE", installation.revision());
         }
 
-        var recovered = coordinator.recoverActive(
-            PLUGIN_ID, pipeline, "0.1.0-SNAPSHOT", context());
+        var report = coordinator.recoverActiveInstallations(
+            pipeline, "0.1.0-SNAPSHOT", ignored -> context());
 
+        assertThat(report.failures()).isEmpty();
+        assertThat(report.recovered()).hasSize(1);
+        var recovered = report.recovered().get(0);
         assertThat(recovered.nodeIds()).containsExactlyElementsOf(nodeIds);
         assertThat(gate.find(ACTION)).isNotNull();
         assertThat(authPolicies.find(ACTION)).isNotNull();
