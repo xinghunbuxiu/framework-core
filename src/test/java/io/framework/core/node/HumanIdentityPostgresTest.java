@@ -140,10 +140,17 @@ class HumanIdentityPostgresTest {
 
     @Test
     void refreshTokenIsBoundToCredentialAndIdentityRevisions() {
-        var created = humans.create("Refresh Human", "refresh2@example.com", "a-strong-password-123");
-        var issued = humanTokens.issue(humans.authenticatePassword("refresh2@example.com", "a-strong-password-123"));
-        humans.suspend(created.credentialId(), 1);
-        assertThatThrownBy(() -> humanTokens.refresh(issued.refreshToken())).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        var credentialBound = humans.create("Refresh Human", "refresh2@example.com", "a-strong-password-123");
+        var credentialIssued = humanTokens.issue(humans.authenticatePassword("refresh2@example.com", "a-strong-password-123"));
+        humans.suspend(credentialBound.credentialId(), 1);
+        assertThatThrownBy(() -> humanTokens.refresh(credentialIssued.refreshToken()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        var identityBound = humans.create("Refresh Identity", "refresh3@example.com", "a-strong-password-123");
+        var identityIssued = humanTokens.issue(humans.authenticatePassword("refresh3@example.com", "a-strong-password-123"));
+        jdbc.update("UPDATE fw_node SET revision=revision+1 WHERE id=?", identityBound.humanIdentityNodeId());
+        assertThatThrownBy(() -> humanTokens.refresh(identityIssued.refreshToken()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
 
 }
