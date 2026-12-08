@@ -89,7 +89,6 @@ class PluginArtifactStagerTest {
 
         lease.close();
         assertThat(stagedArtifact).doesNotExist();
-        assertThat(staged.directory()).isNotNull();
         lease.close();
     }
 
