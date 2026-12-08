@@ -126,16 +126,13 @@ public class PluginRuntimeCoordinator {
     }
 
     /**
-     * Rebuilds an ACTIVE plugin runtime from its durable artifact and Node bindings.
-     * The artifact is re-scanned; database metadata alone never authorizes class loading.
+     * Rebuilds an ACTIVE plugin runtime from a dependency-validated durable scan.
+     * The artifact set was scanned together, so its declared dependency graph is trusted.
      */
-    public synchronized InstallationResult recoverActive(
-        String pluginId, PluginArtifactPipeline pipeline,
-        String frameworkApiVersion, PluginContext context
+    private synchronized InstallationResult recoverActive(
+        String pluginId, PluginArtifactPipeline.StoredScannedPluginSet storedSet,
+        PluginArtifact artifact, PluginContext context
     ) {
-        if (pipeline == null || context == null || frameworkApiVersion == null
-            || frameworkApiVersion.isBlank())
-            throw new IllegalArgumentException("Pipeline, framework API version and context are required");
         var installation = installations.findRequired(pluginId);
         if (!"ACTIVE".equals(installation.status()))
             throw new PluginInstallationService.PluginInstallationConflictException(
@@ -161,13 +158,10 @@ public class PluginRuntimeCoordinator {
             .map(PluginNodeProvisioningService.BoundNode::nodeId).toList();
         boolean gatePublished = false;
         try {
-            PluginArtifactPipeline.LoadedStoredPlugin stored =
-                pipeline.loadStoredArtifact(installation.artifactKey(), pluginId,
-                    installation.pluginVersion(), frameworkApiVersion, context);
-            loaded = stored.loaded();
-            if (!installation.artifactSha256().equals(stored.artifact().sha256()))
+            if (!installation.artifactSha256().equals(artifact.sha256()))
                 throw new PluginLoadException("Stored artifact digest does not match installation metadata");
-            var manifest = stored.artifact().manifest();
+            loaded = storedSet.load(pluginId, context);
+            var manifest = artifact.manifest();
 
             Map<String, UUID> declared = new java.util.LinkedHashMap<>();
             for (var descriptor : manifest.nodeContributions()) {
@@ -235,8 +229,8 @@ public class PluginRuntimeCoordinator {
     }
 
     /**
-     * Recovers every durable ACTIVE installation after the host has initialized
-     * its plugin service registry and can create per-plugin contexts.
+     * Recovers ACTIVE installations in the scanner's dependency order. Context
+     * creation failures leave the installation ACTIVE so a later startup can retry.
      */
     public synchronized RecoveryReport recoverActiveInstallations(
         PluginArtifactPipeline pipeline, String frameworkApiVersion,
@@ -245,27 +239,56 @@ public class PluginRuntimeCoordinator {
         if (pipeline == null || frameworkApiVersion == null || frameworkApiVersion.isBlank()
             || contextFactory == null)
             throw new IllegalArgumentException("Pipeline, API version and context factory are required");
+        List<PluginInstallationService.Installation> active = installations.findByStatus("ACTIVE");
+        if (active.isEmpty()) return new RecoveryReport(List.of(), List.of());
+
+        List<PluginArtifactPipeline.StoredPluginReference> references = active.stream()
+            .map(installation -> new PluginArtifactPipeline.StoredPluginReference(
+                installation.pluginId(), installation.pluginVersion(),
+                installation.artifactSha256(), installation.artifactKey()))
+            .toList();
         List<InstallationResult> recovered = new ArrayList<>();
         List<RecoveryFailure> failures = new ArrayList<>();
-        for (var installation : installations.findByStatus("ACTIVE")) {
-            PluginContext context;
-            try {
-                context = contextFactory.create(installation.pluginId());
-                if (context == null)
-                    throw new IllegalStateException("Plugin context factory returned null");
-            } catch (RuntimeException | LinkageError contextFailure) {
-                failures.add(new RecoveryFailure(
-                    installation.pluginId(), contextFailure.getClass().getSimpleName()));
-                continue;
+        java.util.Set<String> recoveredIds = new java.util.HashSet<>();
+
+        try (PluginArtifactPipeline.StoredScannedPluginSet scanned =
+                 pipeline.scanStoredArtifacts(references, frameworkApiVersion)) {
+            for (PluginArtifact artifact : scanned.plugins()) {
+                String pluginId = artifact.manifest().pluginId();
+                List<String> unavailableDependencies = artifact.manifest().dependencies().stream()
+                    .map(PluginManifest.PluginDependency::pluginId)
+                    .filter(dependencyId -> !recoveredIds.contains(dependencyId))
+                    .toList();
+                if (!unavailableDependencies.isEmpty()) {
+                    failures.add(new RecoveryFailure(pluginId, "DEPENDENCY_NOT_RECOVERED"));
+                    continue;
+                }
+
+                PluginContext context;
+                try {
+                    context = contextFactory.create(pluginId);
+                    if (context == null)
+                        throw new IllegalStateException("Plugin context factory returned null");
+                } catch (RuntimeException | LinkageError contextFailure) {
+                    failures.add(new RecoveryFailure(
+                        pluginId, contextFailure.getClass().getSimpleName()));
+                    continue;
+                }
+
+                try {
+                    recovered.add(recoverActive(pluginId, scanned, artifact, context));
+                    recoveredIds.add(pluginId);
+                } catch (RuntimeException | LinkageError recoveryFailure) {
+                    failCurrentInstallation(pluginId, "PLUGIN_RECOVERY_FAILED", recoveryFailure);
+                    failures.add(new RecoveryFailure(
+                        pluginId, recoveryFailure.getClass().getSimpleName()));
+                }
             }
-            try {
-                recovered.add(recoverActive(
-                    installation.pluginId(), pipeline, frameworkApiVersion, context));
-            } catch (RuntimeException | LinkageError recoveryFailure) {
-                failCurrentInstallation(installation.pluginId(), "PLUGIN_RECOVERY_FAILED", recoveryFailure);
-                failures.add(new RecoveryFailure(
-                    installation.pluginId(), recoveryFailure.getClass().getSimpleName()));
-            }
+        } catch (RuntimeException | LinkageError scanFailure) {
+            String failureType = scanFailure.getClass().getSimpleName();
+            active.stream().map(PluginInstallationService.Installation::pluginId)
+                .filter(pluginId -> !recoveredIds.contains(pluginId))
+                .forEach(pluginId -> failures.add(new RecoveryFailure(pluginId, failureType)));
         }
         return new RecoveryReport(List.copyOf(recovered), List.copyOf(failures));
     }
