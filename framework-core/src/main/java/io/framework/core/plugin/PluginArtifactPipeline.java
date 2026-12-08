@@ -75,6 +75,7 @@ public final class PluginArtifactPipeline {
                 || reference.pluginVersion() == null || reference.pluginVersion().isBlank()
                 || reference.artifactSha256() == null
                 || !reference.artifactSha256().matches("[0-9a-f]{64}")
+                || reference.artifactKey() == null
                 || !reference.artifactKey().equals(reference.artifactSha256() + ".jar"))
                 throw new IllegalArgumentException("Invalid durable plugin installation reference");
             if (expected.putIfAbsent(reference.pluginId(), reference) != null)
