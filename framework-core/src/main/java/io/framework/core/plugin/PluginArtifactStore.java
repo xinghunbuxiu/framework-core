@@ -25,6 +25,7 @@ import java.util.Set;
  */
 public final class PluginArtifactStore {
     private static final long MAX_ARTIFACT_BYTES = 256L * 1024 * 1024;
+    private static final Object JVM_STORE_LOCK = new Object();
     private final Path root;
 
     public PluginArtifactStore(Path root) {
@@ -33,6 +34,12 @@ public final class PluginArtifactStore {
     }
 
     public StoredArtifact put(Path source, String expectedSha256) {
+        synchronized (JVM_STORE_LOCK) {
+            return putLocked(source, expectedSha256);
+        }
+    }
+
+    private StoredArtifact putLocked(Path source, String expectedSha256) {
         validateDigest(expectedSha256);
         if (source == null || Files.isSymbolicLink(source)
             || !Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) {
