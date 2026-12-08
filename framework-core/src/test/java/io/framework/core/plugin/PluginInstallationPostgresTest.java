@@ -127,6 +127,14 @@ class PluginInstallationPostgresTest {
     }
 
     @Test
+    void artifactKeyMustUseTheExactInstallationDigest() {
+        assertThatThrownBy(() -> installations.registerStaged(
+            PLUGIN_ID, VERSION, SHA256, "b".repeat(64) + ".jar"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("match the installation SHA-256");
+    }
+
+    @Test
     void duplicatePluginRegistrationIsRejected() {
         installations.registerStaged(PLUGIN_ID, VERSION, SHA256, ARTIFACT_KEY);
 
