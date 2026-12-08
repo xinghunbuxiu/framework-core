@@ -40,6 +40,7 @@ class HumanIdentityPostgresTest {
     @BeforeEach
     void setUp() {
         bootstrap.initialize();
+        jdbc.update("DELETE FROM fw_auth_human_credential");
     }
 
     @Test

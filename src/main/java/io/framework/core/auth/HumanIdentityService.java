@@ -55,7 +55,7 @@ public class HumanIdentityService {
                   (id,human_identity_node_id,credential_type,identifier,normalized_identifier,password_hash)
                 VALUES (?,?,'PASSWORD',?,?,?)
                 """, credentialId, identityId, identifier.trim(), normalized, passwords.hash(password));
-        } catch (org.jooq.exception.DataAccessException e) {
+        } catch (org.springframework.dao.DuplicateKeyException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "A credential with this identifier already exists");
         }
