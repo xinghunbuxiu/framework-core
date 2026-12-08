@@ -107,6 +107,40 @@ class PluginNodeLifecyclePostgresTest {
         assertThat(status(second)).isEqualTo("DISABLED");
     }
 
+    @Test
+    void ensuresDisabledIdempotentlyAfterAnInterruptedCleanupAttempt() {
+        UUID first = provision("first");
+        UUID second = provision("second");
+        lifecycle.activatePending(PLUGIN_ID, List.of(first, second));
+
+        lifecycle.ensureDisabled(PLUGIN_ID, List.of(first, second));
+        lifecycle.ensureDisabled(PLUGIN_ID, List.of(first, second));
+
+        assertStatuses(first, second, "DISABLED");
+    }
+
+    @Test
+    void archivesAllBoundNodesAndReleasesTheirBindingsWithoutDeletingThem() {
+        UUID first = provision("first");
+        UUID second = provision("second");
+
+        lifecycle.archiveBoundNodes(PLUGIN_ID);
+
+        assertStatuses(first, second, "ARCHIVED");
+        assertThat(jdbc.queryForObject(
+            "SELECT count(*) FROM fw_node WHERE id IN (?, ?) AND archived_at IS NOT NULL",
+            Integer.class, first, second)).isEqualTo(2);
+        assertThat(jdbc.queryForObject(
+            "SELECT count(*) FROM fw_plugin_node_binding WHERE plugin_id=? AND status='RELEASED'",
+            Integer.class, PLUGIN_ID)).isEqualTo(2);
+        assertThat(jdbc.queryForObject(
+            "SELECT count(*) FROM fw_node WHERE id IN (?, ?)",
+            Integer.class, first, second)).isEqualTo(2);
+
+        lifecycle.archiveBoundNodes(PLUGIN_ID);
+        assertStatuses(first, second, "ARCHIVED");
+    }
+
     private UUID provision(String contributionKey) {
         var descriptor = new PluginManifest.NodeContributionDescriptor(
             contributionKey, NODE_NAMESPACE + "/" + NODE_TYPE_CODE, List.of());
