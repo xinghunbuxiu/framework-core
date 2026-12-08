@@ -3,6 +3,7 @@ package io.framework.core.plugin;
 import io.framework.api.node.NodeManifest;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
+import io.framework.api.plugin.PluginManifest;
 import io.framework.core.gate.GateRegistry;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Value;
