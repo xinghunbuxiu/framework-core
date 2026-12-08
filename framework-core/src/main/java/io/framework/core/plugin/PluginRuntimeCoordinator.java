@@ -494,18 +494,26 @@ public class PluginRuntimeCoordinator {
                     new IllegalStateException("Invocation drain timeout or interruption"));
                 continue;
             }
+            boolean closeAttempted = false;
+            boolean cleanupCompleted = false;
             try {
                 nodeLifecycle.ensureDisabled(pluginId, handle.nodeIds());
+                closeAttempted = true;
                 handle.loaded().close();
                 if (handle.operation() == CleanupOperation.DISABLE) {
                     var current = installations.findRequired(pluginId);
                     installations.transition(pluginId, "DISABLED", current.revision());
                 }
+                cleanupCompleted = true;
             } catch (RuntimeException cleanupFailure) {
                 failure = appendFailure(failure, "Cannot finish pending plugin cleanup: " + pluginId,
                     cleanupFailure);
+                if (closeAttempted && handle.operation() == CleanupOperation.DISABLE) {
+                    failCurrentInstallation(pluginId, "PLUGIN_STOP_FAILED", cleanupFailure);
+                    cleanupCompleted = true;
+                }
             } finally {
-                pendingCleanup.remove(pluginId, handle);
+                if (cleanupCompleted) pendingCleanup.remove(pluginId, handle);
             }
         }
         if (failure != null) throw failure;
