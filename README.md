@@ -16,7 +16,18 @@ A plugin JAR contains:
 - META-INF/services/io.framework.api.plugin.FrameworkPluginProvider: exactly one provider class declaration;
 - a sibling file named <artifact>.jar.sha256 containing exactly the artifact's 64-character SHA-256 digest.
 
-The scanner verifies package metadata and integrity, checks framework-api compatibility and plugin dependencies, rejects duplicate Action identifiers, and returns dependency-ordered descriptors. It does not load the provider class or execute plugin code. The scanner is implemented but is not yet wired to installation or runtime lifecycle operations. SHA-256 detects artifact corruption; it does not authenticate the publisher. Version 1 remains first-party/trusted only.
+The scanner verifies package metadata and integrity, checks framework-api compatibility and plugin dependencies, rejects duplicate Action identifiers, and returns dependency-ordered descriptors without loading provider classes. The runtime coordinator persists verified artifacts by SHA-256 content address, provisions stable Node identities, manages durable installation and Node lifecycle state, starts providers outside database transactions, and atomically publishes all contributed Gate/Auth entries. Invocation draining protects disable, uninstall, and shutdown. On restart, active installations are rescanned from durable artifacts and recovered in dependency order before the application becomes ready. SHA-256 detects artifact corruption; it does not authenticate the publisher. Version 1 remains first-party/trusted only.
+
+## Plugin runtime activation
+
+Plugin recovery is opt-in. Set `FRAMEWORK_PLUGIN_ENABLED=true` and provide all of the following deployment properties:
+
+- `framework.plugin.staging-root`: private writable staging directory;
+- `framework.plugin.artifact-store-root`: persistent content-addressed artifact directory;
+- `framework.plugin.framework-api-version`: exact framework-api compatibility version;
+- a host-provided Spring bean implementing `PluginContextFactory`, which must construct the restricted service/configuration view for each plugin.
+
+The application fails startup if recovery is enabled but any active plugin cannot be recovered. It does not fabricate an empty plugin context or silently expose a partially recovered plugin. Keep the artifact store on persistent storage across deployments.
 
 ## Technology baseline
 
