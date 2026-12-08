@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 import java.util.UUID;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.*;
@@ -145,6 +146,47 @@ class GateRegistryTest {
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
             .hasMessageContaining("Target Node is not active");
         assertThat(authCalls).hasValue(0);
+    }
+
+    @Test
+    void unregisterRejectsNewCallsAndWaitsForAdmittedInvocationLeases() throws Exception {
+        GateRegistry registry = new GateRegistry(new GateRuntimeRegistry());
+        UUID nodeId = UUID.randomUUID();
+        registry.register(new NodeManifest("1", nodeId, "APP.DEMO", java.util.List.of(entry("demo.drain"))),
+            Map.of("demo.drain", (input, context) -> input));
+
+        var admitted = registry.acquire("demo.drain");
+        assertThat(admitted).isNotNull();
+        assertThat(admitted.entry().nodeId()).isEqualTo(nodeId);
+
+        registry.unregister(nodeId);
+
+        assertThat(registry.acquire("demo.drain")).isNull();
+        assertThat(registry.awaitDrained(nodeId, Duration.ZERO)).isFalse();
+
+        admitted.close();
+        admitted.close();
+        assertThat(registry.awaitDrained(nodeId, Duration.ofMillis(10))).isTrue();
+        assertThat(registry.entryCount()).isZero();
+    }
+
+    @Test
+    void invocationLeaseIsReleasedWhenNodeHandlerThrows() throws Exception {
+        GateRegistry registry = new GateRegistry(new GateRuntimeRegistry());
+        UUID nodeId = UUID.randomUUID();
+        registry.register(new NodeManifest("1", nodeId, "APP.DEMO", java.util.List.of(entry("demo.failure"))),
+            Map.of("demo.failure", (input, context) -> { throw new IllegalStateException("handler failure"); }));
+        GateDispatcher dispatcher = new GateDispatcher(registry,
+            (declaration, request) -> new AuthenticatedContext("client", UUID.randomUUID(), null, Map.of()),
+            ignored -> true);
+
+        assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest(
+            "demo.failure", mapper.readTree("{}"), null)))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("handler failure");
+
+        registry.unregister(nodeId);
+        assertThat(registry.awaitDrained(nodeId, Duration.ofMillis(10))).isTrue();
     }
 
     private NodeManifest.Entry entry(String action) throws Exception {
