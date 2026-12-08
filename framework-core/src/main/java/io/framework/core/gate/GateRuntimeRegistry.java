@@ -29,27 +29,50 @@ public final class GateRuntimeRegistry {
     public synchronized void publish(UUID nodeId, List<String> actions,
         Map<String, GateRegistry.RegisteredEntry> entries,
         Map<String, AuthPolicyRegistry.Policy> policies) {
-        if (nodeId == null || actions == null || actions.isEmpty() || entries == null || policies == null
-            || entries.size() != actions.size() || policies.size() != actions.size()
-            || !entries.keySet().equals(policies.keySet())
-            || !entries.keySet().equals(java.util.Set.copyOf(actions)))
-            throw new IllegalArgumentException("Gate and Auth projections must describe the same non-empty Node entries");
+        publishBatch(Map.of(nodeId, List.copyOf(actions)), entries, policies);
+    }
+
+    /** Publishes every Node contributed by one plugin through one snapshot swap. */
+    public synchronized void publishBatch(Map<UUID, List<String>> nodeActions,
+        Map<String, GateRegistry.RegisteredEntry> entries,
+        Map<String, AuthPolicyRegistry.Policy> policies) {
+        if (nodeActions == null || nodeActions.isEmpty() || entries == null || entries.isEmpty()
+            || policies == null || !entries.keySet().equals(policies.keySet()))
+            throw new IllegalArgumentException("A non-empty batch must contain matching Gate and Auth projections");
+        java.util.Set<String> batchActions = new java.util.HashSet<>();
+        for (var node : nodeActions.entrySet()) {
+            UUID nodeId = node.getKey();
+            List<String> actions = node.getValue();
+            if (nodeId == null || actions == null || actions.isEmpty()
+                || !batchActions.addAll(actions))
+                throw new IllegalArgumentException("Each Node must contribute unique non-empty actions");
+            if (nodeActions.size() > 1 && nodeRuntimes.containsKey(nodeId))
+                throw new IllegalStateException("Node already registered or draining: " + nodeId);
+            if (snapshot.get().nodeActions().containsKey(nodeId) || nodeRuntimes.containsKey(nodeId))
+                throw new IllegalStateException("Node already registered or draining: " + nodeId);
+            for (String action : actions) {
+                if (action == null || !entries.containsKey(action) || !policies.containsKey(action))
+                    throw new IllegalArgumentException("Node actions must exactly match Gate and Auth projections");
+                if (!nodeId.equals(entries.get(action).nodeId()) || !nodeId.equals(policies.get(action).nodeId()))
+                    throw new IllegalArgumentException("Gate and Auth entry ownership must match the publishing Node");
+            }
+        }
+        if (!batchActions.equals(entries.keySet()))
+            throw new IllegalArgumentException("Batch Node actions must exactly match Gate and Auth projections");
         Snapshot current = snapshot.get();
-        if (current.nodeActions().containsKey(nodeId) || nodeRuntimes.containsKey(nodeId))
-            throw new IllegalStateException("Node already registered or draining: " + nodeId);
-        for (String action : actions) {
+        for (String action : batchActions) {
             if (current.entries().containsKey(action) || current.policies().containsKey(action))
                 throw new IllegalStateException("Runtime entry already registered: " + action);
-            if (!nodeId.equals(entries.get(action).nodeId()) || !nodeId.equals(policies.get(action).nodeId()))
-                throw new IllegalArgumentException("Gate and Auth entry ownership must match the publishing Node");
         }
         Map<String, GateRegistry.RegisteredEntry> nextEntries = new HashMap<>(current.entries());
         nextEntries.putAll(entries);
         Map<String, AuthPolicyRegistry.Policy> nextPolicies = new HashMap<>(current.policies());
         nextPolicies.putAll(policies);
         Map<UUID, List<String>> nextNodes = new HashMap<>(current.nodeActions());
-        nextNodes.put(nodeId, List.copyOf(actions));
-        nodeRuntimes.put(nodeId, new NodeRuntime());
+        nodeActions.forEach((nodeId, actions) -> {
+            nextNodes.put(nodeId, List.copyOf(actions));
+            nodeRuntimes.put(nodeId, new NodeRuntime());
+        });
         snapshot.set(new Snapshot(Map.copyOf(nextEntries), Map.copyOf(nextPolicies), Map.copyOf(nextNodes)));
     }
 
