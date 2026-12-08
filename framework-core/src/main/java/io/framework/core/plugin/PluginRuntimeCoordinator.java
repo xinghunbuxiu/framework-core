@@ -112,7 +112,7 @@ public class PluginRuntimeCoordinator {
 
             gate.registerBatch(registrations);
             gatePublished = true;
-            RuntimeHandle handle = new RuntimeHandle(loaded, List.copyOf(nodeIds), context);
+            RuntimeHandle handle = new RuntimeHandle(loaded, List.copyOf(nodeIds), context, null);
             RuntimeHandle previous = activeRuntimes.putIfAbsent(pluginId, handle);
             if (previous != null)
                 throw new PluginInstallationService.PluginInstallationConflictException(
@@ -126,28 +126,104 @@ public class PluginRuntimeCoordinator {
     }
 
     /**
-     * Retries cleanup retained after a failed drain. A retained provider is never
-     * stopped or unloaded until every admitted Gate invocation has completed.
+     * Disables an active plugin. A false result means calls are still draining;
+     * the runtime handle remains retained and retryPendingCleanup must be called.
+     */
+    public synchronized boolean disable(String pluginId) {
+        var current = installations.findRequired(pluginId);
+        if (!"ACTIVE".equals(current.status()))
+            throw new PluginInstallationService.PluginInstallationConflictException(
+                "Only an ACTIVE plugin can be disabled: " + current.status());
+        RuntimeHandle handle = activeRuntimes.get(pluginId);
+        if (handle == null)
+            throw new PluginInstallationService.PluginInstallationConflictException(
+                "Plugin runtime is not loaded; runtime recovery is required before disable");
+
+        installations.transition(pluginId, "DISABLING", current.revision());
+        activeRuntimes.remove(pluginId, handle);
+        pendingCleanup.put(pluginId, handle.withOperation(CleanupOperation.DISABLE));
+        return retryPendingCleanup(pluginId);
+    }
+
+    /**
+     * Retries cleanup retained after a failed install, disable, or uninstall.
+     * The provider is never stopped or unloaded before every admitted call drains.
      */
     public synchronized boolean retryPendingCleanup(String pluginId) {
         RuntimeHandle handle = pendingCleanup.get(pluginId);
         if (handle == null) return false;
         gate.unregisterBatch(handle.nodeIds());
-        for (UUID nodeId : handle.nodeIds()) {
+        if (!awaitAllDrained(handle.nodeIds())) return false;
+
+        if (handle.operation() == CleanupOperation.UNINSTALL) {
+            nodeLifecycle.archiveBoundNodes(pluginId);
+        } else {
+            nodeLifecycle.disableActive(pluginId, handle.nodeIds());
+        }
+
+        try {
+            handle.loaded().close();
+        } catch (RuntimeException closeFailure) {
+            if (handle.operation() == CleanupOperation.DISABLE) {
+                failCurrentInstallation(pluginId, "PLUGIN_STOP_FAILED", closeFailure);
+            }
+            pendingCleanup.remove(pluginId, handle);
+            throw closeFailure;
+        }
+
+        if (handle.operation() == CleanupOperation.DISABLE) {
+            var current = installations.findRequired(pluginId);
+            installations.transition(pluginId, "DISABLED", current.revision());
+        }
+        pendingCleanup.remove(pluginId, handle);
+        return true;
+    }
+
+    /**
+     * Uninstalls a plugin without deleting its Nodes. Bound Nodes are archived
+     * and bindings released; the installation record remains as an audit record.
+     */
+    public synchronized boolean uninstall(String pluginId) {
+        var current = installations.findRequired(pluginId);
+        if ("ACTIVE".equals(current.status()) && activeRuntimes.containsKey(pluginId)) {
+            if (!disable(pluginId)) return false;
+            current = installations.findRequired(pluginId);
+        } else if (pendingCleanup.containsKey(pluginId)) {
+            if (!retryPendingCleanup(pluginId)) return false;
+            current = installations.findRequired(pluginId);
+        }
+
+        if (!"UNINSTALLING".equals(current.status())) {
+            current = installations.transition(pluginId, "UNINSTALLING", current.revision());
+        }
+        nodeLifecycle.archiveBoundNodes(pluginId);
+        return true;
+    }
+
+    private boolean awaitAllDrained(List<UUID> nodeIds) {
+        long timeoutNanos = failureDrainTimeout.toNanos();
+        long deadline = System.nanoTime() + timeoutNanos;
+        for (UUID nodeId : nodeIds) {
+            long remaining = Math.max(0L, deadline - System.nanoTime());
             try {
-                if (!gate.awaitDrained(nodeId, failureDrainTimeout)) return false;
+                if (!gate.awaitDrained(nodeId, Duration.ofNanos(remaining))) return false;
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 return false;
             }
         }
-        nodeLifecycle.disableActive(pluginId, handle.nodeIds());
-        try {
-            handle.loaded().close();
-        } finally {
-            pendingCleanup.remove(pluginId, handle);
-        }
         return true;
+    }
+
+    private void failCurrentInstallation(String pluginId, String failureCode, RuntimeException original) {
+        try {
+            var current = installations.findRequired(pluginId);
+            if (!"FAILED".equals(current.status()) && !"UNINSTALLING".equals(current.status())) {
+                installations.fail(pluginId, failureCode, current.revision());
+            }
+        } catch (RuntimeException persistenceFailure) {
+            original.addSuppressed(persistenceFailure);
+        }
     }
 
     private void compensate(String pluginId,
@@ -168,19 +244,10 @@ public class PluginRuntimeCoordinator {
         }
 
         if (gatePublished && drained) {
-            for (UUID nodeId : nodeIds) {
-                try {
-                    if (!gate.awaitDrained(nodeId, failureDrainTimeout)) drained = false;
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    originalFailure.addSuppressed(interrupted);
-                    drained = false;
-                    break;
-                } catch (RuntimeException drainFailure) {
-                    originalFailure.addSuppressed(drainFailure);
-                    drained = false;
-                    break;
-                }
+            drained = awaitAllDrained(nodeIds);
+            if (!drained && Thread.currentThread().isInterrupted()) {
+                originalFailure.addSuppressed(
+                    new InterruptedException("Interrupted while draining plugin invocations"));
             }
         }
 
@@ -194,7 +261,7 @@ public class PluginRuntimeCoordinator {
 
         if (loaded != null) {
             if (!drained) {
-                pendingCleanup.put(pluginId, new RuntimeHandle(loaded, List.copyOf(nodeIds), null));
+                pendingCleanup.put(pluginId, new RuntimeHandle(loaded, List.copyOf(nodeIds), null, CleanupOperation.FAILED_INSTALL));
             } else {
                 try {
                     loaded.close();
@@ -220,5 +287,12 @@ public class PluginRuntimeCoordinator {
                                       String artifactSha256, List<UUID> nodeIds,
                                       long installationRevision) {}
 
-    private record RuntimeHandle(LoadedPlugin loaded, List<UUID> nodeIds, PluginContext context) {}
+    private enum CleanupOperation { FAILED_INSTALL, DISABLE, UNINSTALL }
+
+    private record RuntimeHandle(LoadedPlugin loaded, List<UUID> nodeIds,
+                                 PluginContext context, CleanupOperation operation) {
+        RuntimeHandle withOperation(CleanupOperation nextOperation) {
+            return new RuntimeHandle(loaded, nodeIds, context, nextOperation);
+        }
+    }
 }
