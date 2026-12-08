@@ -10,5 +10,8 @@ spring:
     locations: classpath:db/migration
   jooq:
     sql-dialect: postgres
+framework:
+  auth:
+    service-token-signing-secret: ${FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET:}
 server:
   port: ${SERVER_PORT:8080}

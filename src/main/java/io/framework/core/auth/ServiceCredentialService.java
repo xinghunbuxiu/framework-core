@@ -72,7 +72,7 @@ public class ServiceCredentialService {
         }
         Record row = dsl.fetchOne("""
             SELECT id,client_id,secret_hash,instance_node_id,identity_node_id,app_node_id,
-                   app_revision,instance_revision,identity_revision,status,expires_at
+                   app_revision,instance_revision,identity_revision,status,expires_at,revision
             FROM fw_auth_client_credential WHERE client_id=? FOR SHARE
             """, clientId);
         if (row == null || !"ACTIVE".equals(row.get("status", String.class))) throw unauthorized();
@@ -95,7 +95,29 @@ public class ServiceCredentialService {
         return new ServiceCredentialDtos.CredentialPrincipal(
             row.get("id", UUID.class), clientId, current.appNodeId(), current.instanceNodeId(),
             current.identityNodeId(), current.appRevision(), current.instanceRevision(),
-            current.identityRevision());
+            current.identityRevision(), row.get("revision", Long.class));
+    }
+
+    @Transactional(readOnly = true)
+    public ServiceCredentialDtos.CredentialPrincipal validateTokenCredential(UUID credentialId) {
+        Record row = dsl.fetchOne("""
+            SELECT id,client_id,instance_node_id,identity_node_id,app_node_id,
+                   app_revision,instance_revision,identity_revision,status,expires_at,revision
+            FROM fw_auth_client_credential WHERE id=? FOR SHARE
+            """, credentialId);
+        if (row == null || !"ACTIVE".equals(row.get("status", String.class))) throw unauthorized();
+        OffsetDateTime expiresAt = row.get("expires_at", OffsetDateTime.class);
+        if (expiresAt != null && !expiresAt.isAfter(OffsetDateTime.now())) throw unauthorized();
+        AppPrincipalGuard.PrincipalSnapshot current = principalGuard.validate(
+            row.get("instance_node_id", UUID.class), row.get("identity_node_id", UUID.class));
+        if (!current.appNodeId().equals(row.get("app_node_id", UUID.class))
+            || current.appRevision() != row.get("app_revision", Long.class)
+            || current.instanceRevision() != row.get("instance_revision", Long.class)
+            || current.identityRevision() != row.get("identity_revision", Long.class)) throw unauthorized();
+        return new ServiceCredentialDtos.CredentialPrincipal(
+            row.get("id", UUID.class), row.get("client_id", String.class), current.appNodeId(),
+            current.instanceNodeId(), current.identityNodeId(), current.appRevision(),
+            current.instanceRevision(), current.identityRevision(), row.get("revision", Long.class));
     }
 
     @Transactional

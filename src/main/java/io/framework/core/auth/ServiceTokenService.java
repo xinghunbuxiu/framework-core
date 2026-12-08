@@ -1,0 +1,126 @@
+package io.framework.core.auth;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.core.gate.AuthenticatedContext;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.UUID;
+
+@Service
+public class ServiceTokenService {
+    private static final String ISSUER = "framework-core";
+    private static final long TTL_SECONDS = 300;
+    private final ServiceCredentialService credentials;
+    private final ObjectMapper mapper;
+    private final byte[] signingKey;
+    private final SecureRandom random = new SecureRandom();
+
+    public ServiceTokenService(ServiceCredentialService credentials, ObjectMapper mapper,
+        @Value("${framework.auth.service-token-signing-secret:}") String secret) {
+        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalStateException("framework.auth.service-token-signing-secret must contain at least 32 bytes");
+        }
+        this.credentials = credentials;
+        this.mapper = mapper;
+        this.signingKey = secret.getBytes(StandardCharsets.UTF_8);
+    }
+
+    public TokenIssue issue(String clientId, String clientSecret) {
+        ServiceCredentialDtos.CredentialPrincipal p = credentials.authenticate(clientId, clientSecret);
+        long now = Instant.now().getEpochSecond();
+        String jti = randomId();
+        var header = mapper.createObjectNode().put("alg", "HS256").put("typ", "JWT");
+        var claims = mapper.createObjectNode()
+            .put("iss", ISSUER)
+            .put("sub", p.identityNodeId().toString())
+            .put("app", p.appNodeId().toString())
+            .put("iid", p.instanceNodeId().toString())
+            .put("cid", p.credentialId().toString())
+            .put("client_id", p.clientId())
+            .put("cr", p.credentialRevision())
+            .put("ar", p.appRevision())
+            .put("ir", p.instanceRevision())
+            .put("sr", p.identityRevision())
+            .put("token_use", "service_access")
+            .put("iat", now)
+            .put("exp", now + TTL_SECONDS)
+            .put("jti", jti);
+        String unsigned = encode(header) + "." + encode(claims);
+        return new TokenIssue(unsigned + "." + sign(unsigned), "Bearer", TTL_SECONDS);
+    }
+
+    public AuthenticatedContext validate(String bearerToken) {
+        try {
+            String token = bearerToken.startsWith("Bearer ") ? bearerToken.substring(7) : bearerToken;
+            String[] parts = token.split("\\.", -1);
+            if (parts.length != 3) throw unauthorized();
+            JsonNode header = mapper.readTree(decode(parts[0]));
+            if (!"HS256".equals(header.path("alg").asText()) || !"JWT".equals(header.path("typ").asText())) throw unauthorized();
+            byte[] expected = sign((parts[0] + "." + parts[1])).getBytes(StandardCharsets.US_ASCII);
+            byte[] supplied = parts[2].getBytes(StandardCharsets.US_ASCII);
+            if (!MessageDigest.isEqual(expected, supplied)) throw unauthorized();
+            JsonNode c = mapper.readTree(decode(parts[1]));
+            long now = Instant.now().getEpochSecond();
+            if (!ISSUER.equals(c.path("iss").asText())
+                || !"service_access".equals(c.path("token_use").asText())
+                || c.path("iat").asLong(0) > now + 30
+                || c.path("exp").asLong(0) <= now
+                || c.path("jti").asText().isBlank()) throw unauthorized();
+
+            UUID credentialId = UUID.fromString(c.path("cid").asText());
+            ServiceCredentialDtos.CredentialPrincipal current = credentials.validateTokenCredential(credentialId);
+            if (!current.identityNodeId().equals(UUID.fromString(c.path("sub").asText()))
+                || !current.appNodeId().equals(UUID.fromString(c.path("app").asText()))
+                || !current.instanceNodeId().equals(UUID.fromString(c.path("iid").asText()))
+                || !current.clientId().equals(c.path("client_id").asText())
+                || current.credentialRevision() != c.path("cr").asLong(-1)
+                || current.appRevision() != c.path("ar").asLong(-1)
+                || current.instanceRevision() != c.path("ir").asLong(-1)
+                || current.identityRevision() != c.path("sr").asLong(-1)) throw unauthorized();
+
+            return new AuthenticatedContext(current.clientId(), current.identityNodeId(), null,
+                java.util.Map.of("appNodeId", current.appNodeId().toString(),
+                    "instanceNodeId", current.instanceNodeId().toString(),
+                    "credentialId", current.credentialId().toString(),
+                    "tokenId", c.path("jti").asText()));
+        } catch (ResponseStatusException e) {
+            throw e;
+        } catch (Exception e) {
+            throw unauthorized();
+        }
+    }
+
+    private String encode(JsonNode node) {
+        try { return Base64.getUrlEncoder().withoutPadding().encodeToString(mapper.writeValueAsBytes(node)); }
+        catch (Exception e) { throw new IllegalStateException("Cannot encode service token", e); }
+    }
+    private byte[] decode(String value) { return Base64.getUrlDecoder().decode(value); }
+    private String sign(String value) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(signingKey, "HmacSHA256"));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(mac.doFinal(value.getBytes(StandardCharsets.US_ASCII)));
+        } catch (Exception e) { throw new IllegalStateException("Cannot sign service token", e); }
+    }
+    private String randomId() {
+        byte[] bytes = new byte[18];
+        random.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+    private ResponseStatusException unauthorized() {
+        return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid or expired SERVICE access token");
+    }
+
+    public record TokenIssue(String accessToken, String tokenType, long expiresIn) {}
+}

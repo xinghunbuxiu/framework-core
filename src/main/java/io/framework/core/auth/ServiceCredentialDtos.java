@@ -12,7 +12,7 @@ public final class ServiceCredentialDtos {
 
     public record CredentialPrincipal(UUID credentialId, String clientId, UUID appNodeId,
                                       UUID instanceNodeId, UUID identityNodeId,
-                                      long appRevision, long instanceRevision, long identityRevision) {}
+                                      long appRevision, long instanceRevision, long identityRevision, long credentialRevision) {}
 
     public record CredentialView(UUID id, String clientId, UUID appNodeId, UUID instanceNodeId,
                                  UUID identityNodeId, String status, OffsetDateTime expiresAt,

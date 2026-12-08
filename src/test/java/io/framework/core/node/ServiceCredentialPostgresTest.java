@@ -32,6 +32,7 @@ class ServiceCredentialPostgresTest {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("framework.auth.service-token-signing-secret", () -> "test-only-signing-secret-at-least-32-bytes-long");
     }
 
     @Autowired NodeService nodes;
