@@ -35,6 +35,24 @@ public class PluginNodeProvisioningService {
     @Transactional
     public ProvisionedNode provision(String pluginId,
                                      PluginManifest.NodeContributionDescriptor contribution) {
+        return provisionInternal(pluginId, contribution);
+    }
+
+    @Transactional
+    public java.util.List<ProvisionedNode> provisionAll(
+        String pluginId, java.util.List<PluginManifest.NodeContributionDescriptor> contributions) {
+        if (contributions == null || contributions.isEmpty())
+            throw new IllegalArgumentException("At least one Node contribution is required");
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        for (var contribution : contributions) {
+            if (contribution == null || !keys.add(contribution.contributionKey()))
+                throw new IllegalArgumentException("Node contributions must have unique non-null keys");
+        }
+        return contributions.stream().map(contribution -> provisionInternal(pluginId, contribution)).toList();
+    }
+
+    private ProvisionedNode provisionInternal(String pluginId,
+                                               PluginManifest.NodeContributionDescriptor contribution) {
         validateIdentity(pluginId, contribution);
         String[] typeParts = contribution.nodeType().split("/", 2);
         String namespace = typeParts[0];
