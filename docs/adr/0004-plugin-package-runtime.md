@@ -63,7 +63,7 @@ The lifecycle is explicit:
 - DISABLED: entries are withdrawn; provider remains installed;
 - FAILED: validation or lifecycle operation failed and the package is not callable.
 
-Uninstall drains active invocations, unregisters Gate and Auth projections, stops the provider, closes its classloader, and only then removes the artifact. Upgrade is a staged replacement: validate the new artifact first, stop/drain the old version, atomically switch registrations, and retain a rollback artifact until the new version is healthy.
+Uninstall drains active invocations, unregisters Gate and Auth projections, stops the provider, closes its classloader, archives contributed Nodes, and releases their bindings. The durable installation record remains as an audit record. Content-addressed artifacts are immutable and are not deleted by uninstall; a future lifecycle-aware garbage collector may remove an artifact only after proving that no installation record or rollback reference requires it. Upgrade is a staged replacement: validate the new artifact first, stop/drain the old version, atomically switch registrations, and retain a rollback artifact until the new version is healthy.
 
 Partial registration must never expose a subset of a plugin's declared entries.
 
