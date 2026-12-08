@@ -202,6 +202,31 @@ class ServiceCredentialPostgresTest {
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
 
+
+    @Test
+    void serviceTokenIsInvalidatedWhenInstanceOwnerBecomesInactive() {
+        UUID ownerId = activeNode(PlatformBootstrap.APP_TYPE_ID, "Alternate Owner");
+        jdbc.update("UPDATE fw_node SET owner_node_id=? WHERE id=?", ownerId, instanceId);
+        var issued = credentials.create(instanceId, identityId, null);
+        var access = tokens.issue(issued.clientId(), issued.clientSecret());
+
+        jdbc.update("UPDATE fw_node SET status='DISABLED',revision=revision+1 WHERE id=?", ownerId);
+        assertThatThrownBy(() -> tokens.validate(access.accessToken()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void serviceTokenIsInvalidatedWhenInstanceParentBecomesInactive() {
+        UUID parentId = activeNode(PlatformBootstrap.APP_TYPE_ID, "Alternate Parent");
+        jdbc.update("UPDATE fw_node SET parent_node_id=? WHERE id=?", parentId, instanceId);
+        var issued = credentials.create(instanceId, identityId, null);
+        var access = tokens.issue(issued.clientId(), issued.clientSecret());
+
+        jdbc.update("UPDATE fw_node SET status='DISABLED',revision=revision+1 WHERE id=?", parentId);
+        assertThatThrownBy(() -> tokens.validate(access.accessToken()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
     private UUID activeNode(UUID typeId, String name) {
         var created = nodes.create(new NodeDtos.CreateRequest(typeId,
             PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, name, null));
