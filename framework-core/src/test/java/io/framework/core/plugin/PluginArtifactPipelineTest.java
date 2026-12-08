@@ -85,20 +85,68 @@ class PluginArtifactPipelineTest {
         }
     }
 
+    @Test
+    void scansDurablePluginSetInDependencyOrderForRestartRecovery() throws Exception {
+        Path source = Files.createDirectory(directory.resolve("dependency-source"));
+        Path baseJar = source.resolve("base.jar");
+        Path featureJar = source.resolve("feature.jar");
+        writeArtifact(baseJar, "org.example.base", "base.execute", List.of(),
+            "io.example.base.BaseProvider");
+        writeArtifact(featureJar, "org.example.feature", "feature.execute",
+            List.of(new PluginManifest.PluginDependency(
+                "org.example.base", "1.0.0", "2.0.0")),
+            "io.example.feature.FeatureProvider");
+        Files.writeString(source.resolve("base.jar.sha256"), sha256(baseJar));
+        Files.writeString(source.resolve("feature.jar.sha256"), sha256(featureJar));
+
+        var pipeline = new PluginArtifactPipeline(directory.resolve("dependency-staging"),
+            directory.resolve("dependency-store"), new ObjectMapper());
+        List<PluginArtifactPipeline.StoredPluginReference> references;
+        try (var scanned = pipeline.scan(source, "0.1.0-SNAPSHOT")) {
+            var stored = scanned.plugins().stream().map(scanned::persist).toList();
+            references = stored.stream().map(artifact ->
+                new PluginArtifactPipeline.StoredPluginReference(
+                    artifact.manifest().pluginId(), artifact.manifest().pluginVersion(),
+                    artifact.sha256(), artifact.sha256() + ".jar")).toList();
+        }
+
+        try (var recovered = pipeline.scanStoredArtifacts(
+            references.reversed(), "0.1.0-SNAPSHOT")) {
+            assertThat(recovered.plugins())
+                .extracting(artifact -> artifact.manifest().pluginId())
+                .containsExactly("org.example.base", "org.example.feature");
+            assertThat(recovered.plugins())
+                .allSatisfy(artifact -> assertThat(artifact.path()).startsWith(
+                    directory.resolve("dependency-store")));
+        }
+        try (var workspaces = Files.list(directory.resolve("dependency-store"))) {
+            assertThat(workspaces.filter(path -> path.getFileName().toString().startsWith(".recovery-")))
+                .isEmpty();
+        }
+    }
+
     private void writeArtifact(Path path) throws Exception {
+        writeArtifact(path, "io.example.alpha", "demo.alpha.run", List.of(),
+            "io.example.MissingProvider");
+    }
+
+    private void writeArtifact(Path path, String pluginId, String action,
+                               List<PluginManifest.PluginDependency> dependencies,
+                               String providerClass) throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         ObjectNode schema = mapper.createObjectNode().put("type", "object");
-        var entry = new NodeManifest.Entry("demo.alpha.run", NodeManifest.Exposure.EXTERNAL,
+        var entry = new NodeManifest.Entry(action, NodeManifest.Exposure.EXTERNAL,
             NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
             NodeManifest.Requirement.NOT_REQUIRED, schema, schema);
         var contribution = new PluginManifest.NodeContributionDescriptor("resource",
             "APP.example/RESOURCE", List.of(entry));
-        PluginManifest manifest = new PluginManifest(1, "io.example.alpha", "1.0.0",
-            new PluginManifest.ApiVersionRange("0.1.0-SNAPSHOT", "1.0.0"), List.of(), List.of(contribution));
+        PluginManifest manifest = new PluginManifest(1, pluginId, "1.0.0",
+            new PluginManifest.ApiVersionRange("0.1.0-SNAPSHOT", "1.0.0"),
+            dependencies, List.of(contribution));
         try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(path))) {
             add(jar, PluginScanner.MANIFEST_ENTRY, mapper.writeValueAsBytes(manifest));
             add(jar, PluginScanner.PROVIDER_ENTRY,
-                "io.example.MissingProvider\n".getBytes(StandardCharsets.UTF_8));
+                (providerClass + "\n").getBytes(StandardCharsets.UTF_8));
         }
     }
 
