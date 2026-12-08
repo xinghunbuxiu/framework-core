@@ -23,24 +23,33 @@ import java.util.Set;
 
 public final class PluginProviderLoader {
     public LoadedPlugin load(PluginArtifact artifact, PluginContext context) {
+        return load(artifact, context, null);
+    }
+
+    LoadedPlugin load(PluginArtifact artifact, PluginContext context,
+                      PluginArtifactStager.StagedPluginSet.Lease artifactLease) {
         if (artifact == null) throw new IllegalArgumentException("Plugin artifact is required");
         if (context == null) throw new IllegalArgumentException("Plugin context is required");
 
-        verifyArtifactIntegrity(artifact);
-        URLClassLoader classLoader = createClassLoader(artifact);
+        URLClassLoader classLoader = null;
+        try {
+            verifyArtifactIntegrity(artifact);
+            classLoader = createClassLoader(artifact);
         try {
             FrameworkPluginProvider provider = findProvider(artifact, classLoader);
             validateProviderIdentity(artifact, provider, classLoader);
             Map<String, NodeContribution> contributions = collectContributions(artifact, provider, context);
             validateContributions(artifact.manifest(), contributions);
-            return new LoadedPlugin(classLoader, provider, contributions);
+            return new LoadedPlugin(classLoader, provider, contributions, artifactLease);
         } catch (PluginLoadException e) {
-            closeAfterFailure(classLoader, e);
+            if (classLoader != null) closeAfterFailure(classLoader, e);
+            releaseAfterFailure(artifactLease, e);
             throw e;
         } catch (RuntimeException | LinkageError | ServiceConfigurationError e) {
             PluginLoadException failure = new PluginLoadException(
                 "Cannot load plugin provider for " + artifact.manifest().pluginId(), e);
-            closeAfterFailure(classLoader, failure);
+            if (classLoader != null) closeAfterFailure(classLoader, failure);
+            releaseAfterFailure(artifactLease, failure);
             throw failure;
         }
     }
@@ -133,6 +142,11 @@ public final class PluginProviderLoader {
                 throw new PluginLoadException("Provider handlers do not match declared actions for contribution: "
                     + declaration.getKey());
         }
+    }
+
+    private void releaseAfterFailure(PluginArtifactStager.StagedPluginSet.Lease lease, RuntimeException failure) {
+        if (lease == null) return;
+        try { lease.close(); } catch (RuntimeException releaseFailure) { failure.addSuppressed(releaseFailure); }
     }
 
     private void closeAfterFailure(URLClassLoader classLoader, RuntimeException failure) {
