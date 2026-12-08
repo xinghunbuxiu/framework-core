@@ -170,6 +170,19 @@ class PluginRuntimeCoordinatorPostgresTest {
         assertThat(authPolicies.find(ACTION)).isNotNull();
         assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("ACTIVE");
 
+        coordinator.shutdown();
+        assertThat(gate.find(ACTION)).isNull();
+        assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject(
+            "SELECT status FROM fw_node WHERE id=?", String.class, nodeIds.get(0)))
+            .isEqualTo("ACTIVE");
+
+        var restarted = coordinator.recoverActiveInstallations(
+            pipeline, "0.1.0-SNAPSHOT", ignored -> context());
+        assertThat(restarted.failures()).isEmpty();
+        assertThat(restarted.recovered()).hasSize(1);
+        assertThat(gate.find(ACTION)).isNotNull();
+
         assertThat(coordinator.disable(PLUGIN_ID)).isTrue();
         assertThat(coordinator.uninstall(PLUGIN_ID)).isTrue();
         assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("UNINSTALLING");
