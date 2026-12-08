@@ -40,11 +40,9 @@ class PluginArtifactPipelineTest {
             assertThat(stagedArtifact).exists();
             assertThat(scanned.plugins().get(0).sha256()).isEqualTo(sha256(stagedArtifact));
         }
-        assertThatThrownBy(() -> {
-            try (var children = Files.list(directory.resolve("staging"))) {
-                assertThat(children).isEmpty();
-            }
-        }).doesNotThrowAnyException();
+        try (var children = Files.list(directory.resolve("staging"))) {
+            assertThat(children).isEmpty();
+        }
     }
 
     @Test
