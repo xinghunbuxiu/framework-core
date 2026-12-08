@@ -103,6 +103,22 @@ class PluginRuntimeCoordinatorPostgresTest {
             assertThat(gate.find(ACTION)).isNotNull();
             assertThat(authPolicies.find(ACTION)).isNotNull();
             assertThat(gate.find(ACTION).nodeId()).isEqualTo(result.nodeIds().get(0));
+
+            assertThat(coordinator.disable(PLUGIN_ID)).isTrue();
+            assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("DISABLED");
+            assertThat(jdbc.queryForObject(
+                "SELECT status FROM fw_node WHERE id=?", String.class, result.nodeIds().get(0)))
+                .isEqualTo("DISABLED");
+            assertThat(gate.find(ACTION)).isNull();
+
+            assertThat(coordinator.uninstall(PLUGIN_ID)).isTrue();
+            assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("UNINSTALLING");
+            assertThat(jdbc.queryForObject(
+                "SELECT status FROM fw_node WHERE id=?", String.class, result.nodeIds().get(0)))
+                .isEqualTo("ARCHIVED");
+            assertThat(jdbc.queryForObject(
+                "SELECT status FROM fw_plugin_node_binding WHERE plugin_id=?",
+                String.class, PLUGIN_ID)).isEqualTo("RELEASED");
         }
     }
 
