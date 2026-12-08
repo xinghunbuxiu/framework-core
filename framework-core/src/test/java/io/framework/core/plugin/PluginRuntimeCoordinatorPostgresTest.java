@@ -64,6 +64,8 @@ class PluginRuntimeCoordinatorPostgresTest {
     @Autowired PluginRuntimeCoordinator coordinator;
     @Autowired PluginInstallationService installations;
     @Autowired NodeTypeService nodeTypes;
+    @Autowired PluginNodeProvisioningService provisioning;
+    @Autowired PluginNodeLifecycleService nodeLifecycle;
     @Autowired GateRegistry gate;
     @Autowired AuthPolicyRegistry authPolicies;
     @Autowired JdbcTemplate jdbc;
@@ -120,6 +122,42 @@ class PluginRuntimeCoordinatorPostgresTest {
                 "SELECT status FROM fw_plugin_node_binding WHERE plugin_id=?",
                 String.class, PLUGIN_ID)).isEqualTo("RELEASED");
         }
+    }
+
+    @Test
+    void recoversActiveRuntimeByRescanningTheDurableArtifact() throws Exception {
+        Path source = Files.createDirectory(directory.resolve("recovery-source"));
+        Path jar = buildPluginJar(source);
+        String digest = sha256(jar);
+        Files.writeString(source.resolve("coordinator.jar.sha256"), digest, StandardCharsets.US_ASCII);
+
+        var pipeline = new PluginArtifactPipeline(directory.resolve("recovery-staging"),
+            directory.resolve("recovery-store"), mapper);
+        PluginArtifact stored;
+        List<java.util.UUID> nodeIds;
+        try (var scanned = pipeline.scan(source, "0.1.0-SNAPSHOT")) {
+            stored = scanned.persist(scanned.plugins().get(0));
+            var installation = installations.registerStaged(
+                PLUGIN_ID, "1.0.0", digest, digest + ".jar");
+            var provisioned = provisioning.provisionAll(PLUGIN_ID, stored.manifest().nodeContributions());
+            nodeIds = provisioned.stream().map(PluginNodeProvisioningService.ProvisionedNode::nodeId).toList();
+            installation = installations.transition(PLUGIN_ID, "PROVISIONED", installation.revision());
+            installation = installations.transition(PLUGIN_ID, "STARTED", installation.revision());
+            nodeLifecycle.activatePending(PLUGIN_ID, nodeIds);
+            installations.transition(PLUGIN_ID, "ACTIVE", installation.revision());
+        }
+
+        var recovered = coordinator.recoverActive(
+            PLUGIN_ID, pipeline, "0.1.0-SNAPSHOT", context());
+
+        assertThat(recovered.nodeIds()).containsExactlyElementsOf(nodeIds);
+        assertThat(gate.find(ACTION)).isNotNull();
+        assertThat(authPolicies.find(ACTION)).isNotNull();
+        assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("ACTIVE");
+
+        assertThat(coordinator.disable(PLUGIN_ID)).isTrue();
+        assertThat(coordinator.uninstall(PLUGIN_ID)).isTrue();
+        assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("UNINSTALLING");
     }
 
     private PluginContext context() {
