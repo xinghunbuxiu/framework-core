@@ -42,6 +42,67 @@ public class PluginNodeLifecycleService {
      * Archives all Nodes owned by a plugin and releases their stable bindings.
      * No Node row is deleted; the installation audit record remains untouched.
      */
+    /**
+     * Idempotently ensures the complete bound Node set is disabled.
+     * ACTIVE Nodes are transitioned; already DISABLED Nodes remain unchanged.
+     */
+    @Transactional
+    public void ensureDisabled(String pluginId, Collection<UUID> requestedNodeIds) {
+        validateRequestedSet(pluginId, requestedNodeIds);
+        List<Record> boundNodes = lockBoundNodes(pluginId);
+        assertCompleteSet(requestedNodeIds, boundNodes);
+        for (Record node : boundNodes) {
+            String status = node.get("status", String.class);
+            if (!Set.of("ACTIVE", "DISABLED").contains(status))
+                throw new PluginNodeLifecycleConflictException(
+                    "Plugin Node must be ACTIVE or DISABLED but is " + status);
+        }
+        for (Record node : boundNodes) {
+            if (!"ACTIVE".equals(node.get("status", String.class))) continue;
+            UUID nodeId = node.get("id", UUID.class);
+            long revision = node.get("revision", Long.class);
+            int updated = dsl.execute("""
+                UPDATE fw_node SET status='DISABLED', revision=revision+1,
+                    updated_at=CURRENT_TIMESTAMP
+                WHERE id=? AND status='ACTIVE' AND revision=?
+                """, nodeId, revision);
+            if (updated != 1)
+                throw new PluginNodeLifecycleConflictException(
+                    "Plugin Node lifecycle changed concurrently: " + nodeId);
+        }
+    }
+
+    private void validateRequestedSet(String pluginId, Collection<UUID> requestedNodeIds) {
+        if (pluginId == null || pluginId.isBlank())
+            throw new IllegalArgumentException("pluginId is required");
+        if (requestedNodeIds == null || requestedNodeIds.isEmpty()
+            || requestedNodeIds.stream().anyMatch(java.util.Objects::isNull))
+            throw new IllegalArgumentException("A non-empty Node ID set is required");
+        if (new HashSet<>(requestedNodeIds).size() != requestedNodeIds.size())
+            throw new IllegalArgumentException("Duplicate Node IDs are not allowed");
+    }
+
+    private List<Record> lockBoundNodes(String pluginId) {
+        return dsl.fetch("""
+            SELECT n.id, n.status, n.revision
+            FROM fw_plugin_node_binding b
+            JOIN fw_node n ON n.id=b.node_id
+            WHERE b.plugin_id=? AND b.status='BOUND'
+            ORDER BY n.id
+            FOR UPDATE OF n
+            """, pluginId);
+    }
+
+    private void assertCompleteSet(Collection<UUID> requestedNodeIds, List<Record> boundNodes) {
+        Set<UUID> requested = new HashSet<>(requestedNodeIds);
+        Set<UUID> boundIds = boundNodes.stream()
+            .map(row -> row.get("id", UUID.class))
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        if (!boundIds.equals(requested))
+            throw new PluginNodeLifecycleConflictException(
+                "Requested Node set does not match the plugin's complete bound Node set");
+    }
+
     @Transactional
     public void archiveBoundNodes(String pluginId) {
         if (pluginId == null || pluginId.isBlank())
