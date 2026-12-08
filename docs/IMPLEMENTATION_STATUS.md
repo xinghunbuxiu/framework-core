@@ -48,8 +48,11 @@ Status meanings: DONE means implementation and required tests are present and CI
 
 | Capability | Status | Evidence / remaining work |
 |---|---|---|
+| Maven multi-module reactor | DONE | Root aggregator builds framework-api and framework-core |
+| Framework API artifact | DONE | NodeManifest, NodeHandler, AuthenticatedContext and initial PluginProvider SPI; no Spring/persistence dependencies |
+|---|---|---|
 | Node as logical unit, separate from deployment | DONE | Architecture baseline |
-| Plugin package architecture | PARTIAL | ADR-0004 accepted; API module, JSON schema and artifact implementation remain |
+| Plugin package architecture | PARTIAL | ADR-0004 accepted and initial API/SPI module exists; JSON schema and artifact implementation remain |
 | Plugin scanner/discovery | NOT STARTED | Implement metadata-only scan and validation; no code execution during scanning |
 | Plugin install/enable/disable/upgrade/rollback/uninstall | NOT STARTED | Lifecycle and atomicity design |
 | Plugin runtime isolation | PARTIAL | First-party in-process classloader model accepted; loader, lifecycle and isolation tests remain |

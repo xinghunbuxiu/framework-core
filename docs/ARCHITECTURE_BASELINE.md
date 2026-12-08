@@ -9,6 +9,9 @@ Development branch: main only
 Framework Core is a platform foundation for independently developed Apps. It owns Node identity and structure, capability declaration, Gate dispatch, Framework authentication, and Framework-level authorization. It does not own an App's business workflows or business RBAC.
 
 Technology baseline:
+- Maven reactor modules: framework-api and framework-core
+- framework-api is a plain-Java public SPI/contract artifact with no Spring or persistence dependency
+- framework-core is the runnable application and depends on framework-api
 - Java 17
 - Spring Boot 3.3.5
 - PostgreSQL 16
@@ -47,6 +50,8 @@ Manifest annotations and explicit manifest files are possible declaration source
 ## 4. Plugin boundary and runtime
 
 A Plugin is a versioned delivery unit and may contribute multiple Nodes. Node IDs are runtime identities and are never hardcoded into plugin artifacts. Plugin metadata declares contribution keys, NodeTypes, entries, schemas, authentication, and authorization requirements; the runtime binds these declarations to installed Node records.
+
+The stable framework-api artifact owns NodeManifest, NodeHandler, AuthenticatedContext, and the initial plugin provider SPI. Plugins compile against this API artifact and never against framework-core implementation packages.
 
 The Plugin Scanner is a dedicated discovery component. It reads package metadata, validates package identity, versions, dependencies, and API compatibility, and returns descriptors. It does not instantiate plugin code, register Gate entries, evaluate permissions, or implement business logic. Installation and uninstallation trigger a rescan; the Plugin Runtime Coordinator handles loading, draining, registration, and unloading.
 

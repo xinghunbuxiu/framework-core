@@ -27,7 +27,8 @@ Application startup idempotently creates the reserved SYS/PLATFORM NodeType and 
 Set DATABASE_URL, DATABASE_USERNAME, and DATABASE_PASSWORD, then run:
 
 ```bash
-mvn -pl framework-core -am spring-boot:run
+mvn -pl framework-core -am install
+mvn -pl framework-core spring-boot:run
 ```
 
 Run unit and PostgreSQL integration tests from the repository root:
