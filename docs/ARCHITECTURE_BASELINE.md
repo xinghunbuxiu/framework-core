@@ -70,8 +70,8 @@ Auth is the single Framework security entry and service. It handles:
 - integration with Host-managed developer/platform-administrator identity and permissions.
 
 Identity domains remain distinct:
-- APP Client identifies an application/deployment caller.
-- SERVICE identifies a machine/service principal.
+- APP Client ID/Secret is a Credential used to authenticate an APP caller; it is not an identity principal.
+- SERVICE Identity is the machine/service principal. A successful Client Credential authentication establishes the bound SERVICE Identity.
 - HUMAN identifies a person.
 - PLATFORM OPERATOR identifies a Host-managed developer or administrator.
 
@@ -83,14 +83,15 @@ Auth does not own an App's business RBAC. An App remains responsible for its own
 
 For an externally callable entry:
 
-1. App/MCP caller submits the common invocation envelope and Client credential.
-2. Gate checks that the entry exists and resolves its registered target.
-3. Auth authenticates the Client/Service principal.
-4. If the manifest requires Human authentication, Auth validates the human credential/token.
-5. If the manifest requires Framework authorization, Auth evaluates the declared policy using verified principals and trusted context.
-6. Framework dispatches to the target Node.
-7. Node executes its own business logic and returns its declared output.
-8. The runtime records trace/correlation information without turning each execution step into a Node.
+1. An APP caller exchanges its Client ID/Secret at `POST /auth/service/token` for a short-lived SERVICE access token.
+2. The caller submits the common invocation envelope with the SERVICE Bearer token.
+3. Gate checks that the entry exists and resolves its registered target.
+4. Auth validates the token signature and checks the current Credential, APP, Instance, SERVICE Identity, revisions, and SYS relation chain online.
+5. If the manifest requires Human authentication, Auth validates the human credential/token.
+6. If the manifest requires Framework authorization, Auth evaluates the declared policy using verified principals and trusted context.
+7. Framework dispatches to the target Node.
+8. Node executes its own business logic and returns its declared output.
+9. The runtime records trace/correlation information without turning each execution step into a Node.
 
 Login is a special entry in the same pipeline: Client authentication is required; a pre-existing Human access token is not required. Auth then validates the submitted Human login credential and issues the Human token pair.
 
@@ -104,6 +105,9 @@ Unregistered entries are denied by default. A client-supplied Node ID, user ID, 
 - Human sessions use short-lived Access Tokens and rotating Refresh Tokens.
 - Refresh-token reuse/replay revokes the affected token family.
 - Service credentials and Human refresh sessions have separate lifecycles.
+- SERVICE access tokens are HS256 JWTs with a five-minute lifetime. The signing key is supplied by `FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET` and must be at least 32 bytes; there is no production default key.
+- SERVICE token claims include SERVICE Identity (`sub`), APP (`app`), APP Instance (`iid`), Credential (`cid`), all relevant revisions, issuer, token-use, issue/expiry times, and a unique token ID.
+- Every SERVICE token validation checks the persisted Credential state/revision and revalidates the current APP / Instance / SERVICE Identity relation chain. Suspension, rotation, revocation, expiry, node revision changes, or relation invalidation therefore invalidate existing tokens immediately.
 - Token claims identify the principal(s); authorization is evaluated against current status/policy, not inferred solely from caller-supplied fields.
 
 ## 8. Data-model policy
@@ -135,3 +139,18 @@ Login is complete only when automated integration tests demonstrate:
 12. database migrations and the full CI test suite pass.
 
 No feature is considered complete merely because a table, DTO, or controller exists.
+
+
+## 10. Current implementation boundary
+
+Implemented and covered by PostgreSQL integration tests:
+- SERVICE Client Credential creation, authentication, rotation, suspension, resumption, revocation, and expiry.
+- SERVICE access-token issuance at `POST /auth/service/token`.
+- HS256 signature verification and online validation against current Credential and Node/relation state.
+- Gate's initial security adapter accepts a validated SERVICE token. Entries requiring HUMAN authentication or APP authorization remain denied until those Auth policies are implemented.
+
+Not yet implemented:
+- HUMAN Identity login, Access/Refresh Token lifecycle, refresh replay detection.
+- Manifest-to-Auth policy registration as an independent registry.
+- A public HTTP Gate invocation endpoint and extraction of the Bearer token from the HTTP Authorization header.
+- Full Owner/Parent invariant validation in the APP principal guard.

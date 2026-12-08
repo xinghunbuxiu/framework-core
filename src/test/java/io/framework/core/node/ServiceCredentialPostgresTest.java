@@ -181,6 +181,27 @@ class ServiceCredentialPostgresTest {
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
 
+
+    @Test
+    void serviceAccessTokenIsInvalidatedWhenSystemRelationIsRevoked() {
+        var issued = credentials.create(instanceId, identityId, null);
+        var access = tokens.issue(issued.clientId(), issued.clientSecret());
+        var relation = relations.list(instanceId, identityId,
+            "SYS.INSTANCE_USES_IDENTITY", "ACTIVE", 0, 10).items().get(0);
+        relations.revoke(relation.id(), relation.revision());
+        assertThatThrownBy(() -> tokens.validate(access.accessToken()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void serviceAccessTokenIsInvalidatedWhenPrincipalRevisionChanges() {
+        var issued = credentials.create(instanceId, identityId, null);
+        var access = tokens.issue(issued.clientId(), issued.clientSecret());
+        jdbc.update("UPDATE fw_node SET revision=revision+1 WHERE id=?", appId);
+        assertThatThrownBy(() -> tokens.validate(access.accessToken()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
     private UUID activeNode(UUID typeId, String name) {
         var created = nodes.create(new NodeDtos.CreateRequest(typeId,
             PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, name, null));
