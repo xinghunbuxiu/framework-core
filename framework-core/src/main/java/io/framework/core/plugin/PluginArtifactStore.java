@@ -99,6 +99,8 @@ public final class PluginArtifactStore {
         String digest = artifactKey.substring(0, 64);
         Path artifact = root.resolve(artifactKey);
         try {
+            if (Files.isSymbolicLink(root) || !Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS))
+                throw new PluginLoadException("Artifact store root must be a regular directory");
             verifyStoredFile(artifact, digest);
             return new StoredArtifact(artifactKey, artifact, Files.size(artifact), digest);
         } catch (IOException e) {
