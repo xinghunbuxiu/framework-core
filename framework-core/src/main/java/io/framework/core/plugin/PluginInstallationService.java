@@ -105,6 +105,21 @@ public class PluginInstallationService {
         return map(row);
     }
 
+    @Transactional(readOnly = true)
+    public java.util.List<Installation> findByStatus(String status) {
+        if (status == null || !Set.of(
+            "STAGED", "PROVISIONED", "STARTED", "ACTIVE", "DISABLING",
+            "DISABLED", "UNINSTALLING", "FAILED").contains(status))
+            throw new IllegalArgumentException("Unknown plugin installation status");
+        return dsl.fetch("""
+            SELECT plugin_id, plugin_version, artifact_sha256, artifact_key,
+                   status, failure_code, revision, installed_at, updated_at
+            FROM fw_plugin_installation
+            WHERE status=?
+            ORDER BY plugin_id
+            """, status).map(this::map);
+    }
+
     private Installation findRequiredForUpdate(String pluginId) {
         var row = dsl.fetchOne("""
             SELECT plugin_id, plugin_version, artifact_sha256, artifact_key,
