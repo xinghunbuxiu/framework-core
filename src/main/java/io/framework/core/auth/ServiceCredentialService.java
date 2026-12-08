@@ -98,7 +98,7 @@ public class ServiceCredentialService {
             current.identityRevision(), row.get("revision", Long.class));
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public ServiceCredentialDtos.CredentialPrincipal validateTokenCredential(UUID credentialId) {
         Record row = dsl.fetchOne("""
             SELECT id,client_id,instance_node_id,identity_node_id,app_node_id,
