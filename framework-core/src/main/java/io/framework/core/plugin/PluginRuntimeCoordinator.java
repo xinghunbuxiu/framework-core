@@ -5,6 +5,7 @@ import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
 import io.framework.core.gate.GateRegistry;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -20,8 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Service
 public class PluginRuntimeCoordinator {
-    private static final Duration FAILURE_DRAIN_TIMEOUT = Duration.ofSeconds(30);
-
+    private final Duration failureDrainTimeout;
     private final PluginInstallationService installations;
     private final PluginNodeProvisioningService provisioning;
     private final PluginNodeLifecycleService nodeLifecycle;
@@ -32,7 +32,12 @@ public class PluginRuntimeCoordinator {
     public PluginRuntimeCoordinator(PluginInstallationService installations,
                                     PluginNodeProvisioningService provisioning,
                                     PluginNodeLifecycleService nodeLifecycle,
-                                    GateRegistry gate) {
+                                    GateRegistry gate,
+                                    @Value("${framework.plugin.runtime.failure-drain-timeout:PT30S}")
+                                    Duration failureDrainTimeout) {
+        if (failureDrainTimeout == null || failureDrainTimeout.isNegative())
+            throw new IllegalArgumentException("Plugin failure drain timeout must be non-negative");
+        this.failureDrainTimeout = failureDrainTimeout;
         this.installations = installations;
         this.provisioning = provisioning;
         this.nodeLifecycle = nodeLifecycle;
@@ -140,7 +145,7 @@ public class PluginRuntimeCoordinator {
         if (gatePublished && drained) {
             for (UUID nodeId : nodeIds) {
                 try {
-                    if (!gate.awaitDrained(nodeId, FAILURE_DRAIN_TIMEOUT)) drained = false;
+                    if (!gate.awaitDrained(nodeId, failureDrainTimeout)) drained = false;
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     originalFailure.addSuppressed(interrupted);
