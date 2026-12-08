@@ -233,6 +233,40 @@ class GateRegistryTest {
         assertThat(runtime.findPolicy("demo.shared")).isNull();
     }
 
+    @Test
+    void unregistersEveryPluginNodeContributionInOneBatchAndDrainsThem() throws Exception {
+        GateRuntimeRegistry runtime = new GateRuntimeRegistry();
+        GateRegistry registry = new GateRegistry(runtime);
+        UUID firstNode = UUID.randomUUID();
+        UUID secondNode = UUID.randomUUID();
+        registry.registerBatch(java.util.List.of(
+            new GateRegistry.NodeRegistration(
+                new NodeManifest("1", firstNode, "APP.DEMO", java.util.List.of(entry("demo.batch.one"))),
+                Map.of("demo.batch.one", (input, context) -> input)),
+            new GateRegistry.NodeRegistration(
+                new NodeManifest("1", secondNode, "APP.DEMO", java.util.List.of(entry("demo.batch.two"))),
+                Map.of("demo.batch.two", (input, context) -> input))
+        ));
+        var firstLease = registry.acquire("demo.batch.one");
+        var secondLease = registry.acquire("demo.batch.two");
+
+        registry.unregisterBatch(java.util.List.of(firstNode, secondNode));
+
+        assertThat(registry.acquire("demo.batch.one")).isNull();
+        assertThat(registry.acquire("demo.batch.two")).isNull();
+        assertThat(registry.find("demo.batch.one")).isNull();
+        assertThat(registry.find("demo.batch.two")).isNull();
+        assertThat(runtime.findPolicy("demo.batch.one")).isNull();
+        assertThat(runtime.findPolicy("demo.batch.two")).isNull();
+        assertThat(registry.awaitDrained(firstNode, Duration.ZERO)).isFalse();
+        assertThat(registry.awaitDrained(secondNode, Duration.ZERO)).isFalse();
+
+        firstLease.close();
+        secondLease.close();
+        assertThat(registry.awaitDrained(firstNode, Duration.ofMillis(10))).isTrue();
+        assertThat(registry.awaitDrained(secondNode, Duration.ofMillis(10))).isTrue();
+    }
+
     private NodeManifest.Entry entry(String action) throws Exception {
         return new NodeManifest.Entry(action, NodeManifest.Exposure.EXTERNAL,
             NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
