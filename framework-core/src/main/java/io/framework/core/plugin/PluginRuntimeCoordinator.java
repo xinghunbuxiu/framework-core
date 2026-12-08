@@ -448,6 +448,76 @@ public class PluginRuntimeCoordinator {
         }
     }
 
+    /**
+     * Gracefully releases in-process plugin runtimes during application shutdown.
+     * ACTIVE installation and Node records remain ACTIVE so the next process can
+     * recover them from their verified durable artifacts.
+     */
+    @jakarta.annotation.PreDestroy
+    public synchronized void shutdown() {
+        RuntimeException failure = null;
+        for (var entry : List.copyOf(activeRuntimes.entrySet())) {
+            String pluginId = entry.getKey();
+            RuntimeHandle handle = entry.getValue();
+            try {
+                gate.unregisterBatch(handle.nodeIds());
+            } catch (RuntimeException revokeFailure) {
+                failure = appendFailure(failure, "Cannot revoke plugin Gate entries: " + pluginId, revokeFailure);
+                continue;
+            }
+            if (!awaitAllDrained(handle.nodeIds())) {
+                failure = appendFailure(failure, "Plugin invocations did not drain before shutdown: " + pluginId,
+                    new IllegalStateException("Invocation drain timeout or interruption"));
+                continue;
+            }
+            try {
+                handle.loaded().close();
+            } catch (RuntimeException closeFailure) {
+                failure = appendFailure(failure, "Cannot close plugin runtime: " + pluginId, closeFailure);
+            } finally {
+                activeRuntimes.remove(pluginId, handle);
+            }
+        }
+
+        for (var entry : List.copyOf(pendingCleanup.entrySet())) {
+            String pluginId = entry.getKey();
+            RuntimeHandle handle = entry.getValue();
+            try {
+                gate.unregisterBatch(handle.nodeIds());
+            } catch (RuntimeException revokeFailure) {
+                failure = appendFailure(failure, "Cannot revoke pending plugin Gate entries: " + pluginId,
+                    revokeFailure);
+                continue;
+            }
+            if (!awaitAllDrained(handle.nodeIds())) {
+                failure = appendFailure(failure, "Pending plugin invocations did not drain before shutdown: " + pluginId,
+                    new IllegalStateException("Invocation drain timeout or interruption"));
+                continue;
+            }
+            try {
+                nodeLifecycle.ensureDisabled(pluginId, handle.nodeIds());
+                handle.loaded().close();
+                if (handle.operation() == CleanupOperation.DISABLE) {
+                    var current = installations.findRequired(pluginId);
+                    installations.transition(pluginId, "DISABLED", current.revision());
+                }
+            } catch (RuntimeException cleanupFailure) {
+                failure = appendFailure(failure, "Cannot finish pending plugin cleanup: " + pluginId,
+                    cleanupFailure);
+            } finally {
+                pendingCleanup.remove(pluginId, handle);
+            }
+        }
+        if (failure != null) throw failure;
+    }
+
+    private RuntimeException appendFailure(RuntimeException aggregate, String message, RuntimeException cause) {
+        RuntimeException next = new IllegalStateException(message, cause);
+        if (aggregate == null) return next;
+        aggregate.addSuppressed(next);
+        return aggregate;
+    }
+
     public record InstallationResult(String pluginId, String pluginVersion,
                                       String artifactSha256, List<UUID> nodeIds,
                                       long installationRevision) {}
