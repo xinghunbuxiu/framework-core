@@ -32,11 +32,10 @@ public class AppPrincipalGuard {
             FROM fw_node n
             JOIN fw_node_type t ON t.id=n.type_id
             WHERE n.id IN (
-                SELECT source_node_id FROM fw_node_relation
-                WHERE relation_type='SYS.INSTANCE_OF_APP' AND target_node_id=?
-                UNION
                 SELECT target_node_id FROM fw_node_relation
                 WHERE relation_type='SYS.INSTANCE_OF_APP' AND source_node_id=?
+                UNION
+                SELECT ?::uuid
                 UNION
                 SELECT ?::uuid
             )
