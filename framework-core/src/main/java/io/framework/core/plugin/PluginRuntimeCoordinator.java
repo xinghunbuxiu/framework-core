@@ -233,6 +233,35 @@ public class PluginRuntimeCoordinator {
     }
 
     /**
+     * Recovers every durable ACTIVE installation after the host has initialized
+     * its plugin service registry and can create per-plugin contexts.
+     */
+    public synchronized RecoveryReport recoverActiveInstallations(
+        PluginArtifactPipeline pipeline, String frameworkApiVersion,
+        PluginContextFactory contextFactory
+    ) {
+        if (pipeline == null || frameworkApiVersion == null || frameworkApiVersion.isBlank()
+            || contextFactory == null)
+            throw new IllegalArgumentException("Pipeline, API version and context factory are required");
+        List<InstallationResult> recovered = new ArrayList<>();
+        List<RecoveryFailure> failures = new ArrayList<>();
+        for (var installation : installations.findByStatus("ACTIVE")) {
+            try {
+                PluginContext context = contextFactory.create(installation.pluginId());
+                if (context == null)
+                    throw new IllegalStateException("Plugin context factory returned null");
+                recovered.add(recoverActive(
+                    installation.pluginId(), pipeline, frameworkApiVersion, context));
+            } catch (RuntimeException | LinkageError failure) {
+                failCurrentInstallation(installation.pluginId(), "PLUGIN_RECOVERY_FAILED", failure);
+                failures.add(new RecoveryFailure(
+                    installation.pluginId(), failure.getClass().getSimpleName()));
+            }
+        }
+        return new RecoveryReport(List.copyOf(recovered), List.copyOf(failures));
+    }
+
+    /**
      * Disables an active plugin. A false result means calls are still draining;
      * the runtime handle remains retained and retryPendingCleanup must be called.
      */
@@ -389,6 +418,11 @@ public class PluginRuntimeCoordinator {
     public record InstallationResult(String pluginId, String pluginVersion,
                                       String artifactSha256, List<UUID> nodeIds,
                                       long installationRevision) {}
+
+    public record RecoveryFailure(String pluginId, String failureType) {}
+
+    public record RecoveryReport(List<InstallationResult> recovered,
+                                 List<RecoveryFailure> failures) {}
 
     private enum CleanupOperation { FAILED_INSTALL, DISABLE }
 
