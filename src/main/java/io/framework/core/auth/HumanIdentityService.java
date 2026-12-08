@@ -69,7 +69,7 @@ public class HumanIdentityService {
         }
         Record row = dsl.fetchOne("""
             SELECT c.id,c.human_identity_node_id,c.password_hash,c.status,c.revision,
-                   c.failed_attempts,c.locked_until,n.status AS identity_status
+                   c.failed_attempts,c.locked_until,n.status AS identity_status,n.revision AS identity_revision
             FROM fw_auth_human_credential c
             JOIN fw_node n ON n.id=c.human_identity_node_id
             WHERE c.credential_type='PASSWORD' AND c.normalized_identifier=?
@@ -103,7 +103,8 @@ public class HumanIdentityService {
             """, row.get("id", UUID.class));
         return new HumanCredentialDtos.HumanPrincipal(
             row.get("human_identity_node_id", UUID.class),
-            row.get("id", UUID.class), row.get("revision", Long.class));
+            row.get("id", UUID.class), row.get("revision", Long.class),
+            row.get("identity_revision", Long.class));
     }
 
     @Transactional

@@ -2,6 +2,7 @@ package io.framework.core.node;
 
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.auth.HumanIdentityService;
+import io.framework.core.auth.HumanTokenService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +36,7 @@ class HumanIdentityPostgresTest {
     @Autowired NodeService nodes;
     @Autowired PlatformBootstrap bootstrap;
     @Autowired HumanIdentityService humans;
+    @Autowired HumanTokenService humanTokens;
     @Autowired JdbcTemplate jdbc;
 
     @BeforeEach
