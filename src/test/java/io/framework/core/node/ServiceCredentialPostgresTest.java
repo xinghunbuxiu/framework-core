@@ -264,7 +264,9 @@ class ServiceCredentialPostgresTest {
             mockMvc.perform(post("/gate/invoke")
                     .header("Authorization", "Bearer " + access.accessToken())
                     .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
-                    .content("{\\"action\\":\\"test.service.echo\\",\\"input\\":{\\"payload\\":\\"hello\\"}}"))
+                    .content("""
+                        {"action":"test.service.echo","input":{"payload":"hello"}}
+                        """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.serviceIdentity").value(identityId.toString()));
 
