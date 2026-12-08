@@ -57,83 +57,154 @@ public final class PluginArtifactPipeline {
     }
 
     /**
-     * Re-scans a durable content-addressed artifact before loading it after a
-     * process restart. Provider classes are not trusted from database metadata.
+     * Scans all durable plugin artifacts as one dependency graph before recovery.
+     * This preserves dependency validation and topological load order.
      */
-    public LoadedStoredPlugin loadStoredArtifact(String artifactKey, String expectedPluginId,
-                                                  String expectedPluginVersion,
-                                                  String frameworkApiVersion, PluginContext context) {
+    public StoredScannedPluginSet scanStoredArtifacts(
+        List<StoredPluginReference> references, String frameworkApiVersion) {
         if (artifactStoreRoot == null)
             throw new IllegalStateException("Stored-artifact recovery requires a configured artifact store root");
-        if (expectedPluginId == null || expectedPluginId.isBlank()
-            || expectedPluginVersion == null || expectedPluginVersion.isBlank()
-            || frameworkApiVersion == null || frameworkApiVersion.isBlank()
-            || context == null)
-            throw new IllegalArgumentException("Plugin identity, API version and context are required");
+        if (references == null || references.isEmpty()
+            || frameworkApiVersion == null || frameworkApiVersion.isBlank())
+            throw new IllegalArgumentException("Stored plugin references and framework API version are required");
 
-        PluginArtifactStore.StoredArtifact stored = artifactStore.verify(artifactKey);
+        java.util.Map<String, StoredPluginReference> expected = new java.util.LinkedHashMap<>();
+        java.util.Map<String, PluginArtifactStore.StoredArtifact> storedByDigest = new java.util.HashMap<>();
+        for (StoredPluginReference reference : references) {
+            if (reference == null || reference.pluginId() == null || reference.pluginId().isBlank()
+                || reference.pluginVersion() == null || reference.pluginVersion().isBlank()
+                || reference.artifactSha256() == null
+                || !reference.artifactSha256().matches("[0-9a-f]{64}")
+                || !reference.artifactKey().equals(reference.artifactSha256() + ".jar"))
+                throw new IllegalArgumentException("Invalid durable plugin installation reference");
+            if (expected.putIfAbsent(reference.pluginId(), reference) != null)
+                throw new IllegalArgumentException("Duplicate durable plugin ID");
+            var stored = artifactStore.verify(reference.artifactKey());
+            if (!stored.sha256().equals(reference.artifactSha256()))
+                throw new PluginLoadException("Stored artifact digest differs from installation metadata");
+            storedByDigest.put(stored.sha256(), stored);
+        }
+
         Path recoverySource = null;
-        LoadedPlugin loaded = null;
-        RuntimeException runtimeFailure = null;
-        LinkageError linkageFailure = null;
+        ScannedPluginSet scanned = null;
         try {
             recoverySource = Files.createTempDirectory(artifactStoreRoot, ".recovery-");
-            Path sourceJar = recoverySource.resolve("recovery.jar");
-            Files.copy(stored.path(), sourceJar, StandardCopyOption.COPY_ATTRIBUTES);
-            Files.writeString(recoverySource.resolve("recovery.jar.sha256"),
-                stored.sha256(), StandardCharsets.US_ASCII);
-
-            try (ScannedPluginSet scanned = scan(recoverySource, frameworkApiVersion)) {
-                if (scanned.plugins().size() != 1)
-                    throw new PluginLoadException("A stored plugin artifact must scan to exactly one plugin");
-                PluginArtifact discovered = scanned.plugins().get(0);
-                if (!expectedPluginId.equals(discovered.manifest().pluginId())
-                    || !expectedPluginVersion.equals(discovered.manifest().pluginVersion())
-                    || !stored.sha256().equals(discovered.sha256()))
-                    throw new PluginLoadException("Stored artifact identity does not match installation metadata");
-
-                PluginArtifact durable = new PluginArtifact(stored.path(), stored.sha256(),
-                    discovered.manifest(), discovered.providerClass());
-                loaded = scanned.loadStored(durable, context);
-                return new LoadedStoredPlugin(durable, loaded);
+            int index = 0;
+            for (var stored : storedByDigest.values()) {
+                String fileName = "plugin-" + index++ + ".jar";
+                Files.copy(stored.path(), recoverySource.resolve(fileName), StandardCopyOption.COPY_ATTRIBUTES);
+                Files.writeString(recoverySource.resolve(fileName + ".sha256"),
+                    stored.sha256(), StandardCharsets.US_ASCII);
             }
-        } catch (RuntimeException failure) {
-            runtimeFailure = failure;
-            throw failure;
-        } catch (LinkageError failure) {
-            linkageFailure = failure;
-            throw failure;
-        } catch (IOException failure) {
-            PluginLoadException wrapped = new PluginLoadException(
-                "Cannot prepare stored plugin artifact for recovery", failure);
-            runtimeFailure = wrapped;
-            throw wrapped;
-        } finally {
-            if (recoverySource != null) {
-                try {
-                    List<Path> recoveryFiles;
-                    try (var paths = Files.list(recoverySource)) {
-                        recoveryFiles = paths.toList();
-                    }
-                    for (Path path : recoveryFiles) Files.deleteIfExists(path);
-                    Files.deleteIfExists(recoverySource);
-                } catch (IOException cleanupFailure) {
-                    PluginLoadException wrapped = new PluginLoadException(
-                        "Cannot clean stored-artifact recovery workspace", cleanupFailure);
-                    if (loaded != null) {
-                        try { loaded.close(); } catch (RuntimeException closeFailure) {
-                            wrapped.addSuppressed(closeFailure);
-                        }
-                    }
-                    if (runtimeFailure != null) runtimeFailure.addSuppressed(wrapped);
-                    else if (linkageFailure != null) linkageFailure.addSuppressed(wrapped);
-                    else throw wrapped;
+            scanned = scan(recoverySource, frameworkApiVersion);
+            if (scanned.plugins().size() != expected.size())
+                throw new PluginLoadException("Durable artifact set does not match active installation records");
+
+            java.util.Map<String, PluginArtifact> durableByPluginId = new java.util.LinkedHashMap<>();
+            for (PluginArtifact discovered : scanned.plugins()) {
+                StoredPluginReference reference = expected.get(discovered.manifest().pluginId());
+                if (reference == null
+                    || !reference.pluginVersion().equals(discovered.manifest().pluginVersion())
+                    || !reference.artifactSha256().equals(discovered.sha256()))
+                    throw new PluginLoadException(
+                        "Scanned durable artifact does not match its installation record");
+                PluginArtifactStore.StoredArtifact stored = storedByDigest.get(discovered.sha256());
+                durableByPluginId.put(discovered.manifest().pluginId(),
+                    new PluginArtifact(stored.path(), stored.sha256(),
+                        discovered.manifest(), discovered.providerClass()));
+            }
+            if (!durableByPluginId.keySet().equals(expected.keySet()))
+                throw new PluginLoadException("Not every active installation has a verified stored artifact");
+
+            return new StoredScannedPluginSet(scanned,
+                scanned.plugins().stream()
+                    .map(plugin -> durableByPluginId.get(plugin.manifest().pluginId()))
+                    .toList(),
+                recoverySource);
+        } catch (RuntimeException | LinkageError failure) {
+            if (scanned != null) {
+                try { scanned.close(); } catch (RuntimeException closeFailure) {
+                    failure.addSuppressed(closeFailure);
                 }
             }
+            cleanupRecoverySource(recoverySource, failure);
+            throw failure;
         }
     }
 
-    public record LoadedStoredPlugin(PluginArtifact artifact, LoadedPlugin loaded) {}
+    private void cleanupRecoverySource(Path source, Throwable failure) {
+        if (source == null) return;
+        try {
+            List<Path> paths;
+            try (var stream = Files.walk(source)) {
+                paths = stream.sorted(java.util.Comparator.reverseOrder()).toList();
+            }
+            for (Path path : paths) {
+                path.toFile().setWritable(true, true);
+                Files.deleteIfExists(path);
+            }
+        } catch (IOException cleanupFailure) {
+            failure.addSuppressed(cleanupFailure);
+        }
+    }
+
+    public record StoredPluginReference(String pluginId, String pluginVersion,
+                                        String artifactSha256, String artifactKey) {}
+
+    public static final class StoredScannedPluginSet implements AutoCloseable {
+        private final ScannedPluginSet scanned;
+        private final List<PluginArtifact> plugins;
+        private final Path recoverySource;
+        private boolean closed;
+
+        private StoredScannedPluginSet(ScannedPluginSet scanned, List<PluginArtifact> plugins,
+                                       Path recoverySource) {
+            this.scanned = scanned;
+            this.plugins = List.copyOf(plugins);
+            this.recoverySource = recoverySource;
+        }
+
+        public synchronized List<PluginArtifact> plugins() {
+            ensureOpen();
+            return plugins;
+        }
+
+        public synchronized LoadedPlugin load(String pluginId, PluginContext context) {
+            ensureOpen();
+            PluginArtifact artifact = plugins.stream()
+                .filter(candidate -> candidate.manifest().pluginId().equals(pluginId))
+                .findFirst().orElseThrow(() ->
+                    new PluginLoadException("Plugin is not part of this verified recovery scan: " + pluginId));
+            return scanned.loadStored(artifact, context);
+        }
+
+        private void ensureOpen() {
+            if (closed) throw new IllegalStateException("Stored plugin scan is closed");
+        }
+
+        @Override
+        public synchronized void close() {
+            if (closed) return;
+            RuntimeException failure = null;
+            try { scanned.close(); } catch (RuntimeException closeFailure) { failure = closeFailure; }
+            try {
+                List<Path> paths;
+                try (var stream = Files.walk(recoverySource)) {
+                    paths = stream.sorted(java.util.Comparator.reverseOrder()).toList();
+                }
+                for (Path path : paths) {
+                    path.toFile().setWritable(true, true);
+                    Files.deleteIfExists(path);
+                }
+            } catch (IOException cleanupFailure) {
+                if (failure == null) failure = new PluginLoadException(
+                    "Cannot clean durable recovery workspace", cleanupFailure);
+                else failure.addSuppressed(cleanupFailure);
+            }
+            closed = true;
+            if (failure != null) throw failure;
+        }
+    }
 
     public static final class ScannedPluginSet implements AutoCloseable {
         private final PluginArtifactStager.StagedPluginSet staged;
