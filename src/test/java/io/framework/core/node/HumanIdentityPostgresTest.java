@@ -93,6 +93,8 @@ class HumanIdentityPostgresTest {
         var issued = humanTokens.issue(principal);
         assertThat(issued.tokenType()).isEqualTo("Bearer");
         assertThat(issued.expiresIn()).isEqualTo(300);
+        assertThat(issued.refreshToken()).isNotBlank();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM fw_auth_human_refresh_token WHERE session_id=?", Integer.class, issued.sessionId())).isEqualTo(1);
 
         var context = humanTokens.validate(issued.accessToken());
         assertThat(context.humanNodeId()).isEqualTo(created.humanIdentityNodeId());

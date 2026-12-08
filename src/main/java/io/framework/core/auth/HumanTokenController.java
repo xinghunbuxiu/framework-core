@@ -20,6 +20,11 @@ public class HumanTokenController {
         return tokens.issue(identities.authenticatePassword(request.identifier(), request.password()));
     }
 
+    @PostMapping("/refresh")
+    public HumanTokenService.TokenIssue refresh(@Valid @RequestBody RefreshRequest request) {
+        return tokens.refresh(request.refreshToken());
+    }
+
     @PostMapping("/logout")
     public void logout(@RequestHeader(value = "Authorization", required = false) String authorization) {
         if (authorization == null || !authorization.startsWith("Bearer ")) {
@@ -31,4 +36,5 @@ public class HumanTokenController {
     }
 
     public record LoginRequest(@NotBlank String identifier, @NotBlank String password) {}
+    public record RefreshRequest(@NotBlank String refreshToken) {}
 }

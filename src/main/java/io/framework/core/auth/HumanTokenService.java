@@ -23,22 +23,35 @@ public class HumanTokenService {
     private static final String ISSUER = "framework-core";
     private static final long TTL_SECONDS = 300;
     private final HumanSessionService sessions;
+    private final HumanRefreshTokenService refreshTokens;
     private final ObjectMapper mapper;
     private final byte[] signingKey;
     private final SecureRandom random = new SecureRandom();
 
-    public HumanTokenService(HumanSessionService sessions, ObjectMapper mapper,
-        @Value("${framework.auth.service-token-signing-secret:}") String secret) {
+    public HumanTokenService(HumanSessionService sessions, HumanRefreshTokenService refreshTokens,
+        ObjectMapper mapper, @Value("${framework.auth.service-token-signing-secret:}") String secret) {
         if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
             throw new IllegalStateException("Framework token signing secret must contain at least 32 bytes");
         }
         this.sessions = sessions;
+        this.refreshTokens = refreshTokens;
         this.mapper = mapper;
         this.signingKey = secret.getBytes(StandardCharsets.UTF_8);
     }
 
     public TokenIssue issue(HumanCredentialDtos.HumanPrincipal principal) {
         UUID sessionId = sessions.create(principal);
+        String refreshToken = refreshTokens.issue(sessionId);
+        return issueAccess(principal, sessionId, refreshToken);
+    }
+
+    public TokenIssue refresh(String refreshToken) {
+        HumanRefreshTokenService.Rotation rotation = refreshTokens.rotate(refreshToken);
+        return issueAccess(rotation.principal(), rotation.sessionId(), rotation.refreshToken());
+    }
+
+    private TokenIssue issueAccess(HumanCredentialDtos.HumanPrincipal principal, UUID sessionId,
+        String refreshToken) {
         long now = Instant.now().getEpochSecond();
         var header = mapper.createObjectNode().put("alg", "HS256").put("typ", "JWT");
         var claims = mapper.createObjectNode()
@@ -53,7 +66,7 @@ public class HumanTokenService {
             .put("exp", now + TTL_SECONDS)
             .put("jti", randomId());
         String unsigned = encode(header) + "." + encode(claims);
-        return new TokenIssue(unsigned + "." + sign(unsigned), "Bearer", TTL_SECONDS, sessionId);
+        return new TokenIssue(unsigned + "." + sign(unsigned), "Bearer", TTL_SECONDS, sessionId, refreshToken);
     }
 
     public AuthenticatedContext validate(String bearerToken) {
@@ -93,8 +106,11 @@ public class HumanTokenService {
     }
 
     public void revokeSession(String sessionId) {
-        try { sessions.revoke(UUID.fromString(sessionId)); }
-        catch (IllegalArgumentException e) { throw unauthorized(); }
+        try {
+            UUID id = UUID.fromString(sessionId);
+            refreshTokens.revokeFamily(id);
+            sessions.revoke(id);
+        } catch (IllegalArgumentException e) { throw unauthorized(); }
     }
 
     private String encode(JsonNode node) {
@@ -119,5 +135,6 @@ public class HumanTokenService {
         return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid or expired HUMAN access token");
     }
 
-    public record TokenIssue(String accessToken, String tokenType, long expiresIn, UUID sessionId) {}
+    public record TokenIssue(String accessToken, String tokenType, long expiresIn, UUID sessionId,
+        String refreshToken) {}
 }

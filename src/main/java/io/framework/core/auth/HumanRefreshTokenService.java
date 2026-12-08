@@ -1,0 +1,122 @@
+package io.framework.core.auth;
+
+import org.jooq.DSLContext;
+import org.jooq.Record;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.UUID;
+
+@Service
+public class HumanRefreshTokenService {
+    private final DSLContext dsl;
+    private final HumanSessionService sessions;
+    private final SecureRandom random = new SecureRandom();
+
+    public HumanRefreshTokenService(DSLContext dsl, HumanSessionService sessions) {
+        this.dsl = dsl;
+        this.sessions = sessions;
+    }
+
+    @Transactional
+    public String issue(UUID sessionId) {
+        String raw = generateToken();
+        int inserted = dsl.execute("""
+            INSERT INTO fw_auth_human_refresh_token(id,session_id,token_hash,expires_at)
+            SELECT ?,s.id,?,s.expires_at
+            FROM fw_auth_human_session s
+            WHERE s.id=? AND s.status='ACTIVE' AND s.expires_at>CURRENT_TIMESTAMP
+            """, UUID.randomUUID(), hash(raw), sessionId);
+        if (inserted != 1) throw unauthorized();
+        return raw;
+    }
+
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    public Rotation rotate(String presentedToken) {
+        if (presentedToken == null || presentedToken.isBlank()) throw unauthorized();
+        Record row = dsl.fetchOne("""
+            SELECT id,session_id,status,expires_at
+            FROM fw_auth_human_refresh_token
+            WHERE token_hash=?
+            FOR UPDATE
+            """, hash(presentedToken));
+        if (row == null) throw unauthorized();
+
+        UUID tokenId = row.get("id", UUID.class);
+        UUID sessionId = row.get("session_id", UUID.class);
+        String status = row.get("status", String.class);
+        if ("ROTATED".equals(status)) {
+            revokeFamily(sessionId);
+            throw unauthorized();
+        }
+        if (!"ACTIVE".equals(status)
+            || !Boolean.TRUE.equals(dsl.fetchValue(
+                "SELECT (?::timestamptz > CURRENT_TIMESTAMP)", Boolean.class,
+                row.get("expires_at", java.time.OffsetDateTime.class)))) {
+            throw unauthorized();
+        }
+
+        HumanCredentialDtos.HumanPrincipal principal = sessions.validate(sessionId);
+        String replacement = generateToken();
+        UUID replacementId = UUID.randomUUID();
+        int updated = dsl.execute("""
+            UPDATE fw_auth_human_refresh_token
+            SET status='ROTATED',consumed_at=CURRENT_TIMESTAMP,replaced_by_id=?
+            WHERE id=? AND status='ACTIVE'
+            """, replacementId, tokenId);
+        if (updated != 1) {
+            revokeFamily(sessionId);
+            throw unauthorized();
+        }
+        int inserted = dsl.execute("""
+            INSERT INTO fw_auth_human_refresh_token(id,session_id,token_hash,expires_at)
+            SELECT ?,s.id,?,s.expires_at
+            FROM fw_auth_human_session s
+            WHERE s.id=? AND s.status='ACTIVE' AND s.expires_at>CURRENT_TIMESTAMP
+            """, replacementId, hash(replacement), sessionId);
+        if (inserted != 1) throw unauthorized();
+        return new Rotation(sessionId, principal, replacement);
+    }
+
+    @Transactional
+    public void revokeFamily(UUID sessionId) {
+        dsl.execute("""
+            UPDATE fw_auth_human_session
+            SET status='REVOKED',revoked_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
+            WHERE id=? AND status='ACTIVE'
+            """, sessionId);
+        dsl.execute("""
+            UPDATE fw_auth_human_refresh_token
+            SET status='REVOKED'
+            WHERE session_id=? AND status='ACTIVE'
+            """, sessionId);
+    }
+
+    private String generateToken() {
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private String hash(String token) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                .digest(token.getBytes(StandardCharsets.US_ASCII));
+            return java.util.HexFormat.of().formatHex(digest);
+        } catch (Exception e) {
+            throw new IllegalStateException("Cannot hash HUMAN refresh token", e);
+        }
+    }
+
+    private ResponseStatusException unauthorized() {
+        return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid or expired HUMAN refresh token");
+    }
+
+    public record Rotation(UUID sessionId, HumanCredentialDtos.HumanPrincipal principal, String refreshToken) {}
+}
