@@ -158,7 +158,7 @@ public class PluginRuntimeCoordinator {
         if (handle.operation() == CleanupOperation.UNINSTALL) {
             nodeLifecycle.archiveBoundNodes(pluginId);
         } else {
-            nodeLifecycle.disableActive(pluginId, handle.nodeIds());
+            nodeLifecycle.ensureDisabled(pluginId, handle.nodeIds());
         }
 
         try {
