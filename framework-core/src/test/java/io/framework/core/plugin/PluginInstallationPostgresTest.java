@@ -64,6 +64,21 @@ class PluginInstallationPostgresTest {
     }
 
     @Test
+    void activeInstallationMustPassThroughDisablingBeforeDisabled() {
+        var staged = installations.registerStaged(PLUGIN_ID, VERSION, SHA256, ARTIFACT_KEY);
+        var provisioned = installations.transition(PLUGIN_ID, "PROVISIONED", staged.revision());
+        var started = installations.transition(PLUGIN_ID, "STARTED", provisioned.revision());
+        var active = installations.transition(PLUGIN_ID, "ACTIVE", started.revision());
+
+        assertThatThrownBy(() -> installations.transition(PLUGIN_ID, "DISABLED", active.revision()))
+            .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class);
+
+        var disabling = installations.transition(PLUGIN_ID, "DISABLING", active.revision());
+        var disabled = installations.transition(PLUGIN_ID, "DISABLED", disabling.revision());
+        assertThat(disabled.status()).isEqualTo("DISABLED");
+    }
+
+    @Test
     void illegalTransitionDoesNotChangePersistentState() {
         var staged = installations.registerStaged(PLUGIN_ID, VERSION, SHA256, ARTIFACT_KEY);
 
