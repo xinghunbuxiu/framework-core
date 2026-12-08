@@ -69,19 +69,17 @@ public class PluginRuntimeCoordinator {
             installation = installations.registerStaged(pluginId, manifest.pluginVersion(),
                 storedArtifact.sha256(), storedArtifact.sha256() + ".jar");
 
+            List<PluginNodeProvisioningService.ProvisionedNode> provisionedNodes =
+                provisioning.provisionAll(pluginId, manifest.nodeContributions());
             Map<String, UUID> provisionedIds = new java.util.LinkedHashMap<>();
-            for (var descriptor : manifest.nodeContributions()) {
-                var provisioned = provisioning.provision(pluginId, descriptor);
+            for (var provisioned : provisionedNodes) {
                 if (!"PENDING".equals(provisioned.status()))
                     throw new PluginInstallationService.PluginInstallationConflictException(
                         "New installation requires PENDING contributed Nodes; "
-                            + descriptor.contributionKey() + " is " + provisioned.status());
-                provisionedIds.put(descriptor.contributionKey(), provisioned.nodeId());
+                            + provisioned.contributionKey() + " is " + provisioned.status());
+                provisionedIds.put(provisioned.contributionKey(), provisioned.nodeId());
                 nodeIds.add(provisioned.nodeId());
             }
-            if (nodeIds.isEmpty())
-                throw new PluginInstallationService.PluginInstallationConflictException(
-                    "Plugin manifest must contribute at least one Node");
 
             installation = installations.transition(pluginId, "PROVISIONED", installation.revision());
 
