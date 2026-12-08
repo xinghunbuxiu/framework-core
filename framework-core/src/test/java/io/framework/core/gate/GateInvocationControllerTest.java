@@ -1,5 +1,6 @@
 package io.framework.core.gate;
 
+import io.framework.api.node.NodeHandler;
 import io.framework.api.node.NodeManifest;
 import io.framework.api.security.AuthenticatedContext;
 
@@ -13,15 +14,16 @@ class GateInvocationControllerTest {
     @Test
     void forwardsAuthorizationHeaderSeparatelyFromBusinessInput() throws Exception {
         var mapper = new ObjectMapper();
-        var registry = new GateRegistry();
+        var runtime = new GateRuntimeRegistry();
+        var registry = new GateRegistry(runtime);
         var nodeId = UUID.randomUUID();
         var schema = mapper.createObjectNode().put("type", "object");
         var entry = new NodeManifest.Entry("demo.echo", NodeManifest.Exposure.EXTERNAL,
             NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
             NodeManifest.Requirement.NOT_REQUIRED, schema, schema);
-        registry.register(new NodeManifest("1", nodeId, "APP.DEMO", java.util.List.of(entry)),
-            Map.of("demo.echo", (input, context) -> mapper.createObjectNode()
-                .put("tokenSeen", context.clientId() != null)));
+        Map<String, NodeHandler> handlers = Map.of("demo.echo", (input, context) -> mapper.createObjectNode()
+            .put("tokenSeen", context.clientId() != null));
+        registry.register(new NodeManifest("1", nodeId, "APP.DEMO", java.util.List.of(entry)), handlers);
         var dispatcher = new GateDispatcher(registry, (declaration, request) -> {
             assertThat(request.accessToken()).isEqualTo("Bearer signed-token");
             assertThat(request.input().has("clientSecret")).isFalse();
