@@ -85,6 +85,10 @@ public class GateRegistry {
         runtime.unregister(nodeId);
     }
 
+    public synchronized void unregisterBatch(java.util.List<UUID> nodeIds) {
+        runtime.unregisterBatch(nodeIds);
+    }
+
     public RegisteredEntry find(String action) {
         return runtime.findEntry(action);
     }
