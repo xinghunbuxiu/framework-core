@@ -15,6 +15,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
@@ -59,9 +60,20 @@ class PluginProviderLoaderTest {
     }
 
     @Test
+    void rejectsArtifactModifiedAfterScanning() throws Exception {
+        Path artifactPath = buildPluginJar();
+        PluginArtifact scanned = artifact(artifactPath, List.of(ACTION));
+        Files.writeString(artifactPath, "modified after scan", StandardCharsets.UTF_8);
+
+        assertThatThrownBy(() -> new PluginProviderLoader().load(scanned, context()))
+            .isInstanceOf(PluginLoadException.class)
+            .hasMessageContaining("changed after scanning");
+    }
+
+    @Test
     void rejectsProviderClassNameThatDiffersFromScannedMetadata() throws Exception {
         Path artifactPath = buildPluginJar();
-        PluginArtifact artifact = new PluginArtifact(artifactPath, "not-used",
+        PluginArtifact artifact = new PluginArtifact(artifactPath, sha256(artifactPath),
             manifest(List.of(ACTION)), "io.test.plugin.OtherProvider");
 
         assertThatThrownBy(() -> new PluginProviderLoader().load(artifact, context()))
@@ -77,7 +89,15 @@ class PluginProviderLoaderTest {
     }
 
     private PluginArtifact artifact(Path path, List<String> actions) {
-        return new PluginArtifact(path, "not-used", manifest(actions), PROVIDER_CLASS);
+        return new PluginArtifact(path, sha256(path), manifest(actions), PROVIDER_CLASS);
+    }
+
+    private String sha256(Path path) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path)));
+        } catch (Exception e) {
+            throw new IllegalStateException("Cannot hash test artifact", e);
+        }
     }
 
     private PluginManifest manifest(List<String> actions) {

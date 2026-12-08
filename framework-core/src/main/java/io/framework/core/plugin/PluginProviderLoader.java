@@ -5,6 +5,12 @@ import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.plugin.PluginManifest;
 import java.net.URL;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.net.URLClassLoader;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -20,6 +26,7 @@ public final class PluginProviderLoader {
         if (artifact == null) throw new IllegalArgumentException("Plugin artifact is required");
         if (context == null) throw new IllegalArgumentException("Plugin context is required");
 
+        verifyArtifactIntegrity(artifact);
         URLClassLoader classLoader = createClassLoader(artifact);
         try {
             FrameworkPluginProvider provider = findProvider(artifact, classLoader);
@@ -35,6 +42,29 @@ public final class PluginProviderLoader {
                 "Cannot load plugin provider for " + artifact.manifest().pluginId(), e);
             closeAfterFailure(classLoader, failure);
             throw failure;
+        }
+    }
+
+    private void verifyArtifactIntegrity(PluginArtifact artifact) {
+        if (artifact.path() == null || !Files.isRegularFile(artifact.path()))
+            throw new PluginLoadException("Plugin artifact is not a regular file");
+        if (artifact.sha256() == null || !artifact.sha256().matches("[0-9a-f]{64}"))
+            throw new PluginLoadException("Scanned plugin SHA-256 is invalid");
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            try (InputStream input = Files.newInputStream(artifact.path())) {
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = input.read(buffer)) != -1) digest.update(buffer, 0, read);
+            }
+            String actual = HexFormat.of().formatHex(digest.digest());
+            if (!MessageDigest.isEqual(
+                artifact.sha256().getBytes(java.nio.charset.StandardCharsets.US_ASCII),
+                actual.getBytes(java.nio.charset.StandardCharsets.US_ASCII))) {
+                throw new PluginLoadException("Plugin artifact changed after scanning");
+            }
+        } catch (IOException | NoSuchAlgorithmException e) {
+            throw new PluginLoadException("Cannot verify plugin artifact integrity", e);
         }
     }
 
