@@ -153,6 +153,12 @@ class PluginRuntimeCoordinatorPostgresTest {
             installations.transition(PLUGIN_ID, "ACTIVE", installation.revision());
         }
 
+        var unavailableContext = coordinator.recoverActiveInstallations(
+            pipeline, "0.1.0-SNAPSHOT",
+            ignored -> { throw new IllegalStateException("service registry is not ready"); });
+        assertThat(unavailableContext.failures()).hasSize(1);
+        assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("ACTIVE");
+
         var report = coordinator.recoverActiveInstallations(
             pipeline, "0.1.0-SNAPSHOT", ignored -> context());
 
