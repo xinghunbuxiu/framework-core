@@ -82,20 +82,27 @@ Scanning and class loading occur only at startup or explicit plugin lifecycle ch
 ## Implementation status
 
 Implemented:
-- Maven reactor with framework-api and framework-core modules.
-- Public API records and provider SPI in framework-api.
-- PluginManifest DTO and Draft 2020-12 JSON Schema.
-- Metadata-only PluginScanner that reads plugin.json and ServiceLoader metadata without loading classes.
-- SHA-256 sidecar verification, API/version/dependency checks, duplicate action rejection, and dependency ordering.
-- Scanner tests cover valid packages, checksum mismatch, API incompatibility, missing dependencies, ordering, duplicate actions, missing provider metadata, and empty directories.
-- PluginProviderLoader creates a dedicated classloader, loads exactly the declared ServiceLoader provider, checks provider identity, and verifies runtime contribution keys and handler actions against the scanned Manifest.
-- Provider-loader tests cover isolated class loading, successful contribution matching, provider metadata mismatch, and undeclared handler rejection.
+
+- Maven reactor with independently consumable `framework-api` and runnable `framework-core` modules.
+- Public API DTOs and provider SPI isolated from Spring, jOOQ, and persistence implementation.
+- Versioned PluginManifest DTO and JSON Schema.
+- Metadata-only scanner with SHA-256 sidecar verification, API/version/dependency checks, duplicate contribution/action rejection, and dependency ordering.
+- Immutable staging, content-addressed artifact storage, staged-artifact leases, and re-verification before provider loading.
+- Dedicated provider classloaders, exact ServiceLoader/provider identity checks, and runtime contribution/handler validation against the scanned Manifest.
+- Durable installation lifecycle with revision-guarded transitions and stable failure codes.
+- Stable plugin contribution-to-Node bindings and atomic multi-Node lifecycle transitions.
+- Atomic batch publication and withdrawal of Gate entries and Auth policy projections.
+- Invocation leases and draining before provider stop or classloader close.
+- Runtime coordinator for install, recovery, disable, uninstall, compensation, and graceful application shutdown.
+- Startup recovery from verified durable artifacts in dependency order. Recovery is explicitly enabled with `FRAMEWORK_PLUGIN_ENABLED=true`, persistent staging/artifact-store paths, an exact framework API version, and a host-provided `PluginContextFactory`. Recovery failure aborts application startup rather than exposing a partial plugin set.
+- PostgreSQL integration tests for install, disable, archive-on-uninstall, durable recovery, and restart recovery; CI runs the complete Maven test suite.
 
 Not implemented yet:
-- Scanner startup/install/uninstall trigger integration.
-- Plugin installer and durable installation state.
-- Plugin Runtime Coordinator, Node provisioning, Gate/Auth atomic registration, invocation draining, and unload lifecycle.
-- Artifact signature verification and independent plugin publishing.
+
+- Artifact publisher authentication and signature verification. SHA-256 is integrity verification only and must not be treated as publisher identity.
+- A concrete host service registry and deployment-specific `PluginContextFactory`; this is an explicit host integration point, not a permissive default context.
+- Upgrade/rollback orchestration and lifecycle-aware garbage collection for unreferenced content-addressed artifacts.
+- Out-of-process execution for untrusted or third-party plugins.
 
 ## Consequences
 
