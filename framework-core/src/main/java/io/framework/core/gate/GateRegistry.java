@@ -38,18 +38,42 @@ public class GateRegistry {
         this.runtime = runtime;
     }
 
+    public record NodeRegistration(NodeManifest manifest, Map<String, NodeHandler> handlers) {
+        public NodeRegistration {
+            Objects.requireNonNull(manifest, "manifest");
+            handlers = Map.copyOf(Objects.requireNonNull(handlers, "handlers"));
+        }
+    }
+
     public synchronized void register(NodeManifest manifest, Map<String, NodeHandler> handlers) {
-        validateManifest(manifest, handlers);
+        registerBatch(java.util.List.of(new NodeRegistration(manifest, handlers)));
+    }
+
+    /** Validates all contributed Nodes before publishing any action to Gate or Auth. */
+    public synchronized void registerBatch(java.util.List<NodeRegistration> registrations) {
+        if (registrations == null || registrations.isEmpty())
+            throw new IllegalArgumentException("At least one Node registration is required");
+        Map<UUID, java.util.List<String>> nodeActions = new HashMap<>();
         Map<String, RegisteredEntry> entries = new HashMap<>();
         Map<String, AuthPolicyRegistry.Policy> policies = new HashMap<>();
-        for (NodeManifest.Entry entry : manifest.entries()) {
-            entries.put(entry.action(), new RegisteredEntry(
-                manifest.nodeId(), manifest.nodeType(), entry, handlers.get(entry.action())));
-            policies.put(entry.action(), new AuthPolicyRegistry.Policy(manifest.nodeId(),
-                entry.clientAuthentication(), entry.humanAuthentication(), entry.authorization()));
+        for (NodeRegistration registration : registrations) {
+            NodeManifest manifest = registration.manifest();
+            validateManifest(manifest, registration.handlers());
+            if (nodeActions.containsKey(manifest.nodeId()))
+                throw new IllegalArgumentException("Duplicate Node ID in registration batch");
+            java.util.List<String> actions = manifest.entries().stream().map(NodeManifest.Entry::action).toList();
+            nodeActions.put(manifest.nodeId(), actions);
+            for (NodeManifest.Entry entry : manifest.entries()) {
+                RegisteredEntry registered = new RegisteredEntry(
+                    manifest.nodeId(), manifest.nodeType(), entry, registration.handlers().get(entry.action()));
+                AuthPolicyRegistry.Policy policy = new AuthPolicyRegistry.Policy(manifest.nodeId(),
+                    entry.clientAuthentication(), entry.humanAuthentication(), entry.authorization());
+                if (entries.putIfAbsent(entry.action(), registered) != null
+                    || policies.putIfAbsent(entry.action(), policy) != null)
+                    throw new IllegalArgumentException("Duplicate action across plugin Node contributions: " + entry.action());
+            }
         }
-        runtime.publish(manifest.nodeId(),
-            manifest.entries().stream().map(NodeManifest.Entry::action).toList(), entries, policies);
+        runtime.publishBatch(nodeActions, entries, policies);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
