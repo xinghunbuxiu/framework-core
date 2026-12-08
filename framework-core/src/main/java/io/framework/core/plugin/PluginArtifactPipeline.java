@@ -57,7 +57,7 @@ public final class PluginArtifactPipeline {
             return scanResult.plugins();
         }
 
-        public LoadedPlugin load(PluginArtifact artifact, PluginContext context) {
+        public synchronized LoadedPlugin load(PluginArtifact artifact, PluginContext context) {
             ensureOpen();
             if (artifact == null || scanResult.plugins().stream().noneMatch(candidate -> candidate.equals(artifact))) {
                 throw new PluginLoadException("Plugin artifact was not produced by this staged scan");
@@ -66,7 +66,13 @@ public final class PluginArtifactPipeline {
             if (!artifact.path().toAbsolutePath().normalize().getParent().equals(stagedDirectory)) {
                 throw new PluginLoadException("Plugin artifact is outside its immutable staging directory");
             }
-            return loader.load(artifact, context);
+            PluginArtifactStager.StagedPluginSet.Lease lease = staged.retain();
+            try {
+                return loader.load(artifact, context, lease);
+            } catch (RuntimeException | LinkageError failure) {
+                try { lease.close(); } catch (RuntimeException releaseFailure) { failure.addSuppressed(releaseFailure); }
+                throw failure;
+            }
         }
 
         private void ensureOpen() {
