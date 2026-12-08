@@ -43,11 +43,12 @@ public final class GateRuntimeRegistry {
         for (var node : nodeActions.entrySet()) {
             UUID nodeId = node.getKey();
             List<String> actions = node.getValue();
-            if (nodeId == null || actions == null || actions.isEmpty()
-                || !batchActions.addAll(actions))
-                throw new IllegalArgumentException("Each Node must contribute unique non-empty actions");
-            if (nodeActions.size() > 1 && nodeRuntimes.containsKey(nodeId))
-                throw new IllegalStateException("Node already registered or draining: " + nodeId);
+            if (nodeId == null || actions == null || actions.isEmpty())
+                throw new IllegalArgumentException("Each Node must contribute non-empty actions");
+            int previousActionCount = batchActions.size();
+            batchActions.addAll(actions);
+            if (batchActions.size() != previousActionCount + actions.size())
+                throw new IllegalArgumentException("Duplicate action across Node registrations");
             if (snapshot.get().nodeActions().containsKey(nodeId) || nodeRuntimes.containsKey(nodeId))
                 throw new IllegalStateException("Node already registered or draining: " + nodeId);
             for (String action : actions) {
