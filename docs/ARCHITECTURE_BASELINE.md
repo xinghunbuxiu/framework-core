@@ -147,7 +147,7 @@ Implemented and covered by PostgreSQL integration tests:
 - SERVICE Client Credential creation, authentication, rotation, suspension, resumption, revocation, and expiry.
 - SERVICE access-token issuance at `POST /auth/service/token`.
 - HS256 signature verification and online validation against current Credential and Node/relation state.
-- Gate's initial security adapter accepts a validated SERVICE token. Entries requiring HUMAN authentication or APP authorization remain denied until those Auth policies are implemented.
+- Gate exposes `POST /gate/invoke`; it reads SERVICE credentials only from the HTTP `Authorization: Bearer` header, never from the business JSON body.\n- Gate routing and Auth policy requirements are held in separate immutable runtime indexes, both projected from the same validated Node Manifest and registered/unregistered together.\n- SERVICE token validation checks active APP, Instance, SERVICE Identity, Owner, Parent, revisions, Credential, and SYS relation chain. Entries requiring unsupported HUMAN authentication or Framework authorization remain denied.
 
 Not yet implemented:
 - HUMAN Identity login, Access/Refresh Token lifecycle, refresh replay detection.

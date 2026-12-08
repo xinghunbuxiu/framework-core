@@ -100,6 +100,29 @@ class GateRegistryTest {
         assertThat(authCalls).hasValue(0);
     }
 
+
+    @Test
+    void authPolicyRegistryMaintainsIndependentManifestProjection() throws Exception {
+        AuthPolicyRegistry authPolicies = new AuthPolicyRegistry();
+        GateRegistry registry = new GateRegistry(authPolicies);
+        UUID nodeId = UUID.randomUUID();
+        var declaration = entry("demo.secure");
+        var manifest = new NodeManifest("1", nodeId, "APP.DEMO", java.util.List.of(declaration));
+
+        registry.register(manifest, Map.of("demo.secure", (input, context) -> input));
+        assertThat(registry.find("demo.secure")).isNotNull();
+        assertThat(authPolicies.find("demo.secure")).isNotNull();
+        assertThat(authPolicies.find("demo.secure").nodeId()).isEqualTo(nodeId);
+        assertThat(authPolicies.find("demo.secure").clientAuthentication())
+            .isEqualTo(NodeManifest.Requirement.REQUIRED);
+        assertThat(authPolicies.policyCount()).isEqualTo(1);
+
+        registry.unregister(nodeId);
+        assertThat(registry.find("demo.secure")).isNull();
+        assertThat(authPolicies.find("demo.secure")).isNull();
+        assertThat(authPolicies.policyCount()).isZero();
+    }
+
     private NodeManifest.Entry entry(String action) throws Exception {
         return new NodeManifest.Entry(action, NodeManifest.Exposure.EXTERNAL,
             NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,

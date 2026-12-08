@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SpecVersion;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.HashMap;
 import java.util.List;
@@ -32,6 +33,16 @@ public class GateRegistry {
         new AtomicReference<>(new Snapshot(Map.of(), Map.of()));
     private final JsonSchemaFactory schemas =
         JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012);
+    private final AuthPolicyRegistry authPolicies;
+
+    public GateRegistry() {
+        this(new AuthPolicyRegistry());
+    }
+
+    @Autowired
+    public GateRegistry(AuthPolicyRegistry authPolicies) {
+        this.authPolicies = authPolicies;
+    }
 
     public synchronized void register(NodeManifest manifest, Map<String, NodeHandler> handlers) {
         validateManifest(manifest, handlers);
@@ -43,6 +54,8 @@ public class GateRegistry {
                 throw new IllegalStateException("Entry already registered: " + entry.action());
             }
         }
+
+        authPolicies.register(manifest);
 
         Map<String, RegisteredEntry> nextEntries = new HashMap<>(current.entries());
         for (NodeManifest.Entry entry : manifest.entries()) {
@@ -58,6 +71,7 @@ public class GateRegistry {
         Snapshot current = snapshot.get();
         List<String> actions = current.nodeActions().get(nodeId);
         if (actions == null) return;
+        authPolicies.unregister(nodeId);
         Map<String, RegisteredEntry> nextEntries = new HashMap<>(current.entries());
         actions.forEach(nextEntries::remove);
         Map<UUID, List<String>> nextNodes = new HashMap<>(current.nodeActions());
