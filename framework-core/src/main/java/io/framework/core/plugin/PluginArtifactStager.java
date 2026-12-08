@@ -14,13 +14,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
-/**
- * Copies plugin packages into a private, per-installation staging directory.
- * Scanning and class loading must use only the returned staged directory.
- */
+/** Copies plugin packages into a private staging directory. */
 public final class PluginArtifactStager {
     private static final long MAX_ARTIFACT_BYTES = 256L * 1024 * 1024;
-
     private final Path stagingRoot;
 
     public PluginArtifactStager(Path stagingRoot) {
@@ -33,13 +29,11 @@ public final class PluginArtifactStager {
             || Files.isSymbolicLink(sourceDirectory)) {
             throw new PluginScanException("Plugin source must be a regular directory");
         }
-
         Path stagedDirectory = null;
         try {
             Files.createDirectories(stagingRoot);
             stagedDirectory = Files.createDirectory(stagingRoot.resolve(UUID.randomUUID().toString()));
             restrictDirectory(stagedDirectory);
-
             try (Stream<Path> files = Files.list(sourceDirectory)) {
                 for (Path source : files.filter(path -> path.getFileName().toString().endsWith(".jar")).toList()) {
                     stageArtifact(source, stagedDirectory);
@@ -57,33 +51,25 @@ public final class PluginArtifactStager {
     }
 
     private void stageArtifact(Path source, Path destinationDirectory) throws IOException {
-        if (Files.isSymbolicLink(source) || !Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS)) {
-            throw new PluginScanException("Plugin artifact must be a regular non-symbolic file: "
-                + source.getFileName());
-        }
+        if (Files.isSymbolicLink(source) || !Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS))
+            throw new PluginScanException("Plugin artifact must be a regular non-symbolic file: " + source.getFileName());
         long size = Files.size(source);
-        if (size <= 0 || size > MAX_ARTIFACT_BYTES) {
-            throw new PluginScanException("Plugin artifact size is outside the permitted range: "
-                + source.getFileName());
-        }
-
-        Path sourceSidecar = source.resolveSibling(source.getFileName() + ".sha256");
-        if (Files.isSymbolicLink(sourceSidecar) || !Files.isRegularFile(sourceSidecar, LinkOption.NOFOLLOW_LINKS)) {
+        if (size <= 0 || size > MAX_ARTIFACT_BYTES)
+            throw new PluginScanException("Plugin artifact size is outside the permitted range: " + source.getFileName());
+        Path sidecar = source.resolveSibling(source.getFileName() + ".sha256");
+        if (Files.isSymbolicLink(sidecar) || !Files.isRegularFile(sidecar, LinkOption.NOFOLLOW_LINKS))
             throw new PluginScanException("Missing regular SHA-256 sidecar for " + source.getFileName());
-        }
 
         Path staged = destinationDirectory.resolve(source.getFileName().toString());
         Files.copy(source, staged, StandardCopyOption.COPY_ATTRIBUTES);
-        String copiedHash = sha256(staged);
-        String expectedHash = Files.readString(sourceSidecar).trim().toLowerCase();
-        if (!expectedHash.matches("[0-9a-f]{64}") || !MessageDigest.isEqual(
-            expectedHash.getBytes(java.nio.charset.StandardCharsets.US_ASCII),
-            copiedHash.getBytes(java.nio.charset.StandardCharsets.US_ASCII))) {
-            throw new PluginScanException("Source artifact checksum does not match staged bytes: "
-                + source.getFileName());
-        }
+        String actual = sha256(staged);
+        String expected = Files.readString(sidecar).trim().toLowerCase();
+        if (!expected.matches("[0-9a-f]{64}") || !MessageDigest.isEqual(
+            expected.getBytes(java.nio.charset.StandardCharsets.US_ASCII),
+            actual.getBytes(java.nio.charset.StandardCharsets.US_ASCII)))
+            throw new PluginScanException("Source artifact checksum does not match staged bytes: " + source.getFileName());
 
-        Files.writeString(destinationDirectory.resolve(source.getFileName() + ".sha256"), copiedHash);
+        Files.writeString(destinationDirectory.resolve(source.getFileName() + ".sha256"), actual);
         staged.toFile().setReadable(true, true);
         staged.toFile().setWritable(false, false);
         staged.toFile().setExecutable(false, false);
@@ -105,29 +91,20 @@ public final class PluginArtifactStager {
 
     private void restrictDirectory(Path directory) throws IOException {
         try {
-            Set<PosixFilePermission> permissions = EnumSet.of(
-                PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE,
-                PosixFilePermission.OWNER_EXECUTE);
+            Set<PosixFilePermission> permissions = EnumSet.of(PosixFilePermission.OWNER_READ,
+                PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE);
             Files.setPosixFilePermissions(directory, permissions);
         } catch (UnsupportedOperationException ignored) {
-            if (!directory.toFile().setReadable(false, false)
-                || !directory.toFile().setReadable(true, true)
-                || !directory.toFile().setWritable(false, false)
-                || !directory.toFile().setWritable(true, true)
-                || !directory.toFile().setExecutable(false, false)
-                || !directory.toFile().setExecutable(true, true)) {
+            if (!directory.toFile().setReadable(false, false) || !directory.toFile().setReadable(true, true)
+                || !directory.toFile().setWritable(false, false) || !directory.toFile().setWritable(true, true)
+                || !directory.toFile().setExecutable(false, false) || !directory.toFile().setExecutable(true, true))
                 throw new IOException("Cannot restrict plugin staging directory permissions");
-            }
         }
     }
 
     private void cleanup(Path directory, RuntimeException failure) {
         if (directory == null) return;
-        try {
-            deleteTree(directory);
-        } catch (IOException cleanupFailure) {
-            failure.addSuppressed(cleanupFailure);
-        }
+        try { deleteTree(directory); } catch (IOException cleanupFailure) { failure.addSuppressed(cleanupFailure); }
     }
 
     private static void deleteTree(Path directory) throws IOException {
@@ -142,25 +119,57 @@ public final class PluginArtifactStager {
 
     public static final class StagedPluginSet implements AutoCloseable {
         private final Path directory;
-        private boolean closed;
+        private int leases;
+        private boolean closeRequested;
+        private boolean deleted;
 
-        private StagedPluginSet(Path directory) {
-            this.directory = directory;
+        private StagedPluginSet(Path directory) { this.directory = directory; }
+
+        public synchronized Path directory() {
+            if (deleted) throw new IllegalStateException("Staged plugin artifacts have been deleted");
+            return directory;
         }
 
-        public Path directory() {
-            if (closed) throw new IllegalStateException("Staged plugin set is closed");
-            return directory;
+        public synchronized Lease retain() {
+            if (closeRequested || deleted) throw new IllegalStateException("Staged plugin set is closing");
+            leases++;
+            return new Lease();
         }
 
         @Override
         public synchronized void close() {
-            if (closed) return;
+            if (closeRequested) return;
+            closeRequested = true;
+            deleteWhenUnused();
+        }
+
+        private void release() {
+            synchronized (this) {
+                if (leases <= 0) throw new IllegalStateException("Staged artifact lease underflow");
+                leases--;
+                deleteWhenUnused();
+            }
+        }
+
+        private void deleteWhenUnused() {
+            if (!closeRequested || leases != 0 || deleted) return;
             try {
                 deleteTree(directory);
-                closed = true;
+                deleted = true;
             } catch (IOException e) {
                 throw new PluginLoadException("Cannot remove staged plugin artifacts", e);
+            }
+        }
+
+        public final class Lease implements AutoCloseable {
+            private boolean released;
+            private Lease() { }
+            @Override public void close() {
+                synchronized (this) {
+                    if (released) return;
+                    released = true;
+                }
+                release();
             }
         }
     }
