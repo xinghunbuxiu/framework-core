@@ -20,7 +20,8 @@ public class PluginInstallationService {
         "STAGED", Set.of("PROVISIONED", "FAILED", "UNINSTALLING"),
         "PROVISIONED", Set.of("STARTED", "FAILED", "UNINSTALLING"),
         "STARTED", Set.of("ACTIVE", "FAILED", "UNINSTALLING"),
-        "ACTIVE", Set.of("DISABLED", "FAILED", "UNINSTALLING"),
+        "ACTIVE", Set.of("DISABLING", "FAILED", "UNINSTALLING"),
+        "DISABLING", Set.of("DISABLED", "FAILED", "UNINSTALLING"),
         "DISABLED", Set.of("STARTED", "FAILED", "UNINSTALLING"),
         "FAILED", Set.of("UNINSTALLING"),
         "UNINSTALLING", Set.of()
