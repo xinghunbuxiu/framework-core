@@ -1,0 +1,84 @@
+package io.framework.core.node;
+
+import io.framework.core.FrameworkCoreApplication;
+import io.framework.core.auth.HumanIdentityService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@Testcontainers
+@SpringBootTest(classes = FrameworkCoreApplication.class)
+class HumanIdentityPostgresTest {
+    @Container
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
+        .withDatabaseName("framework_human").withUsername("framework").withPassword("framework");
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("framework.auth.service-token-signing-secret",
+            () -> "test-only-signing-secret-at-least-32-bytes-long");
+    }
+
+    @Autowired NodeService nodes;
+    @Autowired PlatformBootstrap bootstrap;
+    @Autowired HumanIdentityService humans;
+    @Autowired JdbcTemplate jdbc;
+
+    @BeforeEach
+    void setUp() {
+        bootstrap.initialize();
+    }
+
+    @Test
+    void createsHumanIdentityAndAuthenticatesPasswordWithoutStoringPlaintext() {
+        var created = humans.create("Test Human", "Person@Example.com", "a-strong-password-123");
+        assertThat(created.humanIdentityNodeId()).isNotNull();
+        assertThat(jdbc.queryForObject("SELECT status FROM fw_node WHERE id=?",
+            String.class, created.humanIdentityNodeId())).isEqualTo("ACTIVE");
+        String storedHash = jdbc.queryForObject("SELECT password_hash FROM fw_auth_human_credential WHERE id=?",
+            String.class, created.credentialId());
+        assertThat(storedHash).startsWith("pbkdf2-sha256$").doesNotContain("a-strong-password-123");
+
+        var principal = humans.authenticatePassword("person@example.com", "a-strong-password-123");
+        assertThat(principal.humanIdentityNodeId()).isEqualTo(created.humanIdentityNodeId());
+        assertThat(principal.credentialId()).isEqualTo(created.credentialId());
+        assertThatThrownBy(() -> humans.authenticatePassword("PERSON@example.com", "wrong-password"))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void credentialIdentifierIsUniqueAfterNormalization() {
+        humans.create("First", "Person@Example.com", "a-strong-password-123");
+        assertThatThrownBy(() -> humans.create("Second", " person@example.COM ", "another-strong-password"))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void suspendedCredentialAndDisabledIdentityCannotAuthenticate() {
+        var created = humans.create("Test Human", "person@example.com", "a-strong-password-123");
+        var suspended = humans.suspend(created.credentialId(), 1);
+        assertThat(suspended.status()).isEqualTo("SUSPENDED");
+        assertThatThrownBy(() -> humans.authenticatePassword("person@example.com", "a-strong-password-123"))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        // A new credential demonstrates that the HUMAN Identity itself is checked independently.
+        var second = humans.create("Other Human", "other@example.com", "a-strong-password-123");
+        jdbc.update("UPDATE fw_node SET status='DISABLED',revision=revision+1 WHERE id=?",
+            second.humanIdentityNodeId());
+        assertThatThrownBy(() -> humans.authenticatePassword("other@example.com", "a-strong-password-123"))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+}
