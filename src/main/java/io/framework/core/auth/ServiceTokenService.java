@@ -6,6 +6,8 @@ import io.framework.core.gate.AuthenticatedContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.server.ResponseStatusException;
 
 import javax.crypto.Mac;
@@ -19,6 +21,7 @@ import java.util.UUID;
 
 @Service
 public class ServiceTokenService {
+    private static final Logger log = LoggerFactory.getLogger(ServiceTokenService.class);
     private static final String ISSUER = "framework-core";
     private static final long TTL_SECONDS = 300;
     private final ServiceCredentialService credentials;
@@ -97,6 +100,7 @@ public class ServiceTokenService {
         } catch (ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
+            log.warn("Rejected SERVICE access token during validation: {}", e.toString());
             throw unauthorized();
         }
     }

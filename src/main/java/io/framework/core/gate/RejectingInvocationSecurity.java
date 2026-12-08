@@ -2,6 +2,8 @@ package io.framework.core.gate;
 
 import io.framework.core.auth.ServiceTokenService;
 import org.springframework.stereotype.Component;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Gate's initial Auth adapter. It verifies the SERVICE bearer token online.
@@ -23,10 +25,10 @@ public class RejectingInvocationSecurity implements InvocationSecurity {
     ) {
         if (entry.humanAuthentication() == NodeManifest.Requirement.REQUIRED
             || entry.authorization() == NodeManifest.Requirement.REQUIRED) {
-            throw new SecurityException("Required HUMAN authentication or APP authorization policy is not configured");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Required HUMAN authentication or APP authorization policy is not configured");
         }
         if (request == null || request.accessToken() == null || request.accessToken().isBlank()) {
-            throw new SecurityException("SERVICE bearer token is required");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "SERVICE bearer token is required");
         }
         return tokens.validate(request.accessToken());
     }
