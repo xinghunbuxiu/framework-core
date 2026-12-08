@@ -246,16 +246,23 @@ public class PluginRuntimeCoordinator {
         List<InstallationResult> recovered = new ArrayList<>();
         List<RecoveryFailure> failures = new ArrayList<>();
         for (var installation : installations.findByStatus("ACTIVE")) {
+            PluginContext context;
             try {
-                PluginContext context = contextFactory.create(installation.pluginId());
+                context = contextFactory.create(installation.pluginId());
                 if (context == null)
                     throw new IllegalStateException("Plugin context factory returned null");
+            } catch (RuntimeException | LinkageError contextFailure) {
+                failures.add(new RecoveryFailure(
+                    installation.pluginId(), contextFailure.getClass().getSimpleName()));
+                continue;
+            }
+            try {
                 recovered.add(recoverActive(
                     installation.pluginId(), pipeline, frameworkApiVersion, context));
-            } catch (RuntimeException | LinkageError failure) {
-                failCurrentInstallation(installation.pluginId(), "PLUGIN_RECOVERY_FAILED", failure);
+            } catch (RuntimeException | LinkageError recoveryFailure) {
+                failCurrentInstallation(installation.pluginId(), "PLUGIN_RECOVERY_FAILED", recoveryFailure);
                 failures.add(new RecoveryFailure(
-                    installation.pluginId(), failure.getClass().getSimpleName()));
+                    installation.pluginId(), recoveryFailure.getClass().getSimpleName()));
             }
         }
         return new RecoveryReport(List.copyOf(recovered), List.copyOf(failures));
