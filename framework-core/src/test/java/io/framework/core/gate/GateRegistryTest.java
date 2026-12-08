@@ -189,6 +189,50 @@ class GateRegistryTest {
         assertThat(registry.awaitDrained(nodeId, Duration.ofMillis(10))).isTrue();
     }
 
+    @Test
+    void publishesAllPluginNodeContributionsInOneBatch() throws Exception {
+        GateRuntimeRegistry runtime = new GateRuntimeRegistry();
+        GateRegistry registry = new GateRegistry(runtime);
+        UUID firstNode = UUID.randomUUID();
+        UUID secondNode = UUID.randomUUID();
+
+        registry.registerBatch(java.util.List.of(
+            new GateRegistry.NodeRegistration(
+                new NodeManifest("1", firstNode, "APP.DEMO", java.util.List.of(entry("demo.first"))),
+                Map.of("demo.first", (input, context) -> input)),
+            new GateRegistry.NodeRegistration(
+                new NodeManifest("1", secondNode, "APP.DEMO", java.util.List.of(entry("demo.second"))),
+                Map.of("demo.second", (input, context) -> input))
+        ));
+
+        assertThat(registry.find("demo.first")).isNotNull();
+        assertThat(registry.find("demo.second")).isNotNull();
+        assertThat(runtime.findPolicy("demo.first")).isNotNull();
+        assertThat(runtime.findPolicy("demo.second")).isNotNull();
+        assertThat(registry.entryCount()).isEqualTo(2);
+    }
+
+    @Test
+    void rejectsCrossContributionDuplicateWithoutPublishingAnyNode() throws Exception {
+        GateRuntimeRegistry runtime = new GateRuntimeRegistry();
+        GateRegistry registry = new GateRegistry(runtime);
+        UUID firstNode = UUID.randomUUID();
+        UUID secondNode = UUID.randomUUID();
+
+        assertThatThrownBy(() -> registry.registerBatch(java.util.List.of(
+            new GateRegistry.NodeRegistration(
+                new NodeManifest("1", firstNode, "APP.DEMO", java.util.List.of(entry("demo.shared"))),
+                Map.of("demo.shared", (input, context) -> input)),
+            new GateRegistry.NodeRegistration(
+                new NodeManifest("1", secondNode, "APP.DEMO", java.util.List.of(entry("demo.shared"))),
+                Map.of("demo.shared", (input, context) -> input))
+        ))).isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(registry.entryCount()).isZero();
+        assertThat(registry.find("demo.shared")).isNull();
+        assertThat(runtime.findPolicy("demo.shared")).isNull();
+    }
+
     private NodeManifest.Entry entry(String action) throws Exception {
         return new NodeManifest.Entry(action, NodeManifest.Exposure.EXTERNAL,
             NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
