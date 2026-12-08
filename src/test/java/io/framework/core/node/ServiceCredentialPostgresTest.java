@@ -4,6 +4,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.auth.ServiceCredentialService;
 import io.framework.core.auth.ServiceTokenService;
+import io.framework.core.gate.GateRegistry;
+import io.framework.core.gate.GateInvocationController;
+import io.framework.core.gate.NodeManifest;
+import io.framework.core.gate.NodeHandler;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.test.web.servlet.MockMvc;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +32,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers
 @SpringBootTest(classes = FrameworkCoreApplication.class)
+@AutoConfigureMockMvc
 class ServiceCredentialPostgresTest {
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
@@ -41,6 +51,8 @@ class ServiceCredentialPostgresTest {
     @Autowired PlatformBootstrap bootstrap;
     @Autowired ServiceCredentialService credentials;
     @Autowired ServiceTokenService tokens;
+    @Autowired GateRegistry gateRegistry;
+    @Autowired MockMvc mockMvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper objectMapper;
 
@@ -225,6 +237,44 @@ class ServiceCredentialPostgresTest {
         jdbc.update("UPDATE fw_node SET status='DISABLED',revision=revision+1 WHERE id=?", parentId);
         assertThatThrownBy(() -> tokens.validate(access.accessToken()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+
+    @Test
+    void httpGateAuthenticatesBearerAndDispatchesToRegisteredNode() throws Exception {
+        var issued = credentials.create(instanceId, identityId, null);
+        var access = tokens.issue(issued.clientId(), issued.clientSecret());
+        String action = "test.service.echo";
+        var inputSchema = objectMapper.readTree("""
+            {"type":"object","additionalProperties":false,
+             "properties":{"payload":{"type":"string"}},"required":["payload"]}
+            """);
+        var outputSchema = objectMapper.readTree("""
+            {"type":"object","additionalProperties":false,
+             "properties":{"serviceIdentity":{"type":"string"}},"required":["serviceIdentity"]}
+            """);
+        var entry = new NodeManifest.Entry(action, NodeManifest.Exposure.EXTERNAL,
+            NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
+            NodeManifest.Requirement.NOT_REQUIRED, inputSchema, outputSchema);
+        gateRegistry.register(new NodeManifest("1", identityId, "SYS.SERVICE_IDENTITY",
+            java.util.List.of(entry)), java.util.Map.of(action,
+                (input, context) -> objectMapper.createObjectNode()
+                    .put("serviceIdentity", context.serviceNodeId().toString())));
+        try {
+            mockMvc.perform(post("/gate/invoke")
+                    .header("Authorization", "Bearer " + access.accessToken())
+                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                    .content("{\\"action\\":\\"test.service.echo\\",\\"input\\":{\\"payload\\":\\"hello\\"}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.serviceIdentity").value(identityId.toString()));
+
+            mockMvc.perform(post("/gate/invoke")
+                    .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                    .content("{\\"action\\":\\"test.service.echo\\",\\"input\\":{\\"payload\\":\\"hello\\"}}"))
+                .andExpect(status().isUnauthorized());
+        } finally {
+            gateRegistry.unregister(identityId);
+        }
     }
 
     private UUID activeNode(UUID typeId, String name) {
