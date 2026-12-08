@@ -9,6 +9,15 @@ Clean implementation of the Framework Core platform. No legacy application code 
 
 Plugins depend on framework-api, never on framework-core implementation packages. Each plugin is versioned and released independently.
 
+## Plugin package contract
+
+A plugin JAR contains:
+- META-INF/framework/plugin.json: versioned metadata validated against the schema shipped by framework-api;
+- META-INF/services/io.framework.api.plugin.FrameworkPluginProvider: exactly one provider class declaration;
+- a sibling file named <artifact>.jar.sha256 containing exactly the artifact's 64-character SHA-256 digest.
+
+The scanner verifies package metadata and integrity, checks framework-api compatibility and plugin dependencies, rejects duplicate Action identifiers, and returns dependency-ordered descriptors. It does not load the provider class or execute plugin code. The scanner is implemented but is not yet wired to installation or runtime lifecycle operations. SHA-256 detects artifact corruption; it does not authenticate the publisher. Version 1 remains first-party/trusted only.
+
 ## Technology baseline
 
 - Java 17

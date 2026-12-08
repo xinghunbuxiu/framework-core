@@ -79,9 +79,25 @@ The scanner and loader must never treat arbitrary uploaded JAR files as trusted 
 
 Scanning and class loading occur only at startup or explicit plugin lifecycle changes. Gate invocation uses already-registered direct NodeHandler references; it does not scan packages, parse plugin JSON, resolve dependencies, or perform reflective class lookup per request.
 
+## Implementation status
+
+Implemented:
+- Maven reactor with framework-api and framework-core modules.
+- Public API records and provider SPI in framework-api.
+- PluginManifest DTO and Draft 2020-12 JSON Schema.
+- Metadata-only PluginScanner that reads plugin.json and ServiceLoader metadata without loading classes.
+- SHA-256 sidecar verification, API/version/dependency checks, duplicate action rejection, and dependency ordering.
+- Scanner tests cover valid packages, checksum mismatch, API incompatibility, missing dependencies, ordering, duplicate actions, missing provider metadata, and empty directories.
+
+Not implemented yet:
+- Scanner startup/install/uninstall trigger integration.
+- Plugin installer and durable installation state.
+- Provider class loading, Plugin Runtime Coordinator, Node provisioning, Gate/Auth atomic registration, invocation draining, and unload.
+- Artifact signature verification and independent plugin publishing.
+
 ## Consequences
 
-- The repository must be reorganized into a Maven reactor with framework-api and framework-core modules before plugin implementation.
+- The repository must be organized as a Maven reactor with framework-api and framework-core modules before plugin implementation.
 - Plugin artifacts can be built and published independently after the API module is stable.
 - The scanner and runtime coordinator are separate components with separate tests.
 - Plugin install/uninstall triggers a rescan, but scanning itself has no runtime registration side effects.

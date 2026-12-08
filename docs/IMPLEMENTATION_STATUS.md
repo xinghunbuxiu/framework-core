@@ -52,11 +52,12 @@ Status meanings: DONE means implementation and required tests are present and CI
 | Framework API artifact | DONE | NodeManifest, NodeHandler, AuthenticatedContext and initial PluginProvider SPI; no Spring/persistence dependencies |
 |---|---|---|
 | Node as logical unit, separate from deployment | DONE | Architecture baseline |
-| Plugin package architecture | PARTIAL | ADR-0004 accepted and initial API/SPI module exists; JSON schema and artifact implementation remain |
-| Plugin scanner/discovery | NOT STARTED | Implement metadata-only scan and validation; no code execution during scanning |
+| Plugin package architecture | PARTIAL | ADR-0004 accepted; API DTOs and JSON Schema exist; signed distribution and install workflow remain |
+| Plugin scanner/discovery | PARTIAL | Metadata-only JAR scanner, SHA-256 sidecar, schema/API/dependency/action validation and 8 tests; lifecycle trigger integration remains |
 | Plugin install/enable/disable/upgrade/rollback/uninstall | NOT STARTED | Lifecycle and atomicity design |
-| Plugin runtime isolation | PARTIAL | First-party in-process classloader model accepted; loader, lifecycle and isolation tests remain |
-| Independent plugin build/release | NOT STARTED | Create stable framework-api module and independently versioned Maven plugin artifacts |
+| Plugin runtime isolation | PARTIAL | First-party in-process classloader model accepted; provider loading, lifecycle and isolation tests remain |
+| Independent plugin build/release | NOT STARTED | framework-api exists; independently versioned plugin artifact and release pipeline remain |
+| Plugin runtime coordinator | NOT STARTED | Consume scan results, load providers, bind Node identities and atomically register contributions |
 | Selective deployment (Core + chosen plugins) | NOT STARTED | Verify minimal deployment and dependency resolution |
 
 ## Engineering archive and traceability
