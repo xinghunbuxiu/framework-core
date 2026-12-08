@@ -110,8 +110,12 @@ public final class PluginArtifactPipeline {
             throw wrapped;
         } finally {
             if (recoverySource != null) {
-                try (var paths = Files.list(recoverySource)) {
-                    for (Path path : paths.toList()) Files.deleteIfExists(path);
+                try {
+                    List<Path> recoveryFiles;
+                    try (var paths = Files.list(recoverySource)) {
+                        recoveryFiles = paths.toList();
+                    }
+                    for (Path path : recoveryFiles) Files.deleteIfExists(path);
                     Files.deleteIfExists(recoverySource);
                 } catch (IOException cleanupFailure) {
                     PluginLoadException wrapped = new PluginLoadException(
