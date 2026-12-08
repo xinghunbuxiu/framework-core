@@ -12,7 +12,7 @@ class GateInvocationControllerTest {
         var mapper = new ObjectMapper();
         var registry = new GateRegistry();
         var nodeId = UUID.randomUUID();
-        var schema = mapper.readTree("{\\"type\\":\\"object\\"}");
+        var schema = mapper.createObjectNode().put("type", "object");
         var entry = new NodeManifest.Entry("demo.echo", NodeManifest.Exposure.EXTERNAL,
             NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
             NodeManifest.Requirement.NOT_REQUIRED, schema, schema);
@@ -26,7 +26,7 @@ class GateInvocationControllerTest {
         });
         var controller = new GateInvocationController(dispatcher);
         var result = controller.invoke("Bearer signed-token",
-            new GateInvocationController.InvocationBody("demo.echo", mapper.readTree("{\\"value\\":1}")));
+            new GateInvocationController.InvocationBody("demo.echo", mapper.createObjectNode().put("value", 1)));
         assertThat(result.get("tokenSeen").asBoolean()).isTrue();
     }
 }
