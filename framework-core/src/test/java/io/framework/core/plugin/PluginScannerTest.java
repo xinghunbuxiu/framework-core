@@ -41,7 +41,7 @@ class PluginScannerTest {
 
         assertThat(result.plugins()).hasSize(1);
         assertThat(result.plugins().get(0).manifest().pluginId()).isEqualTo("io.example.alpha");
-        assertThat(result.plugins().getFirst().providerClass()).isEqualTo("io.example.MissingProvider");
+        assertThat(result.plugins().get(0).providerClass()).isEqualTo("io.example.MissingProvider");
     }
 
     @Test
