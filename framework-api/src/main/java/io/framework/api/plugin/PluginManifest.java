@@ -9,10 +9,12 @@ public record PluginManifest(
     String pluginVersion,
     ApiVersionRange frameworkApi,
     List<PluginDependency> dependencies,
+    List<ServiceRequirement> requiredServices,
     List<NodeContributionDescriptor> nodeContributions
 ) {
     public record ApiVersionRange(String minimumInclusive, String maximumExclusive) {}
     public record PluginDependency(String pluginId, String minimumInclusive, String maximumExclusive) {}
+    public record ServiceRequirement(String serviceId, String contractVersion) {}
     public record NodeContributionDescriptor(
         String contributionKey,
         String nodeType,
