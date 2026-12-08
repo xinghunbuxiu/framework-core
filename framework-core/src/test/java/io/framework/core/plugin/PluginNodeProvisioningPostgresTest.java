@@ -91,6 +91,25 @@ class PluginNodeProvisioningPostgresTest {
     }
 
     @Test
+    void provisioningContributionSetRollsBackAsOneTransaction() {
+        var valid = descriptor("resource");
+        var missingType = new PluginManifest.NodeContributionDescriptor(
+            "missing", "APP.org.example.demo/MISSING", List.of());
+
+        assertThatThrownBy(() -> provisioning.provisionAll(
+            "org.example.demo", List.of(valid, missingType)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("not registered and active");
+
+        assertThat(jdbc.queryForObject(
+            "SELECT count(*) FROM fw_plugin_node_binding WHERE plugin_id=?",
+            Integer.class, "org.example.demo")).isZero();
+        assertThat(jdbc.queryForObject(
+            "SELECT count(*) FROM fw_node WHERE name='resource'",
+            Integer.class)).isZero();
+    }
+
+    @Test
     void changingNodeTypeRequiresExplicitMigration() {
         var descriptor = descriptor("resource");
         provisioning.provision("org.example.demo", descriptor);
