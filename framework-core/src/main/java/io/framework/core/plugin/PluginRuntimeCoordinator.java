@@ -125,6 +125,31 @@ public class PluginRuntimeCoordinator {
         }
     }
 
+    /**
+     * Retries cleanup retained after a failed drain. A retained provider is never
+     * stopped or unloaded until every admitted Gate invocation has completed.
+     */
+    public synchronized boolean retryPendingCleanup(String pluginId) {
+        RuntimeHandle handle = pendingCleanup.get(pluginId);
+        if (handle == null) return false;
+        gate.unregisterBatch(handle.nodeIds());
+        for (UUID nodeId : handle.nodeIds()) {
+            try {
+                if (!gate.awaitDrained(nodeId, failureDrainTimeout)) return false;
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        nodeLifecycle.disableActive(pluginId, handle.nodeIds());
+        try {
+            handle.loaded().close();
+        } finally {
+            pendingCleanup.remove(pluginId, handle);
+        }
+        return true;
+    }
+
     private void compensate(String pluginId,
                             PluginInstallationService.Installation installation,
                             LoadedPlugin loaded,
