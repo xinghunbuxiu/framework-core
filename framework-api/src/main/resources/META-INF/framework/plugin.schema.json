@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "pluginId", "pluginVersion", "frameworkApi", "dependencies", "nodeContributions"],
+  "required": ["schemaVersion", "pluginId", "pluginVersion", "frameworkApi", "dependencies", "requiredServices", "nodeContributions"],
   "properties": {
-    "schemaVersion": { "const": 1 },
+    "schemaVersion": { "const": 2 },
     "pluginId": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+$",
@@ -33,6 +33,19 @@
           "pluginId": { "type": "string", "pattern": "^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+$", "maxLength": 200 },
           "minimumInclusive": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-SNAPSHOT)?$" },
           "maximumExclusive": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-SNAPSHOT)?$" }
+        }
+      }
+    },
+    "requiredServices": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["serviceId", "contractVersion"],
+        "properties": {
+          "serviceId": { "type": "string", "pattern": "^[a-z][a-z0-9]*(\\\\.[a-z][a-z0-9_-]*)+$", "maxLength": 200 },
+          "contractVersion": { "type": "string", "pattern": "^(0|[1-9][0-9]*)\\\\.(0|[1-9][0-9]*)\\\\.(0|[1-9][0-9]*)(-SNAPSHOT)?$" }
         }
       }
     },
