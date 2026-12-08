@@ -110,7 +110,7 @@ public final class PluginScanner {
     }
 
     private void validateManifest(PluginManifest manifest, SemanticVersion currentApi, Path path) {
-        if (manifest.schemaVersion() != 1)
+        if (manifest.schemaVersion() != 2)
             throw new PluginScanException("Unsupported plugin schemaVersion in " + path.getFileName());
 
         SemanticVersion pluginVersion = SemanticVersion.parse(manifest.pluginVersion());
@@ -121,6 +121,14 @@ public final class PluginScanner {
             throw new PluginScanException("Invalid frameworkApi version range in " + path.getFileName());
         if (currentApi.compareTo(minimum) < 0 || currentApi.compareTo(maximum) >= 0)
             throw new PluginScanException("Plugin " + manifest.pluginId() + " is incompatible with framework-api " + currentApi);
+
+        Set<String> serviceIds = new HashSet<>();
+        for (PluginManifest.ServiceRequirement requirement : manifest.requiredServices()) {
+            if (!serviceIds.add(requirement.serviceId()))
+                throw new PluginScanException("Duplicate required service in plugin "
+                    + manifest.pluginId() + ": " + requirement.serviceId());
+            SemanticVersion.parse(requirement.contractVersion());
+        }
 
         Set<String> contributionKeys = new HashSet<>();
         Set<String> actions = new HashSet<>();
