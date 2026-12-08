@@ -68,6 +68,52 @@ class PluginArtifactStagerTest {
             .hasMessageContaining("non-symbolic");
     }
 
+    @Test
+    void defersStagedArtifactDeletionUntilLastRuntimeLeaseIsReleased() throws Exception {
+        Path source = Files.createDirectory(directory.resolve("leased-source"));
+        byte[] bytes = "leased plugin bytes".getBytes(StandardCharsets.UTF_8);
+        Path artifact = source.resolve("alpha.jar");
+        Files.write(artifact, bytes);
+        Files.writeString(source.resolve("alpha.jar.sha256"), sha256(bytes));
+
+        var staged = new PluginArtifactStager(directory.resolve("leased-staging")).stage(source);
+        Path stagedArtifact = staged.directory().resolve("alpha.jar");
+        var lease = staged.retain();
+
+        staged.close();
+
+        assertThat(stagedArtifact).exists();
+        assertThat(Files.readAllBytes(stagedArtifact)).containsExactly(bytes);
+        assertThatThrownBy(staged::retain).isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("closing");
+
+        lease.close();
+        assertThat(stagedArtifact).doesNotExist();
+        assertThat(staged.directory()).isNotNull();
+        lease.close();
+    }
+
+    @Test
+    void multipleRuntimeLeasesKeepArtifactsUntilEveryLeaseIsReleased() throws Exception {
+        Path source = Files.createDirectory(directory.resolve("multi-lease-source"));
+        byte[] bytes = "shared leased plugin bytes".getBytes(StandardCharsets.UTF_8);
+        Path artifact = source.resolve("alpha.jar");
+        Files.write(artifact, bytes);
+        Files.writeString(source.resolve("alpha.jar.sha256"), sha256(bytes));
+
+        var staged = new PluginArtifactStager(directory.resolve("multi-lease-staging")).stage(source);
+        Path stagedArtifact = staged.directory().resolve("alpha.jar");
+        var first = staged.retain();
+        var second = staged.retain();
+
+        staged.close();
+        first.close();
+        assertThat(stagedArtifact).exists();
+
+        second.close();
+        assertThat(stagedArtifact).doesNotExist();
+    }
+
     private String sha256(byte[] bytes) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
     }
