@@ -27,10 +27,17 @@ public class AppPrincipalGuard {
             throw denied("Instance and SERVICE Identity are required");
         }
 
+        // Lock all three principal Nodes, their NodeTypes, and their owner/parent
+        // Nodes in one ordered read. This avoids a second APP lookup with a
+        // different lock order and prevents owner/parent status changing mid-check.
         List<Record> nodeRows = dsl.fetch("""
-            SELECT n.id,n.status,n.revision,t.namespace,t.code
+            SELECT n.id,n.status,n.revision,n.owner_node_id,n.parent_node_id,
+                   owner_node.status AS owner_status,parent_node.status AS parent_status,
+                   t.namespace,t.code
             FROM fw_node n
             JOIN fw_node_type t ON t.id=n.type_id
+            JOIN fw_node owner_node ON owner_node.id=n.owner_node_id
+            JOIN fw_node parent_node ON parent_node.id=n.parent_node_id
             WHERE n.id IN (
                 SELECT target_node_id FROM fw_node_relation
                 WHERE relation_type='SYS.INSTANCE_OF_APP' AND source_node_id=?
@@ -40,7 +47,7 @@ public class AppPrincipalGuard {
                 SELECT ?::uuid
             )
             ORDER BY n.id
-            FOR SHARE OF n,t
+            FOR SHARE OF n,t,owner_node,parent_node
             """, instanceId, instanceId, identityId);
 
         Map<UUID, Record> nodes = new HashMap<>();
@@ -48,13 +55,12 @@ public class AppPrincipalGuard {
         Record instance = nodes.get(instanceId);
         Record identity = nodes.get(identityId);
         if (instance == null || identity == null
-            || !"ACTIVE".equals(instance.get("status", String.class))
-            || !"ACTIVE".equals(identity.get("status", String.class))
+            || !validOwnedNode(instance) || !validOwnedNode(identity)
             || !"SYS".equals(instance.get("namespace", String.class))
             || !"APP_INSTANCE".equals(instance.get("code", String.class))
             || !"SYS".equals(identity.get("namespace", String.class))
             || !"SERVICE_IDENTITY".equals(identity.get("code", String.class))) {
-            throw denied("Instance or SERVICE Identity is not an active Framework identity");
+            throw denied("Instance or SERVICE Identity is not an active Framework identity with active Owner and Parent");
         }
 
         List<Record> relations = dsl.fetch("""
@@ -102,20 +108,25 @@ public class AppPrincipalGuard {
             throw denied("Required APP / Instance / SERVICE Identity relation chain is incomplete");
         }
 
-        Record app = dsl.fetchOne("""
-            SELECT n.id,n.status,n.revision,t.namespace,t.code
-            FROM fw_node n JOIN fw_node_type t ON t.id=n.type_id
-            WHERE n.id=? FOR SHARE OF n,t
-            """, appId);
-        if (app == null || !"ACTIVE".equals(app.get("status", String.class))
+        Record app = nodes.get(appId);
+        if (app == null || !validOwnedNode(app)
             || !"SYS".equals(app.get("namespace", String.class))
             || !"APP".equals(app.get("code", String.class))) {
-            throw denied("APP identity is not active");
+            throw denied("APP identity or its Owner/Parent is not active");
         }
 
         return new PrincipalSnapshot(appId, instanceId, identityId,
             app.get("revision", Long.class), instance.get("revision", Long.class),
             identity.get("revision", Long.class));
+    }
+
+    private boolean validOwnedNode(Record row) {
+        return row != null
+            && "ACTIVE".equals(row.get("status", String.class))
+            && row.get("owner_node_id", UUID.class) != null
+            && "ACTIVE".equals(row.get("owner_status", String.class))
+            && row.get("parent_node_id", UUID.class) != null
+            && "ACTIVE".equals(row.get("parent_status", String.class));
     }
 
     private ResponseStatusException denied(String message) {
