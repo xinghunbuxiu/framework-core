@@ -123,7 +123,7 @@ class PluginInstallationPostgresTest {
         assertThatThrownBy(() -> installations.registerStaged(
             PLUGIN_ID, VERSION, SHA256, "plugin.jar"))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("content-addressed");
+            .hasMessageContaining("match the installation SHA-256");
     }
 
     @Test
