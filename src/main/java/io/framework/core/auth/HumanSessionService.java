@@ -27,7 +27,7 @@ public class HumanSessionService {
         return id;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, noRollbackFor = ResponseStatusException.class)
     public HumanCredentialDtos.HumanPrincipal validate(UUID sessionId) {
         Record row = dsl.fetchOne("""
             SELECT s.human_identity_node_id,s.human_credential_id,
