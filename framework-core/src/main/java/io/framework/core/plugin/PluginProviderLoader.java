@@ -35,7 +35,6 @@ public final class PluginProviderLoader {
         try {
             verifyArtifactIntegrity(artifact);
             classLoader = createClassLoader(artifact);
-        try {
             FrameworkPluginProvider provider = findProvider(artifact, classLoader);
             validateProviderIdentity(artifact, provider, classLoader);
             Map<String, NodeContribution> contributions = collectContributions(artifact, provider, context);
