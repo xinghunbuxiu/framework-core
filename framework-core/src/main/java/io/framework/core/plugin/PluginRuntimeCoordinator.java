@@ -165,6 +165,8 @@ public class PluginRuntimeCoordinator {
                 pipeline.loadStoredArtifact(installation.artifactKey(), pluginId,
                     installation.pluginVersion(), frameworkApiVersion, context);
             loaded = stored.loaded();
+            if (!installation.artifactSha256().equals(stored.artifact().sha256()))
+                throw new PluginLoadException("Stored artifact digest does not match installation metadata");
             var manifest = stored.artifact().manifest();
 
             Map<String, UUID> declared = new java.util.LinkedHashMap<>();
