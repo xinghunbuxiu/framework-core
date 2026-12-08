@@ -1,0 +1,124 @@
+package io.framework.core.plugin;
+
+import io.framework.api.node.NodeManifest;
+import io.framework.api.plugin.PluginManifest;
+import io.framework.core.FrameworkCoreApplication;
+import io.framework.core.node.PlatformBootstrap;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@Testcontainers
+@SpringBootTest(classes = FrameworkCoreApplication.class)
+class PluginNodeLifecyclePostgresTest {
+    private static final String PLUGIN_ID = "org.example.node-lifecycle";
+    private static final String NODE_NAMESPACE = "APP." + PLUGIN_ID;
+    private static final String NODE_TYPE_CODE = "WORKER";
+    private static final UUID NODE_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000091");
+
+    @Container
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
+        .withDatabaseName("framework_plugin_node_lifecycle")
+        .withUsername("framework").withPassword("framework");
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("framework.auth.service-token-signing-secret",
+            () -> "test-only-signing-secret-at-least-32-bytes-long");
+    }
+
+    @Autowired PluginNodeProvisioningService provisioning;
+    @Autowired PluginNodeLifecycleService lifecycle;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired PlatformBootstrap bootstrap;
+
+    @BeforeEach
+    void setUp() {
+        bootstrap.initialize();
+        jdbc.update("""
+            DELETE FROM fw_node_attr
+            WHERE node_id IN (SELECT node_id FROM fw_plugin_node_binding WHERE plugin_id=?)
+            """, PLUGIN_ID);
+        jdbc.update("DELETE FROM fw_node WHERE id IN (SELECT node_id FROM fw_plugin_node_binding WHERE plugin_id=?)",
+            PLUGIN_ID);
+        jdbc.update("DELETE FROM fw_plugin_node_binding WHERE plugin_id=?", PLUGIN_ID);
+        jdbc.update("DELETE FROM fw_node_type WHERE id=?", NODE_TYPE_ID);
+        jdbc.update("""
+            INSERT INTO fw_node_type
+                (id, namespace, code, name, registered_by_node_id, status)
+            VALUES (?, ?, ?, 'Plugin worker', ?, 'ACTIVE')
+            """, NODE_TYPE_ID, NODE_NAMESPACE, NODE_TYPE_CODE, PlatformBootstrap.PLATFORM_NODE_ID);
+    }
+
+    @Test
+    void activatesAndDisablesTheCompleteBoundNodeSet() {
+        UUID first = provision("first");
+        UUID second = provision("second");
+
+        lifecycle.activatePending(PLUGIN_ID, List.of(first, second));
+        assertStatuses(first, second, "ACTIVE");
+
+        lifecycle.disableActive(PLUGIN_ID, List.of(first, second));
+        assertStatuses(first, second, "DISABLED");
+
+        lifecycle.enableDisabled(PLUGIN_ID, List.of(first, second));
+        assertStatuses(first, second, "ACTIVE");
+    }
+
+    @Test
+    void rejectsPartialNodeSetWithoutChangingAnyNode() {
+        UUID first = provision("first");
+        UUID second = provision("second");
+
+        assertThatThrownBy(() -> lifecycle.activatePending(PLUGIN_ID, List.of(first)))
+            .isInstanceOf(PluginNodeLifecycleService.PluginNodeLifecycleConflictException.class)
+            .hasMessageContaining("complete bound Node set");
+
+        assertStatuses(first, second, "PENDING");
+    }
+
+    @Test
+    void rejectsMixedStatusesWithoutPartiallyActivatingNodes() {
+        UUID first = provision("first");
+        UUID second = provision("second");
+        jdbc.update("UPDATE fw_node SET status='DISABLED' WHERE id=?", second);
+
+        assertThatThrownBy(() -> lifecycle.activatePending(PLUGIN_ID, List.of(first, second)))
+            .isInstanceOf(PluginNodeLifecycleService.PluginNodeLifecycleConflictException.class)
+            .hasMessageContaining("must be PENDING");
+
+        assertThat(status(first)).isEqualTo("PENDING");
+        assertThat(status(second)).isEqualTo("DISABLED");
+    }
+
+    private UUID provision(String contributionKey) {
+        var descriptor = new PluginManifest.NodeContributionDescriptor(
+            contributionKey, NODE_NAMESPACE + "/" + NODE_TYPE_CODE, List.of());
+        return provisioning.provision(PLUGIN_ID, descriptor).nodeId();
+    }
+
+    private void assertStatuses(UUID first, UUID second, String expected) {
+        assertThat(status(first)).isEqualTo(expected);
+        assertThat(status(second)).isEqualTo(expected);
+    }
+
+    private String status(UUID nodeId) {
+        return jdbc.queryForObject("SELECT status FROM fw_node WHERE id=?", String.class, nodeId);
+    }
+}
