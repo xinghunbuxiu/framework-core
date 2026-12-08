@@ -1,0 +1,182 @@
+package io.framework.core.plugin;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.node.NodeManifest;
+import io.framework.api.plugin.PluginContext;
+import io.framework.api.plugin.PluginManifest;
+import io.framework.core.FrameworkCoreApplication;
+import io.framework.core.gate.AuthPolicyRegistry;
+import io.framework.core.gate.GateRegistry;
+import io.framework.core.node.NodeTypeDtos;
+import io.framework.core.node.NodeTypeService;
+import io.framework.core.node.PlatformBootstrap;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import javax.tools.ToolProvider;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@Testcontainers
+@SpringBootTest(classes = FrameworkCoreApplication.class)
+class PluginRuntimeCoordinatorPostgresTest {
+    private static final String PLUGIN_ID = "org.example.coordinator";
+    private static final String NAMESPACE = "APP." + PLUGIN_ID;
+    private static final String ACTION = "coordinator.execute";
+    private static final String PROVIDER_CLASS = "io.test.coordinator.TestProvider";
+
+    @Container
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
+        .withDatabaseName("framework_plugin_coordinator")
+        .withUsername("framework").withPassword("framework");
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("framework.auth.service-token-signing-secret",
+            () -> "test-only-signing-secret-at-least-32-bytes-long");
+    }
+
+    @TempDir Path directory;
+
+    @Autowired PluginRuntimeCoordinator coordinator;
+    @Autowired PluginInstallationService installations;
+    @Autowired NodeTypeService nodeTypes;
+    @Autowired GateRegistry gate;
+    @Autowired AuthPolicyRegistry authPolicies;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired ObjectMapper mapper;
+    @Autowired PlatformBootstrap bootstrap;
+
+    @BeforeEach
+    void setUp() {
+        bootstrap.initialize();
+        jdbc.update("DELETE FROM fw_plugin_installation WHERE plugin_id=?", PLUGIN_ID);
+        jdbc.update("DELETE FROM fw_plugin_node_binding WHERE plugin_id=?", PLUGIN_ID);
+        jdbc.update("DELETE FROM fw_node WHERE owner_node_id=? AND name='resource'",
+            PlatformBootstrap.PLATFORM_NODE_ID);
+        jdbc.update("DELETE FROM fw_node_type WHERE namespace=? AND code='RESOURCE'", NAMESPACE);
+        nodeTypes.create(new NodeTypeDtos.CreateRequest(
+            NAMESPACE, "RESOURCE", "Coordinator Resource", PlatformBootstrap.PLATFORM_NODE_ID,
+            null, null, null, null, null));
+    }
+
+    @Test
+    void installsPersistsStartsActivatesAndPublishesEveryProjection() throws Exception {
+        Path source = Files.createDirectory(directory.resolve("plugin-source"));
+        Path jar = buildPluginJar(source);
+        Files.writeString(source.resolve("coordinator.jar.sha256"), sha256(jar), StandardCharsets.US_ASCII);
+
+        var pipeline = new PluginArtifactPipeline(directory.resolve("staging"),
+            directory.resolve("artifact-store"), mapper);
+        try (var scanned = pipeline.scan(source, "0.1.0-SNAPSHOT")) {
+            var result = coordinator.install(scanned, scanned.plugins().get(0), context());
+
+            assertThat(result.pluginId()).isEqualTo(PLUGIN_ID);
+            assertThat(result.nodeIds()).hasSize(1);
+            assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("ACTIVE");
+            assertThat(jdbc.queryForObject(
+                "SELECT status FROM fw_node WHERE id=?", String.class, result.nodeIds().get(0)))
+                .isEqualTo("ACTIVE");
+            assertThat(gate.find(ACTION)).isNotNull();
+            assertThat(authPolicies.find(ACTION)).isNotNull();
+            assertThat(gate.find(ACTION).nodeId()).isEqualTo(result.nodeIds().get(0));
+        }
+    }
+
+    private PluginContext context() {
+        return new PluginContext() {
+            @Override public <T> T service(Class<T> serviceContract) { return null; }
+            @Override public Map<String, String> configuration() { return Map.of(); }
+        };
+    }
+
+    private Path buildPluginJar(Path sourceDirectory) throws Exception {
+        Path sourceRoot = directory.resolve("provider-source");
+        Path classes = directory.resolve("provider-classes");
+        Path source = sourceRoot.resolve("io/test/coordinator/TestProvider.java");
+        Files.createDirectories(source.getParent());
+        Files.createDirectories(classes);
+        Files.writeString(source, providerSource(), StandardCharsets.UTF_8);
+
+        var compiler = ToolProvider.getSystemJavaCompiler();
+        if (compiler == null) throw new IllegalStateException("Tests require a JDK compiler");
+        String classpath = System.getProperty("java.class.path") + System.getProperty("path.separator")
+            + System.getProperty("surefire.test.class.path", "");
+        int result = compiler.run(null, null, null, "-proc:none", "-classpath", classpath,
+            "-d", classes.toString(), source.toString());
+        if (result != 0) throw new IllegalStateException("Cannot compile coordinator test provider");
+
+        var schema = JsonNodeFactory.instance.objectNode().put("type", "object");
+        var entry = new NodeManifest.Entry(ACTION, NodeManifest.Exposure.EXTERNAL,
+            NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
+            NodeManifest.Requirement.NOT_REQUIRED, schema, schema);
+        var contribution = new PluginManifest.NodeContributionDescriptor(
+            "resource", NAMESPACE + "/RESOURCE", List.of(entry));
+        var manifest = new PluginManifest(1, PLUGIN_ID, "1.0.0",
+            new PluginManifest.ApiVersionRange("0.1.0-SNAPSHOT", "1.0.0"),
+            List.of(), List.of(contribution));
+
+        Path jar = sourceDirectory.resolve("coordinator.jar");
+        try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
+            add(output, PluginScanner.MANIFEST_ENTRY, mapper.writeValueAsBytes(manifest));
+            add(output, PluginScanner.PROVIDER_ENTRY,
+                (PROVIDER_CLASS + "\n").getBytes(StandardCharsets.UTF_8));
+            add(output, "io/test/coordinator/TestProvider.class",
+                Files.readAllBytes(classes.resolve("io/test/coordinator/TestProvider.class")));
+        }
+        return jar;
+    }
+
+    private String providerSource() {
+        return """
+            package io.test.coordinator;
+            import io.framework.api.plugin.FrameworkPluginProvider;
+            import io.framework.api.plugin.PluginContext;
+            import io.framework.api.plugin.NodeContribution;
+            import java.util.Collection;
+            import java.util.List;
+            import java.util.Map;
+            public final class TestProvider implements FrameworkPluginProvider {
+                public String pluginId() { return "org.example.coordinator"; }
+                public Collection<NodeContribution> contribute(PluginContext context) {
+                    return List.of(new NodeContribution("resource", Map.of(
+                        "coordinator.execute", (input, authenticated) -> input
+                    )));
+                }
+            }
+            """;
+    }
+
+    private String sha256(Path path) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(path)));
+    }
+
+    private void add(JarOutputStream output, String name, byte[] bytes) throws IOException {
+        output.putNextEntry(new JarEntry(name));
+        output.write(bytes);
+        output.closeEntry();
+    }
+}
