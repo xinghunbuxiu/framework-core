@@ -77,6 +77,12 @@ class PluginRuntimeCoordinatorPostgresTest {
         bootstrap.initialize();
         jdbc.update("DELETE FROM fw_plugin_installation WHERE plugin_id=?", PLUGIN_ID);
         jdbc.update("DELETE FROM fw_plugin_node_binding WHERE plugin_id=?", PLUGIN_ID);
+        jdbc.update("""
+            DELETE FROM fw_node_attr
+            WHERE node_id IN (
+                SELECT id FROM fw_node WHERE owner_node_id=? AND name='resource'
+            )
+            """, PlatformBootstrap.PLATFORM_NODE_ID);
         jdbc.update("DELETE FROM fw_node WHERE owner_node_id=? AND name='resource'",
             PlatformBootstrap.PLATFORM_NODE_ID);
         jdbc.update("DELETE FROM fw_node_type WHERE namespace=? AND code='RESOURCE'", NAMESPACE);
