@@ -318,7 +318,7 @@ public class PluginRuntimeCoordinator {
         return true;
     }
 
-    private void failCurrentInstallation(String pluginId, String failureCode, RuntimeException original) {
+    private void failCurrentInstallation(String pluginId, String failureCode, Throwable original) {
         try {
             var current = installations.findRequired(pluginId);
             if (!"FAILED".equals(current.status()) && !"UNINSTALLING".equals(current.status())) {
