@@ -27,6 +27,10 @@ public class RejectingInvocationSecurity implements InvocationSecurity {
             || entry.authorization() == NodeManifest.Requirement.REQUIRED) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Required HUMAN authentication or APP authorization policy is not configured");
         }
+        if (entry.clientAuthentication() == NodeManifest.Requirement.NOT_REQUIRED
+            && (request == null || request.accessToken() == null || request.accessToken().isBlank())) {
+            return new AuthenticatedContext(null, null, null, java.util.Map.of());
+        }
         if (request == null || request.accessToken() == null || request.accessToken().isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "SERVICE bearer token is required");
         }

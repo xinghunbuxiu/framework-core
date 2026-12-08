@@ -93,9 +93,9 @@ class GateRegistryTest {
             authCalls.incrementAndGet();
             return new AuthenticatedContext("client", null, null, Map.of());
         });
-        assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("missing.entry", mapper.readTree("{}"), null, null, null)))
+        assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("missing.entry", mapper.readTree("{}"), null)))
             .isInstanceOf(GateDispatcher.UnknownEntryException.class);
-        assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("demo.internal", mapper.readTree("{}"), null, null, null)))
+        assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("demo.internal", mapper.readTree("{}"), null)))
             .isInstanceOf(GateDispatcher.EntryNotExposedException.class);
         assertThat(authCalls).hasValue(0);
     }
