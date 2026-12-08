@@ -108,9 +108,9 @@ class PluginProviderLoaderTest {
             schema, schema)).toList();
         var contribution = new PluginManifest.NodeContributionDescriptor(CONTRIBUTION,
             "APP.test/RESOURCE", entries);
-        return new PluginManifest(1, PLUGIN_ID, "1.0.0",
+        return new PluginManifest(2, PLUGIN_ID, "1.0.0",
             new PluginManifest.ApiVersionRange("0.1.0-SNAPSHOT", "1.0.0"),
-            List.of(), List.of(contribution));
+            List.of(), List.of(), List.of(contribution));
     }
 
     private Path buildPluginJar() throws Exception {
