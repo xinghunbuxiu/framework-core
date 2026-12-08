@@ -45,6 +45,40 @@ class PluginScannerTest {
     }
 
     @Test
+    void retainsDeclaredServiceRequirementsAsUntrustedNeeds() throws Exception {
+        var requirement = new PluginManifest.ServiceRequirement("framework.identity.read", "1.2.0");
+        writeArtifact("alpha-1.0.0.jar",
+            manifest("io.example.alpha", "1.0.0", List.of(), List.of(requirement), "demo.alpha.run"), true);
+
+        PluginScanResult result = scanner.scan(directory, "0.1.0-SNAPSHOT");
+
+        assertThat(result.plugins().get(0).manifest().requiredServices()).containsExactly(requirement);
+    }
+
+    @Test
+    void rejectsMalformedServiceRequirementIdentifiers() throws Exception {
+        var requirement = new PluginManifest.ServiceRequirement("Framework.Identity", "1.2.0");
+        writeArtifact("alpha-1.0.0.jar",
+            manifest("io.example.alpha", "1.0.0", List.of(), List.of(requirement), "demo.alpha.run"), true);
+
+        assertThatThrownBy(() -> scanner.scan(directory, "0.1.0-SNAPSHOT"))
+            .isInstanceOf(PluginScanException.class)
+            .hasMessageContaining("Invalid plugin manifest");
+    }
+
+    @Test
+    void rejectsDuplicateRequiredServices() throws Exception {
+        var requirement = new PluginManifest.ServiceRequirement("framework.identity.read", "1.2.0");
+        writeArtifact("alpha-1.0.0.jar",
+            manifest("io.example.alpha", "1.0.0", List.of(),
+                List.of(requirement, requirement), "demo.alpha.run"), true);
+
+        assertThatThrownBy(() -> scanner.scan(directory, "0.1.0-SNAPSHOT"))
+            .isInstanceOf(PluginScanException.class)
+            .hasMessageContaining("Duplicate required service");
+    }
+
+    @Test
     void rejectsChecksumMismatch() throws Exception {
         Path artifact = writeArtifact("alpha-1.0.0.jar",
             manifest("io.example.alpha", "1.0.0", List.of(), "demo.alpha.run"), true);
