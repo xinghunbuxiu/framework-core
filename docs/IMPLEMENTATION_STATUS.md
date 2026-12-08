@@ -14,7 +14,7 @@ Status meanings: DONE means implementation and required tests are present and CI
 | NodeType declaration and validation | DONE | Schema versioning and live-Node validation |
 | Node attributes | DONE | JSON Schema validation, versioned writes |
 | Node relations | DONE | Rules, cardinality, cycle checks, expiry, concurrency protection |
-| Node archival lifecycle | NOT STARTED | Define and implement ARCHIVED separately from TOMBSTONED |
+| Node archival lifecycle | DONE | V8 migration, archive metadata, revision protection, read-only behavior, dependent checks, Gate unregister and active-state guard; restore is not supported in v1 |
 | Architecture baseline | DONE | Reconciled in this documentation change |
 | Engineering standards | DONE | Published; automated enforcement remains PARTIAL |
 
@@ -23,7 +23,7 @@ Status meanings: DONE means implementation and required tests are present and CI
 | Capability | Status | Evidence / remaining work |
 |---|---|---|
 | Node Manifest model | PARTIAL | Runtime declaration exists; complete validation/version negotiation remains |
-| Gate entry registry and dispatch | DONE | Registered-entry dispatch and rejection tests |
+| Gate entry registry and dispatch | DONE | Registered-entry dispatch, active-Node row lock, archived Node rejection and post-commit unregister tests |
 | Auth policy projection registry | DONE | Separate runtime projection from Manifest |
 | Atomic registration across registries | PARTIAL | Current in-process registration; durable/multi-instance consistency not implemented |
 | External/internal entry boundary | PARTIAL | Manifest exposes exposure field; full internal invocation boundary requires tests |
@@ -62,7 +62,8 @@ Status meanings: DONE means implementation and required tests are present and CI
 |---|---|---|
 | Architecture decision records | PARTIAL | ADRs introduced in this milestone; keep them current |
 | Feature implementation ledger | DONE | This file; update per delivery |
-| Runtime business archive | NOT STARTED | Separate from engineering documentation archive |
+| Runtime Node archive | DONE | ARCHIVED state is separate from TOMBSTONED; no restore in v1 |
+| Runtime audit/event history | NOT STARTED | Define retention, integrity, query, and privacy requirements before implementation |
 | Runtime audit/event history | NOT STARTED | Define retention, integrity, query, and privacy requirements before implementation |
 | Release notes and artifact provenance | NOT STARTED | Add with independent release pipeline |
 

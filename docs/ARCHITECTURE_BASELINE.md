@@ -111,6 +111,7 @@ Implemented with automated PostgreSQL integration coverage:
 - Separate SERVICE and HUMAN token-use validation.
 - Node Manifest projection into Gate routing and Auth policy registries.
 - Gate invocation authentication and dispatch for the tested HUMAN-authenticated business-entry path.
+- Node archival with archive metadata, active-dependent protection, post-commit Gate unregister, and transactional active-Node locking at invocation.
 
 The latest verified integration commit is c91ad589314974ff4bcbc520c482679a458ebdcd; CI run 59 succeeded.
 
@@ -118,7 +119,7 @@ Implemented limitations that remain explicit:
 - Framework authorization with real policy evaluation is not implemented. Entries declaring required Framework authorization are denied rather than implicitly allowed.
 - Combined SERVICE Client authentication plus HUMAN authentication in one invocation context is not implemented and must not be inferred from the HUMAN-only Gate integration test.
 - Plugin package discovery, installation, isolation, lifecycle, and independent release are not implemented.
-- Runtime Node archival is not implemented.
+- Node archival is implemented as a revision-protected ARCHIVED lifecycle state. Archived Nodes remain readable, are immutable through ordinary Node/attribute writes, and cannot be invoked through Gate. Restore is not supported in the first lifecycle version.
 - Durable manifest persistence and multi-instance registry consistency are not implemented.
 - Host developer/platform-administrator identity integration is not implemented.
 
