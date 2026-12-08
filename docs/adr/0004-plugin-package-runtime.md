@@ -88,11 +88,13 @@ Implemented:
 - Metadata-only PluginScanner that reads plugin.json and ServiceLoader metadata without loading classes.
 - SHA-256 sidecar verification, API/version/dependency checks, duplicate action rejection, and dependency ordering.
 - Scanner tests cover valid packages, checksum mismatch, API incompatibility, missing dependencies, ordering, duplicate actions, missing provider metadata, and empty directories.
+- PluginProviderLoader creates a dedicated classloader, loads exactly the declared ServiceLoader provider, checks provider identity, and verifies runtime contribution keys and handler actions against the scanned Manifest.
+- Provider-loader tests cover isolated class loading, successful contribution matching, provider metadata mismatch, and undeclared handler rejection.
 
 Not implemented yet:
 - Scanner startup/install/uninstall trigger integration.
 - Plugin installer and durable installation state.
-- Provider class loading, Plugin Runtime Coordinator, Node provisioning, Gate/Auth atomic registration, invocation draining, and unload.
+- Plugin Runtime Coordinator, Node provisioning, Gate/Auth atomic registration, invocation draining, and unload lifecycle.
 - Artifact signature verification and independent plugin publishing.
 
 ## Consequences
