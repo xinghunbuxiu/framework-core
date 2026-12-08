@@ -2,22 +2,18 @@ package io.framework.core.gate;
 
 import io.framework.api.node.NodeHandler;
 import io.framework.api.node.NodeManifest;
-
 import com.fasterxml.jackson.databind.JsonNode;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SpecVersion;
 import org.springframework.stereotype.Component;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import io.framework.core.node.NodeArchivedEvent;
 
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
 @Component
@@ -33,44 +29,26 @@ public class GateRegistry {
         NodeHandler handler
     ) {}
 
-    private record Snapshot(Map<String, RegisteredEntry> entries, Map<UUID, List<String>> nodeActions) {}
-
-    private final AtomicReference<Snapshot> snapshot =
-        new AtomicReference<>(new Snapshot(Map.of(), Map.of()));
     private final JsonSchemaFactory schemas =
         JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012);
-    private final AuthPolicyRegistry authPolicies;
+    private final GateRuntimeRegistry runtime;
 
-    public GateRegistry() {
-        this(new AuthPolicyRegistry());
-    }
-
-    @Autowired
-    public GateRegistry(AuthPolicyRegistry authPolicies) {
-        this.authPolicies = authPolicies;
+    public GateRegistry(GateRuntimeRegistry runtime) {
+        this.runtime = runtime;
     }
 
     public synchronized void register(NodeManifest manifest, Map<String, NodeHandler> handlers) {
         validateManifest(manifest, handlers);
-        Snapshot current = snapshot.get();
-        if (current.nodeActions().containsKey(manifest.nodeId()))
-            throw new IllegalStateException("Node already registered: " + manifest.nodeId());
+        Map<String, RegisteredEntry> entries = new HashMap<>();
+        Map<String, AuthPolicyRegistry.Policy> policies = new HashMap<>();
         for (NodeManifest.Entry entry : manifest.entries()) {
-            if (current.entries().containsKey(entry.action())) {
-                throw new IllegalStateException("Entry already registered: " + entry.action());
-            }
-        }
-
-        authPolicies.register(manifest);
-
-        Map<String, RegisteredEntry> nextEntries = new HashMap<>(current.entries());
-        for (NodeManifest.Entry entry : manifest.entries()) {
-            nextEntries.put(entry.action(), new RegisteredEntry(
+            entries.put(entry.action(), new RegisteredEntry(
                 manifest.nodeId(), manifest.nodeType(), entry, handlers.get(entry.action())));
+            policies.put(entry.action(), new AuthPolicyRegistry.Policy(manifest.nodeId(),
+                entry.clientAuthentication(), entry.humanAuthentication(), entry.authorization()));
         }
-        Map<UUID, List<String>> nextNodes = new HashMap<>(current.nodeActions());
-        nextNodes.put(manifest.nodeId(), manifest.entries().stream().map(NodeManifest.Entry::action).toList());
-        snapshot.set(new Snapshot(Map.copyOf(nextEntries), Map.copyOf(nextNodes)));
+        runtime.publish(manifest.nodeId(),
+            manifest.entries().stream().map(NodeManifest.Entry::action).toList(), entries, policies);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -79,23 +57,15 @@ public class GateRegistry {
     }
 
     public synchronized void unregister(UUID nodeId) {
-        Snapshot current = snapshot.get();
-        List<String> actions = current.nodeActions().get(nodeId);
-        if (actions == null) return;
-        authPolicies.unregister(nodeId);
-        Map<String, RegisteredEntry> nextEntries = new HashMap<>(current.entries());
-        actions.forEach(nextEntries::remove);
-        Map<UUID, List<String>> nextNodes = new HashMap<>(current.nodeActions());
-        nextNodes.remove(nodeId);
-        snapshot.set(new Snapshot(Map.copyOf(nextEntries), Map.copyOf(nextNodes)));
+        runtime.unregister(nodeId);
     }
 
     public RegisteredEntry find(String action) {
-        return snapshot.get().entries().get(action);
+        return runtime.findEntry(action);
     }
 
     public int entryCount() {
-        return snapshot.get().entries().size();
+        return runtime.entryCount();
     }
 
     private void validateManifest(NodeManifest manifest, Map<String, NodeHandler> handlers) {
@@ -127,7 +97,8 @@ public class GateRegistry {
     }
 
     private void assertSchema(JsonNode schema, String field) {
-        if (schema == null || !schema.isObject()) throw new IllegalArgumentException(field + " must be a JSON object");
+        if (schema == null || !schema.isObject())
+            throw new IllegalArgumentException(field + " must be a JSON object");
         try {
             schemas.getSchema(schema);
         } catch (RuntimeException e) {

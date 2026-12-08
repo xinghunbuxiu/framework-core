@@ -17,7 +17,7 @@ class GateRegistryTest {
 
     @Test
     void registersAndUnregistersAllEntriesForANode() throws Exception {
-        GateRegistry registry = new GateRegistry();
+        GateRegistry registry = new GateRegistry(new GateRuntimeRegistry());
         UUID nodeId = UUID.randomUUID();
         var entry = entry("demo.echo");
         registry.register(new NodeManifest("1", nodeId, "APP.DEMO", java.util.List.of(entry)),
@@ -31,7 +31,7 @@ class GateRegistryTest {
 
     @Test
     void rejectsDuplicateActionWithoutPublishingPartialManifest() throws Exception {
-        GateRegistry registry = new GateRegistry();
+        GateRegistry registry = new GateRegistry(new GateRuntimeRegistry());
         UUID first = UUID.randomUUID();
         registry.register(new NodeManifest("1", first, "APP.ONE", java.util.List.of(entry("demo.read"))),
             Map.of("demo.read", (input, context) -> input));
@@ -46,7 +46,7 @@ class GateRegistryTest {
 
     @Test
     void rejectsInvalidManifestAndMismatchedHandlerSet() throws Exception {
-        GateRegistry registry = new GateRegistry();
+        GateRegistry registry = new GateRegistry(new GateRuntimeRegistry());
         UUID nodeId = UUID.randomUUID();
         assertThatThrownBy(() -> registry.register(
             new NodeManifest("2", nodeId, "APP.DEMO", java.util.List.of(entry("demo.call"))),
@@ -61,7 +61,7 @@ class GateRegistryTest {
 
     @Test
     void dispatcherValidatesInputAuthenticatesAndValidatesOutput() throws Exception {
-        GateRegistry registry = new GateRegistry();
+        GateRegistry registry = new GateRegistry(new GateRuntimeRegistry());
         UUID nodeId = UUID.randomUUID();
         AtomicInteger authCalls = new AtomicInteger();
         registry.register(new NodeManifest("1", nodeId, "APP.DEMO", java.util.List.of(entry("demo.echo"))),
@@ -84,7 +84,7 @@ class GateRegistryTest {
 
     @Test
     void rejectsUnknownAndInternalOnlyEntriesBeforeAuthentication() throws Exception {
-        GateRegistry registry = new GateRegistry();
+        GateRegistry registry = new GateRegistry(new GateRuntimeRegistry());
         UUID nodeId = UUID.randomUUID();
         var internal = new NodeManifest.Entry("demo.internal", NodeManifest.Exposure.INTERNAL,
             NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
@@ -106,8 +106,9 @@ class GateRegistryTest {
 
     @Test
     void authPolicyRegistryMaintainsIndependentManifestProjection() throws Exception {
-        AuthPolicyRegistry authPolicies = new AuthPolicyRegistry();
-        GateRegistry registry = new GateRegistry(authPolicies);
+        GateRuntimeRegistry runtime = new GateRuntimeRegistry();
+        AuthPolicyRegistry authPolicies = new AuthPolicyRegistry(runtime);
+        GateRegistry registry = new GateRegistry(runtime);
         UUID nodeId = UUID.randomUUID();
         var declaration = entry("demo.secure");
         var manifest = new NodeManifest("1", nodeId, "APP.DEMO", java.util.List.of(declaration));
@@ -129,7 +130,7 @@ class GateRegistryTest {
 
     @Test
     void rejectsDispatchWhenRegisteredNodeIsNotActive() throws Exception {
-        GateRegistry registry = new GateRegistry();
+        GateRegistry registry = new GateRegistry(new GateRuntimeRegistry());
         UUID nodeId = UUID.randomUUID();
         registry.register(new NodeManifest("1", nodeId, "APP.DEMO", java.util.List.of(entry("demo.archived"))),
             Map.of("demo.archived", (input, context) -> input));
