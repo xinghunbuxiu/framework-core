@@ -31,7 +31,7 @@ plugin.json contains:
 
 A Node contribution uses a stable contributionKey and NodeType identity, not a hardcoded Node UUID. The installed runtime resolves the actual Node identity from persistent platform state and combines it with the declared entries to construct the runtime Node Manifest.
 
-Every contributed entry declares exposure, input/output schemas, caller authentication requirements, and Framework authorization requirements. A plugin cannot grant itself permission.
+Every contributed entry declares exposure, input/output schemas, caller authentication requirements, and Framework authorization requirements. A plugin cannot grant itself permission. The `requiredServices` list is a declaration of need only; it is not a grant. The deployment host must independently authorize each requested service before exposing it through `PluginContext`. Unknown, unregistered, or ungranted services must be denied.
 
 ### 3. Scanner responsibility
 
@@ -85,7 +85,7 @@ Implemented:
 
 - Maven reactor with independently consumable `framework-api` and runnable `framework-core` modules.
 - Public API DTOs and provider SPI isolated from Spring, jOOQ, and persistence implementation.
-- Versioned PluginManifest DTO and JSON Schema.
+- Version 2 PluginManifest DTO and JSON Schema, including strict `requiredServices` declarations and scanner validation of service IDs, contract versions, and duplicates. The manifest requirement list is not treated as an authorization grant.
 - Metadata-only scanner with SHA-256 sidecar verification, API/version/dependency checks, duplicate contribution/action rejection, and dependency ordering.
 - Immutable staging, content-addressed artifact storage, staged-artifact leases, and re-verification before provider loading.
 - Dedicated provider classloaders, exact ServiceLoader/provider identity checks, and runtime contribution/handler validation against the scanned Manifest.
@@ -100,7 +100,7 @@ Implemented:
 Not implemented yet:
 
 - Artifact publisher authentication and signature verification. SHA-256 is integrity verification only and must not be treated as publisher identity.
-- A concrete host service registry and deployment-specific `PluginContextFactory`; this is an explicit host integration point, not a permissive default context.
+- A concrete host service registry, deployment authorization/grant model, and deployment-specific `PluginContextFactory` that receives manifest requirements and exposes only explicitly granted typed services; this is an explicit host integration point, not a permissive default context.
 - Upgrade/rollback orchestration and lifecycle-aware garbage collection for unreferenced content-addressed artifacts.
 - Out-of-process execution for untrusted or third-party plugins.
 
