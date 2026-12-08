@@ -272,7 +272,7 @@ class ServiceCredentialPostgresTest {
 
             mockMvc.perform(post("/gate/invoke")
                     .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
-                    .content(objectMapper.writeValueAsString(java.util.Map.of("action", action, "input", java.util.Map.of("payload", "hello"))))
+                    .content(objectMapper.writeValueAsString(java.util.Map.of("action", action, "input", java.util.Map.of("payload", "hello")))))
                 .andExpect(status().isUnauthorized());
         } finally {
             gateRegistry.unregister(identityId);
