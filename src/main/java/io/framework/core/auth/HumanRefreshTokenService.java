@@ -41,7 +41,7 @@ public class HumanRefreshTokenService {
     public Rotation rotate(String presentedToken) {
         if (presentedToken == null || presentedToken.isBlank()) throw unauthorized();
         Record row = dsl.fetchOne("""
-            SELECT id,session_id,status,expires_at
+            SELECT id,session_id,status,expires_at,(expires_at>CURRENT_TIMESTAMP) AS not_expired
             FROM fw_auth_human_refresh_token
             WHERE token_hash=?
             FOR UPDATE
@@ -55,10 +55,7 @@ public class HumanRefreshTokenService {
             revokeFamily(sessionId);
             throw unauthorized();
         }
-        if (!"ACTIVE".equals(status)
-            || !Boolean.TRUE.equals(dsl.fetchValue(
-                "SELECT (?::timestamptz > CURRENT_TIMESTAMP)", Boolean.class,
-                row.get("expires_at", java.time.OffsetDateTime.class)))) {
+        if (!"ACTIVE".equals(status) || !Boolean.TRUE.equals(row.get("not_expired", Boolean.class))) {
             throw unauthorized();
         }
 

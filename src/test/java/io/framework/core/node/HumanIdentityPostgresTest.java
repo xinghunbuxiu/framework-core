@@ -42,6 +42,7 @@ class HumanIdentityPostgresTest {
     @BeforeEach
     void setUp() {
         bootstrap.initialize();
+        jdbc.update("DELETE FROM fw_auth_human_refresh_token");
         jdbc.update("DELETE FROM fw_auth_human_session");
         jdbc.update("DELETE FROM fw_auth_human_credential");
     }
@@ -122,6 +123,27 @@ class HumanIdentityPostgresTest {
         humanTokens.revokeSession(logoutToken.sessionId().toString());
         assertThatThrownBy(() -> humanTokens.validate(logoutToken.accessToken()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void refreshTokenRotatesAndReuseRevokesTheWholeSession() {
+        var created = humans.create("Refresh Human", "refresh@example.com", "a-strong-password-123");
+        var initial = humanTokens.issue(humans.authenticatePassword("refresh@example.com", "a-strong-password-123"));
+        var rotated = humanTokens.refresh(initial.refreshToken());
+        assertThat(rotated.sessionId()).isEqualTo(initial.sessionId());
+        assertThat(rotated.refreshToken()).isNotEqualTo(initial.refreshToken());
+        assertThat(humanTokens.validate(rotated.accessToken()).humanNodeId()).isEqualTo(created.humanIdentityNodeId());
+        assertThatThrownBy(() -> humanTokens.refresh(initial.refreshToken())).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThatThrownBy(() -> humanTokens.validate(rotated.accessToken())).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(jdbc.queryForObject("SELECT status FROM fw_auth_human_session WHERE id=?", String.class, initial.sessionId())).isEqualTo("REVOKED");
+    }
+
+    @Test
+    void refreshTokenIsBoundToCredentialAndIdentityRevisions() {
+        var created = humans.create("Refresh Human", "refresh2@example.com", "a-strong-password-123");
+        var issued = humanTokens.issue(humans.authenticatePassword("refresh2@example.com", "a-strong-password-123"));
+        humans.suspend(created.credentialId(), 1);
+        assertThatThrownBy(() -> humanTokens.refresh(issued.refreshToken())).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
 
 }

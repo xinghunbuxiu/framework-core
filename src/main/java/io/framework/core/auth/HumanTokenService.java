@@ -6,6 +6,7 @@ import io.framework.core.gate.AuthenticatedContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import javax.crypto.Mac;
@@ -39,6 +40,7 @@ public class HumanTokenService {
         this.signingKey = secret.getBytes(StandardCharsets.UTF_8);
     }
 
+    @Transactional
     public TokenIssue issue(HumanCredentialDtos.HumanPrincipal principal) {
         UUID sessionId = sessions.create(principal);
         String refreshToken = refreshTokens.issue(sessionId);
