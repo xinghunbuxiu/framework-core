@@ -38,6 +38,77 @@ public class PluginNodeLifecycleService {
         transitionBoundNodes(pluginId, nodeIds, "ACTIVE", "DISABLED");
     }
 
+    /**
+     * Archives all Nodes owned by a plugin and releases their stable bindings.
+     * No Node row is deleted; the installation audit record remains untouched.
+     */
+    @Transactional
+    public void archiveBoundNodes(String pluginId) {
+        if (pluginId == null || pluginId.isBlank())
+            throw new IllegalArgumentException("pluginId is required");
+
+        List<Record> nodes = dsl.fetch("""
+            SELECT n.id, n.status, n.revision
+            FROM fw_plugin_node_binding b
+            JOIN fw_node n ON n.id=b.node_id
+            WHERE b.plugin_id=? AND b.status='BOUND'
+            ORDER BY n.id
+            FOR UPDATE OF b, n
+            """, pluginId);
+        if (nodes.isEmpty()) return;
+
+        boolean hasExternalDependents = dsl.fetch("""
+            SELECT dependent.id
+            FROM fw_node dependent
+            WHERE dependent.status IN ('PENDING','ACTIVE','SUSPENDED','DISABLED')
+              AND dependent.id NOT IN (
+                  SELECT node_id FROM fw_plugin_node_binding
+                  WHERE plugin_id=? AND status='BOUND'
+              )
+              AND (
+                  dependent.parent_node_id IN (
+                      SELECT node_id FROM fw_plugin_node_binding
+                      WHERE plugin_id=? AND status='BOUND'
+                  )
+                  OR dependent.owner_node_id IN (
+                      SELECT node_id FROM fw_plugin_node_binding
+                      WHERE plugin_id=? AND status='BOUND'
+                  )
+              )
+            LIMIT 1
+            """, pluginId, pluginId, pluginId).isNotEmpty();
+        if (hasExternalDependents)
+            throw new PluginNodeLifecycleConflictException(
+                "Plugin Nodes have live dependents; archive dependent Nodes first");
+
+        for (Record node : nodes) {
+            UUID nodeId = node.get("id", UUID.class);
+            String status = node.get("status", String.class);
+            long revision = node.get("revision", Long.class);
+            if (!Set.of("PENDING", "ACTIVE", "SUSPENDED", "DISABLED").contains(status))
+                throw new PluginNodeLifecycleConflictException(
+                    "Plugin Node cannot be archived from state " + status + ": " + nodeId);
+            int updated = dsl.execute("""
+                UPDATE fw_node
+                SET status='ARCHIVED', archived_from_status=?, archived_at=CURRENT_TIMESTAMP,
+                    revision=revision+1, updated_at=CURRENT_TIMESTAMP
+                WHERE id=? AND status=? AND revision=?
+                """, status, nodeId, status, revision);
+            if (updated != 1)
+                throw new PluginNodeLifecycleConflictException(
+                    "Plugin Node changed concurrently during archive: " + nodeId);
+        }
+
+        int released = dsl.execute("""
+            UPDATE fw_plugin_node_binding
+            SET status='RELEASED', revision=revision+1, updated_at=CURRENT_TIMESTAMP
+            WHERE plugin_id=? AND status='BOUND'
+            """, pluginId);
+        if (released != nodes.size())
+            throw new PluginNodeLifecycleConflictException(
+                "Plugin Node bindings changed concurrently during archive");
+    }
+
     private void transitionBoundNodes(String pluginId, Collection<UUID> requestedNodeIds,
                                       String expectedStatus, String targetStatus) {
         if (pluginId == null || pluginId.isBlank())
