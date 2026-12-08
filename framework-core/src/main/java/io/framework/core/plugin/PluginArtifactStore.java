@@ -58,11 +58,15 @@ public final class PluginArtifactStore {
             Files.createDirectories(root);
             if (Files.isSymbolicLink(root) || !Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS))
                 throw new PluginLoadException("Artifact store root must be a regular directory");
+            restrictDirectory(root);
 
             String key = expectedSha256 + ".jar";
             Path target = root.resolve(key);
             Path lockPath = root.resolve(expectedSha256 + ".lock");
-            try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+            if (Files.isSymbolicLink(lockPath))
+                throw new PluginLoadException("Artifact store lock must not be a symbolic link");
+            try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.CREATE,
+                    StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
                  FileLock ignored = channel.lock()) {
                 if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
                     verifyStoredFile(target, expectedSha256);
@@ -117,6 +121,18 @@ public final class PluginArtifactStore {
             Files.move(source, target, StandardCopyOption.ATOMIC_MOVE);
         } catch (AtomicMoveNotSupportedException e) {
             Files.move(source, target);
+        }
+    }
+
+    private void restrictDirectory(Path directory) throws IOException {
+        try {
+            Files.setPosixFilePermissions(directory, EnumSet.of(PosixFilePermission.OWNER_READ,
+                PosixFilePermission.OWNER_WRITE, PosixFilePermission.OWNER_EXECUTE));
+        } catch (UnsupportedOperationException e) {
+            if (!directory.toFile().setReadable(false, false) || !directory.toFile().setReadable(true, true)
+                || !directory.toFile().setWritable(false, false) || !directory.toFile().setWritable(true, true)
+                || !directory.toFile().setExecutable(false, false) || !directory.toFile().setExecutable(true, true))
+                throw new IOException("Cannot restrict artifact store directory permissions");
         }
     }
 
