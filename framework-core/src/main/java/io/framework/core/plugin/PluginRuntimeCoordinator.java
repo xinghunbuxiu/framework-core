@@ -126,6 +126,113 @@ public class PluginRuntimeCoordinator {
     }
 
     /**
+     * Rebuilds an ACTIVE plugin runtime from its durable artifact and Node bindings.
+     * The artifact is re-scanned; database metadata alone never authorizes class loading.
+     */
+    public synchronized InstallationResult recoverActive(
+        String pluginId, PluginArtifactPipeline pipeline,
+        String frameworkApiVersion, PluginContext context
+    ) {
+        if (pipeline == null || context == null || frameworkApiVersion == null
+            || frameworkApiVersion.isBlank())
+            throw new IllegalArgumentException("Pipeline, framework API version and context are required");
+        var installation = installations.findRequired(pluginId);
+        if (!"ACTIVE".equals(installation.status()))
+            throw new PluginInstallationService.PluginInstallationConflictException(
+                "Only ACTIVE installations can be recovered: " + installation.status());
+        if (activeRuntimes.containsKey(pluginId) || pendingCleanup.containsKey(pluginId))
+            throw new PluginInstallationService.PluginInstallationConflictException(
+                "Plugin already has an in-process runtime: " + pluginId);
+
+        List<PluginNodeProvisioningService.BoundNode> boundNodes =
+            provisioning.findBoundNodes(pluginId);
+        Map<String, PluginNodeProvisioningService.BoundNode> boundByKey = new java.util.LinkedHashMap<>();
+        for (var node : boundNodes) {
+            if (boundByKey.putIfAbsent(node.contributionKey(), node) != null)
+                throw new PluginInstallationService.PluginInstallationConflictException(
+                    "Duplicate persisted Node contribution binding: " + node.contributionKey());
+            if (!"ACTIVE".equals(node.status()))
+                throw new PluginInstallationService.PluginInstallationConflictException(
+                    "Persisted plugin Node must be ACTIVE during recovery: " + node.contributionKey());
+        }
+
+        LoadedPlugin loaded = null;
+        List<UUID> nodeIds = boundNodes.stream()
+            .map(PluginNodeProvisioningService.BoundNode::nodeId).toList();
+        boolean gatePublished = false;
+        try {
+            PluginArtifactPipeline.LoadedStoredPlugin stored =
+                pipeline.loadStoredArtifact(installation.artifactKey(), pluginId,
+                    installation.pluginVersion(), frameworkApiVersion, context);
+            loaded = stored.loaded();
+            var manifest = stored.artifact().manifest();
+
+            Map<String, UUID> declared = new java.util.LinkedHashMap<>();
+            for (var descriptor : manifest.nodeContributions()) {
+                var bound = boundByKey.get(descriptor.contributionKey());
+                if (bound == null || !bound.nodeType().equals(descriptor.nodeType()))
+                    throw new PluginInstallationService.PluginInstallationConflictException(
+                        "Persisted Node bindings do not match the stored plugin manifest");
+                declared.put(descriptor.contributionKey(), bound.nodeId());
+            }
+            if (!declared.keySet().equals(boundByKey.keySet()) || nodeIds.isEmpty())
+                throw new PluginInstallationService.PluginInstallationConflictException(
+                    "Stored plugin manifest does not match the complete bound Node set");
+
+            loaded.start(context);
+            List<GateRegistry.NodeRegistration> registrations = new ArrayList<>();
+            for (var descriptor : manifest.nodeContributions()) {
+                NodeContribution contribution = loaded.contributions().get(descriptor.contributionKey());
+                if (contribution == null)
+                    throw new PluginLoadException(
+                        "Recovered provider is missing contribution " + descriptor.contributionKey());
+                registrations.add(new GateRegistry.NodeRegistration(
+                    new NodeManifest("1", declared.get(descriptor.contributionKey()),
+                        descriptor.nodeType(), descriptor.entries()),
+                    contribution.handlers()));
+            }
+
+            gate.registerBatch(registrations);
+            gatePublished = true;
+            RuntimeHandle previous = activeRuntimes.putIfAbsent(pluginId,
+                new RuntimeHandle(loaded, List.copyOf(nodeIds), null));
+            if (previous != null)
+                throw new PluginInstallationService.PluginInstallationConflictException(
+                    "Plugin runtime was concurrently recovered: " + pluginId);
+            return new InstallationResult(pluginId, installation.pluginVersion(),
+                installation.artifactSha256(), List.copyOf(nodeIds), installation.revision());
+        } catch (RuntimeException | LinkageError failure) {
+            boolean drained = true;
+            if (gatePublished) {
+                try {
+                    gate.unregisterBatch(nodeIds);
+                    drained = awaitAllDrained(nodeIds);
+                } catch (RuntimeException revokeFailure) {
+                    failure.addSuppressed(revokeFailure);
+                    drained = false;
+                }
+            }
+            if (drained) {
+                try {
+                    nodeLifecycle.ensureDisabled(pluginId, nodeIds);
+                } catch (RuntimeException lifecycleFailure) {
+                    failure.addSuppressed(lifecycleFailure);
+                }
+                if (loaded != null) {
+                    try { loaded.close(); } catch (RuntimeException closeFailure) {
+                        failure.addSuppressed(closeFailure);
+                    }
+                }
+            } else if (loaded != null) {
+                pendingCleanup.put(pluginId,
+                    new RuntimeHandle(loaded, List.copyOf(nodeIds), CleanupOperation.FAILED_INSTALL));
+            }
+            failCurrentInstallation(pluginId, "PLUGIN_RECOVERY_FAILED", failure);
+            throw failure;
+        }
+    }
+
+    /**
      * Disables an active plugin. A false result means calls are still draining;
      * the runtime handle remains retained and retryPendingCleanup must be called.
      */
