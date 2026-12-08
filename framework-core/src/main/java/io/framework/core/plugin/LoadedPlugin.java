@@ -9,14 +9,22 @@ public final class LoadedPlugin implements AutoCloseable {
     private final URLClassLoader classLoader;
     private final FrameworkPluginProvider provider;
     private final Map<String, NodeContribution> contributions;
+    private final PluginArtifactStager.StagedPluginSet.Lease artifactLease;
     private boolean startAttempted;
     private boolean closed;
 
     LoadedPlugin(URLClassLoader classLoader, FrameworkPluginProvider provider,
                  Map<String, NodeContribution> contributions) {
+        this(classLoader, provider, contributions, null);
+    }
+
+    LoadedPlugin(URLClassLoader classLoader, FrameworkPluginProvider provider,
+                 Map<String, NodeContribution> contributions,
+                 PluginArtifactStager.StagedPluginSet.Lease artifactLease) {
         this.classLoader = classLoader;
         this.provider = provider;
         this.contributions = Map.copyOf(contributions);
+        this.artifactLease = artifactLease;
     }
 
     public FrameworkPluginProvider provider() {
@@ -53,7 +61,14 @@ public final class LoadedPlugin implements AutoCloseable {
             if (failure == null) failure = new PluginLoadException("Cannot close plugin classloader", e);
             else failure.addSuppressed(e);
         } finally {
-            closed = true;
+            try {
+                if (artifactLease != null) artifactLease.close();
+            } catch (RuntimeException releaseFailure) {
+                if (failure == null) failure = releaseFailure;
+                else failure.addSuppressed(releaseFailure);
+            } finally {
+                closed = true;
+            }
         }
         if (failure != null) throw failure;
     }
