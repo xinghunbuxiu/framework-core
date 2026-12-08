@@ -11,7 +11,6 @@ import java.util.UUID;
 
 @Service
 public class HumanSessionService {
-    private static final int SESSION_TTL_DAYS = 30;
     private final DSLContext dsl;
 
     public HumanSessionService(DSLContext dsl) { this.dsl = dsl; }
@@ -22,10 +21,9 @@ public class HumanSessionService {
         dsl.execute("""
             INSERT INTO fw_auth_human_session
               (id,human_identity_node_id,human_credential_id,identity_revision,credential_revision,expires_at)
-            VALUES (?,?,?,?,?,?)
+            VALUES (?,?,?,?,?,CURRENT_TIMESTAMP + INTERVAL '30 days')
             """, id, principal.humanIdentityNodeId(), principal.credentialId(),
-            principal.identityRevision(), principal.credentialRevision(),
-            OffsetDateTime.now().plusDays(SESSION_TTL_DAYS));
+            principal.identityRevision(), principal.credentialRevision());
         return id;
     }
 
