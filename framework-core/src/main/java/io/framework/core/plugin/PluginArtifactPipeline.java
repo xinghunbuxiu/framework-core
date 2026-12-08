@@ -130,6 +130,16 @@ public final class PluginArtifactPipeline {
             }
             cleanupRecoverySource(recoverySource, failure);
             throw failure;
+        } catch (IOException failure) {
+            PluginLoadException wrapped = new PluginLoadException(
+                "Cannot prepare durable plugin artifacts for recovery", failure);
+            if (scanned != null) {
+                try { scanned.close(); } catch (RuntimeException closeFailure) {
+                    wrapped.addSuppressed(closeFailure);
+                }
+            }
+            cleanupRecoverySource(recoverySource, wrapped);
+            throw wrapped;
         }
     }
 
