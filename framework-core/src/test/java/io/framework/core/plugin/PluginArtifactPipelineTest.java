@@ -111,7 +111,7 @@ class PluginArtifactPipelineTest {
         }
 
         try (var recovered = pipeline.scanStoredArtifacts(
-            references.reversed(), "0.1.0-SNAPSHOT")) {
+            List.of(references.get(1), references.get(0)), "0.1.0-SNAPSHOT")) {
             assertThat(recovered.plugins())
                 .extracting(artifact -> artifact.manifest().pluginId())
                 .containsExactly("org.example.base", "org.example.feature");
