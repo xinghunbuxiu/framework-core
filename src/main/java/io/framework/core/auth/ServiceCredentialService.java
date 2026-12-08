@@ -51,11 +51,8 @@ public class ServiceCredentialService {
         AppPrincipalGuard.PrincipalSnapshot principal = principalGuard.validate(instanceId, identityId);
         OffsetDateTime expiresAt = current.get("expires_at", OffsetDateTime.class);
         if (expiresAt != null && !expiresAt.isAfter(OffsetDateTime.now())) {
-            dsl.execute("""
-                UPDATE fw_auth_client_credential
-                SET status='EXPIRED',revision=revision+1,updated_at=CURRENT_TIMESTAMP
-                WHERE id=? AND revision=? AND status='ACTIVE'
-                """, credentialId, expectedRevision);
+            // Expiry is enforced by expires_at immediately; the scheduled maintenance job
+            // performs the persisted ACTIVE -> EXPIRED transition in its own transaction.
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Expired credentials cannot be rotated");
         }
         int changed = dsl.execute("""
@@ -76,7 +73,7 @@ public class ServiceCredentialService {
         Record row = dsl.fetchOne("""
             SELECT id,client_id,secret_hash,instance_node_id,identity_node_id,app_node_id,
                    app_revision,instance_revision,identity_revision,status,expires_at
-            FROM fw_auth_client_credential WHERE client_id=?
+            FROM fw_auth_client_credential WHERE client_id=? FOR SHARE
             """, clientId);
         if (row == null || !"ACTIVE".equals(row.get("status", String.class))) throw unauthorized();
         String suppliedHash = hash(clientSecret);

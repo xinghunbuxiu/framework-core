@@ -130,6 +130,25 @@ class ServiceCredentialPostgresTest {
         assertThat(credentials.get(issued.id()).status()).isEqualTo("EXPIRED");
     }
 
+
+    @Test
+    void expiredCredentialCannotRotateAndScheduledExpiryOwnsStateTransition() {
+        var issued = credentials.create(instanceId, identityId, OffsetDateTime.now().plusHours(1));
+        jdbc.update("""
+            UPDATE fw_auth_client_credential
+            SET expires_at=CURRENT_TIMESTAMP - INTERVAL '1 second'
+            WHERE id=?
+            """, issued.id());
+
+        assertThatThrownBy(() -> credentials.rotate(issued.id(), issued.revision()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        // The failed rotate transaction must not attempt an update and then roll it back.
+        // Expiration state is maintained by the dedicated scheduled cleanup operation.
+        assertThat(credentials.get(issued.id()).status()).isEqualTo("ACTIVE");
+        assertThat(credentials.expireDue()).isEqualTo(1);
+        assertThat(credentials.get(issued.id()).status()).isEqualTo("EXPIRED");
+    }
+
     private UUID activeNode(UUID typeId, String name) {
         var created = nodes.create(new NodeDtos.CreateRequest(typeId,
             PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, name, null));
