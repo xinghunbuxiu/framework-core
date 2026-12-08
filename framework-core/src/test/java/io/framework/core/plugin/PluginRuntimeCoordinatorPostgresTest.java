@@ -217,9 +217,9 @@ class PluginRuntimeCoordinatorPostgresTest {
             NodeManifest.Requirement.NOT_REQUIRED, schema, schema);
         var contribution = new PluginManifest.NodeContributionDescriptor(
             "resource", NAMESPACE + "/RESOURCE", List.of(entry));
-        var manifest = new PluginManifest(1, PLUGIN_ID, "1.0.0",
+        var manifest = new PluginManifest(2, PLUGIN_ID, "1.0.0",
             new PluginManifest.ApiVersionRange("0.1.0-SNAPSHOT", "1.0.0"),
-            List.of(), List.of(contribution));
+            List.of(), List.of(), List.of(contribution));
 
         Path jar = sourceDirectory.resolve("coordinator.jar");
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
