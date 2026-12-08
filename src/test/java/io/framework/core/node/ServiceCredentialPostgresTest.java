@@ -3,6 +3,7 @@ package io.framework.core.node;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.auth.ServiceCredentialService;
+import io.framework.core.auth.ServiceTokenService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,6 +40,7 @@ class ServiceCredentialPostgresTest {
     @Autowired NodeRelationService relations;
     @Autowired PlatformBootstrap bootstrap;
     @Autowired ServiceCredentialService credentials;
+    @Autowired ServiceTokenService tokens;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper objectMapper;
 
@@ -148,6 +150,35 @@ class ServiceCredentialPostgresTest {
         assertThat(credentials.get(issued.id()).status()).isEqualTo("ACTIVE");
         assertThat(credentials.expireDue()).isEqualTo(1);
         assertThat(credentials.get(issued.id()).status()).isEqualTo("EXPIRED");
+    }
+
+
+    @Test
+    void serviceAccessTokenIsSignedAndOnlineRevocationIsImmediate() {
+        var issued = credentials.create(instanceId, identityId, OffsetDateTime.now().plusHours(1));
+        var access = tokens.issue(issued.clientId(), issued.clientSecret());
+        assertThat(access.tokenType()).isEqualTo("Bearer");
+        assertThat(access.expiresIn()).isEqualTo(300);
+        var context = tokens.validate(access.accessToken());
+        assertThat(context.serviceNodeId()).isEqualTo(identityId);
+        assertThat(context.attributes()).containsEntry("appNodeId", appId.toString());
+
+        String tampered = access.accessToken().substring(0, access.accessToken().length() - 1) + "x";
+        assertThatThrownBy(() -> tokens.validate(tampered))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        credentials.revoke(issued.id(), issued.revision());
+        assertThatThrownBy(() -> tokens.validate(access.accessToken()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void serviceAccessTokenIsInvalidatedWhenCredentialIsSuspended() {
+        var issued = credentials.create(instanceId, identityId, null);
+        var access = tokens.issue(issued.clientId(), issued.clientSecret());
+        credentials.suspend(issued.id(), issued.revision());
+        assertThatThrownBy(() -> tokens.validate(access.accessToken()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
 
     private UUID activeNode(UUID typeId, String name) {
