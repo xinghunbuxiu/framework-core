@@ -67,7 +67,7 @@ class GateRegistryTest {
             authCalls.incrementAndGet();
             return new AuthenticatedContext("client", UUID.randomUUID(), null, Map.of());
         };
-        GateDispatcher dispatcher = new GateDispatcher(registry, security);
+        GateDispatcher dispatcher = new GateDispatcher(registry, security, ignored -> true);
         var output = dispatcher.dispatch(new InvocationRequest("demo.echo",
             mapper.readTree("{\"message\":\"hello\"}"), "Bearer token"));
         assertThat(output.get("message").asText()).isEqualTo("hello");
@@ -92,7 +92,7 @@ class GateRegistryTest {
         GateDispatcher dispatcher = new GateDispatcher(registry, (declaration, request) -> {
             authCalls.incrementAndGet();
             return new AuthenticatedContext("client", null, null, Map.of());
-        }, nodeId -> true);
+        }, ignored -> true);
         assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("missing.entry", mapper.readTree("{}"), null)))
             .isInstanceOf(GateDispatcher.UnknownEntryException.class);
         assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("demo.internal", mapper.readTree("{}"), null)))

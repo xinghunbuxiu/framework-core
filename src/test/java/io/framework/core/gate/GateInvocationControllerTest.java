@@ -23,7 +23,7 @@ class GateInvocationControllerTest {
             assertThat(request.accessToken()).isEqualTo("Bearer signed-token");
             assertThat(request.input().has("clientSecret")).isFalse();
             return new AuthenticatedContext("verified-client", UUID.randomUUID(), null, Map.of());
-        });
+        }, ignored -> true);
         var controller = new GateInvocationController(dispatcher);
         var result = controller.invoke("Bearer signed-token",
             new GateInvocationController.InvocationBody("demo.echo", mapper.createObjectNode().put("value", 1)));
