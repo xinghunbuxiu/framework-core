@@ -112,7 +112,7 @@ public class PluginRuntimeCoordinator {
 
             gate.registerBatch(registrations);
             gatePublished = true;
-            RuntimeHandle handle = new RuntimeHandle(loaded, List.copyOf(nodeIds), context, null);
+            RuntimeHandle handle = new RuntimeHandle(loaded, List.copyOf(nodeIds), null);
             RuntimeHandle previous = activeRuntimes.putIfAbsent(pluginId, handle);
             if (previous != null)
                 throw new PluginInstallationService.PluginInstallationConflictException(
@@ -155,11 +155,7 @@ public class PluginRuntimeCoordinator {
         gate.unregisterBatch(handle.nodeIds());
         if (!awaitAllDrained(handle.nodeIds())) return false;
 
-        if (handle.operation() == CleanupOperation.UNINSTALL) {
-            nodeLifecycle.archiveBoundNodes(pluginId);
-        } else {
-            nodeLifecycle.ensureDisabled(pluginId, handle.nodeIds());
-        }
+        nodeLifecycle.ensureDisabled(pluginId, handle.nodeIds());
 
         try {
             handle.loaded().close();
@@ -261,7 +257,7 @@ public class PluginRuntimeCoordinator {
 
         if (loaded != null) {
             if (!drained) {
-                pendingCleanup.put(pluginId, new RuntimeHandle(loaded, List.copyOf(nodeIds), null, CleanupOperation.FAILED_INSTALL));
+                pendingCleanup.put(pluginId, new RuntimeHandle(loaded, List.copyOf(nodeIds), CleanupOperation.FAILED_INSTALL));
             } else {
                 try {
                     loaded.close();
@@ -287,12 +283,12 @@ public class PluginRuntimeCoordinator {
                                       String artifactSha256, List<UUID> nodeIds,
                                       long installationRevision) {}
 
-    private enum CleanupOperation { FAILED_INSTALL, DISABLE, UNINSTALL }
+    private enum CleanupOperation { FAILED_INSTALL, DISABLE }
 
     private record RuntimeHandle(LoadedPlugin loaded, List<UUID> nodeIds,
-                                 PluginContext context, CleanupOperation operation) {
+                                 CleanupOperation operation) {
         RuntimeHandle withOperation(CleanupOperation nextOperation) {
-            return new RuntimeHandle(loaded, nodeIds, context, nextOperation);
+            return new RuntimeHandle(loaded, nodeIds, nextOperation);
         }
     }
 }
