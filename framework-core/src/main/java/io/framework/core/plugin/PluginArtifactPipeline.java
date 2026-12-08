@@ -28,7 +28,7 @@ public final class PluginArtifactPipeline {
         PluginArtifactStager.StagedPluginSet staged = stager.stage(sourceDirectory);
         try {
             PluginScanResult result = scanner.scan(staged.directory(), frameworkApiVersion);
-            return new ScannedPluginSet(staged, result);
+            return new ScannedPluginSet(staged, result, loader);
         } catch (RuntimeException failure) {
             try {
                 staged.close();
@@ -42,11 +42,14 @@ public final class PluginArtifactPipeline {
     public static final class ScannedPluginSet implements AutoCloseable {
         private final PluginArtifactStager.StagedPluginSet staged;
         private final PluginScanResult scanResult;
+        private final PluginProviderLoader loader;
         private boolean closed;
 
-        private ScannedPluginSet(PluginArtifactStager.StagedPluginSet staged, PluginScanResult scanResult) {
+        private ScannedPluginSet(PluginArtifactStager.StagedPluginSet staged, PluginScanResult scanResult,
+                                 PluginProviderLoader loader) {
             this.staged = staged;
             this.scanResult = scanResult;
+            this.loader = loader;
         }
 
         public List<PluginArtifact> plugins() {
@@ -63,7 +66,7 @@ public final class PluginArtifactPipeline {
             if (!artifact.path().toAbsolutePath().normalize().getParent().equals(stagedDirectory)) {
                 throw new PluginLoadException("Plugin artifact is outside its immutable staging directory");
             }
-            return new PluginProviderLoader().load(artifact, context);
+            return loader.load(artifact, context);
         }
 
         private void ensureOpen() {
