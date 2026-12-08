@@ -79,19 +79,38 @@ public final class GateRuntimeRegistry {
 
     /** Removes new-call visibility and marks the Node as draining atomically. */
     public synchronized void unregister(UUID nodeId) {
+        unregisterBatch(List.of(nodeId));
+    }
+
+    /** Revokes every Node contributed by a plugin through one snapshot swap. */
+    public synchronized void unregisterBatch(List<UUID> nodeIds) {
+        if (nodeIds == null || nodeIds.isEmpty() || nodeIds.stream().anyMatch(java.util.Objects::isNull))
+            throw new IllegalArgumentException("A non-empty Node ID collection is required");
+        java.util.Set<UUID> uniqueNodeIds = new java.util.HashSet<>(nodeIds);
+        if (uniqueNodeIds.size() != nodeIds.size())
+            throw new IllegalArgumentException("Duplicate Node IDs are not allowed");
+
         Snapshot current = snapshot.get();
-        List<String> actions = current.nodeActions().get(nodeId);
-        if (actions == null) return;
-        NodeRuntime runtime = nodeRuntimes.get(nodeId);
-        if (runtime == null) throw new IllegalStateException("Registered Node has no runtime lifecycle state");
-        runtime.draining = true;
         Map<String, GateRegistry.RegisteredEntry> nextEntries = new HashMap<>(current.entries());
         Map<String, AuthPolicyRegistry.Policy> nextPolicies = new HashMap<>(current.policies());
-        actions.forEach(action -> { nextEntries.remove(action); nextPolicies.remove(action); });
         Map<UUID, List<String>> nextNodes = new HashMap<>(current.nodeActions());
-        nextNodes.remove(nodeId);
-        snapshot.set(new Snapshot(Map.copyOf(nextEntries), Map.copyOf(nextPolicies), Map.copyOf(nextNodes)));
-        removeDrainedRuntime(nodeId, runtime);
+        for (UUID nodeId : uniqueNodeIds) {
+            List<String> actions = current.nodeActions().get(nodeId);
+            if (actions == null) continue;
+            NodeRuntime runtime = nodeRuntimes.get(nodeId);
+            if (runtime == null)
+                throw new IllegalStateException("Registered Node has no runtime lifecycle state");
+            runtime.draining = true;
+            actions.forEach(action -> { nextEntries.remove(action); nextPolicies.remove(action); });
+            nextNodes.remove(nodeId);
+        }
+        if (!nextNodes.equals(current.nodeActions())) {
+            snapshot.set(new Snapshot(Map.copyOf(nextEntries), Map.copyOf(nextPolicies), Map.copyOf(nextNodes)));
+        }
+        uniqueNodeIds.forEach(nodeId -> {
+            NodeRuntime runtime = nodeRuntimes.get(nodeId);
+            if (runtime != null) removeDrainedRuntime(nodeId, runtime);
+        });
     }
 
     public synchronized InvocationLease acquire(String action) {
