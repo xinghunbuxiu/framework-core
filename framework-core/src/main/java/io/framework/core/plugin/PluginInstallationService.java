@@ -137,8 +137,8 @@ public class PluginInstallationService {
         SemanticVersion.parse(pluginVersion);
         if (artifactSha256 == null || !artifactSha256.matches("[0-9a-f]{64}"))
             throw new IllegalArgumentException("Invalid artifact SHA-256");
-        if (artifactKey == null || !artifactKey.matches("[0-9a-f]{64}\\.jar"))
-            throw new IllegalArgumentException("artifactKey must be a content-addressed JAR key");
+        if (artifactKey == null || !artifactKey.equals(artifactSha256 + ".jar"))
+            throw new IllegalArgumentException("artifactKey must match the installation SHA-256 content address");
     }
 
     private Installation map(org.jooq.Record row) {
