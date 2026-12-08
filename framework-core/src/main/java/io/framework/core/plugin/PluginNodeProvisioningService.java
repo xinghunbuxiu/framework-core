@@ -51,6 +51,25 @@ public class PluginNodeProvisioningService {
         return contributions.stream().map(contribution -> provisionInternal(pluginId, contribution)).toList();
     }
 
+    @Transactional(readOnly = true)
+    public java.util.List<BoundNode> findBoundNodes(String pluginId) {
+        if (pluginId == null || pluginId.isBlank())
+            throw new IllegalArgumentException("pluginId is required");
+        return dsl.fetch("""
+            SELECT b.contribution_key, n.id AS node_id,
+                   nt.namespace || '/' || nt.code AS node_type, n.status
+            FROM fw_plugin_node_binding b
+            JOIN fw_node n ON n.id=b.node_id
+            JOIN fw_node_type nt ON nt.id=b.node_type_id
+            WHERE b.plugin_id=? AND b.status='BOUND'
+            ORDER BY b.contribution_key
+            """, pluginId).map(row -> new BoundNode(
+                row.get("contribution_key", String.class),
+                row.get("node_id", UUID.class),
+                row.get("node_type", String.class),
+                row.get("status", String.class)));
+    }
+
     private ProvisionedNode provisionInternal(String pluginId,
                                                PluginManifest.NodeContributionDescriptor contribution) {
         validateIdentity(pluginId, contribution);
@@ -165,4 +184,6 @@ public class PluginNodeProvisioningService {
 
     public record ProvisionedNode(String pluginId, String contributionKey,
                                   UUID nodeId, UUID nodeTypeId, String status) {}
+
+    public record BoundNode(String contributionKey, UUID nodeId, String nodeType, String status) {}
 }
