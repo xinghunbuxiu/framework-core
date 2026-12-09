@@ -86,7 +86,7 @@ Implemented:
 - Maven reactor with independently consumable `framework-api` and runnable `framework-core` modules.
 - Public API DTOs and provider SPI isolated from Spring, jOOQ, and persistence implementation.
 - Version 2 PluginManifest DTO and JSON Schema, including strict `requiredServices` declarations and scanner validation of service IDs, contract versions, and duplicates. The manifest requirement list is not treated as an authorization grant.
-- `PluginContext` service access is keyed by stable service ID and public Framework API contract type. The core wraps host contexts with a manifest-bound guard that rejects undeclared service IDs and fails closed when the host returns no service. The host factory receives the full Manifest and remains responsible for checking deployment grants and service registration.
+- `PluginContext` service access is keyed by stable service ID and public Framework API contract type. The manifest-bound guard rejects undeclared service IDs. A typed host service registry and durable plugin/service grant records now exist; `PluginServiceAccessService` requires an exact manifest declaration, active platform grant, and exact registered contract version before resolving a service. The runtime context factory must delegate service resolution to this access service.
 - Metadata-only scanner with SHA-256 sidecar verification, API/version/dependency checks, duplicate contribution/action rejection, and dependency ordering.
 - Immutable staging, content-addressed artifact storage, staged-artifact leases, and re-verification before provider loading.
 - Dedicated provider classloaders, exact ServiceLoader/provider identity checks, and runtime contribution/handler validation against the scanned Manifest.
@@ -101,7 +101,7 @@ Implemented:
 Not implemented yet:
 
 - Artifact publisher authentication and signature verification. SHA-256 is integrity verification only and must not be treated as publisher identity.
-- A concrete host service registry and durable deployment authorization/grant model. The `PluginContextFactory` integration point exists and receives manifest requirements, but a deployment must still implement grant evaluation and registered-service resolution before enabling plugin recovery.
+- A deployment-owned `PluginContextFactory` that delegates service resolution to `PluginServiceAccessService`, plus administrative identity/permission enforcement for grant and revoke operations. The current grant service is an internal core service and must be exposed only through the platform's administrator authorization boundary.
 - Upgrade/rollback orchestration and lifecycle-aware garbage collection for unreferenced content-addressed artifacts.
 - Out-of-process execution for untrusted or third-party plugins.
 
