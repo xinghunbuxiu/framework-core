@@ -42,14 +42,14 @@ public class NodeRelationRepository {
     }
 
     public void insert(UUID id, UUID sourceNodeTypeId, NodeRelationDtos.CreateRequest request,
-                       String key, String attributes, OffsetDateTime validFrom, OffsetDateTime now) {
+                       String key, String attributes, boolean allowSelf, OffsetDateTime validFrom, OffsetDateTime now) {
         dsl.execute("""
             INSERT INTO fw_node_relation
               (id,source_node_id,source_node_type_id,relation_type,target_node_id,declared_by_node_id,status,
-               uniqueness_key,attributes,valid_from,valid_until,created_at,updated_at)
-            VALUES (?,?,?,?,?,?,'ACTIVE',?::jsonb,?::jsonb,?::timestamptz,?::timestamptz,?,?)
+               uniqueness_key,attributes,allow_self,valid_from,valid_until,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,'ACTIVE',?::jsonb,?::jsonb,?,?::timestamptz,?::timestamptz,?,?)
             """, id, request.sourceNodeId(), sourceNodeTypeId, request.relationType(), request.targetNodeId(),
-            request.declaredByNodeId(), key, attributes, validFrom, request.validUntil(), now, now);
+            request.declaredByNodeId(), key, attributes, allowSelf, validFrom, request.validUntil(), now, now);
     }
 
     public Optional<UUID> findSourceNodeTypeId(UUID relationId) {
