@@ -33,7 +33,9 @@ class NodeRelationUniquenessKeyMigrationPostgresTest {
                 CREATE TABLE fw_node_relation (
                     id UUID PRIMARY KEY,
                     source_node_type_id UUID NOT NULL,
-                    uniqueness_key JSONB NOT NULL
+                    uniqueness_key JSONB NOT NULL,
+                    revision BIGINT NOT NULL DEFAULT 1,
+                    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
                 )
                 """);
         }
@@ -57,6 +59,7 @@ class NodeRelationUniquenessKeyMigrationPostgresTest {
         assertThat(readKey(relationId))
             .contains("\"sourceNodeTypeId\": \"" + typeId + "\"")
             .contains("\"relationType\": \"USES\"");
+        assertThat(readRevision(relationId)).isEqualTo(2);
 
         UUID nullKeyRelationId = UUID.randomUUID();
         insert(nullKeyRelationId, typeId, "{\"sourceNodeTypeId\":null}");
@@ -103,6 +106,18 @@ class NodeRelationUniquenessKeyMigrationPostgresTest {
                 statement.execute(migration);
             }
             connection.commit();
+        }
+    }
+
+    private long readRevision(UUID relationId) throws SQLException {
+        try (Connection connection = connection();
+             var statement = connection.prepareStatement(
+                 "SELECT revision FROM fw_node_relation WHERE id=?")) {
+            statement.setObject(1, relationId);
+            try (var result = statement.executeQuery()) {
+                result.next();
+                return result.getLong(1);
+            }
         }
     }
 
