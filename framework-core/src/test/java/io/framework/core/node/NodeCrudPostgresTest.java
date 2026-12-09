@@ -177,7 +177,7 @@ class NodeCrudPostgresTest {
     }
 
     @Test
-    void nodeTypeRejectsStaleRevisionAndDuplicateCode() {
+    void nodeTypeRejectsStaleRevisionAndDuplicateCode() throws Exception {
         var type = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "UNIQUE_TYPE", "Unique", rootId, null, null, null, null, null));
         assertThatThrownBy(() -> nodeTypeService.create(new NodeTypeDtos.CreateRequest(
