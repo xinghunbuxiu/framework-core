@@ -76,6 +76,43 @@ The existing V13 migration created dedicated role membership and permission tabl
 
 Before writing that migration, specify the relation metadata schema, relation type rules, grantor representation, lifecycle behavior, and rollback/backup procedure. No data migration is included in this ADR change.
 
+## Current relation subsystem audit (2026-12-09)
+
+The existing `fw_node_relation` implementation is a reusable foundation, but it is not yet sufficient for authorization relationships. The following are confirmed from the current source and migration:
+
+### Existing capabilities to preserve
+
+- Directed Node-to-Node edges with source, target, relation type, and declaring Node.
+- ACTIVE/SUSPENDED/REVOKED/EXPIRED lifecycle, validity window, revision, and timestamps.
+- Source/target/declarer indexes and a partial unique index over the canonical `uniqueness_key`.
+- Source NodeType outgoing relation rules for target types, cardinality, uniqueness, self-edge, and acyclic behavior.
+- Node endpoint and NodeType active-state checks on relation creation; activation revalidates endpoints and relation rules.
+
+### Confirmed gaps and risks
+
+1. **No relation attributes:** V3 stores only `uniqueness_key`; it has no independent business `attributes` field. Exact action identifiers, App capability scope, and policy metadata therefore have no valid typed storage location.
+2. **Relation-rule validation is incomplete:** NodeType create/update only require `relationRules` to be a JSON object. Rule structure and values are parsed lazily by `NodeRelationService.findRule` at relation creation. Invalid declarations can be stored and only fail when used. Updating rules does not check whether existing live relations would become invalid.
+3. **Cardinality is not concurrency-safe:** cardinality is checked by a read-before-write query. Concurrent transactions can both pass and insert edges that violate ONE_TO_ONE, ONE_TO_MANY, or MANY_TO_ONE. The uniqueness index protects only the generated uniqueness key, not every cardinality rule.
+4. **Acyclicity is not concurrency-safe:** recursive reachability is checked before insert without serializing competing graph mutations. Concurrent opposing edges can each pass and jointly create a cycle.
+5. **Authorization actor enforcement is absent at this layer:** the public relation controller exposes create/update/suspend/activate/revoke operations, while the service currently validates active Nodes and relation rules but does not establish a trusted authenticated actor or prove that the actor may mutate the specific relation. The authorization boundary must be enforced before these operations are exposed for role and App grants.
+6. **Time is not injectable:** relation effective-state and validity checks call `OffsetDateTime.now()` directly. Introduce an injected `Clock` before adding security-sensitive validity semantics and deterministic tests.
+7. **Declarer semantics need stronger enforcement:** `declared_by_node_id` is checked only for active Node existence (plus the SYS special case). General relation ownership must verify that the declarer is authorized by the source Node/NodeType policy to create that relation.
+8. **Expiry semantics are split:** scheduled expiry changes stored status, while effective-state reads also evaluate timestamps. Preserve the distinction between persisted lifecycle status and computed effectiveness; do not treat a delayed scheduler as permission to use an expired grant.
+
+### Required design before implementation
+
+- Add a versioned, schema-validated `attributes JSONB NOT NULL DEFAULT '{}'` field distinct from `uniqueness_key`.
+- Define relation-type-specific attribute schemas and validation at NodeType registration/update time, not only at edge creation.
+- Define exact-action identity as a stable action identifier plus target Node ID; define App requested scope separately from approved scope.
+- Define whether a relation's declarer is source owner, platform authority, or another explicitly authorized Node, with actor attribution retained separately where needed.
+- Specify database-enforced cardinality and concurrency strategy. Candidate approaches include normalized endpoint lock ordering/advisory transaction locks plus rechecking under lock, or specialized partial unique indexes for fixed relation types. Do not assume a pre-check is sufficient.
+- Serialize graph mutations for acyclic relation types, or remove the acyclic promise where safe enforcement cannot be guaranteed.
+- Make NodeType relation-rule updates revisioned and validate all existing non-terminal relations against the proposed rules before accepting the update.
+- Add PostgreSQL concurrency tests for duplicate creation, each cardinality mode, opposing cycle creation, rule updates, expiry boundaries, and revoked/suspended grant behavior.
+- Inject `Clock` and use it consistently for create, update, activation, effective reads, and tests.
+
+No schema or runtime changes are included in this audit commit. V3 remains immutable; attributes and any supporting indexes must be added through a new forward-only migration after the metadata and locking design is approved.
+
 ## Implementation order
 
 1. Audit relation rules and generic relation service constraints against the authorization relationship requirements.
