@@ -59,6 +59,98 @@ public class NodeRelationRepository {
             """, id).stream().findFirst().map(this::map);
     }
 
+    public List<ExistingRelation> findLiveBySourceNodeType(UUID sourceNodeTypeId) {
+        return dsl.fetch("""
+            SELECT r.id,r.source_node_id,r.relation_type,r.target_node_id,r.declared_by_node_id,
+                   r.status,(target_type.namespace || '/' || target_type.code) AS target_type_identity
+            FROM fw_node_relation r
+            LEFT JOIN fw_node target_node ON target_node.id=r.target_node_id
+            LEFT JOIN fw_node_type target_type ON target_type.id=target_node.type_id
+            WHERE r.source_node_type_id=? AND r.status IN ('ACTIVE','SUSPENDED')
+              AND (r.valid_until IS NULL OR r.valid_until > CURRENT_TIMESTAMP)
+            ORDER BY r.relation_type,r.id
+            """, sourceNodeTypeId).map(row -> new ExistingRelation(
+                row.get("id", UUID.class),
+                row.get("source_node_id", UUID.class),
+                row.get("relation_type", String.class),
+                row.get("target_node_id", UUID.class),
+                row.get("declared_by_node_id", UUID.class),
+                row.get("status", String.class),
+                row.get("target_type_identity", String.class)));
+    }
+
+    public boolean hasCardinalityViolation(UUID sourceNodeTypeId, String relationType, String cardinality) {
+        String endpointGrouping = switch (cardinality) {
+            case "ONE_TO_ONE" -> null;
+            case "ONE_TO_MANY" -> "target_node_id";
+            case "MANY_TO_ONE" -> "source_node_id";
+            case "MANY_TO_MANY" -> null;
+            default -> throw new IllegalArgumentException("Unsupported relation cardinality: " + cardinality);
+        };
+        if ("MANY_TO_MANY".equals(cardinality)) return false;
+        if ("ONE_TO_ONE".equals(cardinality)) {
+            return hasGroupedDuplicate(sourceNodeTypeId, relationType, "source_node_id")
+                || hasGroupedDuplicate(sourceNodeTypeId, relationType, "target_node_id");
+        }
+        return hasGroupedDuplicate(sourceNodeTypeId, relationType, endpointGrouping);
+    }
+
+    private boolean hasGroupedDuplicate(UUID sourceNodeTypeId, String relationType, String groupColumn) {
+        String sql = """
+            SELECT 1 FROM fw_node_relation
+            WHERE source_node_type_id=? AND relation_type=?
+              AND status IN ('ACTIVE','SUSPENDED')
+              AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP)
+            GROUP BY """ + groupColumn + """
+            HAVING COUNT(*) > 1
+            LIMIT 1
+            """;
+        return !dsl.fetch(sql, sourceNodeTypeId, relationType).isEmpty();
+    }
+
+    public boolean hasUniquenessViolation(UUID sourceNodeTypeId, String relationType, String mode) {
+        String groupColumns = switch (mode) {
+            case "GLOBAL" -> "source_node_id,target_node_id";
+            case "PER_SOURCE" -> "source_node_id";
+            case "PER_DECLARER" -> "source_node_id,target_node_id,declared_by_node_id";
+            default -> throw new IllegalArgumentException("Unsupported relation uniqueness: " + mode);
+        };
+        String sql = """
+            SELECT 1 FROM fw_node_relation
+            WHERE source_node_type_id=? AND relation_type=?
+              AND status IN ('ACTIVE','SUSPENDED')
+              AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP)
+            GROUP BY """ + groupColumns + """
+            HAVING COUNT(*) > 1
+            LIMIT 1
+            """;
+        return !dsl.fetch(sql, sourceNodeTypeId, relationType).isEmpty();
+    }
+
+    public boolean hasCycle(UUID sourceNodeTypeId, String relationType) {
+        return !dsl.fetch("""
+            WITH RECURSIVE edges(source_id,target_id) AS (
+                SELECT source_node_id,target_node_id
+                FROM fw_node_relation
+                WHERE source_node_type_id=? AND relation_type=?
+                  AND status IN ('ACTIVE','SUSPENDED')
+                  AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP)
+            ),
+            reach(start_id,node_id) AS (
+                SELECT source_id,target_id FROM edges
+                UNION
+                SELECT reach.start_id,edges.target_id
+                FROM reach
+                JOIN edges ON edges.source_id=reach.node_id
+            )
+            SELECT 1 FROM reach WHERE start_id=node_id LIMIT 1
+            """, sourceNodeTypeId, relationType).isEmpty();
+    }
+
+    public record ExistingRelation(UUID id, UUID sourceNodeId, String relationType,
+                                   UUID targetNodeId, UUID declaredByNodeId,
+                                   String status, String targetTypeIdentity) {}
+
     public boolean hasLiveKey(String key, UUID excludingId) {
         return !dsl.fetch("""
             SELECT id FROM fw_node_relation
