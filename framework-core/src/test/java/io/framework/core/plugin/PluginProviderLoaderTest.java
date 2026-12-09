@@ -83,7 +83,7 @@ class PluginProviderLoaderTest {
 
     private PluginContext context() {
         return new PluginContext() {
-            @Override public <T> T service(Class<T> serviceContract) { return null; }
+            @Override public <T> T service(String serviceId, Class<T> serviceContract) { return null; }
             @Override public Map<String, String> configuration() { return Map.of(); }
         };
     }
