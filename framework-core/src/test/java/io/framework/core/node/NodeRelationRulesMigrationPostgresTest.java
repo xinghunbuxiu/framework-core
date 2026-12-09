@@ -29,6 +29,7 @@ class NodeRelationRulesMigrationPostgresTest {
     @BeforeEach
     void setUp() throws Exception {
         try (Connection connection = connection(); var statement = connection.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS fw_node_type");
             statement.execute("""
                 CREATE TABLE fw_node_type (
                     id UUID PRIMARY KEY,
