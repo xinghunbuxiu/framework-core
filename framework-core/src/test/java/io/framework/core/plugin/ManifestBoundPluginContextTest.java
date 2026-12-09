@@ -8,64 +8,78 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class ManifestBoundPluginContextTest {
+    private static final String PLUGIN_ID = "io.example.context";
     private static final String DECLARED_SERVICE = "framework.identity.read";
+    private static final String VERSION = "1.0.0";
 
     @Test
-    void permitsOnlyManifestDeclaredServiceIds() {
-        AtomicInteger calls = new AtomicInteger();
-        PluginContext reader = new PluginContext() {
-            @Override public <T> T service(String serviceId, Class<T> contract) { return null; }
-            @Override public Map<String, String> configuration() { return Map.of("source", "host"); }
-        };
-        PluginContext delegate = new PluginContext() {
-            @Override public <T> T service(String serviceId, Class<T> contract) {
-                calls.incrementAndGet();
-                return contract.cast(reader);
-            }
-            @Override public Map<String, String> configuration() { return Map.of(); }
-        };
-        PluginContext context = new ManifestBoundPluginContext(delegate, manifest());
+    void resolvesDeclaredServiceOnlyAfterPlatformGrantAndRegistryMatch() {
+        PluginServiceGrantService grants = mock(PluginServiceGrantService.class);
+        PluginServiceRegistry registry = new PluginServiceRegistry();
+        PluginContext implementation = context(Map.of("source", "registry"));
+        registry.register(DECLARED_SERVICE, VERSION, PluginContext.class, implementation);
+        when(grants.isGranted(PLUGIN_ID, DECLARED_SERVICE, VERSION)).thenReturn(true);
 
-        assertThat(context.service(DECLARED_SERVICE, PluginContext.class).configuration()).containsEntry("source", "host");
-        assertThat(calls).hasValue(1);
-        assertThatThrownBy(() -> context.service("framework.identity.write", PluginContext.class))
-            .isInstanceOf(ManifestBoundPluginContext.PluginServiceAccessDeniedException.class)
-            .hasMessageContaining("does not declare");
-        assertThat(calls).hasValue(1);
+        PluginContext context = new ManifestBoundPluginContext(
+            PLUGIN_ID, context(Map.of("configuration", "host")),
+            manifest(), new PluginServiceAccessService(grants, registry));
+
+        assertThat(context.service(DECLARED_SERVICE, PluginContext.class))
+            .isSameAs(implementation);
+        assertThat(context.configuration()).containsEntry("configuration", "host");
     }
 
     @Test
-    void deniesDeclaredServiceWhenHostDoesNotGrantOrRegisterIt() {
-        PluginContext delegate = new PluginContext() {
-            @Override public <T> T service(String serviceId, Class<T> contract) { return null; }
-            @Override public Map<String, String> configuration() { return Map.of(); }
-        };
-        PluginContext context = new ManifestBoundPluginContext(delegate, manifest());
+    void rejectsServiceNotDeclaredByManifest() {
+        PluginServiceGrantService grants = mock(PluginServiceGrantService.class);
+        PluginContext context = new ManifestBoundPluginContext(
+            PLUGIN_ID, context(Map.of()), manifest(),
+            new PluginServiceAccessService(grants, new PluginServiceRegistry()));
+
+        assertThatThrownBy(() -> context.service("framework.identity.write", PluginContext.class))
+            .isInstanceOf(PluginServiceAccessService.PluginServiceAccessDeniedException.class)
+            .hasMessageContaining("does not declare");
+    }
+
+    @Test
+    void deniesDeclaredServiceWithoutPlatformGrant() {
+        PluginServiceGrantService grants = mock(PluginServiceGrantService.class);
+        when(grants.isGranted(PLUGIN_ID, DECLARED_SERVICE, VERSION)).thenReturn(false);
+        PluginContext context = new ManifestBoundPluginContext(
+            PLUGIN_ID, context(Map.of()), manifest(),
+            new PluginServiceAccessService(grants, new PluginServiceRegistry()));
 
         assertThatThrownBy(() -> context.service(DECLARED_SERVICE, PluginContext.class))
-            .isInstanceOf(ManifestBoundPluginContext.PluginServiceAccessDeniedException.class)
-            .hasMessageContaining("not granted or registered");
+            .isInstanceOf(PluginServiceAccessService.PluginServiceAccessDeniedException.class)
+            .hasMessageContaining("has not granted");
     }
 
     @Test
     void rejectsNonFrameworkServiceContractTypes() {
-        PluginContext delegate = new PluginContext() {
-            @Override public <T> T service(String serviceId, Class<T> contract) {
-                throw new AssertionError("Delegate must not be called");
-            }
-            @Override public Map<String, String> configuration() { return Map.of(); }
-        };
-        PluginContext context = new ManifestBoundPluginContext(delegate, manifest());
+        PluginServiceGrantService grants = mock(PluginServiceGrantService.class);
+        PluginContext context = new ManifestBoundPluginContext(
+            PLUGIN_ID, context(Map.of()), manifest(),
+            new PluginServiceAccessService(grants, new PluginServiceRegistry()));
 
         assertThatThrownBy(() -> context.service(DECLARED_SERVICE, Runnable.class))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("framework-api");
+    }
+
+    private PluginContext context(Map<String, String> configuration) {
+        return new PluginContext() {
+            @Override public <T> T service(String serviceId, Class<T> contract) {
+                throw new AssertionError("Service resolution must be owned by the Framework");
+            }
+            @Override public Map<String, String> configuration() { return configuration; }
+        };
     }
 
     private PluginManifest manifest() {
@@ -75,9 +89,9 @@ class ManifestBoundPluginContextTest {
             NodeManifest.Requirement.NOT_REQUIRED, schema, schema);
         var contribution = new PluginManifest.NodeContributionDescriptor(
             "identity", "APP.example/IDENTITY", List.of(entry));
-        return new PluginManifest(2, "io.example.context", "1.0.0",
+        return new PluginManifest(2, PLUGIN_ID, "1.0.0",
             new PluginManifest.ApiVersionRange("0.1.0-SNAPSHOT", "1.0.0"),
-            List.of(), List.of(new PluginManifest.ServiceRequirement(DECLARED_SERVICE, "1.0.0")),
+            List.of(), List.of(new PluginManifest.ServiceRequirement(DECLARED_SERVICE, VERSION)),
             List.of(contribution));
     }
 }
