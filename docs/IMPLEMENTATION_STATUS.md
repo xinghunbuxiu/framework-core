@@ -1,6 +1,6 @@
 # Implementation Status
 
-Last reconciled: 2026-12-08
+Last reconciled: 2026-12-09
 Repository: xinghunbuxiu/framework-core
 Branch: main
 
@@ -13,7 +13,7 @@ Status meanings: DONE means implementation and required tests are present and CI
 | Node identity and lifecycle foundation | DONE | Node CRUD, status checks, optimistic revision, logical tombstone |
 | NodeType declaration and validation | DONE | Schema versioning and live-Node validation |
 | Node attributes | DONE | JSON Schema validation, versioned writes |
-| Node relations | DONE | Rules, cardinality, cycle checks, expiry, concurrency protection |
+| Node relations | DONE | Generic directed relations, lifecycle, validity, revision, cardinality and indexed source/target lookup; authorization relation semantics still require explicit relation rules and integration tests |
 | Node archival lifecycle | DONE | V8 migration, archive metadata, revision protection, read-only behavior, dependent checks, Gate unregister and active-state guard; restore is not supported in v1 |
 | Architecture baseline | DONE | Reconciled in this documentation change |
 | Engineering standards | DONE | Published; automated enforcement remains PARTIAL |
@@ -22,7 +22,7 @@ Status meanings: DONE means implementation and required tests are present and CI
 
 | Capability | Status | Evidence / remaining work |
 |---|---|---|
-| Node Manifest model | PARTIAL | Runtime declaration exists; complete validation/version negotiation remains |
+| Node Manifest model | PARTIAL | Node entry declaration exists; App Manifest capability requests and grant lifecycle are not implemented |
 | Gate entry registry and dispatch | DONE | Registered-entry dispatch, active-Node row lock, archived Node rejection and post-commit unregister tests |
 | Auth policy projection registry | DONE | Separate runtime projection from Manifest |
 | Atomic registration across registries | PARTIAL | Current in-process registration; durable/multi-instance consistency not implemented |
@@ -42,12 +42,12 @@ Status meanings: DONE means implementation and required tests are present and CI
 | Combined SERVICE + HUMAN authentication | NOT STARTED | Human login client-auth chain and dual-principal invocation context |
 | Framework authorization policy execution | NOT STARTED | Required policies currently fail closed; implement policy evaluation and trusted attributes |
 | Framework AUTH_ROLE NodeType | DONE | SYS/AUTH_ROLE registered; role instances use the shared Node identity and archive lifecycle |
-| HUMAN role membership management | PARTIAL | V13 durable revisioned membership records and service methods exist; caller authorization, scope enforcement, lifecycle integration, and PostgreSQL service tests remain |
-| Role-to-action grant management | PARTIAL | Exact-action grant records and Gate registration checks exist; declarative metadata generation and evaluator integration remain |
-| Declarative role/permission discovery | NOT STARTED | Typed annotations/descriptors, scanner validation, atomic registration, and safe reconciliation are not implemented |
+| HUMAN role membership management | PARTIAL | Current V13 dedicated table/service is transitional and conflicts with the accepted shared-relation model; migrate to HUMAN → AUTH_ROLE relations, then add authorization and lifecycle tests |
+| Role-to-action grant management | PARTIAL | Current V13 dedicated table/service is transitional; model exact action grants as AUTH_ROLE → target Node relations with action metadata, then integrate evaluator |
+| Platform role catalog declaration | NOT STARTED | Annotation processor experiment removed; use reviewed platform configuration/manifest declarations only after schema and reconciliation rules are defined |
 | Framework platform role catalog | NOT STARTED | Define Platform Administrator and Developer as reviewed platform declarations; no arbitrary platform-role creation |
-| App registration governance | PARTIAL | APP NodeType exists; registration metadata governance, controlled edits, suspension/revocation effects, and audit history remain |
-| Auth policy administration/versioning | PARTIAL | Membership and permission rows have revisions; full policy lifecycle and scope semantics remain |
+| App registration governance | PARTIAL | APP NodeType exists; App Manifest capability requests, review/grants, controlled edits, suspension/revocation effects, and audit history remain |
+| Auth policy administration/versioning | PARTIAL | Shared relation model is the accepted target; V13 policy tables are transitional until migrated; scope, grantor, revocation and policy evaluation remain |
 
 ## Plugin and release engineering
 
@@ -78,3 +78,17 @@ Status meanings: DONE means implementation and required tests are present and CI
 ## Delivery rule
 
 Only mark a row DONE when implementation, acceptance tests, and CI for the exact commit are verified. Documentation status does not imply runtime capability.
+
+
+## Authorization model reconciliation
+
+The role annotation processor experiment has been removed from the Maven reactor and API. It was not a complete registration or authorization mechanism and is not part of the accepted architecture.
+
+The accepted direction is:
+- App Manifest declares requested Framework Node actions; declaration is not authorization.
+- Platform governance approves/rejects requests and persists effective grants.
+- HUMAN-to-AUTH_ROLE membership and AUTH_ROLE-to-exact-action grants reuse `fw_node_relation`.
+- App grants and HUMAN role permissions are separate checks at invocation time.
+- Gate resolves the registered action; Auth verifies caller identity and evaluates current grants; denial is fail-closed.
+
+The already-applied V13 migration is immutable history. Its dedicated membership/permission tables are transitional and must be migrated by a later forward-only Flyway migration after relation metadata, relation rules, and grantor semantics are specified. Do not edit or delete V13.
