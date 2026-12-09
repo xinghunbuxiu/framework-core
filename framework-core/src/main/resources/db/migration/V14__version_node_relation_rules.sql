@@ -122,8 +122,19 @@ BEGIN
                 RAISE EXCEPTION 'V14 aborted: NodeType % attributesSchema must be an object', node_type_row.id;
             END IF;
         END LOOP;
+
+        SELECT count(*) INTO invalid_count
+        FROM (
+            SELECT rule->>'type' AS relation_type
+            FROM jsonb_array_elements(node_type_row.relation_rules->'outgoing') rule
+            GROUP BY rule->>'type'
+            HAVING count(*) > 1
+        ) duplicate_types;
+        IF invalid_count > 0 THEN
+            RAISE EXCEPTION 'V14 aborted: NodeType % declares duplicate outgoing relation types', node_type_row.id;
+        END IF;
     END LOOP;
-END $$;
+END $;
 
 UPDATE fw_node_type t
 SET relation_rules = jsonb_build_object(
