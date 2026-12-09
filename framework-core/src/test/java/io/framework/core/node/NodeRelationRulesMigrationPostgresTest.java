@@ -7,7 +7,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -38,10 +37,10 @@ class NodeRelationRulesMigrationPostgresTest {
                     updated_at TIMESTAMPTZ NOT NULL
                 )
                 """);
-            migration = Files.readString(
-                new org.springframework.core.io.ClassPathResource(
-                    "db/migration/V14__version_node_relation_rules.sql").getFile().toPath(),
-                StandardCharsets.UTF_8);
+        }
+        try (var input = new org.springframework.core.io.ClassPathResource(
+            "db/migration/V14__version_node_relation_rules.sql").getInputStream()) {
+            migration = new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
 
