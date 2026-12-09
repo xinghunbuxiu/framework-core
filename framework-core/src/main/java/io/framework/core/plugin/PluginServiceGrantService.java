@@ -23,7 +23,7 @@ public class PluginServiceGrantService {
     @Transactional
     public Grant grant(String pluginId, String serviceId, String contractVersion) {
         validate(pluginId, serviceId, contractVersion);
-        if (dsl.fetchExists("SELECT 1 FROM fw_plugin_installation WHERE plugin_id=?", pluginId) == false)
+        if (dsl.fetchOne("SELECT 1 FROM fw_plugin_installation WHERE plugin_id=?", pluginId) == null)
             throw new IllegalArgumentException("Plugin installation does not exist: " + pluginId);
         if (!registry.isRegistered(serviceId, contractVersion))
             throw new IllegalArgumentException("Framework service/version is not registered: " + serviceId);
@@ -58,10 +58,10 @@ public class PluginServiceGrantService {
 
     @Transactional(readOnly = true)
     public boolean isGranted(String pluginId, String serviceId, String contractVersion) {
-        return dsl.fetchExists("""
+        return dsl.fetchOne("""
             SELECT 1 FROM fw_plugin_service_grant
             WHERE plugin_id=? AND service_id=? AND contract_version=? AND status='GRANTED'
-            """, pluginId, serviceId, contractVersion);
+            """, pluginId, serviceId, contractVersion) != null;
     }
 
     @Transactional(readOnly = true)
