@@ -18,7 +18,7 @@ A relation is an edge, not a Node. Keep relation instances in `fw_node_relation`
 
 Do not introduce a Node per relation, a second membership/permission table, a global hardcoded Java enum of business relation names, or a separate relation-type registry duplicating NodeType ownership. A future shared catalog requires a concrete use case and a separate decision.
 
-A relation contract is identified by source NodeType identity plus its declared relation type. Before V15, relation rows stored only the relation type string and checks could incorrectly couple different source NodeTypes. V15 now persists `source_node_type_id`, backfilled from the source Node, with a foreign key and indexes. Runtime uniqueness identity, cardinality and cycle checks are scoped by `source_node_type_id + relation_type`. Node type identity is immutable for a Node, so this snapshot avoids repeated joins in hot authorization queries. The relation type string alone is not a globally trusted permission identifier. Authorization action identity is the target Node ID plus the target Node's stable action ID.
+A relation contract is identified by source NodeType identity plus its declared relation type. Before V15, relation rows stored only the relation type string and checks could incorrectly couple different source NodeTypes. V15 now persists `source_node_type_id`, backfilled from the source Node, with a foreign key and indexes. V17 backfills the same identity into existing `uniqueness_key` JSON so duplicate detection remains continuous across the identity change. Runtime uniqueness identity, cardinality and cycle checks are scoped by `source_node_type_id + relation_type`. Node type identity is immutable for a Node, so this snapshot avoids repeated joins in hot authorization queries. The relation type string alone is not a globally trusted permission identifier. Authorization action identity is the target Node ID plus the target Node's stable action ID.
 
 ### 2. Versioned relation-rule contract
 
@@ -158,7 +158,7 @@ Concurrency tests must run against PostgreSQL, not only unit mocks.
 
 1. Publish and unit-test the versioned relation-rule JSON Schema and validator. (Implemented.)
 2. Normalize legacy declarations with V14 and validate create/update through NodeTypeService. (Implemented; CI verification pending.)
-3. Snapshot source NodeType identity with V15 and scope relation identity, directional cardinality and cycle checks accordingly. (Implemented; CI verification pending.)
+3. Snapshot source NodeType identity with V15, normalize legacy uniqueness keys with V17, and scope relation identity, directional cardinality and cycle checks accordingly. (Implemented; PostgreSQL migration coverage committed, CI verification pending.)
 4. Guard NodeType relation-rule updates by checking every existing non-terminal relation against the proposed rules. (Implemented; PostgreSQL coverage committed, CI verification pending.)
 5. Add typed relation attributes, immutable create-time validation, compatibility checks and the forward-only V16 migration. (Implemented; PostgreSQL coverage committed, CI verification pending.)
 6. Implement transaction-scoped invariant locks for uniqueness, cardinality and acyclic graph mutations.
