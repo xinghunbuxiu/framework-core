@@ -338,7 +338,7 @@ class NodeCrudPostgresTest {
         UUID target = createActiveNode(typeId, "Relation target node");
 
         var relation = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            source, "USES", target, rootId, null, null));
+            source, "USES", target, rootId, null, null, objectMapper.createObjectNode()));
         assertThat(relation.status()).isEqualTo("ACTIVE");
         assertThat(relation.effective()).isTrue();
         assertThat(nodeRelationService.get(relation.id()).targetNodeId()).isEqualTo(target);
@@ -371,16 +371,16 @@ class NodeCrudPostgresTest {
         UUID secondTarget = createActiveNode(typeId, "Second target");
 
         var relation = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            source, "OWNS", firstTarget, rootId, null, null));
+            source, "OWNS", firstTarget, rootId, null, null, objectMapper.createObjectNode()));
         assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            source, "OWNS", firstTarget, rootId, null, null)))
+            source, "OWNS", firstTarget, rootId, null, null, objectMapper.createObjectNode())))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            source, "OWNS", secondTarget, rootId, null, null)))
+            source, "OWNS", secondTarget, rootId, null, null, objectMapper.createObjectNode())))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         UUID secondSource = createActiveNode(sourceType.id(), "Second owner");
         assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            secondSource, "OWNS", firstTarget, rootId, null, null)))
+            secondSource, "OWNS", firstTarget, rootId, null, null, objectMapper.createObjectNode())))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         assertThat(relation.status()).isEqualTo("ACTIVE");
     }
@@ -397,7 +397,7 @@ class NodeCrudPostgresTest {
         UUID source = createActiveNode(sourceType.id(), "Guarded source");
         UUID target = createActiveNode(typeId, "Existing target");
         nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            source, "USES", target, rootId, null, null));
+            source, "USES", target, rootId, null, null, objectMapper.createObjectNode()));
 
         var current = nodeTypeService.get(sourceType.id());
         var incompatibleRules = objectMapper.readTree("""
@@ -427,9 +427,9 @@ class NodeCrudPostgresTest {
         UUID firstTarget = createActiveNode(typeId, "First target");
         UUID secondTarget = createActiveNode(typeId, "Second target");
         nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            source, "LINKS", firstTarget, rootId, null, null));
+            source, "LINKS", firstTarget, rootId, null, null, objectMapper.createObjectNode()));
         nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            source, "LINKS", secondTarget, rootId, null, null));
+            source, "LINKS", secondTarget, rootId, null, null, objectMapper.createObjectNode()));
 
         var current = nodeTypeService.get(sourceType.id());
         var incompatibleRules = objectMapper.readTree("""
@@ -459,9 +459,9 @@ class NodeCrudPostgresTest {
         UUID firstTarget = createActiveNode(typeId, "First target");
         UUID secondTarget = createActiveNode(typeId, "Second target");
         nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            source, "LINKS", firstTarget, rootId, null, null));
+            source, "LINKS", firstTarget, rootId, null, null, objectMapper.createObjectNode()));
         nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            source, "LINKS", secondTarget, rootId, null, null));
+            source, "LINKS", secondTarget, rootId, null, null, objectMapper.createObjectNode()));
 
         var current = nodeTypeService.get(sourceType.id());
         var incompatibleRules = objectMapper.readTree("""
@@ -490,9 +490,9 @@ class NodeCrudPostgresTest {
         UUID first = createActiveNode(sourceType.id(), "Cycle A");
         UUID second = createActiveNode(sourceType.id(), "Cycle B");
         nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            first, "DEPENDS_ON", second, rootId, null, null));
+            first, "DEPENDS_ON", second, rootId, null, null, objectMapper.createObjectNode()));
         nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            second, "DEPENDS_ON", first, rootId, null, null));
+            second, "DEPENDS_ON", first, rootId, null, null, objectMapper.createObjectNode()));
 
         var current = nodeTypeService.get(sourceType.id());
         var incompatibleRules = objectMapper.readTree("""
@@ -524,11 +524,11 @@ class NodeCrudPostgresTest {
         UUID secondTarget = createActiveNode(typeId, "Second target");
 
         nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            firstSource, "LINKS", firstTarget, rootId, null, null));
+            firstSource, "LINKS", firstTarget, rootId, null, null, objectMapper.createObjectNode()));
         nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            firstSource, "LINKS", secondTarget, rootId, null, null));
+            firstSource, "LINKS", secondTarget, rootId, null, null, objectMapper.createObjectNode()));
         assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            secondSource, "LINKS", firstTarget, rootId, null, null)))
+            secondSource, "LINKS", firstTarget, rootId, null, null, objectMapper.createObjectNode())))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
 
         var manyToOneRules = objectMapper.readTree("""
@@ -544,12 +544,12 @@ class NodeCrudPostgresTest {
         UUID fourthTarget = createActiveNode(typeId, "Fourth target");
 
         nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            thirdSource, "LINKS", thirdTarget, rootId, null, null));
+            thirdSource, "LINKS", thirdTarget, rootId, null, null, objectMapper.createObjectNode()));
         assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            thirdSource, "LINKS", fourthTarget, rootId, null, null)))
+            thirdSource, "LINKS", fourthTarget, rootId, null, null, objectMapper.createObjectNode())))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            fourthSource, "LINKS", thirdTarget, rootId, null, null));
+            fourthSource, "LINKS", thirdTarget, rootId, null, null, objectMapper.createObjectNode()));
     }
 
     @Test
@@ -569,9 +569,9 @@ class NodeCrudPostgresTest {
         UUID sharedTarget = createActiveNode(typeId, "Shared target");
 
         var first = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            firstSource, "SHARES_TARGET", sharedTarget, rootId, null, null));
+            firstSource, "SHARES_TARGET", sharedTarget, rootId, null, null, objectMapper.createObjectNode()));
         var second = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            secondSource, "SHARES_TARGET", sharedTarget, rootId, null, null));
+            secondSource, "SHARES_TARGET", sharedTarget, rootId, null, null, objectMapper.createObjectNode()));
 
         assertThat(first.status()).isEqualTo("ACTIVE");
         assertThat(second.status()).isEqualTo("ACTIVE");
@@ -588,9 +588,9 @@ class NodeCrudPostgresTest {
         UUID first = createActiveNode(sourceType.id(), "A");
         UUID second = createActiveNode(sourceType.id(), "B");
         var relation = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            first, "DEPENDS_ON", second, rootId, null, null));
+            first, "DEPENDS_ON", second, rootId, null, null, objectMapper.createObjectNode()));
         assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            second, "DEPENDS_ON", first, rootId, null, null)))
+            second, "DEPENDS_ON", first, rootId, null, null, objectMapper.createObjectNode())))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
 
         jdbc.update("""
@@ -600,7 +600,7 @@ class NodeCrudPostgresTest {
             WHERE id=?
             """, relation.id());
         var replacement = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            first, "DEPENDS_ON", second, rootId, null, null));
+            first, "DEPENDS_ON", second, rootId, null, null, objectMapper.createObjectNode()));
         assertThat(nodeRelationService.get(relation.id()).status()).isEqualTo("EXPIRED");
         assertThat(replacement.status()).isEqualTo("ACTIVE");
     }
@@ -624,9 +624,9 @@ class NodeCrudPostgresTest {
         UUID secondInstance = createActiveNode(instanceType.id(), "Instance two");
 
         var first = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            firstInstance, "APP.INSTANCE_OF_APP", app, rootId, null, null));
+            firstInstance, "APP.INSTANCE_OF_APP", app, rootId, null, null, objectMapper.createObjectNode()));
         var second = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            secondInstance, "APP.INSTANCE_OF_APP", app, rootId, null, null));
+            secondInstance, "APP.INSTANCE_OF_APP", app, rootId, null, null, objectMapper.createObjectNode()));
 
         assertThat(first.status()).isEqualTo("ACTIVE");
         assertThat(second.status()).isEqualTo("ACTIVE");
@@ -634,7 +634,7 @@ class NodeCrudPostgresTest {
             .isEqualTo(2);
 
         assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            firstInstance, "APP.INSTANCE_OF_APP", secondApp, rootId, null, null)))
+            firstInstance, "APP.INSTANCE_OF_APP", secondApp, rootId, null, null, objectMapper.createObjectNode())))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
 
@@ -644,7 +644,7 @@ class NodeCrudPostgresTest {
         UUID identity = createActiveNode(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID, "Service identity");
 
         assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            appNode, "SYS.APP_SERVICE_IDENTITY", identity, rootId, null, null)))
+            appNode, "SYS.APP_SERVICE_IDENTITY", identity, rootId, null, null, objectMapper.createObjectNode())))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
             .hasMessageContaining("SYS relations require a SYS source NodeType");
     }
@@ -655,7 +655,7 @@ class NodeCrudPostgresTest {
         UUID app = createActiveNode(PlatformBootstrap.APP_TYPE_ID, "System app");
 
         assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
-            instance, "SYS.INSTANCE_OF_APP", app, rootId, null, null)))
+            instance, "SYS.INSTANCE_OF_APP", app, rootId, null, null, objectMapper.createObjectNode())))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
             .hasMessageContaining("trusted Framework services");
     }
