@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -21,15 +22,17 @@ public class NodeRelationService {
     private final NodeTypeRepository types;
     private final ObjectMapper objectMapper;
     private final NodeSchemaValidator schemaValidator;
+    private final Clock clock;
 
     public NodeRelationService(NodeRelationRepository relations, NodeRepository nodes,
                                NodeTypeRepository types, ObjectMapper objectMapper,
-                               NodeSchemaValidator schemaValidator) {
+                               NodeSchemaValidator schemaValidator, Clock clock) {
         this.relations = relations;
         this.nodes = nodes;
         this.types = types;
         this.objectMapper = objectMapper;
         this.schemaValidator = schemaValidator;
+        this.clock = clock;
     }
 
     @Transactional
@@ -43,7 +46,8 @@ public class NodeRelationService {
     }
 
     private NodeRelationDtos.RelationView createInternal(NodeRelationDtos.CreateRequest request, boolean trustedSystemCall) {
-        relations.expireDue();
+        OffsetDateTime now = now();
+        relations.expireDue(now);
         NodePair endpoints = activeEndpoints(request.sourceNodeId(), request.targetNodeId());
         var source = endpoints.source();
         var target = endpoints.target();
@@ -64,65 +68,72 @@ public class NodeRelationService {
         if (request.sourceNodeId().equals(request.targetNodeId()) && !rule.allowSelf())
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Self relations are not allowed");
 
-        OffsetDateTime validFrom = request.validFrom() == null ? OffsetDateTime.now() : request.validFrom();
-        validateValidity(validFrom, request.validUntil());
+        OffsetDateTime validFrom = request.validFrom() == null ? now : request.validFrom();
+        validateValidity(validFrom, request.validUntil(), now);
         String key = uniquenessKey(request, sourceType.id(), rule.uniqueness());
         lockInvariants(sourceType.id(), request.relationType(), request.sourceNodeId(),
             request.targetNodeId(), request.declaredByNodeId(), rule.uniqueness(), rule.acyclic());
-        if (relations.hasLiveKey(key, null))
+        if (relations.hasLiveKey(key, null, now))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An equivalent live relation already exists");
         if (relations.hasCardinalityConflict(sourceType.id(), request.relationType(), request.sourceNodeId(),
-            request.targetNodeId(), rule.cardinality(), null))
+            request.targetNodeId(), rule.cardinality(), null, now))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation cardinality would be exceeded");
-        if (rule.acyclic() && relations.createsCycle(sourceType.id(), request.sourceNodeId(), request.targetNodeId(), request.relationType()))
+        if (rule.acyclic() && relations.createsCycle(sourceType.id(), request.sourceNodeId(), request.targetNodeId(), request.relationType(), now))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation would create a cycle");
 
         UUID id = UUID.randomUUID();
         relations.insert(id, sourceType.id(), request, key, writeAttributes(request.attributes()), validFrom);
-        return get(id);
+        return get(id, now);
     }
 
     @Transactional
     public NodeRelationDtos.RelationView get(UUID id) {
+        return get(id, now());
+    }
+
+    private NodeRelationDtos.RelationView get(UUID id, OffsetDateTime now) {
         var relation = relations.find(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         Set<UUID> endpoints = new HashSet<>();
         endpoints.add(relation.sourceNodeId());
         endpoints.add(relation.targetNodeId());
-        return withEffective(relation, nodes.activeNodeIds(endpoints), OffsetDateTime.now());
+        return withEffective(relation, nodes.activeNodeIds(endpoints), now);
     }
 
     @Transactional
     public NodeRelationDtos.RelationView update(UUID id, NodeRelationDtos.UpdateRequest request) {
-        relations.expireIfDue(id);
+        OffsetDateTime now = now();
+        relations.expireIfDue(id, now);
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         if (!"ACTIVE".equals(current.status()) && !"SUSPENDED".equals(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Terminal relations cannot be updated");
-        validateValidity(current.validFrom(), request.validUntil());
+        validateValidity(current.validFrom(), request.validUntil(), now);
         if (relations.updateValidity(id, request.validUntil(), request.expectedRevision()) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
-        return get(id);
+        return get(id, now);
     }
 
     @Transactional
     public NodeRelationDtos.RelationView suspend(UUID id, long expectedRevision) {
-        relations.expireIfDue(id);
+        OffsetDateTime now = now();
+        relations.expireIfDue(id, now);
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         if (!"ACTIVE".equals(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only active relations can be suspended");
         if (relations.transition(id, "ACTIVE", "SUSPENDED", expectedRevision) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
-        return get(id);
+        return get(id, now);
     }
 
     @Transactional
     public NodeRelationDtos.RelationView activate(UUID id, long expectedRevision) {
+        OffsetDateTime now = now();
         UUID sourceNodeTypeId = relations.findSourceNodeTypeId(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         var sourceType = activeType(sourceNodeTypeId, "Source");
-        relations.expireIfDue(id);
+        relations.expireIfDue(id, now);
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         if (!"SUSPENDED".equals(current.status()))
@@ -136,22 +147,23 @@ public class NodeRelationService {
         validateAttributes(rule, current.attributes());
         lockInvariants(sourceType.id(), current.relationType(), current.sourceNodeId(),
             current.targetNodeId(), current.declaredByNodeId(), rule.uniqueness(), rule.acyclic());
-        if (relations.hasLiveKey(current.uniquenessKey().toString(), id))
+        if (relations.hasLiveKey(current.uniquenessKey().toString(), id, now))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation uniqueness key is already in use");
         if (relations.hasCardinalityConflict(sourceType.id(), current.relationType(), current.sourceNodeId(),
-            current.targetNodeId(), rule.cardinality(), id))
+            current.targetNodeId(), rule.cardinality(), id, now))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation cardinality would be exceeded");
         if (rule.acyclic() && relations.createsCycle(sourceType.id(), current.sourceNodeId(),
-            current.targetNodeId(), current.relationType()))
+            current.targetNodeId(), current.relationType(), now))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation would create a cycle");
         if (relations.transition(id, "SUSPENDED", "ACTIVE", expectedRevision) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
-        return get(id);
+        return get(id, now);
     }
 
     @Transactional
     public void revoke(UUID id, long expectedRevision) {
-        relations.expireIfDue(id);
+        OffsetDateTime now = now();
+        relations.expireIfDue(id, now);
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         if (!"ACTIVE".equals(current.status()) && !"SUSPENDED".equals(current.status()))
@@ -168,6 +180,7 @@ public class NodeRelationService {
         if (status != null && !status.isBlank()
             && !Set.of("ACTIVE","SUSPENDED","REVOKED","EXPIRED").contains(status))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid relation status");
+        OffsetDateTime now = now();
         var result = relations.list(sourceId, targetId, relationType, status, page, size);
         Set<UUID> endpointIds = new HashSet<>();
         result.items().forEach(item -> {
@@ -175,7 +188,6 @@ public class NodeRelationService {
             endpointIds.add(item.targetNodeId());
         });
         Set<UUID> activeIds = nodes.activeNodeIds(endpointIds);
-        OffsetDateTime now = OffsetDateTime.now();
         var items = result.items().stream().map(item -> withEffective(item, activeIds, now)).toList();
         return new NodeRelationDtos.PageView(items, result.page(), result.size(), result.total());
     }
@@ -224,10 +236,10 @@ public class NodeRelationService {
                 "Target NodeType is not allowed by relation rules");
     }
 
-    private void validateValidity(OffsetDateTime validFrom, OffsetDateTime validUntil) {
+    private void validateValidity(OffsetDateTime validFrom, OffsetDateTime validUntil, OffsetDateTime now) {
         if (validUntil != null && !validUntil.isAfter(validFrom))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "validUntil must be later than validFrom");
-        if (validUntil != null && !validUntil.isAfter(OffsetDateTime.now()))
+        if (validUntil != null && !validUntil.isAfter(now))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "validUntil must be in the future");
     }
 
@@ -266,6 +278,10 @@ public class NodeRelationService {
         }
         throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
             "Relation type is not allowed by source NodeType: " + relationType);
+    }
+
+    private OffsetDateTime now() {
+        return OffsetDateTime.now(clock);
     }
 
     private String text(JsonNode node, String field) {
