@@ -13,7 +13,7 @@ Status meanings: DONE means implementation and required tests are present and CI
 | Node identity and lifecycle foundation | DONE | Node CRUD, status checks, optimistic revision, logical tombstone |
 | NodeType declaration and validation | DONE | Schema versioning and live-Node validation |
 | Node attributes | DONE | JSON Schema validation, versioned writes |
-| Node relations | DONE | Generic directed relations, lifecycle, validity, revision, cardinality and indexed source/target lookup; authorization relation semantics still require explicit relation rules and integration tests |
+| Node relations | DONE | Generic directed relations, lifecycle, validity, revision, cardinality and indexed source/target lookup; relation attributes for exact action references and authorization-specific rules/indexes are not implemented |
 | Node archival lifecycle | DONE | V8 migration, archive metadata, revision protection, read-only behavior, dependent checks, Gate unregister and active-state guard; restore is not supported in v1 |
 | Architecture baseline | DONE | Reconciled in this documentation change |
 | Engineering standards | DONE | Published; automated enforcement remains PARTIAL |
