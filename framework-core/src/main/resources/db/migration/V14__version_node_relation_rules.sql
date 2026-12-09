@@ -77,7 +77,7 @@ BEGIN
                 LOOP
                     IF jsonb_typeof(target_type) <> 'string'
                        OR length(target_type #>> '{}') NOT BETWEEN 1 AND 160
-                       OR (target_type #>> '{}') !~ '^[A-Z][A-Z0-9_-]*(\\.[a-z0-9][a-z0-9_-]*)*/[A-Z][A-Z0-9_]*$' THEN
+                       OR (target_type #>> '{}') !~ '^[A-Z][A-Z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)*/[A-Z][A-Z0-9_]*$' THEN
                         RAISE EXCEPTION 'V14 aborted: NodeType % has an invalid targetTypes identity', node_type_row.id;
                     END IF;
                 END LOOP;
