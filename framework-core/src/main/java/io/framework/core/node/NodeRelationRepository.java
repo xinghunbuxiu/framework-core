@@ -54,7 +54,7 @@ public class NodeRelationRepository {
     public Optional<NodeRelationDtos.RelationView> findForUpdate(UUID id) {
         return dsl.fetch("""
             SELECT id,source_node_id,relation_type,target_node_id,declared_by_node_id,status,
-                   uniqueness_key,valid_from,valid_until,revision,created_at,updated_at
+                   uniqueness_key,attributes,valid_from,valid_until,revision,created_at,updated_at
             FROM fw_node_relation WHERE id=? FOR UPDATE
             """, id).stream().findFirst().map(this::map);
     }
@@ -248,7 +248,7 @@ public class NodeRelationRepository {
 
     private JsonNode json(Object value) {
         try { return objectMapper.readTree(value.toString()); }
-        catch (Exception e) { throw new IllegalStateException("Invalid relation uniqueness key", e); }
+        catch (Exception e) { throw new IllegalStateException("Invalid JSON stored on NodeRelation", e); }
     }
 
     private OffsetDateTime nullableTimestamp(Object value) {
