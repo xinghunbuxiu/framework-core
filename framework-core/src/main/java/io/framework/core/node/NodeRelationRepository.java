@@ -42,14 +42,14 @@ public class NodeRelationRepository {
     }
 
     public void insert(UUID id, UUID sourceNodeTypeId, NodeRelationDtos.CreateRequest request,
-                       String key, String attributes, OffsetDateTime validFrom) {
+                       String key, String attributes, OffsetDateTime validFrom, OffsetDateTime now) {
         dsl.execute("""
             INSERT INTO fw_node_relation
               (id,source_node_id,source_node_type_id,relation_type,target_node_id,declared_by_node_id,status,
-               uniqueness_key,attributes,valid_from,valid_until)
-            VALUES (?,?,?,?,?,?,'ACTIVE',?::jsonb,?::jsonb,?::timestamptz,?::timestamptz)
+               uniqueness_key,attributes,valid_from,valid_until,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,'ACTIVE',?::jsonb,?::jsonb,?::timestamptz,?::timestamptz,?,?)
             """, id, request.sourceNodeId(), sourceNodeTypeId, request.relationType(), request.targetNodeId(),
-            request.declaredByNodeId(), key, attributes, validFrom, request.validUntil());
+            request.declaredByNodeId(), key, attributes, validFrom, request.validUntil(), now, now);
     }
 
     public Optional<UUID> findSourceNodeTypeId(UUID relationId) {
@@ -251,19 +251,19 @@ public class NodeRelationRepository {
             """, targetId, sourceNodeTypeId, relationType, now, now, sourceId).isEmpty();
     }
 
-    public int updateValidity(UUID id, OffsetDateTime validUntil, long expectedRevision) {
+    public int updateValidity(UUID id, OffsetDateTime validUntil, long expectedRevision, OffsetDateTime now) {
         return dsl.execute("""
             UPDATE fw_node_relation
-            SET valid_until=?::timestamptz,revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            SET valid_until=?::timestamptz,revision=revision+1,updated_at=?
             WHERE id=? AND revision=? AND status IN ('ACTIVE','SUSPENDED')
-            """, validUntil, id, expectedRevision);
+            """, validUntil, now, id, expectedRevision);
     }
 
-    public int transition(UUID id, String fromStatus, String toStatus, long expectedRevision) {
+    public int transition(UUID id, String fromStatus, String toStatus, long expectedRevision, OffsetDateTime now) {
         return dsl.execute("""
-            UPDATE fw_node_relation SET status=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            UPDATE fw_node_relation SET status=?,revision=revision+1,updated_at=?
             WHERE id=? AND status=? AND revision=?
-            """, toStatus, id, fromStatus, expectedRevision);
+            """, toStatus, now, id, fromStatus, expectedRevision);
     }
 
     public NodeRelationDtos.PageView list(UUID sourceId, UUID targetId, String relationType,
