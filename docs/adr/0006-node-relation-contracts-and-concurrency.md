@@ -51,7 +51,7 @@ Conceptual shape (illustrative, not yet the published JSON Schema):
 }
 ```
 
-The implementation must publish and test the actual schema before accepting this format. Validation must reject duplicate/missing relation types, unknown fields, unsupported schema versions, malformed target type identities, unsupported cardinality/uniqueness values, non-boolean flags, invalid JSON Schema, and incompatible policy combinations.
+The published v1 JSON Schema is `framework-core/src/main/resources/schemas/node-relation-rules-v1.schema.json`; its standalone validator is `NodeRelationRuleValidator`. The validator checks the JSON Schema contract, rejects duplicate outgoing relation types, and validates each declared `attributesSchema` with the existing JSON Schema validator. Focused unit tests cover valid declarations, unversioned/incomplete declarations, duplicates, and invalid nested schemas. This validator is not yet wired into `NodeTypeService`; that integration is gated on a forward-only data migration for existing NodeType declarations so stored declarations are not silently reinterpreted. The remaining integration tests must also cover unsupported schema versions, malformed target type identities, unsupported cardinality/uniqueness values, non-boolean flags, and unknown fields.
 
 The relation-rule schema is versioned independently from the Node's ordinary attributes schema. Updating it increments the NodeType revision and must not silently reinterpret existing rows. Defaults must be explicit in the published contract, not scattered runtime fallbacks.
 
@@ -154,13 +154,14 @@ Concurrency tests must run against PostgreSQL, not only unit mocks.
 
 ## Implementation sequence
 
-1. Publish the versioned relation-rule JSON Schema and validator; no DB change yet.
-2. Add typed relation attributes to DTOs and validation paths with focused tests.
-3. Implement transaction-scoped invariant locks and guarded NodeType rule updates.
-4. Add the forward-only migration for `attributes` and the measured action lookup index.
-5. Add trusted actor context and authorization before exposing grant mutation.
-6. Migrate transitional role data only after relation and audit semantics are proven.
-7. Implement Auth evaluator and App Manifest request/approval lifecycle against this contract.
+1. Publish and unit-test the versioned relation-rule JSON Schema and standalone validator. (Completed; NodeTypeService integration remains pending.)
+2. Add a forward-only normalization migration for existing NodeType declarations, then wire eager validation into NodeType create/update.
+3. Add typed relation attributes to DTOs and validation paths with focused tests.
+4. Implement transaction-scoped invariant locks and guarded NodeType rule updates.
+5. Add the forward-only migration for relation `attributes` and the measured action lookup index.
+6. Add trusted actor context and authorization before exposing grant mutation.
+7. Migrate transitional role data only after relation and audit semantics are proven.
+8. Implement Auth evaluator and App Manifest request/approval lifecycle against this contract.
 
 ## Consequences
 
