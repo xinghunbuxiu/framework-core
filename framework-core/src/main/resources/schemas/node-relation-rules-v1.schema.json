@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://framework.invalid/schemas/node-relation-rules-v1.schema.json",
+  "title": "Framework NodeType relation rules",
+  "description": "Version 1 contract for outgoing Node-to-Node relation rules.",
+  "type": "object",
+  "required": ["schemaVersion", "outgoing"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "outgoing": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/outgoingRule" }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "outgoingRule": {
+      "type": "object",
+      "required": ["type", "targetTypes", "cardinality", "uniqueness", "allowSelf", "acyclic"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[A-Z][A-Z0-9_.-]*$"
+        },
+        "targetTypes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 160,
+            "pattern": "^[A-Z][A-Z0-9_-]*(\\.[a-z0-9][a-z0-9_-]*)*\\/[A-Z][A-Z0-9_]*$"
+          }
+        },
+        "cardinality": {
+          "enum": ["ONE_TO_ONE", "ONE_TO_MANY", "MANY_TO_ONE", "MANY_TO_MANY"]
+        },
+        "uniqueness": { "enum": ["GLOBAL", "PER_DECLARER", "PER_SOURCE"] },
+        "allowSelf": { "type": "boolean" },
+        "acyclic": { "type": "boolean" },
+        "attributesSchema": {
+          "type": "object",
+          "description": "JSON Schema for relation instance attributes; validated separately as a JSON Schema."
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
