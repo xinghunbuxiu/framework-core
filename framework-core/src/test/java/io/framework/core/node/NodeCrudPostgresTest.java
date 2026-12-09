@@ -386,6 +386,98 @@ class NodeCrudPostgresTest {
     }
 
     @Test
+    void nodeTypeRuleUpdateCannotInvalidateExistingRelationTargets() throws Exception {
+        var initialRules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"USES","targetTypes":["APP.demo/RESOURCE"],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            """);
+        var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "RULE_UPDATE_TARGET_GUARD", "Rule update target guard", rootId,
+            null, initialRules, null, null, null));
+        UUID source = createActiveNode(sourceType.id(), "Guarded source");
+        UUID target = createActiveNode(typeId, "Existing target");
+        nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            source, "USES", target, rootId, null, null));
+
+        var current = nodeTypeService.get(sourceType.id());
+        var incompatibleRules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"USES","targetTypes":["APP.demo/OTHER"],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            """);
+        var update = new NodeTypeDtos.UpdateRequest(current.name(), current.attributesSchema(),
+            incompatibleRules, current.lifecycleRules(), current.parentRules(),
+            current.description(), current.revision());
+
+        assertThatThrownBy(() -> nodeTypeService.update(sourceType.id(), update))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("targetTypes rule would invalidate existing relation");
+        assertThat(nodeTypeService.get(sourceType.id()).revision()).isEqualTo(current.revision());
+    }
+
+    @Test
+    void nodeTypeRuleUpdateCannotTightenCardinalityBelowExistingRelations() throws Exception {
+        var initialRules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            """);
+        var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "RULE_UPDATE_CARDINALITY_GUARD", "Rule update cardinality guard", rootId,
+            null, initialRules, null, null, null));
+        UUID source = createActiveNode(sourceType.id(), "Cardinality source");
+        UUID firstTarget = createActiveNode(typeId, "First target");
+        UUID secondTarget = createActiveNode(typeId, "Second target");
+        nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            source, "LINKS", firstTarget, rootId, null, null));
+        nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            source, "LINKS", secondTarget, rootId, null, null));
+
+        var current = nodeTypeService.get(sourceType.id());
+        var incompatibleRules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
+              "cardinality":"MANY_TO_ONE","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            """);
+        var update = new NodeTypeDtos.UpdateRequest(current.name(), current.attributesSchema(),
+            incompatibleRules, current.lifecycleRules(), current.parentRules(),
+            current.description(), current.revision());
+
+        assertThatThrownBy(() -> nodeTypeService.update(sourceType.id(), update))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("cardinality rule would invalidate existing");
+        assertThat(nodeTypeService.get(sourceType.id()).revision()).isEqualTo(current.revision());
+    }
+
+    @Test
+    void nodeTypeRuleUpdateCannotIntroduceAcyclicPolicyOverExistingCycle() throws Exception {
+        var initialRules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"DEPENDS_ON","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            """);
+        var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "RULE_UPDATE_CYCLE_GUARD", "Rule update cycle guard", rootId,
+            null, initialRules, null, null, null));
+        UUID first = createActiveNode(sourceType.id(), "Cycle A");
+        UUID second = createActiveNode(sourceType.id(), "Cycle B");
+        nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            first, "DEPENDS_ON", second, rootId, null, null));
+        nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            second, "DEPENDS_ON", first, rootId, null, null));
+
+        var current = nodeTypeService.get(sourceType.id());
+        var incompatibleRules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"DEPENDS_ON","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":true}]}
+            """);
+        var update = new NodeTypeDtos.UpdateRequest(current.name(), current.attributesSchema(),
+            incompatibleRules, current.lifecycleRules(), current.parentRules(),
+            current.description(), current.revision());
+
+        assertThatThrownBy(() -> nodeTypeService.update(sourceType.id(), update))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("acyclic rule would invalidate existing");
+        assertThat(nodeTypeService.get(sourceType.id()).revision()).isEqualTo(current.revision());
+    }
+
+    @Test
     void relationCardinalityUsesDirectionalSourceAndTargetLimits() throws Exception {
         var oneToManyRules = objectMapper.readTree("""
             {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
