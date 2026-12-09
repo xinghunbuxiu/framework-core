@@ -119,13 +119,17 @@ public class NodeRelationService {
 
     @Transactional
     public NodeRelationDtos.RelationView activate(UUID id, long expectedRevision) {
+        UUID sourceNodeTypeId = relations.findSourceNodeTypeId(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
+        var sourceType = activeType(sourceNodeTypeId, "Source");
         relations.expireIfDue(id);
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         if (!"SUSPENDED".equals(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only suspended relations can be reactivated");
         NodePair endpoints = activeEndpoints(current.sourceNodeId(), current.targetNodeId());
-        var sourceType = activeType(endpoints.source().typeId(), "Source");
+        if (!sourceType.id().equals(endpoints.source().typeId()))
+            throw new IllegalStateException("Relation source NodeType snapshot does not match its source Node");
         var targetType = activeType(endpoints.target().typeId(), "Target");
         RelationRule rule = findRule(sourceType.relationRules(), current.relationType());
         validateTargetType(rule, targetType);
@@ -137,7 +141,8 @@ public class NodeRelationService {
         if (relations.hasCardinalityConflict(sourceType.id(), current.relationType(), current.sourceNodeId(),
             current.targetNodeId(), rule.cardinality(), id))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation cardinality would be exceeded");
-        if (rule.acyclic() && relations.createsCycle(sourceType.id(), current.sourceNodeId(), current.targetNodeId(), current.relationType()))
+        if (rule.acyclic() && relations.createsCycle(sourceType.id(), current.sourceNodeId(),
+            current.targetNodeId(), current.relationType()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation would create a cycle");
         if (relations.transition(id, "SUSPENDED", "ACTIVE", expectedRevision) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
