@@ -16,14 +16,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ManifestBoundPluginContextTest {
     private static final String DECLARED_SERVICE = "framework.identity.read";
 
-    interface IdentityReader {
-        String read();
-    }
-
     @Test
     void permitsOnlyManifestDeclaredServiceIds() {
         AtomicInteger calls = new AtomicInteger();
-        IdentityReader reader = () -> "identity";
+        PluginContext reader = new PluginContext() {
+            @Override public <T> T service(String serviceId, Class<T> contract) { return null; }
+            @Override public Map<String, String> configuration() { return Map.of("source", "host"); }
+        };
         PluginContext delegate = new PluginContext() {
             @Override public <T> T service(String serviceId, Class<T> contract) {
                 calls.incrementAndGet();
@@ -33,9 +32,9 @@ class ManifestBoundPluginContextTest {
         };
         PluginContext context = new ManifestBoundPluginContext(delegate, manifest());
 
-        assertThat(context.service(DECLARED_SERVICE, IdentityReader.class).read()).isEqualTo("identity");
+        assertThat(context.service(DECLARED_SERVICE, PluginContext.class).configuration()).containsEntry("source", "host");
         assertThat(calls).hasValue(1);
-        assertThatThrownBy(() -> context.service("framework.identity.write", IdentityReader.class))
+        assertThatThrownBy(() -> context.service("framework.identity.write", PluginContext.class))
             .isInstanceOf(ManifestBoundPluginContext.PluginServiceAccessDeniedException.class)
             .hasMessageContaining("does not declare");
         assertThat(calls).hasValue(1);
@@ -49,7 +48,7 @@ class ManifestBoundPluginContextTest {
         };
         PluginContext context = new ManifestBoundPluginContext(delegate, manifest());
 
-        assertThatThrownBy(() -> context.service(DECLARED_SERVICE, IdentityReader.class))
+        assertThatThrownBy(() -> context.service(DECLARED_SERVICE, PluginContext.class))
             .isInstanceOf(ManifestBoundPluginContext.PluginServiceAccessDeniedException.class)
             .hasMessageContaining("not granted or registered");
     }
