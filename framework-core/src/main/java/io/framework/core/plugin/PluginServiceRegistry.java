@@ -4,11 +4,13 @@ import java.lang.reflect.Modifier;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.stereotype.Component;
 
 /**
  * Process-local registry of host-owned Framework service implementations.
  * Registration is explicit; a service is never inferred from Spring bean names.
  */
+@Component
 public final class PluginServiceRegistry {
     private final Map<String, RegisteredService> services = new ConcurrentHashMap<>();
 
