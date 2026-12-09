@@ -39,6 +39,28 @@ public class PluginServiceGrantService {
     }
 
     @Transactional
+    public Grant regrant(String pluginId, String serviceId, String contractVersion,
+                         long expectedRevision) {
+        validate(pluginId, serviceId, contractVersion);
+        if (!registry.isRegistered(serviceId, contractVersion))
+            throw new IllegalArgumentException("Framework service/version is not registered: " + serviceId);
+        Grant current = findRequiredForUpdate(pluginId, serviceId);
+        if (current.revision() != expectedRevision)
+            throw new PluginServiceGrantConflictException("Plugin service grant revision conflict");
+        if (!"REVOKED".equals(current.status()))
+            throw new PluginServiceGrantConflictException("Only a revoked grant can be reactivated");
+        int updated = dsl.execute("""
+            UPDATE fw_plugin_service_grant
+            SET contract_version=?, status='GRANTED', granted_at=CURRENT_TIMESTAMP,
+                revoked_at=NULL, revision=revision+1, updated_at=CURRENT_TIMESTAMP
+            WHERE plugin_id=? AND service_id=? AND revision=? AND status='REVOKED'
+            """, contractVersion, pluginId, serviceId, expectedRevision);
+        if (updated != 1)
+            throw new PluginServiceGrantConflictException("Plugin service grant changed concurrently");
+        return findRequired(pluginId, serviceId);
+    }
+
+    @Transactional
     public Grant revoke(String pluginId, String serviceId, long expectedRevision) {
         Grant current = findRequiredForUpdate(pluginId, serviceId);
         if (current.revision() != expectedRevision)
