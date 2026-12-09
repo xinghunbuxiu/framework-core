@@ -41,7 +41,7 @@ Status meanings: DONE means implementation and required tests are present and CI
 | HUMAN-only protected Gate invocation | DONE | CI run 59, commit c91ad589314974ff4bcbc520c482679a458ebdcd |
 | Combined SERVICE + HUMAN authentication | NOT STARTED | Human login client-auth chain and dual-principal invocation context |
 | Framework authorization policy execution | NOT STARTED | Required policies currently fail closed; implement policy evaluation and trusted attributes |
-| Versioned Node relation contract | PARTIAL | v1 JSON Schema and standalone validator with focused unit tests are committed; NodeTypeService integration is pending a forward-only normalization migration; relation attributes, lock strategy and PostgreSQL concurrency tests remain |
+| Versioned Node relation contract | PARTIAL | v1 JSON Schema, validator, V14 legacy normalization, and NodeType create/update validation are committed; migration/integration CI verification, relation attributes, lock strategy and PostgreSQL concurrency tests remain |
 | Framework AUTH_ROLE NodeType | DONE | SYS/AUTH_ROLE registered; role instances use the shared Node identity and archive lifecycle |
 | HUMAN role membership management | PARTIAL | Current V13 dedicated table/service is transitional and conflicts with the accepted shared-relation model; migrate to HUMAN → AUTH_ROLE relations, then add authorization and lifecycle tests |
 | Role-to-action grant management | PARTIAL | Current V13 dedicated table/service is transitional; model exact action grants as AUTH_ROLE → target Node relations with action metadata, then integrate evaluator |
@@ -121,4 +121,4 @@ ADR-0006 defines the proposed v1 relation contract:
 - declarer identity is separate from the trusted authenticated actor;
 - authorization evaluates relation effectiveness at invocation time using an injected Clock.
 
-ADR-0006 is a design checkpoint only. It does not mean any runtime capability is implemented. Published `schemas/node-relation-rules-v1.schema.json` and `NodeRelationRuleValidator`, with focused unit tests. The validator is deliberately not yet wired into NodeTypeService: existing persisted declarations are unversioned and require an explicit forward-only normalization migration before strict validation can be enabled. Next gate is to inspect and normalize existing declarations without changing their effective semantics, then wire validation on create/update.
+ADR-0006 is a design checkpoint only. It does not mean any runtime capability is implemented. Published `schemas/node-relation-rules-v1.schema.json`, `NodeRelationRuleValidator`, V14 normalization of legacy relation declarations, and eager NodeType create/update validation. Legacy defaults are made explicit without changing their current runtime meaning; empty targetTypes means unrestricted targets. CI must verify the migration and integration tests before this checkpoint can advance. Next gate is typed relation attributes and DTO validation.
