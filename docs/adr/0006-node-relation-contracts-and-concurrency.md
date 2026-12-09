@@ -51,7 +51,7 @@ Conceptual shape (illustrative, not yet the published JSON Schema):
 }
 ```
 
-The published v1 JSON Schema is `framework-core/src/main/resources/schemas/node-relation-rules-v1.schema.json`; its standalone validator is `NodeRelationRuleValidator`. The validator checks the JSON Schema contract, rejects duplicate outgoing relation types, and validates each declared `attributesSchema` with the existing JSON Schema validator. Focused unit tests cover valid declarations, unversioned/incomplete declarations, duplicates, and invalid nested schemas. This validator is not yet wired into `NodeTypeService`; that integration is gated on a forward-only data migration for existing NodeType declarations so stored declarations are not silently reinterpreted. The remaining integration tests must also cover unsupported schema versions, malformed target type identities, unsupported cardinality/uniqueness values, non-boolean flags, and unknown fields.
+The published v1 JSON Schema is `framework-core/src/main/resources/schemas/node-relation-rules-v1.schema.json`; `NodeRelationRuleValidator` validates the contract and nested `attributesSchema`. V14 performs a forward-only normalization of legacy declarations, preserving their current defaults as explicit values. `NodeTypeService` now validates v1 declarations on create/update; omitted create-time rules use an explicit empty v1 document. Focused unit tests cover valid declarations, unversioned/incomplete declarations, duplicates, and invalid nested schemas. PostgreSQL migration and service integration still require CI verification. Empty `targetTypes` explicitly means any active target NodeType is allowed, matching the pre-v1 runtime behavior; callers should enumerate target identities when they need a restriction.
 
 The relation-rule schema is versioned independently from the Node's ordinary attributes schema. Updating it increments the NodeType revision and must not silently reinterpret existing rows. Defaults must be explicit in the published contract, not scattered runtime fallbacks.
 
@@ -154,8 +154,8 @@ Concurrency tests must run against PostgreSQL, not only unit mocks.
 
 ## Implementation sequence
 
-1. Publish and unit-test the versioned relation-rule JSON Schema and standalone validator. (Completed; NodeTypeService integration remains pending.)
-2. Add a forward-only normalization migration for existing NodeType declarations, then wire eager validation into NodeType create/update.
+1. Publish and unit-test the versioned relation-rule JSON Schema and validator. (Implemented.)
+2. Normalize legacy declarations with V14 and validate create/update through NodeTypeService. (Implemented; CI verification pending.)
 3. Add typed relation attributes to DTOs and validation paths with focused tests.
 4. Implement transaction-scoped invariant locks and guarded NodeType rule updates.
 5. Add the forward-only migration for relation `attributes` and the measured action lookup index.
