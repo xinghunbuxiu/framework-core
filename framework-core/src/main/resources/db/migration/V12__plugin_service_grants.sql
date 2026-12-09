@@ -15,7 +15,7 @@ CREATE TABLE fw_plugin_service_grant (
         CHECK ((status = 'GRANTED' AND granted_at IS NOT NULL AND revoked_at IS NULL)
             OR (status = 'REVOKED' AND granted_at IS NOT NULL AND revoked_at IS NOT NULL)),
     CONSTRAINT ck_fw_plugin_service_grant_service_id
-        CHECK (service_id ~ '^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_-]*)+$')
+        CHECK (service_id ~ '^[a-z][a-z0-9]*(\.[a-z][a-z0-9_-]*)+$')
 );
 
 CREATE INDEX ix_fw_plugin_service_grant_status
