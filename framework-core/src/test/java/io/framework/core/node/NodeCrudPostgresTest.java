@@ -5,6 +5,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -12,7 +15,12 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -45,11 +53,13 @@ class NodeCrudPostgresTest {
     @Autowired PlatformBootstrap platformBootstrap;
     @Autowired com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     @Autowired JdbcTemplate jdbc;
+    @Autowired TestClock clock;
     UUID rootId;
     UUID typeId;
 
     @BeforeEach
     void seed() {
+        clock.set(Instant.parse("2026-12-09T12:00:00Z"));
         rootId = PlatformBootstrap.PLATFORM_NODE_ID;
         jdbc.update("DELETE FROM fw_node_relation");
         jdbc.update("DELETE FROM fw_node_attr WHERE node_id <> ?", rootId);
@@ -61,6 +71,44 @@ class NodeCrudPostgresTest {
             INSERT INTO fw_node_type(id,namespace,code,name,registered_by_node_id)
             VALUES (?, 'APP.demo', 'RESOURCE', 'Resource', ?)
             """, typeId, rootId);
+    }
+
+    @TestConfiguration
+    static class ClockTestConfiguration {
+        @Bean
+        @Primary
+        TestClock testClock() {
+            return new TestClock(Instant.parse("2026-12-09T12:00:00Z"), ZoneId.of("UTC"));
+        }
+    }
+
+    static final class TestClock extends Clock {
+        private final AtomicReference<Instant> current;
+        private final ZoneId zone;
+
+        TestClock(Instant initial, ZoneId zone) {
+            this.current = new AtomicReference<>(initial);
+            this.zone = zone;
+        }
+
+        void set(Instant instant) {
+            current.set(instant);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return zone;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return new TestClock(current.get(), zone);
+        }
+
+        @Override
+        public Instant instant() {
+            return current.get();
+        }
     }
 
     @Test
@@ -351,7 +399,7 @@ class NodeCrudPostgresTest {
         assertThat(nodeRelationService.list(source, null, "USES", "ACTIVE", 0, 20).total()).isEqualTo(1);
 
         var updated = nodeRelationService.update(relation.id(), new NodeRelationDtos.UpdateRequest(
-            java.time.OffsetDateTime.now().plusHours(1), relation.revision()));
+            OffsetDateTime.now(clock).plusHours(1), relation.revision()));
         var suspended = nodeRelationService.suspend(relation.id(), updated.revision());
         assertThat(suspended.status()).isEqualTo("SUSPENDED");
         assertThat(suspended.effective()).isFalse();
@@ -547,6 +595,32 @@ class NodeCrudPostgresTest {
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
             .hasMessageContaining("acyclic rule would invalidate existing");
         assertThat(nodeTypeService.get(sourceType.id()).revision()).isEqualTo(current.revision());
+    }
+
+    @Test
+    void relationEffectivenessUsesOneInjectedClockInstant() throws Exception {
+        var rules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"VALID_DURING","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            """);
+        var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "CLOCK_RELATION", "Clock relation", rootId,
+            null, rules, null, null, null));
+        UUID source = createActiveNode(sourceType.id(), "Clock source");
+        UUID target = createActiveNode(typeId, "Clock target");
+        OffsetDateTime validFrom = OffsetDateTime.now(clock).plusSeconds(5);
+        OffsetDateTime validUntil = validFrom.plusSeconds(5);
+
+        var relation = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            source, "VALID_DURING", target, rootId, validFrom, validUntil,
+            objectMapper.createObjectNode()));
+        assertThat(relation.effective()).isFalse();
+
+        clock.set(validFrom.toInstant());
+        assertThat(nodeRelationService.get(relation.id()).effective()).isTrue();
+
+        clock.set(validUntil.toInstant());
+        assertThat(nodeRelationService.get(relation.id()).effective()).isFalse();
     }
 
     @Test
