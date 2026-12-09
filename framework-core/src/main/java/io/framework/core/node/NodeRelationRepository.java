@@ -62,7 +62,8 @@ public class NodeRelationRepository {
     public List<ExistingRelation> findLiveBySourceNodeType(UUID sourceNodeTypeId) {
         return dsl.fetch("""
             SELECT r.id,r.source_node_id,r.relation_type,r.target_node_id,r.declared_by_node_id,
-                   r.status,(target_type.namespace || '/' || target_type.code) AS target_type_identity,r.attributes
+                   r.status,(target_type.namespace || '/' || target_type.code) AS target_type_identity,
+                   r.uniqueness_key,r.attributes
             FROM fw_node_relation r
             LEFT JOIN fw_node target_node ON target_node.id=r.target_node_id
             LEFT JOIN fw_node_type target_type ON target_type.id=target_node.type_id
@@ -76,7 +77,8 @@ public class NodeRelationRepository {
                 row.get("target_node_id", UUID.class),
                 row.get("declared_by_node_id", UUID.class),
                 row.get("status", String.class),
-                row.get("target_type_identity", String.class), json(row.get("attributes"))));
+                row.get("target_type_identity", String.class), json(row.get("uniqueness_key")),
+                json(row.get("attributes"))));
     }
 
     public boolean hasCardinalityViolation(UUID sourceNodeTypeId, String relationType, String cardinality) {
@@ -106,6 +108,26 @@ public class NodeRelationRepository {
             LIMIT 1
             """;
         return !dsl.fetch(sql, sourceNodeTypeId, relationType).isEmpty();
+    }
+
+    public int rewriteUniquenessKeys(UUID sourceNodeTypeId, String relationType, String mode) {
+        return dsl.execute("""
+            UPDATE fw_node_relation r
+            SET uniqueness_key =
+                jsonb_build_object(
+                    'mode', ?,
+                    'sourceNodeTypeId', r.source_node_type_id::text,
+                    'relationType', r.relation_type,
+                    'sourceNodeId', r.source_node_id::text
+                )
+                || CASE WHEN ? <> 'PER_SOURCE'
+                    THEN jsonb_build_object('targetNodeId', r.target_node_id::text)
+                    ELSE '{}'::jsonb END
+                || CASE WHEN ? = 'PER_DECLARER'
+                    THEN jsonb_build_object('declaredByNodeId', r.declared_by_node_id::text)
+                    ELSE '{}'::jsonb END
+            WHERE r.source_node_type_id=? AND r.relation_type=?
+            """, mode, mode, mode, sourceNodeTypeId, relationType);
     }
 
     public boolean hasUniquenessViolation(UUID sourceNodeTypeId, String relationType, String mode) {
@@ -149,7 +171,7 @@ public class NodeRelationRepository {
 
     public record ExistingRelation(UUID id, UUID sourceNodeId, String relationType,
                                    UUID targetNodeId, UUID declaredByNodeId,
-                                   String status, String targetTypeIdentity, JsonNode attributes) {}
+                                   String status, String targetTypeIdentity, JsonNode uniquenessKey, JsonNode attributes) {}
 
     public void acquireInvariantLocks(List<String> lockKeys) {
         lockKeys.stream().distinct().sorted().forEach(lockKey ->
