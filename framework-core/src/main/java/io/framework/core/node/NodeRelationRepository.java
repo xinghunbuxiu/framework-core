@@ -136,6 +136,8 @@ public class NodeRelationRepository {
                     THEN jsonb_build_object('declaredByNodeId', r.declared_by_node_id::text)
                     ELSE '{}'::jsonb END
             WHERE r.source_node_type_id=? AND r.relation_type=?
+              AND r.status IN ('ACTIVE','SUSPENDED')
+              AND (r.valid_until IS NULL OR r.valid_until > CURRENT_TIMESTAMP)
             """, mode, mode, mode, sourceNodeTypeId, relationType);
     }
 
@@ -210,6 +212,7 @@ public class NodeRelationRepository {
         String sql = """
             SELECT id FROM fw_node_relation
             WHERE source_node_type_id=? AND relation_type=? AND status IN ('ACTIVE','SUSPENDED')
+              AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP)
               AND """ + endpointConstraint + """
               AND (?::uuid IS NULL OR id<>?)
             """;
