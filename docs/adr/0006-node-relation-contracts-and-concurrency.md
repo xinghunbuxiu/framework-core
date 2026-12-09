@@ -121,7 +121,7 @@ Record the actual actor and decision provenance in the Framework audit/event fac
 
 ### 8. Time and effective state
 
-Inject `java.time.Clock` and use one captured instant per operation. Tests use a controllable clock.
+Inject `java.time.Clock` and use one captured instant per relation operation, passing that instant into repository predicates and lifecycle writes. The expiry scheduler uses the same clock abstraction. Node relation integration tests use a controllable clock to verify validity boundaries.
 
 Persisted status and effective state differ:
 - persisted status represents lifecycle transitions;
@@ -162,10 +162,11 @@ Concurrency tests must run against PostgreSQL, not only unit mocks.
 4. Guard NodeType relation-rule updates by checking every existing non-terminal relation against the proposed rules. (Implemented; PostgreSQL coverage committed, CI verification pending.)
 5. Add typed relation attributes, immutable create-time validation, compatibility checks and the forward-only V16 migration. (Implemented; PostgreSQL coverage committed, CI verification pending.)
 6. Implement deterministic transaction-scoped advisory locks for relation creation/reactivation across uniqueness, outgoing/incoming cardinality and acyclic graph domains. (Implemented; concurrent PostgreSQL coverage committed, CI verification pending.)
-7. Add the measured action lookup index, based on the final Auth query shape.
-8. Add trusted actor context and authorization before exposing grant mutation.
-9. Migrate transitional role data only after relation and audit semantics are proven.
-10. Implement Auth evaluator and App Manifest request/approval lifecycle against this contract.
+7. Replace direct wall-clock reads with injected Clock and captured operation time. (Implemented; controllable-clock PostgreSQL test committed, CI verification pending.)
+8. Add the measured action lookup index, based on the final Auth query shape.
+9. Add trusted actor context and authorization before exposing grant mutation.
+10. Migrate transitional role data only after relation and audit semantics are proven.
+11. Implement Auth evaluator and App Manifest request/approval lifecycle against this contract.
 
 ## Consequences
 
