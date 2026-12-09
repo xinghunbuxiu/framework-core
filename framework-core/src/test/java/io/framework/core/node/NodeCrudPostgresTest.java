@@ -138,14 +138,14 @@ class NodeCrudPostgresTest {
             "APP.demo", "SCHEMA_TEST", "Schema test", rootId, null, null, null, null, null));
         var schema = objectMapper.readTree("{\"type\":\"object\",\"required\":[\"key\"]}");
         var update = new NodeTypeDtos.UpdateRequest("Schema test v2", schema,
-            objectMapper.readTree("{\"outgoing\":[]}"), objectMapper.readTree("{}"),
+            objectMapper.readTree("{\"schemaVersion\":1,\"outgoing\":[]}"), objectMapper.readTree("{}"),
             objectMapper.readTree("{}"), "updated", type.revision());
         var changed = nodeTypeService.update(type.id(), update);
         assertThat(changed.revision()).isEqualTo(type.revision() + 1);
         assertThat(changed.schemaVersion()).isEqualTo(type.schemaVersion() + 1);
 
         var sameSchema = new NodeTypeDtos.UpdateRequest("Schema test v3", schema,
-            objectMapper.readTree("{\"outgoing\":[]}"), objectMapper.readTree("{}"),
+            objectMapper.readTree("{\"schemaVersion\":1,\"outgoing\":[]}"), objectMapper.readTree("{}"),
             objectMapper.readTree("{}"), "updated again", changed.revision());
         var unchanged = nodeTypeService.update(type.id(), sameSchema);
         assertThat(unchanged.schemaVersion()).isEqualTo(changed.schemaVersion());
@@ -217,8 +217,8 @@ class NodeCrudPostgresTest {
                "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false}
             ]}
             """);
-        assertSystemType(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID, "SERVICE_IDENTITY", "{\"outgoing\":[]}");
-        assertSystemType(PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, "HUMAN_IDENTITY", "{\"outgoing\":[]}");
+        assertSystemType(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID, "SERVICE_IDENTITY", "{\"schemaVersion\":1,\"outgoing\":[]}");
+        assertSystemType(PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, "HUMAN_IDENTITY", "{\"schemaVersion\":1,\"outgoing\":[]}");
     }
 
     private void assertSystemType(UUID id, String code, String expectedRules) throws Exception {
@@ -291,7 +291,7 @@ class NodeCrudPostgresTest {
             {"type":"object","properties":{"label":{"type":"integer"}},"additionalProperties":false}
             """);
         var request = new NodeTypeDtos.UpdateRequest("Schema guard v2", incompatible,
-            objectMapper.readTree("{\"outgoing\":[]}"), objectMapper.createObjectNode(),
+            objectMapper.readTree("{\"schemaVersion\":1,\"outgoing\":[]}"), objectMapper.createObjectNode(),
             objectMapper.createObjectNode(), null, type.revision());
         assertThatThrownBy(() -> nodeTypeService.update(type.id(), request))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
