@@ -56,6 +56,13 @@ public class NodeRelationRuleCompatibilityValidator {
                     && relations.hasCycle(sourceNodeTypeId, relationType)) {
                     throw conflict("New acyclic rule would invalidate existing " + relationType + " relations");
                 }
+                boolean keyModeChanged = existingRelations.stream()
+                    .filter(relation -> relationType.equals(relation.relationType()))
+                    .anyMatch(relation -> !uniqueness.equals(
+                        relation.uniquenessKey().path("mode").asText()));
+                if (keyModeChanged) {
+                    relations.rewriteUniquenessKeys(sourceNodeTypeId, relationType, uniqueness);
+                }
             });
     }
 
