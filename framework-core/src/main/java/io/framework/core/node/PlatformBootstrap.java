@@ -15,6 +15,7 @@ public class PlatformBootstrap implements ApplicationRunner {
     public static final UUID APP_INSTANCE_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000004");
     public static final UUID SERVICE_IDENTITY_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000005");
     public static final UUID HUMAN_IDENTITY_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000006");
+    public static final UUID AUTH_ROLE_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000007");
 
     private final JdbcTemplate jdbc;
 
@@ -62,6 +63,8 @@ public class PlatformBootstrap implements ApplicationRunner {
             "{\"outgoing\":[]}", "Framework-managed machine identity type");
         insertSystemType(HUMAN_IDENTITY_TYPE_ID, "HUMAN_IDENTITY", "Human Identity",
             "{\"outgoing\":[]}", "Framework-managed human identity type");
+        insertSystemType(AUTH_ROLE_TYPE_ID, "AUTH_ROLE", "Authorization Role",
+            "{\"outgoing\":[]}", "Framework-managed authorization role type");
 
         Integer typeCount = jdbc.queryForObject("""
             SELECT count(*) FROM fw_node_type
