@@ -1,86 +1,97 @@
-# ADR-0005: Framework Authorization and Platform Administration
+# ADR-0005: App Capability Declaration and Relational Framework Authorization
 
-- Status: Accepted for version 1
+- Status: Accepted
 - Date: 2026-12-09
+- Supersedes: Earlier draft decisions in this ADR that described dedicated role membership/permission tables and annotation-based role discovery.
 
 ## Context
 
-Framework already authenticates HUMAN and SERVICE identities and routes declared Node entries through Gate. Node manifests distinguish authentication requirements from an authorization requirement, but the authorization requirement has no policy evaluator yet. Plugin service grants are a separate capability boundary and must not be conflated with HUMAN permissions.
+Framework authenticates HUMAN and SERVICE identities and routes registered Node entries through Gate. The Node Manifest currently declares entry authentication and authorization requirements, but the full App capability request, approval, grant, and runtime evaluation lifecycle is incomplete.
 
-Platform administration must be protected by the same Auth path as every other Node entry. Controllers must not contain role checks, and a HUMAN identity must not become an administrator merely because it can authenticate.
+The platform needs a clear separation between:
+- what an App says it needs;
+- what the platform approves for that App;
+- what a HUMAN is allowed to do;
+- what action a Node actually exposes.
 
-## Decision
+## Decisions
 
-### 1. Permission ownership
+### 1. App Manifest is the capability declaration boundary
 
-1. A Node owns its own permission surface. Its declared action identifier is the permission identifier; the Node decides which entries require authorization in its manifest.
-2. `authorization=NOT_REQUIRED` means no HUMAN permission decision is requested by that entry. It does not bypass any required client or HUMAN authentication.
-3. `authorization=REQUIRED` means Auth must evaluate whether the authenticated HUMAN principal has an active grant for the exact action. Missing subject, missing policy data, unknown action, or unavailable authorization state fails closed.
-4. Gate remains responsible only for locating and dispatching an existing entry. Auth owns authentication and authorization decisions.
-5. Authorization is not inferred from Node type, URL, controller, client ID, or a user-supplied attribute.
+1. Each App registers a versioned App Manifest, analogous in purpose to Android's application manifest.
+2. The Manifest declares exact Framework Node actions the App intends to call and the requested scope/context required for those calls.
+3. A declaration is a request only. It does not create an effective grant and does not authorize a HUMAN.
+4. The platform can review, approve, reject, narrow, suspend, or revoke requested capabilities.
+5. App code triggers the actual call through the normal Framework invocation protocol. It does not bypass Gate/Auth by relying on its declaration.
+6. An App that uses only public existing Framework capabilities does not become a Framework plugin. App registration and plugin installation are separate concepts.
+7. App business roles, business authorization rules, and business data remain owned by the App.
 
-### 2. Role-based assignment model
+### 2. Shared Node relation model is the relationship source of truth
 
-Version 1 uses RBAC as the Framework-level policy administration mechanism, with strict ownership scopes:
+Use `fw_node_relation` for relationships whose endpoints are Nodes, including:
+- HUMAN `MEMBER_OF` AUTH_ROLE;
+- AUTH_ROLE `GRANTS` a target Node action, with the exact action identifier carried as relation metadata;
+- APP `REQUESTS` a target Node action;
+- APP `GRANTED` a target Node action.
 
-- A role is a first-class `AUTH_ROLE` Node, not a Java enum, a row hidden inside an Auth table, or a hardcoded application constant. Each role instance has its own Node ID, owner, parent, attributes, status, revision, and lifecycle.
-- Framework owns only its platform roles (initially Platform Administrator and Developer). These are platform-scoped role definitions. The platform role catalog is closed to arbitrary self-service role creation; adding or changing built-in role definitions requires a reviewed platform declaration and release.
-- An App owns its business roles and business authorization rules. Framework Auth does not become the App's business RBAC engine. An App may model its own roles as its own scoped Nodes and evaluate them within its own boundary.
-- A role's scope and owner are immutable security boundaries. An App-scoped role cannot grant Framework platform actions, and a platform role cannot be used as an App business role.
-- A HUMAN identity can be assigned one or more Framework roles through durable, revisioned membership records. Membership records reference the HUMAN Node and the role Node; they do not replace either Node.
-- A role can be granted exact registered Framework action identifiers through durable, revisioned permission records. Wildcards and implicit inheritance are not supported in v1.
-- Authorization is allowed when at least one active membership in the correct scope grants the exact action to the HUMAN identity.
-- Revoked/expired membership or permission grants are ignored immediately by subsequent authorization checks. An archived, disabled, or otherwise inactive role cannot authorize an invocation.
-- SERVICE identity authentication does not imply HUMAN role membership. Service-to-service permissions remain a separate policy scope and are not implicitly granted by HUMAN roles.
+The exact relation type names and metadata schemas must be registered and validated as relation rules; the examples above describe semantics, not permission to hardcode arbitrary relation strings.
 
-#### Declarative role and permission registration
+The shared relation model provides relation identity, source/target Node IDs, declaring/granting Node reference, status, validity window, revision, and timestamps. Queries must be indexed by source, target, status, and relation type so Auth can efficiently find a HUMAN's roles, a role's grants, and an App's approved capabilities.
 
-Framework-owned role definitions and Node entry requirements must be declared, not maintained through scattered SQL or string checks:
+Do not create a second membership/grant relationship subsystem. Do not force non-Node data into Node relations: credential secrets, tokens, and sessions retain their dedicated security tables.
 
-- A typed annotation/descriptor API declares built-in role definitions (stable role code, scope, description, and declared permission references) and Node entry authorization metadata.
-- The scanner reads declarations without executing business handlers, validates schema/API version, stable identifiers, scope ownership, duplicate declarations, and that every permission references an exact registered action.
-- Valid declarations compile into one canonical registration model. Gate and Auth consume that same validated model; there is no second independent permission registry authored by hand.
-- Registration is atomic: a malformed or conflicting declaration rejects the entire contribution and publishes nothing.
-- The runtime materializes or reconciles declared Framework role definitions as `AUTH_ROLE` Node instances. Node IDs are runtime identities and are not embedded in source annotations. Reconciliation is revision-aware and must never silently overwrite operator-managed membership or grants.
-- Annotation declaration is not an authorization grant to the caller. A role assignment and any operator-controlled grant remain explicit persisted state. App business roles are not auto-created by the Framework scanner.
-- The invocation hot path uses the validated runtime indexes plus current durable assignment/grant state; it does not scan annotations or JARs per request.
+A relation is not automatically trusted because it exists. Creation, transition, and revocation must validate endpoint Node types and lifecycle, relation ownership, scope, actor authorization, validity, uniqueness, and optimistic revision. App request relations must never be interpreted as grant relations.
 
-The initial schema uses dedicated Auth tables for membership and permission grants while referencing Node UUIDs. These records are relationships/policy state, not substitutes for role Nodes. It does not introduce database foreign keys or triggers; integrity and lifecycle checks remain in application services and tests.
+### 3. Authorization is evaluated at invocation time
 
-### 3. Platform administration
+For a protected action, the intended decision requires all applicable conditions:
+1. The action exists and is eligible for invocation in the current Gate registration.
+2. The calling App/Service principal is authenticated.
+3. The App has an active platform-approved grant for that exact action and scope.
+4. If the entry requires HUMAN authentication/authorization, the HUMAN identity and session are valid.
+5. The HUMAN has an active role membership and that role has an active grant for the exact action, in the correct Framework scope.
+6. All relevant Nodes and relations are active and within their validity windows.
 
-1. Administrative operations are ordinary INTERNAL/EXTERNAL Node entries with `authorization=REQUIRED`.
-2. The Auth Node owns role membership and role-permission management operations. The Plugin management Node owns plugin install/disable/uninstall and plugin-service grant operations.
-3. No controller or service method is an authorization bypass. Management services are called only after Gate/Auth has established the required principal and permission.
-4. The first platform administrator must be provisioned through an explicit, operator-controlled bootstrap procedure. There is no default username, password, or automatic promotion of the first HUMAN account.
-5. Bootstrap is one-time, auditable, concurrency-safe, and disabled after successful completion. Recovery must require an explicit operator procedure, not an unauthenticated API.
+A missing identity, request, grant, role, relation, action, or policy state fails closed with a typed authorization error. App grants and HUMAN role grants are independent conditions; neither substitutes for the other.
 
-### 4. Evaluation semantics
+Gate only resolves and dispatches registered entries. Auth authenticates principals and evaluates authorization. The target Node still owns its business validation and execution.
 
-- The authorization evaluator receives the authenticated HUMAN identity UUID and the exact registered action identifier from Gate's immutable registration snapshot.
-- It queries current durable membership and permission state; decisions are not trusted from JWT claims or caller-provided attributes.
-- Revocation takes effect on the next invocation.
-- Authorization evaluation is deny-by-default. The evaluator does not support wildcard grants in v1.
-- The permission grant must refer to a currently registered action; retirement/removal of an action makes it non-authorizable.
-- Grant and revoke operations use expected revisions and explicit lifecycle transitions.
+### 4. Framework roles and App roles have separate ownership
 
-### 5. Separation from plugin service grants
+Framework owns only platform roles such as Platform Administrator and Developer. These are AUTH_ROLE Nodes with their own Node IDs and the shared Node lifecycle, including archive semantics. The platform role catalog is controlled by reviewed platform configuration/release; arbitrary self-service platform role creation is not part of v1.
 
-Plugin service grants authorize a plugin package to resolve a Framework API service. They do not authorize a HUMAN to invoke a Node action. These are separate subjects, resources, and policy paths and must remain separate in schema, services, and tests.
+An App owns its business roles and business authorization. App-scoped roles cannot grant Framework platform capabilities, and Framework platform roles cannot be reused as App business roles.
 
-## Implementation plan
+A role declaration/catalog entry is not a membership or grant. Human assignment and effective permission relations are explicit, authorized, auditable operations.
 
-1. Implement durable role membership and role-permission grant records, plus application-level lifecycle validation.
-2. Implement Auth-owned role and grant services with optimistic concurrency and immediate revocation.
-3. Implement the authorization evaluator and wire it into the existing invocation security pipeline. Until then, entries requiring authorization continue to be rejected.
-4. Declare Auth and Plugin management Node entries for administrative operations; protect them through the evaluator.
-5. Implement explicit one-time operator bootstrap for the first platform administrator.
-6. Add PostgreSQL integration tests for allow/deny, multiple roles, exact-action matching, revocation, stale revisions, missing/archived Nodes, and bootstrap concurrency.
+### 5. No annotation processor in the accepted design
+
+The experimental `FrameworkRoleDefinition` annotation and `framework-processor` module are removed. They added build complexity but did not provide App registration, complete manifest validation, role Node lifecycle, safe reconciliation, or authorization evaluation.
+
+Do not reintroduce compile-time annotation processing as a parallel source of truth. If a typed Java API is later useful, it must serialize into the same versioned Manifest contract and pass the same scanner/validator; it must not define separate registration semantics.
+
+### 6. Migration discipline
+
+The existing V13 migration created dedicated role membership and permission tables. Applied Flyway migrations are immutable and must not be edited or deleted. Those tables are transitional implementation only. A forward-only migration must move the required data to `fw_node_relation`, preserve identifiers, status, validity, revision and grantor attribution, verify row counts and uniqueness, and only then retire the old tables in a later safe migration.
+
+Before writing that migration, specify the relation metadata schema, relation type rules, grantor representation, lifecycle behavior, and rollback/backup procedure. No data migration is included in this ADR change.
+
+## Implementation order
+
+1. Audit relation rules and generic relation service constraints against the authorization relationship requirements.
+2. Define and version relation metadata for membership, exact-action grants, App requests, and App approvals.
+3. Define the App Manifest schema and registration/review lifecycle.
+4. Implement forward-only V13-to-relation migration with PostgreSQL integration tests.
+5. Replace transitional AuthRoleService persistence with relation-backed services; establish trusted authenticated actor context and enforce administrative authorization.
+6. Implement the Auth evaluator and wire it into the Gate invocation pipeline.
+7. Implement App suspension/revocation effects and audit history.
+8. Add tests for App-only calls, HUMAN-only authorization, combined checks, scope isolation, revocation, expiry, archive, concurrency, and fail-closed behavior.
 
 ## Consequences
 
-- Authentication alone never grants platform administration.
-- Nodes own their permission surface; Auth owns policy evaluation.
-- No default admin account or implicit privilege escalation exists.
-- The first administrator setup is an explicit deployment operation.
-- Plugin service authorization remains independent of HUMAN RBAC.
+- One relation model is used to locate and manage Node-to-Node relationships.
+- App declarations cannot self-grant permissions.
+- App capability grants and HUMAN role permissions remain separate authorization dimensions.
+- Gate and Auth responsibilities remain narrow and testable.
+- The annotation processor is no longer part of the build or architecture.
+- Existing V13 data is preserved until a tested forward migration is delivered.
