@@ -167,4 +167,4 @@ Concurrency tests must run against PostgreSQL, not only unit mocks.
 
 ## Consequences
 
-NodeType remains the owner of outgoing relationship policy; relation rows remain edges, not Nodes; App intent and platform approval remain distinct; relation metadata has a typed contract; concurrency invariants are explicit and testable. This ADR alone changes no schema or runtime behavior.
+NodeType remains the owner of outgoing relationship policy; relation rows remain edges, not Nodes; App intent and platform approval remain distinct. V14/V15 and the relation-rule/runtime changes implement the initial contract foundations; remaining runtime work and verification are tracked in `docs/IMPLEMENTATION_STATUS.md`.
