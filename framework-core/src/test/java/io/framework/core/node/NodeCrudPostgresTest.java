@@ -8,6 +8,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -32,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers
 @SpringBootTest(classes = FrameworkCoreApplication.class)
+@Import(NodeCrudPostgresTest.ClockTestConfiguration.class)
 class NodeCrudPostgresTest {
     private static final UUID PLATFORM_TYPE = UUID.fromString("00000000-0000-4000-8000-000000000001");
     @Container
