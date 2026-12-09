@@ -51,6 +51,7 @@ class NodeCrudPostgresTest {
     @BeforeEach
     void seed() {
         rootId = PlatformBootstrap.PLATFORM_NODE_ID;
+        jdbc.update("DELETE FROM fw_node_relation");
         jdbc.update("DELETE FROM fw_node_attr WHERE node_id <> ?", rootId);
         jdbc.update("DELETE FROM fw_node WHERE id <> ?", rootId);
         jdbc.update("DELETE FROM fw_node_type WHERE id <> ?", PLATFORM_TYPE);
