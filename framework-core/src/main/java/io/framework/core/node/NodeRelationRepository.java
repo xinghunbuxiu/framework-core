@@ -32,6 +32,15 @@ public class NodeRelationRepository {
             """);
     }
 
+    public int expireIfDue(UUID relationId) {
+        return dsl.execute("""
+            UPDATE fw_node_relation
+            SET status='EXPIRED',revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            WHERE id=? AND status IN ('ACTIVE','SUSPENDED')
+              AND valid_until IS NOT NULL AND valid_until <= CURRENT_TIMESTAMP
+            """, relationId);
+    }
+
     public void insert(UUID id, UUID sourceNodeTypeId, NodeRelationDtos.CreateRequest request,
                        String key, String attributes, OffsetDateTime validFrom) {
         dsl.execute("""
