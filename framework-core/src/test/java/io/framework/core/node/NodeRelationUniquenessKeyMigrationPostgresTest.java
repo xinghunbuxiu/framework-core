@@ -57,6 +57,12 @@ class NodeRelationUniquenessKeyMigrationPostgresTest {
         assertThat(readKey(relationId))
             .contains("\"sourceNodeTypeId\": \"" + typeId + "\"")
             .contains("\"relationType\": \"USES\"");
+
+        UUID nullKeyRelationId = UUID.randomUUID();
+        insert(nullKeyRelationId, typeId, "{\"sourceNodeTypeId\":null}");
+        executeMigration();
+        assertThat(readKey(nullKeyRelationId))
+            .contains("\"sourceNodeTypeId\": \"" + typeId + "\"");
     }
 
     @Test
