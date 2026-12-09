@@ -700,6 +700,40 @@ class NodeCrudPostgresTest {
     }
 
     @Test
+    void concurrentManyToOneCreatesSerializeOnOutgoingCardinalityDomain() throws Exception {
+        var rules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"OWNS","targetTypes":[],
+              "cardinality":"MANY_TO_ONE","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            """);
+        var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "CONCURRENT_OUTGOING", "Concurrent outgoing", rootId,
+            null, rules, null, null, null));
+        UUID sharedSource = createActiveNode(sourceType.id(), "Shared source");
+        UUID firstTarget = createActiveNode(typeId, "Target one");
+        UUID secondTarget = createActiveNode(typeId, "Target two");
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> first = executor.submit(() -> attemptRelationCreate(
+                sharedSource, firstTarget, "OWNS", ready, start));
+            Future<Boolean> second = executor.submit(() -> attemptRelationCreate(
+                sharedSource, secondTarget, "OWNS", ready, start));
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+
+            boolean firstCreated = first.get(10, TimeUnit.SECONDS);
+            boolean secondCreated = second.get(10, TimeUnit.SECONDS);
+            assertThat((firstCreated ? 1 : 0) + (secondCreated ? 1 : 0)).isEqualTo(1);
+            assertThat(nodeRelationService.list(sharedSource, null, "OWNS", "ACTIVE", 0, 20).total())
+                .isEqualTo(1);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void concurrentOpposingEdgesSerializeOnAcyclicGraphDomain() throws Exception {
         var rules = objectMapper.readTree("""
             {"schemaVersion":1,"outgoing":[{"type":"DEPENDS_ON","targetTypes":[],
