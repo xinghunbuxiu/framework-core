@@ -8,7 +8,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
@@ -65,6 +67,8 @@ public class NodeRelationService {
         OffsetDateTime validFrom = request.validFrom() == null ? OffsetDateTime.now() : request.validFrom();
         validateValidity(validFrom, request.validUntil());
         String key = uniquenessKey(request, sourceType.id(), rule.uniqueness());
+        lockInvariants(sourceType.id(), request.relationType(), request.sourceNodeId(),
+            request.targetNodeId(), key, rule.acyclic());
         if (relations.hasLiveKey(key, null))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An equivalent live relation already exists");
         if (relations.hasCardinalityConflict(sourceType.id(), request.relationType(), request.sourceNodeId(),
@@ -123,6 +127,8 @@ public class NodeRelationService {
         RelationRule rule = findRule(sourceType.relationRules(), current.relationType());
         validateTargetType(rule, targetType);
         validateAttributes(rule, current.attributes());
+        lockInvariants(sourceType.id(), current.relationType(), current.sourceNodeId(),
+            current.targetNodeId(), current.uniquenessKey().toString(), rule.acyclic());
         if (relations.hasLiveKey(current.uniquenessKey().toString(), id))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation uniqueness key is already in use");
         if (relations.hasCardinalityConflict(sourceType.id(), current.relationType(), current.sourceNodeId(),
@@ -256,6 +262,18 @@ public class NodeRelationService {
     private String text(JsonNode node, String field) {
         JsonNode value = node.get(field);
         return value != null && value.isTextual() ? value.asText() : null;
+    }
+
+    private void lockInvariants(UUID sourceNodeTypeId, String relationType, UUID sourceNodeId,
+                                UUID targetNodeId, String uniquenessKey, boolean acyclic) {
+        List<String> lockKeys = new ArrayList<>();
+        lockKeys.add("node-relation:uniqueness:" + uniquenessKey);
+        lockKeys.add("node-relation:outgoing:" + sourceNodeTypeId + ":" + relationType + ":" + sourceNodeId);
+        lockKeys.add("node-relation:incoming:" + sourceNodeTypeId + ":" + relationType + ":" + targetNodeId);
+        if (acyclic) {
+            lockKeys.add("node-relation:graph:" + sourceNodeTypeId + ":" + relationType);
+        }
+        relations.acquireInvariantLocks(lockKeys);
     }
 
     private String uniquenessKey(NodeRelationDtos.CreateRequest request, UUID sourceNodeTypeId, String mode) {
