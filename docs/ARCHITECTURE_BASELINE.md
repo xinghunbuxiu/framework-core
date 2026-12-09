@@ -33,21 +33,15 @@ Node tables are not a fixed table-count constraint. Add a dedicated table only w
 
 ## 3. Manifest and registration
 
-Node Manifest is the versioned declaration contract shared by Node registration, Gate, and Auth. It describes Node identity/type, entries, schemas, exposure, authentication requirements, and authorization requirements.
+Node Manifest is the versioned declaration contract shared by App registration, Node registration, Gate, and Auth. It describes Node identity/type, entries, input/output schemas, exposure, authentication requirements, and the actions the Node exposes.
 
-Registration must validate the declaration before publication:
-1. Validate manifest structure and supported schema/API versions.
-2. Verify the registering Node is eligible to register the declaration.
-3. Reject duplicate or conflicting entry identifiers.
-4. Build the Gate entry index.
-5. Register the corresponding authorization declaration with Auth.
-6. Publish the registration as one atomic logical operation; partial registration must not become callable.
+An App registers its own versioned App Manifest. The App declares which Framework Node actions it intends to call and the requested permission scope for those actions, in the same spirit as an Android application manifest. This is a request for review, not a grant. Registration, requested capabilities, platform approval, and effective grants are distinct states.
 
-The current implementation projects Gate routing and Auth policy requirements into separate runtime registries from a Node Manifest. These are in-memory runtime indexes; durable plugin discovery and restart recovery are not implemented yet.
+The App invokes Framework capabilities through its own application flow. At the protected invocation boundary, Gate resolves the declared action and Auth evaluates the verified App/Service caller and, when required, the authenticated HUMAN principal. A missing or revoked grant is denied with a typed authorization error. An App grant never implies that every HUMAN using that App is authorized; a HUMAN role never gives an App permission to call an action.
 
-Manifest annotations and explicit manifest files are possible declaration sources, but both must compile into the same validated manifest model. Do not create parallel registration semantics.
+Registration validates schema/API versions, App ownership, exact action references, duplicate/conflicting identifiers, and scope boundaries before atomic publication. Gate owns entry lookup and dispatch; Auth owns identity verification and authorization decisions. The invocation hot path uses validated in-memory registration indexes and current durable authorization state, not repeated manifest or package scanning.
 
-Framework-owned role definitions and Node entry authorization requirements are also declarative metadata. Typed annotations/descriptors are scanned and validated into one canonical registration model; they are not evaluated on the invocation hot path. A declaration describes a permission surface but never grants that permission to a caller. Dynamic registration must reject duplicate actions, invalid scopes, and references to unknown entries atomically.
+The initial implementation has only a partial Node Manifest and no complete App Manifest request/review/grant lifecycle. These are design targets, not completed features.
 
 ## 4. Plugin boundary and runtime
 
@@ -75,7 +69,9 @@ Identity domains remain distinct:
 - HUMAN identifies a person.
 - PLATFORM OPERATOR identifies a Host-managed developer or administrator.
 
-Successful authentication does not imply authorization. Auth owns Framework-level capability authorization and the Framework platform-role catalog. Framework has platform-scoped roles such as Platform Administrator and Developer; role instances are first-class AUTH_ROLE Nodes with their own identity and lifecycle. Framework does not expose arbitrary self-service creation of platform roles. An App owns its own business RBAC and business data scope; App roles cannot grant Framework platform capabilities. Role membership and role-to-action grants are separate revisioned policy records referencing role Node IDs. Role declarations are discovered and validated from typed metadata, while assignments and operator-controlled grants remain explicit persisted state.
+Successful authentication does not imply authorization. Auth owns Framework-level capability authorization. Framework platform roles such as Platform Administrator and Developer are first-class AUTH_ROLE Nodes with their own identity and shared Node lifecycle; the platform role catalog is controlled by reviewed platform configuration, not arbitrary self-service creation. An App owns its business RBAC and business data scope; App business roles do not grant Framework platform capabilities.
+
+Relationships between HUMAN and AUTH_ROLE, and between AUTH_ROLE and the exact Node action it is granted, use the shared fw_node_relation model. The relationship row carries relationship identity, status, validity, revision, and declaring/granting Node reference; relationship-specific metadata identifies the exact action where the target is a Node exposing multiple actions. App capability requests and approved grants are also represented distinctly and must never be conflated. The shared relation model is the source of truth; Auth queries it using indexed source/target/relation dimensions.
 
 ## 7. Invocation pipeline
 
@@ -107,7 +103,7 @@ Exact cryptographic parameters and token claims are defined by the implementatio
 
 ## 9. Data-model policy
 
-The Node foundation currently uses fw_node, fw_node_type, fw_node_attr, and fw_node_relation.
+The Node foundation currently uses fw_node, fw_node_type, fw_node_attr, and fw_node_relation. Authorization relationships reuse fw_node_relation; do not create parallel membership/grant relationship tables unless a documented lifecycle or consistency requirement proves the shared relation model insufficient.
 
 Auth has separate credential/session/refresh-token tables because those domains have independent security and lifecycle requirements. The total table count is not frozen.
 
