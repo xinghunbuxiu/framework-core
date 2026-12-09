@@ -60,17 +60,17 @@ public class NodeRelationService {
 
         OffsetDateTime validFrom = request.validFrom() == null ? OffsetDateTime.now() : request.validFrom();
         validateValidity(validFrom, request.validUntil());
-        String key = uniquenessKey(request, rule.uniqueness());
+        String key = uniquenessKey(request, sourceType.id(), rule.uniqueness());
         if (relations.hasLiveKey(key, null))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An equivalent live relation already exists");
-        if (relations.hasCardinalityConflict(request.relationType(), request.sourceNodeId(),
+        if (relations.hasCardinalityConflict(sourceType.id(), request.relationType(), request.sourceNodeId(),
             request.targetNodeId(), rule.cardinality(), null))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation cardinality would be exceeded");
-        if (rule.acyclic() && relations.createsCycle(request.sourceNodeId(), request.targetNodeId(), request.relationType()))
+        if (rule.acyclic() && relations.createsCycle(sourceType.id(), request.sourceNodeId(), request.targetNodeId(), request.relationType()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation would create a cycle");
 
         UUID id = UUID.randomUUID();
-        relations.insert(id, request, key, validFrom);
+        relations.insert(id, sourceType.id(), request, key, validFrom);
         return get(id);
     }
 
@@ -120,7 +120,7 @@ public class NodeRelationService {
         validateTargetType(rule, targetType);
         if (relations.hasLiveKey(current.uniquenessKey().toString(), id))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation uniqueness key is already in use");
-        if (relations.hasCardinalityConflict(current.relationType(), current.sourceNodeId(),
+        if (relations.hasCardinalityConflict(sourceType.id(), current.relationType(), current.sourceNodeId(),
             current.targetNodeId(), rule.cardinality(), id))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation cardinality would be exceeded");
         if (rule.acyclic() && relations.createsCycle(current.sourceNodeId(), current.targetNodeId(), current.relationType()))
@@ -251,9 +251,10 @@ public class NodeRelationService {
         return value == null || value.isBlank() ? fallback : value;
     }
 
-    private String uniquenessKey(NodeRelationDtos.CreateRequest request, String mode) {
+    private String uniquenessKey(NodeRelationDtos.CreateRequest request, UUID sourceNodeTypeId, String mode) {
         ObjectNode key = objectMapper.createObjectNode();
         key.put("mode", mode);
+        key.put("sourceNodeTypeId", sourceNodeTypeId.toString());
         key.put("relationType", request.relationType());
         key.put("sourceNodeId", request.sourceNodeId().toString());
         if (!"PER_SOURCE".equals(mode)) key.put("targetNodeId", request.targetNodeId().toString());
