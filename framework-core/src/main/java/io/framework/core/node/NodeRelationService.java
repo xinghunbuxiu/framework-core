@@ -82,7 +82,7 @@ public class NodeRelationService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation would create a cycle");
 
         UUID id = UUID.randomUUID();
-        relations.insert(id, sourceType.id(), request, key, writeAttributes(request.attributes()), validFrom, now);
+        relations.insert(id, sourceType.id(), request, key, writeAttributes(request.attributes()), rule.allowSelf(), validFrom, now);
         return get(id, now);
     }
 
@@ -145,6 +145,8 @@ public class NodeRelationService {
         RelationRule rule = findRule(sourceType.relationRules(), current.relationType());
         validateTargetType(rule, targetType);
         validateAttributes(rule, current.attributes());
+        if (current.sourceNodeId().equals(current.targetNodeId()) && !rule.allowSelf())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Current relation violates the self-edge policy");
         lockInvariants(sourceType.id(), current.relationType(), current.sourceNodeId(),
             current.targetNodeId(), current.declaredByNodeId(), rule.uniqueness(), rule.acyclic());
         if (relations.hasLiveKey(current.uniquenessKey().toString(), id, now))
