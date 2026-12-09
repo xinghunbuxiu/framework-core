@@ -78,6 +78,12 @@ class PluginServiceGrantPostgresTest {
 
         assertThatThrownBy(() -> grants.revoke(PLUGIN_ID, SERVICE_ID, granted.revision()))
             .isInstanceOf(PluginServiceGrantService.PluginServiceGrantConflictException.class);
+
+        var regranted = grants.regrant(PLUGIN_ID, SERVICE_ID, VERSION, revoked.revision());
+        assertThat(regranted.status()).isEqualTo("GRANTED");
+        assertThat(regranted.revision()).isEqualTo(3L);
+        assertThat(regranted.revokedAt()).isNull();
+        assertThat(grants.isGranted(PLUGIN_ID, SERVICE_ID, VERSION)).isTrue();
     }
 
     @Test
