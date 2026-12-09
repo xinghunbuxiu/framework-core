@@ -13,7 +13,7 @@ Status meanings: DONE means implementation and required tests are present and CI
 | Node identity and lifecycle foundation | DONE | Node CRUD, status checks, optimistic revision, logical tombstone |
 | NodeType declaration and validation | DONE | Schema versioning and live-Node validation |
 | Node attributes | DONE | JSON Schema validation, versioned writes |
-| Node relations | DONE | Generic directed relations, lifecycle, validity, revision, cardinality and indexed source/target lookup; relation attributes for exact action references and authorization-specific rules/indexes are not implemented |
+| Node relations | PARTIAL | Generic directed relation lifecycle and lookup exist; authorization-grade metadata, eager contract validation, concurrency-safe invariants, actor enforcement and PostgreSQL concurrency tests remain |
 | Node archival lifecycle | DONE | V8 migration, archive metadata, revision protection, read-only behavior, dependent checks, Gate unregister and active-state guard; restore is not supported in v1 |
 | Architecture baseline | DONE | Reconciled in this documentation change |
 | Engineering standards | DONE | Published; automated enforcement remains PARTIAL |
@@ -41,6 +41,7 @@ Status meanings: DONE means implementation and required tests are present and CI
 | HUMAN-only protected Gate invocation | DONE | CI run 59, commit c91ad589314974ff4bcbc520c482679a458ebdcd |
 | Combined SERVICE + HUMAN authentication | NOT STARTED | Human login client-auth chain and dual-principal invocation context |
 | Framework authorization policy execution | NOT STARTED | Required policies currently fail closed; implement policy evaluation and trusted attributes |
+| Versioned Node relation contract | PARTIAL | Design recorded in ADR-0006; published JSON Schema, eager validator, relation attributes, lock strategy and integration tests are not implemented |
 | Framework AUTH_ROLE NodeType | DONE | SYS/AUTH_ROLE registered; role instances use the shared Node identity and archive lifecycle |
 | HUMAN role membership management | PARTIAL | Current V13 dedicated table/service is transitional and conflicts with the accepted shared-relation model; migrate to HUMAN → AUTH_ROLE relations, then add authorization and lifecycle tests |
 | Role-to-action grant management | PARTIAL | Current V13 dedicated table/service is transitional; model exact action grants as AUTH_ROLE → target Node relations with action metadata, then integrate evaluator |
@@ -108,3 +109,16 @@ Preserve the existing directed relation foundation and its lifecycle/revision/in
 - general declarer ownership/authority semantics are not enforced.
 
 Required next work: define versioned relation attributes and rules, ownership/actor semantics, database-level concurrency strategy, and PostgreSQL concurrency tests before adding a forward-only migration. V3 must remain immutable.
+
+
+## Relation contract design checkpoint
+
+ADR-0006 defines the proposed v1 relation contract:
+- relation instances remain directed edges in `fw_node_relation`; no per-relation Node or duplicate global relation registry;
+- the source NodeType owns versioned outgoing relation rules and each rule's attributes schema;
+- relation attributes are separate from the uniqueness key; App requested scope and approved scope remain distinct;
+- cardinality and acyclic graph mutations require transaction-scoped invariant locks and PostgreSQL concurrency tests;
+- declarer identity is separate from the trusted authenticated actor;
+- authorization evaluates relation effectiveness at invocation time using an injected Clock.
+
+ADR-0006 is a design checkpoint only. It does not mean any runtime capability is implemented. Next implementation gate is to publish and test the relation-rule JSON Schema and eager NodeType validator before creating a database migration.
