@@ -178,7 +178,7 @@ class PluginRuntimeCoordinatorPostgresTest {
             .isEqualTo("ACTIVE");
 
         var restarted = coordinator.recoverActiveInstallations(
-            pipeline, "0.1.0-SNAPSHOT", ignored -> context());
+            pipeline, "0.1.0-SNAPSHOT", (ignored, manifest) -> context());
         assertThat(restarted.failures()).isEmpty();
         assertThat(restarted.recovered()).hasSize(1);
         assertThat(gate.find(ACTION)).isNotNull();
