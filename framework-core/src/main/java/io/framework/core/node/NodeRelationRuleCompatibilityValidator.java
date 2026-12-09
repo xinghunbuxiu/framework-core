@@ -12,9 +12,12 @@ import java.util.UUID;
 @Component
 public class NodeRelationRuleCompatibilityValidator {
     private final NodeRelationRepository relations;
+    private final NodeSchemaValidator schemaValidator;
 
-    public NodeRelationRuleCompatibilityValidator(NodeRelationRepository relations) {
+    public NodeRelationRuleCompatibilityValidator(NodeRelationRepository relations,
+                                                   NodeSchemaValidator schemaValidator) {
         this.relations = relations;
+        this.schemaValidator = schemaValidator;
     }
 
     public void assertCompatible(UUID sourceNodeTypeId, JsonNode proposedRules) {
@@ -31,6 +34,7 @@ public class NodeRelationRuleCompatibilityValidator {
                     + " while live relation " + relation.id() + " still exists");
             }
             validateTargetType(relation, rule);
+            validateAttributes(relation, rule);
             if (relation.sourceNodeId().equals(relation.targetNodeId())
                 && !rule.path("allowSelf").asBoolean()) {
                 throw conflict("New relationRules disallow self relation " + relation.id());
@@ -53,6 +57,22 @@ public class NodeRelationRuleCompatibilityValidator {
                     throw conflict("New acyclic rule would invalidate existing " + relationType + " relations");
                 }
             });
+    }
+
+    private void validateAttributes(NodeRelationRepository.ExistingRelation relation, JsonNode rule) {
+        JsonNode attributesSchema = rule.get("attributesSchema");
+        if (attributesSchema == null) {
+            if (!relation.attributes().isEmpty()) {
+                throw conflict("New relation rule removes attributesSchema while relation "
+                    + relation.id() + " still has attributes");
+            }
+            return;
+        }
+        try {
+            schemaValidator.validate(attributesSchema, relation.attributes());
+        } catch (ResponseStatusException invalid) {
+            throw conflict("New attributesSchema would invalidate existing relation " + relation.id());
+        }
     }
 
     private void validateTargetType(NodeRelationRepository.ExistingRelation relation, JsonNode rule) {
