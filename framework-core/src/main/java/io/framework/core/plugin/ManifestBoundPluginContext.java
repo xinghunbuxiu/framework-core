@@ -9,18 +9,25 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Prevents a plugin from requesting service IDs absent from its scanned manifest.
- * This is a declaration boundary, not an authorization grant: the host-provided
- * delegate must still enforce platform grants and service registration.
+ * Core-enforced plugin context. Service resolution always passes through the
+ * durable grant and host registry check; the delegate supplies configuration only.
  */
 final class ManifestBoundPluginContext implements PluginContext {
+    private final String pluginId;
     private final PluginContext delegate;
+    private final PluginManifest manifest;
+    private final PluginServiceAccessService serviceAccess;
     private final Set<String> declaredServiceIds;
 
-    ManifestBoundPluginContext(PluginContext delegate, PluginManifest manifest) {
-        if (delegate == null || manifest == null)
-            throw new IllegalArgumentException("Plugin context and manifest are required");
+    ManifestBoundPluginContext(String pluginId, PluginContext delegate, PluginManifest manifest,
+                               PluginServiceAccessService serviceAccess) {
+        if (pluginId == null || pluginId.isBlank() || delegate == null
+            || manifest == null || serviceAccess == null)
+            throw new IllegalArgumentException("Plugin identity, context, manifest and service access are required");
+        this.pluginId = pluginId;
         this.delegate = delegate;
+        this.manifest = manifest;
+        this.serviceAccess = serviceAccess;
         this.declaredServiceIds = manifest.requiredServices().stream()
             .map(PluginManifest.ServiceRequirement::serviceId)
             .collect(Collectors.toUnmodifiableSet());
@@ -38,26 +45,13 @@ final class ManifestBoundPluginContext implements PluginContext {
                 "Plugin service contract must be an interface from framework-api");
         }
         if (!declaredServiceIds.contains(serviceId))
-            throw new PluginServiceAccessDeniedException(
+            throw new PluginServiceAccessService.PluginServiceAccessDeniedException(
                 "Plugin manifest does not declare required service: " + serviceId);
-        T service = delegate.service(serviceId, serviceContract);
-        if (service == null)
-            throw new PluginServiceAccessDeniedException(
-                "Required service is not granted or registered: " + serviceId);
-        if (!serviceContract.isInstance(service))
-            throw new IllegalStateException(
-                "Host returned an incompatible service implementation: " + serviceId);
-        return service;
+        return serviceAccess.resolve(pluginId, manifest, serviceId, serviceContract);
     }
 
     @Override
     public Map<String, String> configuration() {
         return Map.copyOf(delegate.configuration());
-    }
-
-    static final class PluginServiceAccessDeniedException extends RuntimeException {
-        PluginServiceAccessDeniedException(String message) {
-            super(message);
-        }
     }
 }
