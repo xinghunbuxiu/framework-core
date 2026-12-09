@@ -32,7 +32,7 @@ public class PlatformBootstrap implements ApplicationRunner {
               (id,namespace,code,name,registered_by_node_id,status,attributes_schema,
                relation_rules,lifecycle_rules,parent_rules,description)
             VALUES (?,'SYS','PLATFORM','Platform',?,'ACTIVE',
-                    '{"type":"object","additionalProperties":false}'::jsonb,'{"outgoing":[]}'::jsonb,'{}'::jsonb,'{}'::jsonb,
+                    '{"type":"object","additionalProperties":false}'::jsonb,'{"schemaVersion":1,"outgoing":[]}'::jsonb,'{}'::jsonb,'{}'::jsonb,
                     'Framework platform root type')
             ON CONFLICT (id) DO NOTHING
             """, PLATFORM_TYPE_ID, PLATFORM_NODE_ID);
