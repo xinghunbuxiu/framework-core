@@ -1,0 +1,90 @@
+package io.framework.core.node;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
+
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class NodeRelationRuleValidatorTest {
+    private NodeRelationRuleValidator validator;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @BeforeEach
+    void setUp() {
+        validator = new NodeRelationRuleValidator(objectMapper, new NodeSchemaValidator());
+    }
+
+    @Test
+    void acceptsCompleteVersionOneContract() throws Exception {
+        var rules = objectMapper.readTree("""
+            {
+              "schemaVersion": 1,
+              "outgoing": [{
+                "type": "APP.REQUESTS",
+                "targetTypes": ["SYS/RESOURCE"],
+                "cardinality": "MANY_TO_MANY",
+                "uniqueness": "GLOBAL",
+                "allowSelf": false,
+                "acyclic": false,
+                "attributesSchema": {
+                  "type": "object",
+                  "properties": {"actionId": {"type": "string"}},
+                  "required": ["actionId"],
+                  "additionalProperties": false
+                }
+              }]
+            }
+            """);
+        assertThatCode(() -> validator.validate(rules)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void rejectsUnversionedOrIncompleteRules() throws Exception {
+        var unversioned = objectMapper.readTree("{\"outgoing\":[]}");
+        var incomplete = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"USES","targetTypes":[]}]}
+            """);
+
+        assertThatThrownBy(() -> validator.validate(unversioned))
+            .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> validator.validate(incomplete))
+            .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void rejectsDuplicateRelationTypes() throws Exception {
+        var duplicate = objectMapper.readTree("""
+            {
+              "schemaVersion": 1,
+              "outgoing": [
+                {"type":"USES","targetTypes":[],"cardinality":"MANY_TO_MANY",
+                 "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false},
+                {"type":"USES","targetTypes":[],"cardinality":"MANY_TO_MANY",
+                 "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}
+              ]
+            }
+            """);
+        assertThatThrownBy(() -> validator.validate(duplicate))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("Duplicate outgoing relation type");
+    }
+
+    @Test
+    void rejectsInvalidNestedAttributesSchema() throws Exception {
+        var invalid = objectMapper.readTree("""
+            {
+              "schemaVersion": 1,
+              "outgoing": [{
+                "type":"USES","targetTypes":[],"cardinality":"MANY_TO_MANY",
+                "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,
+                "attributesSchema":{"type":"not-a-json-schema-type"}
+              }]
+            }
+            """);
+        assertThatThrownBy(() -> validator.validate(invalid))
+            .isInstanceOf(ResponseStatusException.class);
+    }
+}
