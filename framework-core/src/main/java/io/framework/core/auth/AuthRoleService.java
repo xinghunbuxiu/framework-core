@@ -1,0 +1,192 @@
+package io.framework.core.auth;
+
+import io.framework.core.gate.GateRegistry;
+import io.framework.core.node.NodeDtos;
+import io.framework.core.node.NodeService;
+import io.framework.core.node.PlatformBootstrap;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+/**
+ * Owns durable HUMAN role membership and exact-action grants.
+ *
+ * This service is an internal policy-management component. It deliberately
+ * exposes no HTTP endpoint; callers must be reached through an Auth-protected
+ * administrative Node entry.
+ */
+@Service
+public class AuthRoleService {
+    private static final Pattern ACTION_PATTERN =
+        Pattern.compile("[a-z][a-z0-9]*(\\.[a-z][a-z0-9_-]*)+");
+
+    private final JdbcTemplate jdbc;
+    private final NodeService nodes;
+    private final GateRegistry gate;
+
+    public AuthRoleService(JdbcTemplate jdbc, NodeService nodes, GateRegistry gate) {
+        this.jdbc = jdbc;
+        this.nodes = nodes;
+        this.gate = gate;
+    }
+
+    @Transactional
+    public UUID createRole(String name, String description, UUID actorHumanNodeId) {
+        requireActiveHuman(actorHumanNodeId);
+        if (name == null || name.isBlank() || name.length() > 200)
+            throw new IllegalArgumentException("Role name must contain 1 to 200 characters");
+        NodeDtos.NodeView role = nodes.create(new NodeDtos.CreateRequest(
+            PlatformBootstrap.AUTH_ROLE_TYPE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID,
+            name.trim(), description));
+        int activated = jdbc.update("""
+            UPDATE fw_node
+            SET status='ACTIVE', revision=revision+1, updated_at=CURRENT_TIMESTAMP
+            WHERE id=? AND type_id=? AND status='PENDING'
+            """, role.id(), PlatformBootstrap.AUTH_ROLE_TYPE_ID);
+        if (activated != 1) throw new IllegalStateException("Could not activate authorization role Node");
+        return role.id();
+    }
+
+    @Transactional
+    public Membership assignRole(UUID humanNodeId, UUID roleNodeId, UUID actorHumanNodeId,
+                                 OffsetDateTime validUntil) {
+        requireActiveHuman(actorHumanNodeId);
+        requireActiveHuman(humanNodeId);
+        requireActiveRole(roleNodeId);
+        validateExpiry(validUntil);
+        UUID id = UUID.randomUUID();
+        int inserted = jdbc.update("""
+            INSERT INTO fw_auth_role_membership
+              (id,human_identity_node_id,role_node_id,status,valid_until,
+               granted_by_human_identity_node_id)
+            VALUES (?,?,?,'ACTIVE',?,?)
+            """, id, humanNodeId, roleNodeId, validUntil, actorHumanNodeId);
+        if (inserted != 1) throw new IllegalStateException("Could not create role membership");
+        return membership(id);
+    }
+
+    @Transactional
+    public Permission grantAction(UUID roleNodeId, String action, UUID actorHumanNodeId,
+                                  OffsetDateTime validUntil) {
+        requireActiveHuman(actorHumanNodeId);
+        requireActiveRole(roleNodeId);
+        if (action == null || !ACTION_PATTERN.matcher(action).matches())
+            throw new IllegalArgumentException("Invalid action identifier");
+        if (gate.find(action) == null)
+            throw new IllegalArgumentException("Action is not registered in Gate: " + action);
+        validateExpiry(validUntil);
+        UUID id = UUID.randomUUID();
+        int inserted = jdbc.update("""
+            INSERT INTO fw_auth_role_permission
+              (id,role_node_id,action,status,valid_until,granted_by_human_identity_node_id)
+            VALUES (?,?,?,'ACTIVE',?,?)
+            """, id, roleNodeId, action, validUntil, actorHumanNodeId);
+        if (inserted != 1) throw new IllegalStateException("Could not create role permission");
+        return permission(id);
+    }
+
+    @Transactional
+    public Membership revokeMembership(UUID membershipId, long expectedRevision,
+                                       UUID actorHumanNodeId) {
+        requireActiveHuman(actorHumanNodeId);
+        int changed = jdbc.update("""
+            UPDATE fw_auth_role_membership
+            SET status='REVOKED', revoked_at=CURRENT_TIMESTAMP,
+                revision=revision+1, updated_at=CURRENT_TIMESTAMP
+            WHERE id=? AND revision=? AND status='ACTIVE'
+            """, membershipId, expectedRevision);
+        if (changed != 1) throw new AuthRoleConflictException("Role membership state or revision conflict");
+        return membership(membershipId);
+    }
+
+    @Transactional
+    public Permission revokeAction(UUID permissionId, long expectedRevision,
+                                   UUID actorHumanNodeId) {
+        requireActiveHuman(actorHumanNodeId);
+        int changed = jdbc.update("""
+            UPDATE fw_auth_role_permission
+            SET status='REVOKED', revoked_at=CURRENT_TIMESTAMP,
+                revision=revision+1, updated_at=CURRENT_TIMESTAMP
+            WHERE id=? AND revision=? AND status='ACTIVE'
+            """, permissionId, expectedRevision);
+        if (changed != 1) throw new AuthRoleConflictException("Role permission state or revision conflict");
+        return permission(permissionId);
+    }
+
+    @Transactional(readOnly = true)
+    public Membership membership(UUID id) {
+        return jdbc.query("""
+            SELECT id,human_identity_node_id,role_node_id,status,revision,valid_from,valid_until,
+                   granted_by_human_identity_node_id,revoked_at
+            FROM fw_auth_role_membership WHERE id=?
+            """, rs -> {
+                if (!rs.next()) throw new IllegalArgumentException("Role membership not found: " + id);
+                return new Membership(rs.getObject("id", UUID.class),
+                    rs.getObject("human_identity_node_id", UUID.class),
+                    rs.getObject("role_node_id", UUID.class), rs.getString("status"),
+                    rs.getLong("revision"), rs.getObject("valid_from", OffsetDateTime.class),
+                    rs.getObject("valid_until", OffsetDateTime.class),
+                    rs.getObject("granted_by_human_identity_node_id", UUID.class),
+                    rs.getObject("revoked_at", OffsetDateTime.class));
+            }, id);
+    }
+
+    @Transactional(readOnly = true)
+    public Permission permission(UUID id) {
+        return jdbc.query("""
+            SELECT id,role_node_id,action,status,revision,valid_from,valid_until,
+                   granted_by_human_identity_node_id,revoked_at
+            FROM fw_auth_role_permission WHERE id=?
+            """, rs -> {
+                if (!rs.next()) throw new IllegalArgumentException("Role permission not found: " + id);
+                return new Permission(rs.getObject("id", UUID.class),
+                    rs.getObject("role_node_id", UUID.class), rs.getString("action"),
+                    rs.getString("status"), rs.getLong("revision"),
+                    rs.getObject("valid_from", OffsetDateTime.class),
+                    rs.getObject("valid_until", OffsetDateTime.class),
+                    rs.getObject("granted_by_human_identity_node_id", UUID.class),
+                    rs.getObject("revoked_at", OffsetDateTime.class));
+            }, id);
+    }
+
+    private void requireActiveHuman(UUID nodeId) {
+        Integer count = jdbc.queryForObject("""
+            SELECT count(*) FROM fw_node
+            WHERE id=? AND type_id=? AND status='ACTIVE'
+            """, Integer.class, nodeId, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
+        if (count == null || count != 1)
+            throw new IllegalArgumentException("Active HUMAN identity is required: " + nodeId);
+    }
+
+    private void requireActiveRole(UUID nodeId) {
+        Integer count = jdbc.queryForObject("""
+            SELECT count(*) FROM fw_node
+            WHERE id=? AND type_id=? AND status='ACTIVE'
+            """, Integer.class, nodeId, PlatformBootstrap.AUTH_ROLE_TYPE_ID);
+        if (count == null || count != 1)
+            throw new IllegalArgumentException("Active authorization role is required: " + nodeId);
+    }
+
+    private void validateExpiry(OffsetDateTime validUntil) {
+        if (validUntil != null && !validUntil.isAfter(OffsetDateTime.now()))
+            throw new IllegalArgumentException("validUntil must be in the future");
+    }
+
+    public record Membership(UUID id, UUID humanNodeId, UUID roleNodeId, String status,
+                             long revision, OffsetDateTime validFrom, OffsetDateTime validUntil,
+                             UUID grantedByHumanNodeId, OffsetDateTime revokedAt) {}
+
+    public record Permission(UUID id, UUID roleNodeId, String action, String status,
+                             long revision, OffsetDateTime validFrom, OffsetDateTime validUntil,
+                             UUID grantedByHumanNodeId, OffsetDateTime revokedAt) {}
+
+    public static class AuthRoleConflictException extends RuntimeException {
+        public AuthRoleConflictException(String message) { super(message); }
+    }
+}
