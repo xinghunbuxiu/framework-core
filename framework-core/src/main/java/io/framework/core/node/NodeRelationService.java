@@ -123,7 +123,7 @@ public class NodeRelationService {
         if (relations.hasCardinalityConflict(sourceType.id(), current.relationType(), current.sourceNodeId(),
             current.targetNodeId(), rule.cardinality(), id))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation cardinality would be exceeded");
-        if (rule.acyclic() && relations.createsCycle(current.sourceNodeId(), current.targetNodeId(), current.relationType()))
+        if (rule.acyclic() && relations.createsCycle(sourceType.id(), current.sourceNodeId(), current.targetNodeId(), current.relationType()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation would create a cycle");
         if (relations.transition(id, "SUSPENDED", "ACTIVE", expectedRevision) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
