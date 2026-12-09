@@ -699,6 +699,35 @@ class NodeCrudPostgresTest {
     }
 
     @Test
+    void selfRelationsRequireAndRetainExplicitNodeTypePolicy() throws Exception {
+        var allowSelfRules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"ANNOTATES","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":true,"acyclic":false}]}
+            """);
+        var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "SELF_RELATION_POLICY", "Self relation policy", rootId,
+            null, allowSelfRules, null, null, null));
+        UUID node = createActiveNode(sourceType.id(), "Self relation node");
+
+        var relation = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            node, "ANNOTATES", node, rootId, null, null, objectMapper.createObjectNode()));
+        assertThat(relation.sourceNodeId()).isEqualTo(relation.targetNodeId());
+
+        var current = nodeTypeService.get(sourceType.id());
+        var disallowSelfRules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"ANNOTATES","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            """);
+        var update = new NodeTypeDtos.UpdateRequest(current.name(), current.attributesSchema(),
+            disallowSelfRules, current.lifecycleRules(), current.parentRules(),
+            current.description(), current.revision());
+
+        assertThatThrownBy(() -> nodeTypeService.update(sourceType.id(), update))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("disallow self relation");
+    }
+
+    @Test
     void relationCardinalityUsesDirectionalSourceAndTargetLimits() throws Exception {
         var oneToManyRules = objectMapper.readTree("""
             {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
