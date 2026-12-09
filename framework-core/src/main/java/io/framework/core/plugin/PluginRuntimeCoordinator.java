@@ -89,8 +89,9 @@ public class PluginRuntimeCoordinator {
 
             installation = installations.transition(pluginId, "PROVISIONED", installation.revision());
 
-            loaded = scannedSet.loadStored(storedArtifact, context);
-            loaded.start(context);
+            PluginContext boundContext = new ManifestBoundPluginContext(context, manifest);
+            loaded = scannedSet.loadStored(storedArtifact, boundContext);
+            loaded.start(boundContext);
 
             installation = installations.transition(pluginId, "STARTED", installation.revision());
 
@@ -161,7 +162,8 @@ public class PluginRuntimeCoordinator {
         try {
             if (!installation.artifactSha256().equals(artifact.sha256()))
                 throw new PluginLoadException("Stored artifact digest does not match installation metadata");
-            loaded = storedSet.load(pluginId, context);
+            PluginContext boundContext = new ManifestBoundPluginContext(context, artifact.manifest());
+            loaded = storedSet.load(pluginId, boundContext);
             var manifest = artifact.manifest();
 
             Map<String, UUID> declared = new java.util.LinkedHashMap<>();
@@ -176,7 +178,7 @@ public class PluginRuntimeCoordinator {
                 throw new PluginInstallationService.PluginInstallationConflictException(
                     "Stored plugin manifest does not match the complete bound Node set");
 
-            loaded.start(context);
+            loaded.start(boundContext);
             List<GateRegistry.NodeRegistration> registrations = new ArrayList<>();
             for (var descriptor : manifest.nodeContributions()) {
                 NodeContribution contribution = loaded.contributions().get(descriptor.contributionKey());
@@ -267,7 +269,7 @@ public class PluginRuntimeCoordinator {
 
                 PluginContext context;
                 try {
-                    context = contextFactory.create(pluginId);
+                    context = contextFactory.create(pluginId, artifact.manifest());
                     if (context == null)
                         throw new IllegalStateException("Plugin context factory returned null");
                 } catch (RuntimeException | LinkageError contextFailure) {
