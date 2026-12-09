@@ -60,11 +60,11 @@ public class PlatformBootstrap implements ApplicationRunner {
             """, "Framework-managed application instance type");
 
         insertSystemType(SERVICE_IDENTITY_TYPE_ID, "SERVICE_IDENTITY", "Service Identity",
-            "{\"outgoing\":[]}", "Framework-managed machine identity type");
+            "{\"schemaVersion\":1,\"outgoing\":[]}", "Framework-managed machine identity type");
         insertSystemType(HUMAN_IDENTITY_TYPE_ID, "HUMAN_IDENTITY", "Human Identity",
-            "{\"outgoing\":[]}", "Framework-managed human identity type");
+            "{\"schemaVersion\":1,\"outgoing\":[]}", "Framework-managed human identity type");
         insertSystemType(AUTH_ROLE_TYPE_ID, "AUTH_ROLE", "Authorization Role",
-            "{\"outgoing\":[]}", "Framework-managed authorization role type");
+            "{\"schemaVersion\":1,\"outgoing\":[]}", "Framework-managed authorization role type");
 
         Integer typeCount = jdbc.queryForObject("""
             SELECT count(*) FROM fw_node_type
