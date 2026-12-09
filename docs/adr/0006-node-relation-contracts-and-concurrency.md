@@ -57,7 +57,7 @@ The relation-rule schema is versioned independently from the Node's ordinary att
 
 ### 3. Relation attributes are separate from uniqueness identity
 
-V16 adds `attributes JSONB NOT NULL` through a forward-only migration; V3 is immutable. Existing rows are backfilled to `{}` during migration, and the database default is then removed so all new writes provide attributes explicitly.
+V16 adds `attributes JSONB NOT NULL` through a forward-only migration; V3 is immutable. Existing rows are backfilled to `{}` during migration, and the database default is then removed so all new writes provide attributes explicitly. V18 persists the `allowSelf` decision on each relation row and replaces V3's unconditional self-edge check with a policy-aware database constraint.
 
 - `uniqueness_key` is only the canonical identity for duplicate prevention.
 - `attributes` stores validated business metadata.
@@ -161,12 +161,13 @@ Concurrency tests must run against PostgreSQL, not only unit mocks.
 3. Snapshot source NodeType identity with V15, normalize legacy uniqueness keys with V17, and scope relation identity, directional cardinality and cycle checks accordingly. (Implemented; PostgreSQL migration coverage committed, CI verification pending.)
 4. Guard NodeType relation-rule updates by checking every existing non-terminal relation against the proposed rules. (Implemented; PostgreSQL coverage committed, CI verification pending.)
 5. Add typed relation attributes, immutable create-time validation, compatibility checks and the forward-only V16 migration. (Implemented; PostgreSQL coverage committed, CI verification pending.)
-6. Implement deterministic transaction-scoped advisory locks for relation creation/reactivation across uniqueness, outgoing/incoming cardinality and acyclic graph domains. (Implemented; concurrent PostgreSQL coverage committed, CI verification pending.)
-7. Replace direct wall-clock reads with injected Clock and captured operation time. (Implemented; controllable-clock PostgreSQL test committed, CI verification pending.)
-8. Add the measured action lookup index, based on the final Auth query shape.
-9. Add trusted actor context and authorization before exposing grant mutation.
-10. Migrate transitional role data only after relation and audit semantics are proven.
-11. Implement Auth evaluator and App Manifest request/approval lifecycle against this contract.
+6. Align database self-edge enforcement with the versioned `allowSelf` rule using V18. (Implemented; PostgreSQL coverage committed, CI verification pending.)
+7. Implement deterministic transaction-scoped advisory locks for relation creation/reactivation across uniqueness, outgoing/incoming cardinality and acyclic graph domains. (Implemented; concurrent PostgreSQL coverage committed, CI verification pending.)
+8. Replace direct wall-clock reads with injected Clock and captured operation time. (Implemented; controllable-clock PostgreSQL test committed, CI verification pending.)
+9. Add the measured action lookup index, based on the final Auth query shape.
+10. Add trusted actor context and authorization before exposing grant mutation.
+11. Migrate transitional role data only after relation and audit semantics are proven.
+12. Implement Auth evaluator and App Manifest request/approval lifecycle against this contract.
 
 ## Consequences
 
