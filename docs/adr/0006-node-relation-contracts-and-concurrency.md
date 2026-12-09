@@ -105,7 +105,7 @@ Do not claim cardinality or acyclicity is database-enforced merely because the s
 
 ### 6. NodeType rule updates are guarded
 
-On relation-rule update, lock the NodeType and affected mutation domains; validate the complete new document; inspect all non-terminal relations from that source NodeType; reject if any existing row violates target types, cardinality, uniqueness, attributes schema, or graph policy; then persist and increment revision atomically.
+On relation-rule update, lock the NodeType; validate the complete new document; inspect all non-terminal relations from that source NodeType; reject if any existing row violates target types, cardinality, uniqueness, attributes schema, or graph policy; then persist and increment revision atomically. Relation creation and activation take a shared lock on the source NodeType row, so the exclusive update lock serializes these operations with rule validation. The compatibility validator currently checks target types, cardinality, uniqueness and acyclic policy; relation attributes will join this check when typed attributes are introduced.
 
 Never silently delete, rewrite, or reinterpret existing relations. An incompatible change requires an explicit migration plan and before/after validation.
 
@@ -157,7 +157,7 @@ Concurrency tests must run against PostgreSQL, not only unit mocks.
 1. Publish and unit-test the versioned relation-rule JSON Schema and validator. (Implemented.)
 2. Normalize legacy declarations with V14 and validate create/update through NodeTypeService. (Implemented; CI verification pending.)
 3. Snapshot source NodeType identity with V15 and scope relation identity, directional cardinality and cycle checks accordingly. (Implemented; CI verification pending.)
-4. Guard NodeType relation-rule updates by checking every existing non-terminal relation against the proposed rules.
+4. Guard NodeType relation-rule updates by checking every existing non-terminal relation against the proposed rules. (Implemented; PostgreSQL coverage committed, CI verification pending.)
 5. Add typed relation attributes and the forward-only `attributes JSONB` migration.
 6. Implement transaction-scoped invariant locks for uniqueness, cardinality and acyclic graph mutations.
 7. Add the measured action lookup index, based on the final Auth query shape.
