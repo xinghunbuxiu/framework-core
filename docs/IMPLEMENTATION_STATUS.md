@@ -13,7 +13,7 @@ Status meanings: DONE means implementation and required tests are present and CI
 | Node identity and lifecycle foundation | DONE | Node CRUD, status checks, optimistic revision, logical tombstone |
 | NodeType declaration and validation | DONE | Schema versioning and live-Node validation |
 | Node attributes | DONE | JSON Schema validation, versioned writes |
-| Node relations | PARTIAL | Directed relation lifecycle exists; V15 snapshots source NodeType; relation identity/cardinality/cycle checks are scoped by source NodeType; directional cardinality semantics are covered; NodeType rule updates reject changes invalidating existing live relations. Typed attributes, transaction-scoped invariant locks, trusted actor enforcement and verified CI remain |
+| Node relations | PARTIAL | Directed relation lifecycle exists; V15 snapshots source NodeType; relation identity/cardinality/cycle checks are scoped by source NodeType; directional cardinality semantics are covered; NodeType rule updates reject changes invalidating existing live relations; V16 stores typed JSONB attributes separately from uniqueness identity and validates them against each source NodeType relation schema. Transaction-scoped invariant locks, trusted actor enforcement and verified CI remain |
 | Node archival lifecycle | DONE | V8 migration, archive metadata, revision protection, read-only behavior, dependent checks, Gate unregister and active-state guard; restore is not supported in v1 |
 | Architecture baseline | DONE | Reconciled in this documentation change |
 | Engineering standards | DONE | Published; automated enforcement remains PARTIAL |
@@ -41,7 +41,7 @@ Status meanings: DONE means implementation and required tests are present and CI
 | HUMAN-only protected Gate invocation | DONE | CI run 59, commit c91ad589314974ff4bcbc520c482679a458ebdcd |
 | Combined SERVICE + HUMAN authentication | NOT STARTED | Human login client-auth chain and dual-principal invocation context |
 | Framework authorization policy execution | NOT STARTED | Required policies currently fail closed; implement policy evaluation and trusted attributes |
-| Versioned Node relation contract | PARTIAL | v1 JSON Schema, validator, V14 normalization, V15 source NodeType snapshot, scoped relation checks, directional-cardinality/source-type-isolation tests, and existing-relation rule-update compatibility guard with target/cardinality/uniqueness/acyclic tests are committed; CI verification, typed relation attributes, transaction locks and PostgreSQL concurrency tests remain |
+| Versioned Node relation contract | PARTIAL | v1 JSON Schema, validator, V14 normalization, V15 source NodeType snapshot, scoped relation checks, directional-cardinality/source-type-isolation tests, and existing-relation rule-update compatibility guard with target/cardinality/uniqueness/acyclic/attribute-schema tests, and V16 typed relation attributes with PostgreSQL migration coverage are committed; CI verification, transaction locks and PostgreSQL concurrency tests remain |
 | Framework AUTH_ROLE NodeType | DONE | SYS/AUTH_ROLE registered; role instances use the shared Node identity and archive lifecycle |
 | HUMAN role membership management | PARTIAL | Current V13 dedicated table/service is transitional and conflicts with the accepted shared-relation model; migrate to HUMAN → AUTH_ROLE relations, then add authorization and lifecycle tests |
 | Role-to-action grant management | PARTIAL | Current V13 dedicated table/service is transitional; model exact action grants as AUTH_ROLE → target Node relations with action metadata, then integrate evaluator |
@@ -100,7 +100,7 @@ The already-applied V13 migration is immutable history. Its dedicated membership
 Audited `V3__node_relations.sql`, `NodeRelationService`, `NodeRelationRepository`, `NodeTypeService`, and PostgreSQL coverage in `NodeCrudPostgresTest`.
 
 Preserve the existing directed relation foundation and its lifecycle/revision/indexes. Do not implement authorization relations on top of the current service until these gaps are addressed:
-- no independent typed relation attributes field for exact action IDs and scopes;
+- V16 now provides independent typed JSONB relation attributes, validated against the source NodeType rule schema; App request and platform grant scopes still need their concrete manifests/rules and authorization lifecycle;
 - NodeType relationRules are validated eagerly against the versioned v1 JSON Schema, but existing relations are not yet checked when rules change;
 - V15 snapshots source_node_type_id on each relation; cardinality, uniqueness identity and acyclic reachability now scope by source NodeType;
 - directional cardinality semantics are implemented and covered by PostgreSQL integration tests, but read-before-write checks remain unsafe against concurrent graph mutations;
@@ -108,7 +108,7 @@ Preserve the existing directed relation foundation and its lifecycle/revision/in
 - relation time checks use direct system time instead of injected Clock;
 - general declarer ownership/authority semantics are not enforced.
 
-Required next work: add typed relation attributes and scope validation, transaction-scoped invariant locks, trusted actor/declarer authorization, injected Clock, and PostgreSQL concurrency tests before using the relation layer for authorization. V3 must remain immutable; all schema evolution is forward-only.
+Required next work: implement transaction-scoped invariant locks, trusted actor/declarer authorization, injected Clock, and PostgreSQL concurrency tests before using the relation layer for authorization. Concrete App request/grant schemas and Auth evaluation remain separate follow-on work. V3 must remain immutable; all schema evolution is forward-only.
 
 
 ## Relation contract design checkpoint
@@ -121,4 +121,4 @@ ADR-0006 defines the accepted v1 relation contract:
 - declarer identity is separate from the trusted authenticated actor;
 - authorization evaluates relation effectiveness at invocation time using an injected Clock.
 
-ADR-0006 is accepted. Implemented relation foundations include the published v1 JSON Schema and validator, V14 normalization, eager NodeType create/update validation, and V15 source NodeType snapshot. Runtime uniqueness, cardinality and cycle checks now use source NodeType identity; ONE_TO_ONE, ONE_TO_MANY and MANY_TO_ONE follow the accepted directional definitions. PostgreSQL tests cover V14 normalization and V15 source-type backfill/referential integrity, plus directional cardinality and source-type isolation. These tests are committed but not verified: GitHub Actions jobs are failing before runner assignment (`runner_id=0`, empty steps, no downloadable logs), so no Maven test result is available. Keep this capability PARTIAL. Remaining gates: typed relation attributes, transaction-scoped concurrency locks, trusted actor enforcement, and PostgreSQL concurrency tests. Legacy defaults are explicit; empty targetTypes means unrestricted targets.
+ADR-0006 is accepted. Implemented relation foundations include the published v1 JSON Schema and validator, V14 normalization, eager NodeType create/update validation, and V15 source NodeType snapshot. Runtime uniqueness, cardinality and cycle checks now use source NodeType identity; ONE_TO_ONE, ONE_TO_MANY and MANY_TO_ONE follow the accepted directional definitions. PostgreSQL tests cover V14 normalization and V15 source-type backfill/referential integrity, plus directional cardinality and source-type isolation. These tests are committed but not verified: GitHub Actions jobs are failing before runner assignment (`runner_id=0`, empty steps, no downloadable logs), so no Maven test result is available. Keep this capability PARTIAL. Remaining gates: transaction-scoped concurrency locks, trusted actor enforcement, injected Clock, and PostgreSQL concurrency tests. Legacy defaults are explicit; empty targetTypes means unrestricted targets.
