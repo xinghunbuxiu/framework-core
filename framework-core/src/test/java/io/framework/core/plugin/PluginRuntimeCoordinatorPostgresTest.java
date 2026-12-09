@@ -155,12 +155,12 @@ class PluginRuntimeCoordinatorPostgresTest {
 
         var unavailableContext = coordinator.recoverActiveInstallations(
             pipeline, "0.1.0-SNAPSHOT",
-            ignored -> { throw new IllegalStateException("service registry is not ready"); });
+            (ignored, manifest) -> { throw new IllegalStateException("service registry is not ready"); });
         assertThat(unavailableContext.failures()).hasSize(1);
         assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("ACTIVE");
 
         var report = coordinator.recoverActiveInstallations(
-            pipeline, "0.1.0-SNAPSHOT", ignored -> context());
+            pipeline, "0.1.0-SNAPSHOT", (ignored, manifest) -> context());
 
         assertThat(report.failures()).isEmpty();
         assertThat(report.recovered()).hasSize(1);
@@ -190,7 +190,7 @@ class PluginRuntimeCoordinatorPostgresTest {
 
     private PluginContext context() {
         return new PluginContext() {
-            @Override public <T> T service(Class<T> serviceContract) { return null; }
+            @Override public <T> T service(String serviceId, Class<T> serviceContract) { return null; }
             @Override public Map<String, String> configuration() { return Map.of(); }
         };
     }
