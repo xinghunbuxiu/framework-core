@@ -1,0 +1,167 @@
+# ADR-0006: Node Relation Contracts, Attributes, and Concurrency
+
+- Status: Proposed for implementation
+- Date: 2026-12-09
+- Related: ADR-0005
+
+## Context
+
+The current `fw_node_relation` table is a directed edge between two Nodes. Its source NodeType owns an `outgoing` relation-rules JSON document. This is the correct architectural foundation, but the current implementation does not yet provide a safe contract for authorization relations: rules are parsed lazily; relation rows have no independent business attributes; read-before-write cardinality and cycle checks race under concurrency; actor authorization is absent at this layer; and timestamps use system time directly.
+
+This ADR defines the contract before database or runtime changes. It does not authorize an immediate migration.
+
+## Decisions
+
+### 1. No separate Relation Node or global relation registry in v1
+
+A relation is an edge, not a Node. Keep relation instances in `fw_node_relation`. The source NodeType owns its outgoing relation contracts in its existing `relationRules` document.
+
+Do not introduce a Node per relation, a second membership/permission table, a global hardcoded Java enum of business relation names, or a separate relation-type registry duplicating NodeType ownership. A future shared catalog requires a concrete use case and a separate decision.
+
+A relation contract is identified by source NodeType identity plus its declared relation type. The relation type string alone is not a globally trusted permission identifier. Authorization action identity is the target Node ID plus the target Node's stable action ID.
+
+### 2. Versioned relation-rule contract
+
+The NodeType `relationRules` document remains the source of truth. Its format must be versioned and fully validated on NodeType create/update.
+
+Conceptual shape (illustrative, not yet the published JSON Schema):
+
+```json
+{
+  "schemaVersion": 1,
+  "outgoing": [
+    {
+      "type": "APP.REQUESTS",
+      "targetTypes": ["SYS/RESOURCE"],
+      "cardinality": "MANY_TO_MANY",
+      "uniqueness": "GLOBAL",
+      "allowSelf": false,
+      "acyclic": false,
+      "attributesSchema": {
+        "type": "object",
+        "properties": {
+          "actionId": { "type": "string", "minLength": 1 },
+          "requestedScope": { "type": "object" }
+        },
+        "required": ["actionId", "requestedScope"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
+```
+
+The implementation must publish and test the actual schema before accepting this format. Validation must reject duplicate/missing relation types, unknown fields, unsupported schema versions, malformed target type identities, unsupported cardinality/uniqueness values, non-boolean flags, invalid JSON Schema, and incompatible policy combinations.
+
+The relation-rule schema is versioned independently from the Node's ordinary attributes schema. Updating it increments the NodeType revision and must not silently reinterpret existing rows. Defaults must be explicit in the published contract, not scattered runtime fallbacks.
+
+### 3. Relation attributes are separate from uniqueness identity
+
+Add `attributes JSONB NOT NULL DEFAULT '{}'` through a forward-only migration; V3 is immutable.
+
+- `uniqueness_key` is only the canonical identity for duplicate prevention.
+- `attributes` stores validated business metadata.
+- The source NodeType relation contract owns the attributes schema; it is not copied into every relation row.
+- DTOs expose attributes as a JSON object validated on creation and any explicitly supported update.
+
+Authorization metadata must distinguish intent from approval:
+
+| Relation semantic | Required metadata |
+| --- | --- |
+| App requests action | `actionId`, `requestedScope`, App Manifest version/reference |
+| App is granted action | `actionId`, `approvedScope`, approval provenance |
+| Role grants action | `actionId`, Framework-defined authorization scope |
+
+REQUEST is never interpreted as GRANT. Requested and approved scopes have separate fields and schemas. A grant may narrow a request and must be traceable to the reviewed request and policy decision. Manifest declaration never creates a grant automatically.
+
+The target action owns the meaning and validation rules of its scope. Auth compares invocation context against approved scope; it must not infer semantics from arbitrary JSON field names.
+
+Add a measured action lookup index only after query patterns are fixed. It must support target Node, relation type, action ID, and live status. Prefer a narrow expression/composite index over a broad GIN index when it serves the actual access path.
+
+### 4. Cardinality semantics are directional
+
+For an edge from source to target:
+
+- `ONE_TO_ONE`: each source has at most one outgoing edge and each target at most one incoming edge.
+- `ONE_TO_MANY`: each source may have many outgoing edges; each target has at most one incoming edge.
+- `MANY_TO_ONE`: each source has at most one outgoing edge; each target may have many incoming edges.
+- `MANY_TO_MANY`: no endpoint cardinality restriction beyond declared uniqueness.
+
+These meanings must be consistent in service logic and PostgreSQL tests. For v1, ACTIVE and SUSPENDED rows reserve uniqueness/cardinality until revoked or expired; a suspended grant cannot be silently replaced by an overlapping grant.
+
+### 5. Concurrency uses transaction-scoped invariant locks
+
+A pre-check followed by insert is not concurrency control. Every mutation affecting uniqueness, cardinality, or reachability must run in a transaction, acquire all relevant transaction-scoped advisory locks in deterministic sorted order, re-read state after locking, validate, then write. Existing rows also use optimistic revision checks.
+
+Lock domains:
+- uniqueness: canonical uniqueness identity;
+- outgoing cardinality: source Node plus relation contract;
+- incoming cardinality: target Node plus relation contract;
+- acyclic graph: one graph-mutation lock per source NodeType/relation contract.
+
+The acyclic lock is intentionally coarse and serializes mutations to that graph. Replace it only with a proven graph-concurrency algorithm and tests. Deterministic lock ordering prevents avoidable deadlocks. Hash collisions may add contention but must never let mutations in the same invariant domain bypass each other. Database unique constraints remain the final guard for canonical uniqueness.
+
+Do not claim cardinality or acyclicity is database-enforced merely because the service ran a query before insert.
+
+### 6. NodeType rule updates are guarded
+
+On relation-rule update, lock the NodeType and affected mutation domains; validate the complete new document; inspect all non-terminal relations from that source NodeType; reject if any existing row violates target types, cardinality, uniqueness, attributes schema, or graph policy; then persist and increment revision atomically.
+
+Never silently delete, rewrite, or reinterpret existing relations. An incompatible change requires an explicit migration plan and before/after validation.
+
+### 7. Declarer, actor, and authorization are distinct
+
+`declared_by_node_id` identifies the Node declaring/owning the relationship under the source NodeType policy. It is not the authenticated human/operator and is not proof of permission.
+
+Mutation boundaries must receive a trusted principal from Auth and verify that the principal is active and may manage the source Node and relation contract; that the declarer is allowed by source ownership policy; and that system relations are mutated only by explicitly trusted Framework services.
+
+Record the actual actor and decision provenance in the Framework audit/event facility. Do not put a HUMAN actor in relation endpoint columns or trust caller-supplied actor/declarer IDs as authentication. Public mutation endpoints must not be exposed for ordinary callers before this boundary exists.
+
+### 8. Time and effective state
+
+Inject `java.time.Clock` and use one captured instant per operation. Tests use a controllable clock.
+
+Persisted status and effective state differ:
+- persisted status represents lifecycle transitions;
+- effective state is computed from status, validity window, and endpoint lifecycle at evaluation time.
+
+Authorization checks effective state at invocation time; it does not depend on the expiry scheduler. The scheduler is housekeeping, not an authorization control. An expired relation cannot become effective because its stored status has not yet transitioned to EXPIRED. REVOKED and EXPIRED rows remain immutable.
+
+### 9. Authorization metadata is immutable in v1
+
+Metadata that changes grant meaning (action ID, approved scope, request linkage, approval provenance) is immutable after creation. To change a grant, revoke the old relation and create a newly reviewed grant. Validity extension may remain a separately revisioned operation only if the actor is authorized and policy permits it. This prevents silent widening of grants through JSON edits.
+
+## Required verification
+
+PostgreSQL integration tests must cover:
+1. relation-rule validation on NodeType create/update;
+2. duplicate relation types and unsupported schema versions;
+3. attributes validation and rejection of unknown fields;
+4. REQUEST/GRANT scope separation;
+5. action lookup by target Node ID plus action ID;
+6. every directional cardinality mode;
+7. concurrent duplicate creation;
+8. concurrent mutations sharing a source;
+9. concurrent mutations sharing a target;
+10. concurrent opposing edges for an acyclic contract;
+11. rejection of rule updates invalidating existing relations;
+12. suspended, revoked, and expired effectiveness;
+13. validity boundaries using injected Clock;
+14. unauthorized actor, unauthorized declarer, and trusted system mutation;
+15. optimistic revision conflicts and deadlock-safe lock ordering.
+
+Concurrency tests must run against PostgreSQL, not only unit mocks.
+
+## Implementation sequence
+
+1. Publish the versioned relation-rule JSON Schema and validator; no DB change yet.
+2. Add typed relation attributes to DTOs and validation paths with focused tests.
+3. Implement transaction-scoped invariant locks and guarded NodeType rule updates.
+4. Add the forward-only migration for `attributes` and the measured action lookup index.
+5. Add trusted actor context and authorization before exposing grant mutation.
+6. Migrate transitional role data only after relation and audit semantics are proven.
+7. Implement Auth evaluator and App Manifest request/approval lifecycle against this contract.
+
+## Consequences
+
+NodeType remains the owner of outgoing relationship policy; relation rows remain edges, not Nodes; App intent and platform approval remain distinct; relation metadata has a typed contract; concurrency invariants are explicit and testable. This ADR alone changes no schema or runtime behavior.
