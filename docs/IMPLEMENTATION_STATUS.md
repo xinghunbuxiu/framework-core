@@ -92,3 +92,19 @@ The accepted direction is:
 - Gate resolves the registered action; Auth verifies caller identity and evaluates current grants; denial is fail-closed.
 
 The already-applied V13 migration is immutable history. Its dedicated membership/permission tables are transitional and must be migrated by a later forward-only Flyway migration after relation metadata, relation rules, and grantor semantics are specified. Do not edit or delete V13.
+
+
+## Node relation subsystem audit
+
+Audited `V3__node_relations.sql`, `NodeRelationService`, `NodeRelationRepository`, `NodeTypeService`, and PostgreSQL coverage in `NodeCrudPostgresTest`.
+
+Preserve the existing directed relation foundation and its lifecycle/revision/indexes. Do not implement authorization relations on top of the current service until these gaps are addressed:
+- no independent typed relation attributes field for exact action IDs and scopes;
+- relationRules are only checked as JSON objects at NodeType create/update and parsed lazily at edge creation;
+- updates to relationRules do not validate existing live relations;
+- cardinality and acyclic checks are read-before-write and not safe against concurrent graph mutations;
+- public relation mutation endpoints do not yet enforce a trusted actor and relation-specific management authorization;
+- relation time checks use direct system time instead of injected Clock;
+- general declarer ownership/authority semantics are not enforced.
+
+Required next work: define versioned relation attributes and rules, ownership/actor semantics, database-level concurrency strategy, and PostgreSQL concurrency tests before adding a forward-only migration. V3 must remain immutable.
