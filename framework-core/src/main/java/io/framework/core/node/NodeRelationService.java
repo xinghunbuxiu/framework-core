@@ -122,6 +122,7 @@ public class NodeRelationService {
         var targetType = activeType(endpoints.target().typeId(), "Target");
         RelationRule rule = findRule(sourceType.relationRules(), current.relationType());
         validateTargetType(rule, targetType);
+        validateAttributes(rule, current.attributes());
         if (relations.hasLiveKey(current.uniquenessKey().toString(), id))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation uniqueness key is already in use");
         if (relations.hasCardinalityConflict(sourceType.id(), current.relationType(), current.sourceNodeId(),
@@ -218,29 +219,35 @@ public class NodeRelationService {
     private RelationRule findRule(JsonNode rules, String relationType) {
         JsonNode outgoing = rules == null ? null : rules.get("outgoing");
         if (outgoing == null || !outgoing.isArray())
-            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NodeType has no outgoing relation rules");
+            throw new IllegalStateException("Stored NodeType relationRules violate the v1 contract");
         for (JsonNode item : outgoing) {
             if (!item.isObject() || !relationType.equals(text(item, "type"))) continue;
-            Set<String> targetTypes = new HashSet<>();
             JsonNode targets = item.get("targetTypes");
-            if (targets != null && !targets.isArray())
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "targetTypes must be an array");
-            if (targets != null) {
-                for (JsonNode value : targets) {
-                    if (!value.isTextual())
-                        throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "targetTypes entries must be strings");
-                    targetTypes.add(value.asText());
-                }
+            JsonNode cardinalityNode = item.get("cardinality");
+            JsonNode uniquenessNode = item.get("uniqueness");
+            JsonNode allowSelfNode = item.get("allowSelf");
+            JsonNode acyclicNode = item.get("acyclic");
+            if (targets == null || !targets.isArray()
+                || cardinalityNode == null || !cardinalityNode.isTextual()
+                || uniquenessNode == null || !uniquenessNode.isTextual()
+                || allowSelfNode == null || !allowSelfNode.isBoolean()
+                || acyclicNode == null || !acyclicNode.isBoolean()) {
+                throw new IllegalStateException("Stored relation rule violates the v1 contract: " + relationType);
             }
-            String cardinality = textOr(item, "cardinality", "MANY_TO_MANY");
-            String uniqueness = textOr(item, "uniqueness", "GLOBAL");
-            if (!Set.of("ONE_TO_ONE","ONE_TO_MANY","MANY_TO_ONE","MANY_TO_MANY").contains(cardinality))
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid relation cardinality rule");
-            if (!Set.of("GLOBAL","PER_DECLARER","PER_SOURCE").contains(uniqueness))
-                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid relation uniqueness rule");
+            Set<String> targetTypes = new HashSet<>();
+            for (JsonNode value : targets) {
+                if (!value.isTextual())
+                    throw new IllegalStateException("Stored relation targetTypes contains a non-string value");
+                targetTypes.add(value.asText());
+            }
+            String cardinality = cardinalityNode.asText();
+            String uniqueness = uniquenessNode.asText();
+            if (!Set.of("ONE_TO_ONE","ONE_TO_MANY","MANY_TO_ONE","MANY_TO_MANY").contains(cardinality)
+                || !Set.of("GLOBAL","PER_DECLARER","PER_SOURCE").contains(uniqueness)) {
+                throw new IllegalStateException("Stored relation rule contains an unsupported invariant: " + relationType);
+            }
             return new RelationRule(targetTypes, cardinality, uniqueness,
-                item.path("allowSelf").asBoolean(false), item.path("acyclic").asBoolean(false),
-                item.get("attributesSchema"));
+                allowSelfNode.asBoolean(), acyclicNode.asBoolean(), item.get("attributesSchema"));
         }
         throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
             "Relation type is not allowed by source NodeType: " + relationType);
@@ -249,11 +256,6 @@ public class NodeRelationService {
     private String text(JsonNode node, String field) {
         JsonNode value = node.get(field);
         return value != null && value.isTextual() ? value.asText() : null;
-    }
-
-    private String textOr(JsonNode node, String field, String fallback) {
-        String value = text(node, field);
-        return value == null || value.isBlank() ? fallback : value;
     }
 
     private String uniquenessKey(NodeRelationDtos.CreateRequest request, UUID sourceNodeTypeId, String mode) {
