@@ -32,13 +32,14 @@ public class NodeRelationRepository {
             """);
     }
 
-    public void insert(UUID id, NodeRelationDtos.CreateRequest request, String key, OffsetDateTime validFrom) {
+    public void insert(UUID id, UUID sourceNodeTypeId, NodeRelationDtos.CreateRequest request,
+                       String key, OffsetDateTime validFrom) {
         dsl.execute("""
             INSERT INTO fw_node_relation
-              (id,source_node_id,relation_type,target_node_id,declared_by_node_id,status,
+              (id,source_node_id,source_node_type_id,relation_type,target_node_id,declared_by_node_id,status,
                uniqueness_key,valid_from,valid_until)
-            VALUES (?,?,?,?,?,'ACTIVE',?::jsonb,?::timestamptz,?::timestamptz)
-            """, id, request.sourceNodeId(), request.relationType(), request.targetNodeId(),
+            VALUES (?,?,?,?,?,?,'ACTIVE',?::jsonb,?::timestamptz,?::timestamptz)
+            """, id, request.sourceNodeId(), sourceNodeTypeId, request.relationType(), request.targetNodeId(),
             request.declaredByNodeId(), key, validFrom, request.validUntil());
     }
 
@@ -66,39 +67,32 @@ public class NodeRelationRepository {
             """, key, excludingId, excludingId).isEmpty();
     }
 
-    public boolean hasCardinalityConflict(String relationType, UUID sourceId, UUID targetId,
-                                          String cardinality, UUID excludingId) {
-        String sql;
-        if ("ONE_TO_ONE".equals(cardinality)) {
-            sql = """
-                SELECT id FROM fw_node_relation
-                WHERE relation_type=? AND status IN ('ACTIVE','SUSPENDED')
-                  AND (source_node_id=? OR target_node_id=? OR source_node_id=? OR target_node_id=?)
-                  AND (?::uuid IS NULL OR id<>?)
-                """;
-            return !dsl.fetch(sql, relationType, sourceId, sourceId, targetId, targetId,
+    public boolean hasCardinalityConflict(UUID sourceNodeTypeId, String relationType, UUID sourceId,
+                                          UUID targetId, String cardinality, UUID excludingId) {
+        String endpointConstraint = switch (cardinality) {
+            case "ONE_TO_ONE" -> "(source_node_id=? OR target_node_id=?)";
+            case "ONE_TO_MANY" -> "target_node_id=?";
+            case "MANY_TO_ONE" -> "source_node_id=?";
+            case "MANY_TO_MANY" -> null;
+            default -> throw new IllegalArgumentException("Unsupported relation cardinality: " + cardinality);
+        };
+        if (endpointConstraint == null) return false;
+        UUID endpointId = "ONE_TO_MANY".equals(cardinality) ? targetId : sourceId;
+        if ("ONE_TO_ONE".equals(cardinality)) endpointId = sourceId;
+        String sql = """
+            SELECT id FROM fw_node_relation
+            WHERE source_node_type_id=? AND relation_type=? AND status IN ('ACTIVE','SUSPENDED')
+              AND """ + endpointConstraint + """
+              AND (?::uuid IS NULL OR id<>?)
+            """;
+        if ("ONE_TO_ONE".equals(cardinality))
+            return !dsl.fetch(sql, sourceNodeTypeId, relationType, sourceId, targetId,
                 excludingId, excludingId).isEmpty();
-        }
-        if ("ONE_TO_MANY".equals(cardinality)) {
-            sql = """
-                SELECT id FROM fw_node_relation
-                WHERE relation_type=? AND target_node_id=? AND status IN ('ACTIVE','SUSPENDED')
-                  AND (?::uuid IS NULL OR id<>?)
-                """;
-            return !dsl.fetch(sql, relationType, targetId, excludingId, excludingId).isEmpty();
-        }
-        if ("MANY_TO_ONE".equals(cardinality)) {
-            sql = """
-                SELECT id FROM fw_node_relation
-                WHERE relation_type=? AND source_node_id=? AND status IN ('ACTIVE','SUSPENDED')
-                  AND (?::uuid IS NULL OR id<>?)
-                """;
-            return !dsl.fetch(sql, relationType, sourceId, excludingId, excludingId).isEmpty();
-        }
-        return false;
+        return !dsl.fetch(sql, sourceNodeTypeId, relationType, endpointId,
+            excludingId, excludingId).isEmpty();
     }
 
-    public boolean createsCycle(UUID sourceId, UUID targetId, String relationType) {
+    public boolean createsCycle(UUID sourceNodeTypeId, UUID sourceId, UUID targetId, String relationType) {
         return !dsl.fetch("""
             WITH RECURSIVE reachable(node_id) AS (
                 SELECT ?::uuid
@@ -106,12 +100,12 @@ public class NodeRelationRepository {
                 SELECT r.target_node_id
                 FROM fw_node_relation r
                 JOIN reachable p ON r.source_node_id=p.node_id
-                WHERE r.relation_type=? AND r.status='ACTIVE'
+                WHERE r.source_node_type_id=? AND r.relation_type=? AND r.status='ACTIVE'
                   AND r.valid_from <= CURRENT_TIMESTAMP
                   AND (r.valid_until IS NULL OR r.valid_until > CURRENT_TIMESTAMP)
             )
             SELECT node_id FROM reachable WHERE node_id=?
-            """, targetId, relationType, sourceId).isEmpty();
+            """, targetId, sourceNodeTypeId, relationType, sourceId).isEmpty();
     }
 
     public int updateValidity(UUID id, OffsetDateTime validUntil, long expectedRevision) {
