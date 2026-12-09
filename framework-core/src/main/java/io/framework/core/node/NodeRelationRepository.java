@@ -142,11 +142,12 @@ public class NodeRelationRepository {
                     ELSE '{}'::jsonb END
                 || CASE WHEN ? = 'PER_DECLARER'
                     THEN jsonb_build_object('declaredByNodeId', r.declared_by_node_id::text)
-                    ELSE '{}'::jsonb END
+                    ELSE '{}'::jsonb END,
+                revision=revision+1,updated_at=?
             WHERE r.source_node_type_id=? AND r.relation_type=?
               AND r.status IN ('ACTIVE','SUSPENDED')
               AND (r.valid_until IS NULL OR r.valid_until > ?)
-            """, mode, mode, mode, sourceNodeTypeId, relationType, now);
+            """, mode, mode, mode, now, sourceNodeTypeId, relationType, now);
     }
 
     public boolean hasUniquenessViolation(UUID sourceNodeTypeId, String relationType, String mode,
