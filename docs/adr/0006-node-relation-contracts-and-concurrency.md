@@ -93,7 +93,7 @@ These meanings must be consistent in service logic and PostgreSQL tests. For v1,
 
 ### 5. Concurrency uses transaction-scoped invariant locks
 
-A pre-check followed by insert is not concurrency control. Every mutation affecting uniqueness, cardinality, or reachability must run in a transaction, acquire all relevant transaction-scoped advisory locks in deterministic sorted order, re-read state after locking, validate, then write. Existing rows also use optimistic revision checks.
+A pre-check followed by insert is not concurrency control. Every mutation that adds/re-enables a relation or otherwise reserves an invariant domain must run in a transaction, acquire all relevant transaction-scoped advisory locks in deterministic sorted order, re-read state after locking, validate, then write. Creation and activation now use this protocol. Mutations that only release a reservation or remove an active graph edge (revoke, expiry, suspension, or validity shortening) are monotonic and cannot create an invariant violation; they may cause a conservative conflict in a concurrent writer, but not an invalid committed graph. Existing rows also use optimistic revision checks.
 
 Lock domains:
 - uniqueness: canonical uniqueness identity including source NodeType identity;
@@ -101,7 +101,7 @@ Lock domains:
 - incoming cardinality: target Node plus `source_node_type_id + relation_type`;
 - acyclic graph: one graph-mutation lock per `source_node_type_id + relation_type`.
 
-The acyclic lock is intentionally coarse and serializes mutations to that graph. Replace it only with a proven graph-concurrency algorithm and tests. Deterministic lock ordering prevents avoidable deadlocks. Hash collisions may add contention but must never let mutations in the same invariant domain bypass each other. Database unique constraints remain the final guard for canonical uniqueness.
+The acyclic lock is intentionally coarse and serializes mutations to that graph. Replace it only with a proven graph-concurrency algorithm and tests. Deterministic lock ordering prevents avoidable deadlocks. Hash collisions may add contention but must never let mutations in the same invariant domain bypass each other. Database unique constraints remain the final guard for canonical uniqueness. When a NodeType changes its uniqueness mode, the compatibility validator first checks the proposed grouping and then rebuilds live rows' canonical `uniqueness_key` in the same transaction; the key's persisted mode never drifts from the rule.
 
 Do not claim cardinality or acyclicity is database-enforced merely because the service ran a query before insert.
 
@@ -161,7 +161,7 @@ Concurrency tests must run against PostgreSQL, not only unit mocks.
 3. Snapshot source NodeType identity with V15, normalize legacy uniqueness keys with V17, and scope relation identity, directional cardinality and cycle checks accordingly. (Implemented; PostgreSQL migration coverage committed, CI verification pending.)
 4. Guard NodeType relation-rule updates by checking every existing non-terminal relation against the proposed rules. (Implemented; PostgreSQL coverage committed, CI verification pending.)
 5. Add typed relation attributes, immutable create-time validation, compatibility checks and the forward-only V16 migration. (Implemented; PostgreSQL coverage committed, CI verification pending.)
-6. Implement transaction-scoped invariant locks for uniqueness, cardinality and acyclic graph mutations.
+6. Implement deterministic transaction-scoped advisory locks for relation creation/reactivation across uniqueness, outgoing/incoming cardinality and acyclic graph domains. (Implemented; concurrent PostgreSQL coverage committed, CI verification pending.)
 7. Add the measured action lookup index, based on the final Auth query shape.
 8. Add trusted actor context and authorization before exposing grant mutation.
 9. Migrate transitional role data only after relation and audit semantics are proven.
