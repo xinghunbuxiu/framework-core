@@ -21,16 +21,31 @@ Platform administration must be protected by the same Auth path as every other N
 
 ### 2. Role-based assignment model
 
-Version 1 uses RBAC as the policy administration mechanism:
+Version 1 uses RBAC as the Framework-level policy administration mechanism, with strict ownership scopes:
 
-- A role is a first-class platform Node, not a Java enum or hardcoded application constant.
-- A HUMAN identity can be assigned one or more roles through durable, revisioned membership records.
-- A role can be granted exact action identifiers through durable, revisioned permission records.
-- Authorization is allowed when at least one active role membership grants the exact action to the HUMAN identity.
-- Revoked/expired membership or permission grants are ignored immediately by subsequent authorization checks.
+- A role is a first-class `AUTH_ROLE` Node, not a Java enum, a row hidden inside an Auth table, or a hardcoded application constant. Each role instance has its own Node ID, owner, parent, attributes, status, revision, and lifecycle.
+- Framework owns only its platform roles (initially Platform Administrator and Developer). These are platform-scoped role definitions. The platform role catalog is closed to arbitrary self-service role creation; adding or changing built-in role definitions requires a reviewed platform declaration and release.
+- An App owns its business roles and business authorization rules. Framework Auth does not become the App's business RBAC engine. An App may model its own roles as its own scoped Nodes and evaluate them within its own boundary.
+- A role's scope and owner are immutable security boundaries. An App-scoped role cannot grant Framework platform actions, and a platform role cannot be used as an App business role.
+- A HUMAN identity can be assigned one or more Framework roles through durable, revisioned membership records. Membership records reference the HUMAN Node and the role Node; they do not replace either Node.
+- A role can be granted exact registered Framework action identifiers through durable, revisioned permission records. Wildcards and implicit inheritance are not supported in v1.
+- Authorization is allowed when at least one active membership in the correct scope grants the exact action to the HUMAN identity.
+- Revoked/expired membership or permission grants are ignored immediately by subsequent authorization checks. An archived, disabled, or otherwise inactive role cannot authorize an invocation.
 - SERVICE identity authentication does not imply HUMAN role membership. Service-to-service permissions remain a separate policy scope and are not implicitly granted by HUMAN roles.
 
-The initial schema uses dedicated Auth tables for membership and permission grants while referencing Node UUIDs. It does not introduce database foreign keys or triggers; integrity and lifecycle checks remain in application services and tests.
+#### Declarative role and permission registration
+
+Framework-owned role definitions and Node entry requirements must be declared, not maintained through scattered SQL or string checks:
+
+- A typed annotation/descriptor API declares built-in role definitions (stable role code, scope, description, and declared permission references) and Node entry authorization metadata.
+- The scanner reads declarations without executing business handlers, validates schema/API version, stable identifiers, scope ownership, duplicate declarations, and that every permission references an exact registered action.
+- Valid declarations compile into one canonical registration model. Gate and Auth consume that same validated model; there is no second independent permission registry authored by hand.
+- Registration is atomic: a malformed or conflicting declaration rejects the entire contribution and publishes nothing.
+- The runtime materializes or reconciles declared Framework role definitions as `AUTH_ROLE` Node instances. Node IDs are runtime identities and are not embedded in source annotations. Reconciliation is revision-aware and must never silently overwrite operator-managed membership or grants.
+- Annotation declaration is not an authorization grant to the caller. A role assignment and any operator-controlled grant remain explicit persisted state. App business roles are not auto-created by the Framework scanner.
+- The invocation hot path uses the validated runtime indexes plus current durable assignment/grant state; it does not scan annotations or JARs per request.
+
+The initial schema uses dedicated Auth tables for membership and permission grants while referencing Node UUIDs. These records are relationships/policy state, not substitutes for role Nodes. It does not introduce database foreign keys or triggers; integrity and lifecycle checks remain in application services and tests.
 
 ### 3. Platform administration
 
