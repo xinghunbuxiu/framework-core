@@ -99,13 +99,13 @@ The already-applied V13 migration is immutable history. Its dedicated membership
 
 Audited `V3__node_relations.sql`, `NodeRelationService`, `NodeRelationRepository`, `NodeTypeService`, and PostgreSQL coverage in `NodeCrudPostgresTest`.
 
-Preserve the existing directed relation foundation and its lifecycle/revision/indexes. Do not implement authorization relations on top of the current service until these gaps are addressed:
+Preserve the directed relation foundation and its lifecycle/revision/indexes. The following remaining gates block external authorization use:
 - V16 now provides independent typed JSONB relation attributes, validated against the source NodeType rule schema; V18 snapshots `allow_self` and replaces the unconditional V3 self-edge prohibition with a policy-aware check; V17 normalizes existing uniqueness keys to preserve duplicate detection after adding source NodeType scope; App request and platform grant scopes still need their concrete manifests/rules and authorization lifecycle;
-- NodeType relationRules are validated eagerly against the versioned v1 JSON Schema, but existing relations are not yet checked when rules change;
+- NodeType relationRules are validated eagerly; rule updates check live target types, attributes, cardinality, uniqueness, self-edge and acyclic compatibility before commit;
 - V15 snapshots source_node_type_id on each relation; cardinality, uniqueness identity and acyclic reachability now scope by source NodeType;
-- directional cardinality semantics are implemented and covered by PostgreSQL integration tests, but read-before-write checks remain unsafe against concurrent graph mutations;
-- public relation mutation endpoints do not yet enforce a trusted actor and relation-specific management authorization;
-- relation time checks use direct system time instead of injected Clock;
+- directional cardinality semantics are implemented; deterministic advisory locks serialize create/reactivate checks across uniqueness, outgoing/incoming cardinality and acyclic graph domains;
+- the generic unauthenticated NodeRelationController has been removed; trusted actor/declarer authorization remains incomplete and mutation is internal-only;
+- relation lifecycle, effective-state reads and expiry scheduling use injected Clock with one captured instant per operation;
 - general declarer ownership/authority semantics are not enforced.
 
 Required next work: implement trusted actor/declarer authorization through Auth/Gate and complete PostgreSQL concurrency verification before exposing relation mutation externally. Concrete App request/grant schemas and Auth evaluation remain separate follow-on work. V3 must remain immutable; all schema evolution is forward-only.
@@ -117,8 +117,8 @@ ADR-0006 defines the accepted v1 relation contract:
 - relation instances remain directed edges in `fw_node_relation`; no per-relation Node or duplicate global relation registry;
 - the source NodeType owns versioned outgoing relation rules and each rule's attributes schema;
 - relation attributes are separate from the uniqueness key; App requested scope and approved scope remain distinct;
-- cardinality and acyclic graph mutations require transaction-scoped invariant locks and PostgreSQL concurrency tests;
+- relation creation/reactivation use deterministic transaction-scoped advisory locks for uniqueness, directional cardinality and acyclic graph domains; concurrent PostgreSQL tests are committed but await CI execution;
 - declarer identity is separate from the trusted authenticated actor;
 - authorization evaluates relation effectiveness at invocation time using an injected Clock.
 
-ADR-0006 is accepted. Implemented relation foundations include the published v1 JSON Schema and validator, V14 normalization, eager NodeType create/update validation, and V15 source NodeType snapshot. Runtime uniqueness, cardinality and cycle checks now use source NodeType identity; ONE_TO_ONE, ONE_TO_MANY and MANY_TO_ONE follow the accepted directional definitions. PostgreSQL tests cover V14 normalization and V15 source-type backfill/referential integrity, plus directional cardinality and source-type isolation. These tests are committed but not verified: GitHub Actions jobs are failing before runner assignment (`runner_id=0`, empty steps, no downloadable logs), so no Maven test result is available. Keep this capability PARTIAL. Remaining gates: trusted actor/declarer enforcement, full CI verification and broader PostgreSQL concurrency coverage. Legacy defaults are explicit; empty targetTypes means unrestricted targets.
+ADR-0006 is accepted. Implemented foundations include the v1 JSON Schema and validator; V14 relation-rule normalization; V15 source NodeType snapshot; V16 typed immutable relation attributes; V17 legacy uniqueness-key normalization; V18 policy-aware self-edge persistence; directional cardinality and source-type-scoped uniqueness/cycle checks; existing-relation compatibility checks for NodeType rule updates; canonical uniqueness-key rewrites when uniqueness mode changes; deterministic advisory locks for create/reactivate; and injected Clock semantics for lifecycle/effectiveness/expiry. PostgreSQL coverage is committed for migrations, attributes, rule compatibility, concurrent cardinality/acyclic mutations and clock boundaries. These tests remain unverified: GitHub Actions jobs are failing before runner assignment (`runner_id=0`, empty steps, no downloadable logs), so no Maven test result is available. Keep this capability PARTIAL. Remaining gates: trusted actor/declarer enforcement, full CI verification and broader concurrency coverage. Empty `targetTypes` means unrestricted targets; a missing `attributesSchema` permits only an empty attributes object.
