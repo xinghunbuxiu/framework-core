@@ -1,6 +1,6 @@
 # ADR-0006: Node Relation Contracts, Attributes, and Concurrency
 
-- Status: Proposed for implementation
+- Status: Accepted
 - Date: 2026-12-09
 - Related: ADR-0005
 
@@ -18,7 +18,7 @@ A relation is an edge, not a Node. Keep relation instances in `fw_node_relation`
 
 Do not introduce a Node per relation, a second membership/permission table, a global hardcoded Java enum of business relation names, or a separate relation-type registry duplicating NodeType ownership. A future shared catalog requires a concrete use case and a separate decision.
 
-A relation contract is identified by source NodeType identity plus its declared relation type. The current relation row stores only the relation type string, while cardinality and uniqueness queries filter by that string alone; therefore the current implementation can incorrectly couple two different source NodeTypes that reuse the same relation type. The forward migration must persist an immutable `source_node_type_id` on each relation row (backfilled from its source Node) with a foreign key and indexes/queries scoped by `source_node_type_id + relation_type`. Node type identity is immutable for a Node, so this snapshot is stable and avoids repeated joins in hot authorization queries. The relation type string alone is not a globally trusted permission identifier. Authorization action identity is the target Node ID plus the target Node's stable action ID.
+A relation contract is identified by source NodeType identity plus its declared relation type. Before V15, relation rows stored only the relation type string and checks could incorrectly couple different source NodeTypes. V15 now persists `source_node_type_id`, backfilled from the source Node, with a foreign key and indexes. Runtime uniqueness identity, cardinality and cycle checks are scoped by `source_node_type_id + relation_type`. Node type identity is immutable for a Node, so this snapshot avoids repeated joins in hot authorization queries. The relation type string alone is not a globally trusted permission identifier. Authorization action identity is the target Node ID plus the target Node's stable action ID.
 
 ### 2. Versioned relation-rule contract
 
@@ -156,12 +156,14 @@ Concurrency tests must run against PostgreSQL, not only unit mocks.
 
 1. Publish and unit-test the versioned relation-rule JSON Schema and validator. (Implemented.)
 2. Normalize legacy declarations with V14 and validate create/update through NodeTypeService. (Implemented; CI verification pending.)
-3. Add typed relation attributes to DTOs and validation paths with focused tests.
-4. Implement transaction-scoped invariant locks and guarded NodeType rule updates.
-5. Add the forward-only migration for relation `attributes` and the measured action lookup index.
-6. Add trusted actor context and authorization before exposing grant mutation.
-7. Migrate transitional role data only after relation and audit semantics are proven.
-8. Implement Auth evaluator and App Manifest request/approval lifecycle against this contract.
+3. Snapshot source NodeType identity with V15 and scope relation identity, directional cardinality and cycle checks accordingly. (Implemented; CI verification pending.)
+4. Guard NodeType relation-rule updates by checking every existing non-terminal relation against the proposed rules.
+5. Add typed relation attributes and the forward-only `attributes JSONB` migration.
+6. Implement transaction-scoped invariant locks for uniqueness, cardinality and acyclic graph mutations.
+7. Add the measured action lookup index, based on the final Auth query shape.
+8. Add trusted actor context and authorization before exposing grant mutation.
+9. Migrate transitional role data only after relation and audit semantics are proven.
+10. Implement Auth evaluator and App Manifest request/approval lifecycle against this contract.
 
 ## Consequences
 
