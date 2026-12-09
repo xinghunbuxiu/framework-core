@@ -151,6 +151,11 @@ public class NodeRelationRepository {
                                    UUID targetNodeId, UUID declaredByNodeId,
                                    String status, String targetTypeIdentity, JsonNode attributes) {}
 
+    public void acquireInvariantLocks(List<String> lockKeys) {
+        lockKeys.stream().distinct().sorted().forEach(lockKey ->
+            dsl.fetch("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", lockKey));
+    }
+
     public boolean hasLiveKey(String key, UUID excludingId) {
         return !dsl.fetch("""
             SELECT id FROM fw_node_relation
