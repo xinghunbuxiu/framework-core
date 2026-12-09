@@ -13,6 +13,11 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -623,6 +628,86 @@ class NodeCrudPostgresTest {
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         nodeRelationService.create(new NodeRelationDtos.CreateRequest(
             fourthSource, "LINKS", thirdTarget, rootId, null, null, objectMapper.createObjectNode()));
+    }
+
+    @Test
+    void concurrentOneToManyCreatesSerializeOnIncomingCardinalityDomain() throws Exception {
+        var rules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"ASSIGNED_TO","targetTypes":[],
+              "cardinality":"ONE_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            """);
+        var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "CONCURRENT_INCOMING", "Concurrent incoming", rootId,
+            null, rules, null, null, null));
+        UUID firstSource = createActiveNode(sourceType.id(), "Concurrent source one");
+        UUID secondSource = createActiveNode(sourceType.id(), "Concurrent source two");
+        UUID sharedTarget = createActiveNode(typeId, "Shared target");
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> first = executor.submit(() -> attemptRelationCreate(
+                firstSource, sharedTarget, "ASSIGNED_TO", ready, start));
+            Future<Boolean> second = executor.submit(() -> attemptRelationCreate(
+                secondSource, sharedTarget, "ASSIGNED_TO", ready, start));
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+
+            boolean firstCreated = first.get(10, TimeUnit.SECONDS);
+            boolean secondCreated = second.get(10, TimeUnit.SECONDS);
+            assertThat((firstCreated ? 1 : 0) + (secondCreated ? 1 : 0)).isEqualTo(1);
+            assertThat(nodeRelationService.list(null, sharedTarget, "ASSIGNED_TO", "ACTIVE", 0, 20).total())
+                .isEqualTo(1);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void concurrentOpposingEdgesSerializeOnAcyclicGraphDomain() throws Exception {
+        var rules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"DEPENDS_ON","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":true}]}
+            """);
+        var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "CONCURRENT_ACYCLIC", "Concurrent acyclic", rootId,
+            null, rules, null, null, null));
+        UUID first = createActiveNode(sourceType.id(), "Concurrent A");
+        UUID second = createActiveNode(sourceType.id(), "Concurrent B");
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            Future<Boolean> forward = executor.submit(() -> attemptRelationCreate(
+                first, second, "DEPENDS_ON", ready, start));
+            Future<Boolean> reverse = executor.submit(() -> attemptRelationCreate(
+                second, first, "DEPENDS_ON", ready, start));
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+
+            boolean forwardCreated = forward.get(10, TimeUnit.SECONDS);
+            boolean reverseCreated = reverse.get(10, TimeUnit.SECONDS);
+            assertThat((forwardCreated ? 1 : 0) + (reverseCreated ? 1 : 0)).isEqualTo(1);
+            assertThat(nodeRelationService.list(null, null, "DEPENDS_ON", "ACTIVE", 0, 20).total())
+                .isEqualTo(1);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private boolean attemptRelationCreate(UUID source, UUID target, String relationType,
+                                          CountDownLatch ready, CountDownLatch start) throws Exception {
+        ready.countDown();
+        if (!start.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Concurrent test start timed out");
+        try {
+            nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+                source, relationType, target, rootId, null, null, objectMapper.createObjectNode()));
+            return true;
+        } catch (org.springframework.web.server.ResponseStatusException rejected) {
+            return false;
+        }
     }
 
     @Test
