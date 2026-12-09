@@ -47,6 +47,8 @@ The current implementation projects Gate routing and Auth policy requirements in
 
 Manifest annotations and explicit manifest files are possible declaration sources, but both must compile into the same validated manifest model. Do not create parallel registration semantics.
 
+Framework-owned role definitions and Node entry authorization requirements are also declarative metadata. Typed annotations/descriptors are scanned and validated into one canonical registration model; they are not evaluated on the invocation hot path. A declaration describes a permission surface but never grants that permission to a caller. Dynamic registration must reject duplicate actions, invalid scopes, and references to unknown entries atomically.
+
 ## 4. Plugin boundary and runtime
 
 A Plugin is a versioned delivery unit and may contribute multiple Nodes. Node IDs are runtime identities and are never hardcoded into plugin artifacts. Plugin metadata declares contribution keys, NodeTypes, entries, schemas, authentication, and authorization requirements; the runtime binds these declarations to installed Node records.
@@ -73,7 +75,7 @@ Identity domains remain distinct:
 - HUMAN identifies a person.
 - PLATFORM OPERATOR identifies a Host-managed developer or administrator.
 
-Successful authentication does not imply authorization. Auth owns Framework-level capability authorization; an App owns its own business RBAC and business data scope. Host owns developer/platform-administrator management permissions. Core must integrate with Host rather than silently create a competing Host RBAC system.
+Successful authentication does not imply authorization. Auth owns Framework-level capability authorization and the Framework platform-role catalog. Framework has platform-scoped roles such as Platform Administrator and Developer; role instances are first-class AUTH_ROLE Nodes with their own identity and lifecycle. Framework does not expose arbitrary self-service creation of platform roles. An App owns its own business RBAC and business data scope; App roles cannot grant Framework platform capabilities. Role membership and role-to-action grants are separate revisioned policy records referencing role Node IDs. Role declarations are discovered and validated from typed metadata, while assignments and operator-controlled grants remain explicit persisted state.
 
 ## 7. Invocation pipeline
 
