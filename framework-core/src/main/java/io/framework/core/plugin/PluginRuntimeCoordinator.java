@@ -27,6 +27,7 @@ public class PluginRuntimeCoordinator {
     private final PluginNodeProvisioningService provisioning;
     private final PluginNodeLifecycleService nodeLifecycle;
     private final GateRegistry gate;
+    private final PluginServiceAccessService serviceAccess;
     private final Map<String, RuntimeHandle> activeRuntimes = new ConcurrentHashMap<>();
     private final Map<String, RuntimeHandle> pendingCleanup = new ConcurrentHashMap<>();
 
@@ -34,6 +35,7 @@ public class PluginRuntimeCoordinator {
                                     PluginNodeProvisioningService provisioning,
                                     PluginNodeLifecycleService nodeLifecycle,
                                     GateRegistry gate,
+                                    PluginServiceAccessService serviceAccess,
                                     @Value("${framework.plugin.runtime.failure-drain-timeout:PT30S}")
                                     Duration failureDrainTimeout) {
         if (failureDrainTimeout == null || failureDrainTimeout.isNegative())
@@ -43,6 +45,7 @@ public class PluginRuntimeCoordinator {
         this.provisioning = provisioning;
         this.nodeLifecycle = nodeLifecycle;
         this.gate = gate;
+        this.serviceAccess = serviceAccess;
     }
 
     /**
@@ -89,7 +92,7 @@ public class PluginRuntimeCoordinator {
 
             installation = installations.transition(pluginId, "PROVISIONED", installation.revision());
 
-            PluginContext boundContext = new ManifestBoundPluginContext(context, manifest);
+            PluginContext boundContext = new ManifestBoundPluginContext(pluginId, context, manifest, serviceAccess);
             loaded = scannedSet.loadStored(storedArtifact, boundContext);
             loaded.start(boundContext);
 
@@ -162,7 +165,7 @@ public class PluginRuntimeCoordinator {
         try {
             if (!installation.artifactSha256().equals(artifact.sha256()))
                 throw new PluginLoadException("Stored artifact digest does not match installation metadata");
-            PluginContext boundContext = new ManifestBoundPluginContext(context, artifact.manifest());
+            PluginContext boundContext = new ManifestBoundPluginContext(pluginId, context, artifact.manifest(), serviceAccess);
             loaded = storedSet.load(pluginId, boundContext);
             var manifest = artifact.manifest();
 
