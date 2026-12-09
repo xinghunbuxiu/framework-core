@@ -205,16 +205,16 @@ class NodeCrudPostgresTest {
             PlatformBootstrap.PLATFORM_NODE_ID)).isEqualTo(1);
 
         assertSystemType(PlatformBootstrap.APP_TYPE_ID, "APP", """
-            {"outgoing":[{"type":"SYS.APP_SERVICE_IDENTITY",
+            {"schemaVersion":1,"outgoing":[{"type":"SYS.APP_SERVICE_IDENTITY",
               "targetTypes":["SYS/SERVICE_IDENTITY"],"cardinality":"ONE_TO_ONE",
-              "uniqueness":"GLOBAL","allowSelf":false}]}
+              "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
             """);
         assertSystemType(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "APP_INSTANCE", """
-            {"outgoing":[
+            {"schemaVersion":1,"outgoing":[
               {"type":"SYS.INSTANCE_OF_APP","targetTypes":["SYS/APP"],
-               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false},
+               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false},
               {"type":"SYS.INSTANCE_USES_IDENTITY","targetTypes":["SYS/SERVICE_IDENTITY"],
-               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false}
+               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false}
             ]}
             """);
         assertSystemType(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID, "SERVICE_IDENTITY", "{\"outgoing\":[]}");
@@ -328,8 +328,8 @@ class NodeCrudPostgresTest {
     @Test
     void nodeRelationsSupportCreateReadUpdateSuspendActivateAndRevoke() throws Exception {
         var rules = objectMapper.readTree("""
-            {"outgoing":[{"type":"USES","targetTypes":["APP.demo/RESOURCE"],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL"}]}
+            {"schemaVersion":1,"outgoing":[{"type":"USES","targetTypes":["APP.demo/RESOURCE"],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
             """);
         var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "REL_SOURCE", "Relation source", rootId, null, rules, null, null, null));
@@ -360,8 +360,8 @@ class NodeCrudPostgresTest {
     @Test
     void nodeRelationRulesEnforceTargetTypeUniquenessAndCardinality() throws Exception {
         var rules = objectMapper.readTree("""
-            {"outgoing":[{"type":"OWNS","targetTypes":["APP.demo/RESOURCE"],
-              "cardinality":"ONE_TO_ONE","uniqueness":"GLOBAL"}]}
+            {"schemaVersion":1,"outgoing":[{"type":"OWNS","targetTypes":["APP.demo/RESOURCE"],
+              "cardinality":"ONE_TO_ONE","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
             """);
         var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "ONE_TO_ONE_SOURCE", "One to one source", rootId, null, rules, null, null, null));
@@ -383,7 +383,7 @@ class NodeCrudPostgresTest {
     @Test
     void acyclicRelationRuleRejectsCyclesAndExpiredKeyCanBeReused() throws Exception {
         var rules = objectMapper.readTree("""
-            {"outgoing":[{"type":"DEPENDS_ON","targetTypes":["APP.demo/ACYCLIC"],
+            {"schemaVersion":1,"outgoing":[{"type":"DEPENDS_ON","targetTypes":["APP.demo/ACYCLIC"],
               "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","acyclic":true}]}
             """);
         var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
@@ -414,8 +414,8 @@ class NodeCrudPostgresTest {
         var appType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "APP", "Application", rootId, null, null, null, null, null));
         var instanceRules = objectMapper.readTree("""
-            {"outgoing":[{"type":"APP.INSTANCE_OF_APP","targetTypes":["APP.demo/APP"],
-              "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE"}]}
+            {"schemaVersion":1,"outgoing":[{"type":"APP.INSTANCE_OF_APP","targetTypes":["APP.demo/APP"],
+              "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false}]}
             """);
         var instanceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "APP_INSTANCE", "Application instance", rootId, null,
