@@ -1,0 +1,98 @@
+package io.framework.core.plugin;
+
+import io.framework.api.plugin.PluginContext;
+import io.framework.core.FrameworkCoreApplication;
+import io.framework.core.node.PlatformBootstrap;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@Testcontainers
+@SpringBootTest(classes = FrameworkCoreApplication.class)
+class PluginServiceGrantPostgresTest {
+    private static final String PLUGIN_ID = "org.example.grant-test";
+    private static final String SERVICE_ID = "framework.identity.read";
+    private static final String VERSION = "1.0.0";
+    private static final String SHA256 = "b".repeat(64);
+
+    @Container
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
+        .withDatabaseName("framework_plugin_grants")
+        .withUsername("framework").withPassword("framework");
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("framework.auth.service-token-signing-secret",
+            () -> "test-only-signing-secret-at-least-32-bytes-long");
+    }
+
+    @Autowired PluginServiceGrantService grants;
+    @Autowired PluginServiceRegistry registry;
+    @Autowired PluginInstallationService installations;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired PlatformBootstrap bootstrap;
+
+    @BeforeEach
+    void setUp() {
+        bootstrap.initialize();
+        jdbc.update("DELETE FROM fw_plugin_service_grant WHERE plugin_id=?", PLUGIN_ID);
+        jdbc.update("DELETE FROM fw_plugin_installation WHERE plugin_id=?", PLUGIN_ID);
+        if (!registry.isRegistered(SERVICE_ID, VERSION)) {
+            registry.register(SERVICE_ID, VERSION, PluginContext.class, new PluginContext() {
+                @Override public <T> T service(String serviceId, Class<T> contract) { return null; }
+                @Override public Map<String, String> configuration() { return Map.of(); }
+            });
+        }
+        installations.registerStaged(PLUGIN_ID, "1.0.0", SHA256, SHA256 + ".jar");
+    }
+
+    @Test
+    void grantAndRevokeAreDurableRevisionGuardedTransitions() {
+        var granted = grants.grant(PLUGIN_ID, SERVICE_ID, VERSION);
+        assertThat(granted.status()).isEqualTo("GRANTED");
+        assertThat(granted.revision()).isEqualTo(1L);
+        assertThat(granted.grantedAt()).isNotNull();
+        assertThat(granted.revokedAt()).isNull();
+        assertThat(grants.isGranted(PLUGIN_ID, SERVICE_ID, VERSION)).isTrue();
+
+        var revoked = grants.revoke(PLUGIN_ID, SERVICE_ID, granted.revision());
+        assertThat(revoked.status()).isEqualTo("REVOKED");
+        assertThat(revoked.revision()).isEqualTo(2L);
+        assertThat(revoked.revokedAt()).isNotNull();
+        assertThat(grants.isGranted(PLUGIN_ID, SERVICE_ID, VERSION)).isFalse();
+
+        assertThatThrownBy(() -> grants.revoke(PLUGIN_ID, SERVICE_ID, granted.revision()))
+            .isInstanceOf(PluginServiceGrantService.PluginServiceGrantConflictException.class);
+    }
+
+    @Test
+    void refusesGrantWhenServiceVersionIsNotRegistered() {
+        assertThatThrownBy(() -> grants.grant(PLUGIN_ID, SERVICE_ID, "2.0.0"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("not registered");
+        assertThatThrownBy(() -> grants.findRequired(PLUGIN_ID, SERVICE_ID))
+            .isInstanceOf(PluginServiceGrantService.PluginServiceGrantNotFoundException.class);
+    }
+
+    @Test
+    void refusesGrantForUnknownPluginInstallation() {
+        assertThatThrownBy(() -> grants.grant("org.example.unknown", SERVICE_ID, VERSION))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("does not exist");
+    }
+}
