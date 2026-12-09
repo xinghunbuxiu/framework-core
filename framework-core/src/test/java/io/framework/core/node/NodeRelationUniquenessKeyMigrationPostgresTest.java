@@ -1,0 +1,114 @@
+package io.framework.core.node;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@Testcontainers
+class NodeRelationUniquenessKeyMigrationPostgresTest {
+    @Container
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
+        .withDatabaseName("relation_key_migration")
+        .withUsername("framework")
+        .withPassword("framework");
+
+    private String migration;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        try (Connection connection = connection(); var statement = connection.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS fw_node_relation");
+            statement.execute("""
+                CREATE TABLE fw_node_relation (
+                    id UUID PRIMARY KEY,
+                    source_node_type_id UUID NOT NULL,
+                    uniqueness_key JSONB NOT NULL
+                )
+                """);
+        }
+        try (var input = new org.springframework.core.io.ClassPathResource(
+            "db/migration/V17__scope_legacy_relation_uniqueness_keys.sql").getInputStream()) {
+            migration = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    @Test
+    void backfillsSourceNodeTypeIntoLegacyUniquenessKeys() throws Exception {
+        UUID typeId = UUID.randomUUID();
+        UUID relationId = UUID.randomUUID();
+        insert(relationId, typeId, """
+            {"mode":"GLOBAL","relationType":"USES","sourceNodeId":"11111111-1111-4111-8111-111111111111",
+             "targetNodeId":"22222222-2222-4222-8222-222222222222"}
+            """);
+
+        executeMigration();
+
+        assertThat(readKey(relationId))
+            .contains("\"sourceNodeTypeId\": \"" + typeId + "\"")
+            .contains("\"relationType\": \"USES\"");
+    }
+
+    @Test
+    void rejectsConflictingExistingSourceNodeTypeInUniquenessKey() throws Exception {
+        UUID typeId = UUID.randomUUID();
+        UUID conflictingTypeId = UUID.randomUUID();
+        UUID relationId = UUID.randomUUID();
+        insert(relationId, typeId, """
+            {"mode":"GLOBAL","sourceNodeTypeId":"%s"}
+            """.formatted(conflictingTypeId));
+
+        assertThatThrownBy(this::executeMigration).isInstanceOf(SQLException.class);
+        assertThat(readKey(relationId)).contains(conflictingTypeId.toString());
+    }
+
+    private Connection connection() throws SQLException {
+        return DriverManager.getConnection(
+            POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+    }
+
+    private void insert(UUID relationId, UUID sourceNodeTypeId, String key) throws SQLException {
+        try (Connection connection = connection();
+             var statement = connection.prepareStatement("""
+                 INSERT INTO fw_node_relation(id,source_node_type_id,uniqueness_key)
+                 VALUES (?,?,?::jsonb)
+                 """)) {
+            statement.setObject(1, relationId);
+            statement.setObject(2, sourceNodeTypeId);
+            statement.setString(3, key);
+            statement.executeUpdate();
+        }
+    }
+
+    private void executeMigration() throws SQLException {
+        try (Connection connection = connection()) {
+            connection.setAutoCommit(false);
+            try (var statement = connection.createStatement()) {
+                statement.execute(migration);
+            }
+            connection.commit();
+        }
+    }
+
+    private String readKey(UUID relationId) throws SQLException {
+        try (Connection connection = connection();
+             var statement = connection.prepareStatement(
+                 "SELECT uniqueness_key::text FROM fw_node_relation WHERE id=?")) {
+            statement.setObject(1, relationId);
+            try (var result = statement.executeQuery()) {
+                result.next();
+                return result.getString(1);
+            }
+        }
+    }
+}
