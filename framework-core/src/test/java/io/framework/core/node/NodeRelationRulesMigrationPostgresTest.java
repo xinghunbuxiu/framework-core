@@ -65,6 +65,46 @@ class NodeRelationRulesMigrationPostgresTest {
     }
 
     @Test
+    void fillsOnlyDocumentedDefaultsForLegacyRules() throws Exception {
+        UUID id = UUID.randomUUID();
+        insert(id, """
+            {"outgoing":[{"type":"APP.REQUESTS"}]}
+            """);
+
+        executeMigration();
+
+        String migrated = readRules(id);
+        assertThat(migrated).contains("\"targetTypes\": []")
+            .contains("\"cardinality\": \"MANY_TO_MANY\"")
+            .contains("\"uniqueness\": \"GLOBAL\"")
+            .contains("\"allowSelf\": false")
+            .contains("\"acyclic\": false");
+        assertThat(readRevision(id)).isEqualTo(2L);
+    }
+
+    @Test
+    void rejectsDuplicateOutgoingRelationTypes() throws Exception {
+        UUID id = UUID.randomUUID();
+        insert(id, """
+            {"outgoing":[{"type":"APP.REQUESTS"},{"type":"APP.REQUESTS"}]}
+            """);
+
+        assertThatThrownBy(this::executeMigration).isInstanceOf(SQLException.class);
+        assertThat(readRevision(id)).isEqualTo(1L);
+    }
+
+    @Test
+    void rejectsInvalidLegacyEnumValues() throws Exception {
+        UUID id = UUID.randomUUID();
+        insert(id, """
+            {"outgoing":[{"type":"APP.REQUESTS","cardinality":"SOME_TO_MANY"}]}
+            """);
+
+        assertThatThrownBy(this::executeMigration).isInstanceOf(SQLException.class);
+        assertThat(readRevision(id)).isEqualTo(1L);
+    }
+
+    @Test
     void rejectsMalformedLegacyTargetTypesWithoutRewritingData() throws Exception {
         UUID id = UUID.randomUUID();
         String original = """
