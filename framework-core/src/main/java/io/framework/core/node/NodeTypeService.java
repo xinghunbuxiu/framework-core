@@ -14,13 +14,16 @@ public class NodeTypeService {
     private final NodeTypeRepository repository;
     private final ObjectMapper objectMapper;
     private final NodeSchemaValidator schemaValidator;
+    private final NodeRelationRuleValidator relationRuleValidator;
     private final NodeAttrRepository attributes;
 
     public NodeTypeService(NodeTypeRepository repository, ObjectMapper objectMapper,
-                           NodeSchemaValidator schemaValidator, NodeAttrRepository attributes) {
+                           NodeSchemaValidator schemaValidator, NodeRelationRuleValidator relationRuleValidator,
+                           NodeAttrRepository attributes) {
         this.repository = repository;
         this.objectMapper = objectMapper;
         this.schemaValidator = schemaValidator;
+        this.relationRuleValidator = relationRuleValidator;
         this.attributes = attributes;
     }
 
@@ -29,12 +32,12 @@ public class NodeTypeService {
         if (!repository.activeRegistrarExists(request.registeredByNodeId()))
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Registering Node is not active");
         JsonNode attributes = valueOrDefault(request.attributesSchema(), "{\"type\":\"object\",\"additionalProperties\":false}");
-        JsonNode relations = valueOrDefault(request.relationRules(), "{\"outgoing\":[]}");
+        JsonNode relations = valueOrDefault(request.relationRules(), "{\"schemaVersion\":1,\"outgoing\":[]}");
         JsonNode lifecycle = valueOrDefault(request.lifecycleRules(), "{}");
         JsonNode parent = valueOrDefault(request.parentRules(), "{}");
         requireObject(attributes, "attributesSchema");
         schemaValidator.assertSchema(attributes);
-        requireObject(relations, "relationRules");
+        relationRuleValidator.validate(relations);
         requireObject(lifecycle, "lifecycleRules");
         requireObject(parent, "parentRules");
         UUID id = UUID.randomUUID();
@@ -70,7 +73,7 @@ public class NodeTypeService {
                     "New attributesSchema would invalidate existing Node " + existing.nodeId() + " attributes");
             }
         }
-        requireObject(request.relationRules(), "relationRules");
+        relationRuleValidator.validate(request.relationRules());
         requireObject(request.lifecycleRules(), "lifecycleRules");
         requireObject(request.parentRules(), "parentRules");
         if (repository.update(id, request, write(request.attributesSchema()), write(request.relationRules()),
