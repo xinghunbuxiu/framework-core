@@ -57,12 +57,14 @@ The relation-rule schema is versioned independently from the Node's ordinary att
 
 ### 3. Relation attributes are separate from uniqueness identity
 
-Add `attributes JSONB NOT NULL DEFAULT '{}'` through a forward-only migration; V3 is immutable.
+V16 adds `attributes JSONB NOT NULL` through a forward-only migration; V3 is immutable. Existing rows are backfilled to `{}` during migration, and the database default is then removed so all new writes provide attributes explicitly.
 
 - `uniqueness_key` is only the canonical identity for duplicate prevention.
 - `attributes` stores validated business metadata.
 - The source NodeType relation contract owns the attributes schema; it is not copied into every relation row.
-- DTOs expose attributes as a JSON object validated on creation and any explicitly supported update.
+- DTOs expose attributes as a required JSON object validated on creation. Relation attributes are immutable after creation in v1; the update API does not expose an attributes mutation path.
+- If a relation rule omits `attributesSchema`, only an empty object is allowed. Arbitrary unvalidated metadata is never accepted.
+- NodeType rule compatibility checks validate existing relation attributes against a proposed schema before the rule update can commit.
 
 Authorization metadata must distinguish intent from approval:
 
@@ -105,7 +107,7 @@ Do not claim cardinality or acyclicity is database-enforced merely because the s
 
 ### 6. NodeType rule updates are guarded
 
-On relation-rule update, lock the NodeType; validate the complete new document; inspect all non-terminal relations from that source NodeType; reject if any existing row violates target types, cardinality, uniqueness, attributes schema, or graph policy; then persist and increment revision atomically. Relation creation and activation take a shared lock on the source NodeType row, so the exclusive update lock serializes these operations with rule validation. The compatibility validator currently checks target types, cardinality, uniqueness and acyclic policy; relation attributes will join this check when typed attributes are introduced.
+On relation-rule update, lock the NodeType; validate the complete new document; inspect all non-terminal relations from that source NodeType; reject if any existing row violates target types, cardinality, uniqueness, attributes schema, or graph policy; then persist and increment revision atomically. Relation creation and activation take a shared lock on the source NodeType row, so the exclusive update lock serializes these operations with rule validation. The compatibility validator checks target types, attributes schemas, cardinality, uniqueness and acyclic policy before the NodeType update commits.
 
 Never silently delete, rewrite, or reinterpret existing relations. An incompatible change requires an explicit migration plan and before/after validation.
 
@@ -158,7 +160,7 @@ Concurrency tests must run against PostgreSQL, not only unit mocks.
 2. Normalize legacy declarations with V14 and validate create/update through NodeTypeService. (Implemented; CI verification pending.)
 3. Snapshot source NodeType identity with V15 and scope relation identity, directional cardinality and cycle checks accordingly. (Implemented; CI verification pending.)
 4. Guard NodeType relation-rule updates by checking every existing non-terminal relation against the proposed rules. (Implemented; PostgreSQL coverage committed, CI verification pending.)
-5. Add typed relation attributes and the forward-only `attributes JSONB` migration.
+5. Add typed relation attributes, immutable create-time validation, compatibility checks and the forward-only V16 migration. (Implemented; PostgreSQL coverage committed, CI verification pending.)
 6. Implement transaction-scoped invariant locks for uniqueness, cardinality and acyclic graph mutations.
 7. Add the measured action lookup index, based on the final Auth query shape.
 8. Add trusted actor context and authorization before exposing grant mutation.
