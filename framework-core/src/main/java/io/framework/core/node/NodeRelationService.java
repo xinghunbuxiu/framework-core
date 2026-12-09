@@ -68,7 +68,7 @@ public class NodeRelationService {
         validateValidity(validFrom, request.validUntil());
         String key = uniquenessKey(request, sourceType.id(), rule.uniqueness());
         lockInvariants(sourceType.id(), request.relationType(), request.sourceNodeId(),
-            request.targetNodeId(), key, rule.acyclic());
+            request.targetNodeId(), request.declaredByNodeId(), rule.uniqueness(), rule.acyclic());
         if (relations.hasLiveKey(key, null))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An equivalent live relation already exists");
         if (relations.hasCardinalityConflict(sourceType.id(), request.relationType(), request.sourceNodeId(),
@@ -131,7 +131,7 @@ public class NodeRelationService {
         validateTargetType(rule, targetType);
         validateAttributes(rule, current.attributes());
         lockInvariants(sourceType.id(), current.relationType(), current.sourceNodeId(),
-            current.targetNodeId(), current.uniquenessKey().toString(), rule.acyclic());
+            current.targetNodeId(), current.declaredByNodeId(), rule.uniqueness(), rule.acyclic());
         if (relations.hasLiveKey(current.uniquenessKey().toString(), id))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation uniqueness key is already in use");
         if (relations.hasCardinalityConflict(sourceType.id(), current.relationType(), current.sourceNodeId(),
@@ -269,9 +269,13 @@ public class NodeRelationService {
     }
 
     private void lockInvariants(UUID sourceNodeTypeId, String relationType, UUID sourceNodeId,
-                                UUID targetNodeId, String uniquenessKey, boolean acyclic) {
+                                UUID targetNodeId, UUID declaredByNodeId,
+                                String uniquenessMode, boolean acyclic) {
         List<String> lockKeys = new ArrayList<>();
-        lockKeys.add("node-relation:uniqueness:" + uniquenessKey);
+        String uniquenessIdentity = uniquenessMode + ":" + sourceNodeTypeId + ":" + relationType + ":" + sourceNodeId;
+        if (!"PER_SOURCE".equals(uniquenessMode)) uniquenessIdentity += ":" + targetNodeId;
+        if ("PER_DECLARER".equals(uniquenessMode)) uniquenessIdentity += ":" + declaredByNodeId;
+        lockKeys.add("node-relation:uniqueness:" + uniquenessIdentity);
         lockKeys.add("node-relation:outgoing:" + sourceNodeTypeId + ":" + relationType + ":" + sourceNodeId);
         lockKeys.add("node-relation:incoming:" + sourceNodeTypeId + ":" + relationType + ":" + targetNodeId);
         if (acyclic) {
