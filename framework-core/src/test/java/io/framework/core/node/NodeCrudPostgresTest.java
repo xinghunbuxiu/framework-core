@@ -896,10 +896,10 @@ class NodeCrudPostgresTest {
 
         jdbc.update("""
             UPDATE fw_node_relation
-            SET valid_from=CURRENT_TIMESTAMP - INTERVAL '2 seconds',
-                valid_until=CURRENT_TIMESTAMP - INTERVAL '1 second'
+            SET valid_from=?,valid_until=?
             WHERE id=?
-            """, relation.id());
+            """, OffsetDateTime.now(clock).minusSeconds(2),
+            OffsetDateTime.now(clock).minusSeconds(1), relation.id());
         var replacement = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
             first, "DEPENDS_ON", second, rootId, null, null, objectMapper.createObjectNode()));
         assertThat(nodeRelationService.get(relation.id()).status()).isEqualTo("EXPIRED");
