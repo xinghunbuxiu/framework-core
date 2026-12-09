@@ -82,7 +82,7 @@ public class NodeRelationService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation would create a cycle");
 
         UUID id = UUID.randomUUID();
-        relations.insert(id, sourceType.id(), request, key, writeAttributes(request.attributes()), validFrom);
+        relations.insert(id, sourceType.id(), request, key, writeAttributes(request.attributes()), validFrom, now);
         return get(id, now);
     }
 
@@ -109,7 +109,7 @@ public class NodeRelationService {
         if (!"ACTIVE".equals(current.status()) && !"SUSPENDED".equals(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Terminal relations cannot be updated");
         validateValidity(current.validFrom(), request.validUntil(), now);
-        if (relations.updateValidity(id, request.validUntil(), request.expectedRevision()) == 0)
+        if (relations.updateValidity(id, request.validUntil(), request.expectedRevision(), now) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
         return get(id, now);
     }
@@ -122,7 +122,7 @@ public class NodeRelationService {
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         if (!"ACTIVE".equals(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only active relations can be suspended");
-        if (relations.transition(id, "ACTIVE", "SUSPENDED", expectedRevision) == 0)
+        if (relations.transition(id, "ACTIVE", "SUSPENDED", expectedRevision, now) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
         return get(id, now);
     }
@@ -155,7 +155,7 @@ public class NodeRelationService {
         if (rule.acyclic() && relations.createsCycle(sourceType.id(), current.sourceNodeId(),
             current.targetNodeId(), current.relationType(), now))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation would create a cycle");
-        if (relations.transition(id, "SUSPENDED", "ACTIVE", expectedRevision) == 0)
+        if (relations.transition(id, "SUSPENDED", "ACTIVE", expectedRevision, now) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
         return get(id, now);
     }
@@ -168,7 +168,7 @@ public class NodeRelationService {
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         if (!"ACTIVE".equals(current.status()) && !"SUSPENDED".equals(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Revoked or expired relations are immutable");
-        if (relations.transition(id, current.status(), "REVOKED", expectedRevision) == 0)
+        if (relations.transition(id, current.status(), "REVOKED", expectedRevision, now) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
     }
 
