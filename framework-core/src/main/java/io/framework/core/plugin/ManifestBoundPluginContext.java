@@ -3,6 +3,7 @@ package io.framework.core.plugin;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.plugin.PluginManifest;
 
+import java.lang.reflect.Modifier;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -30,7 +31,9 @@ final class ManifestBoundPluginContext implements PluginContext {
         if (serviceId == null || serviceId.isBlank())
             throw new IllegalArgumentException("Service ID is required");
         if (serviceContract == null || !serviceContract.isInterface()
-            || !serviceContract.getPackageName().startsWith("io.framework.api")) {
+            || !Modifier.isPublic(serviceContract.getModifiers())
+            || !serviceContract.getPackageName().startsWith("io.framework.api.")
+            || serviceContract.getClassLoader() != PluginContext.class.getClassLoader()) {
             throw new IllegalArgumentException(
                 "Plugin service contract must be an interface from framework-api");
         }
