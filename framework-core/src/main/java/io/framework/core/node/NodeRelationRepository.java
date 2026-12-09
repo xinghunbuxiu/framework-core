@@ -33,20 +33,20 @@ public class NodeRelationRepository {
     }
 
     public void insert(UUID id, UUID sourceNodeTypeId, NodeRelationDtos.CreateRequest request,
-                       String key, OffsetDateTime validFrom) {
+                       String key, String attributes, OffsetDateTime validFrom) {
         dsl.execute("""
             INSERT INTO fw_node_relation
               (id,source_node_id,source_node_type_id,relation_type,target_node_id,declared_by_node_id,status,
-               uniqueness_key,valid_from,valid_until)
-            VALUES (?,?,?,?,?,?,'ACTIVE',?::jsonb,?::timestamptz,?::timestamptz)
+               uniqueness_key,attributes,valid_from,valid_until)
+            VALUES (?,?,?,?,?,?,'ACTIVE',?::jsonb,?::jsonb,?::timestamptz,?::timestamptz)
             """, id, request.sourceNodeId(), sourceNodeTypeId, request.relationType(), request.targetNodeId(),
-            request.declaredByNodeId(), key, validFrom, request.validUntil());
+            request.declaredByNodeId(), key, attributes, validFrom, request.validUntil());
     }
 
     public Optional<NodeRelationDtos.RelationView> find(UUID id) {
         return dsl.fetch("""
             SELECT id,source_node_id,relation_type,target_node_id,declared_by_node_id,status,
-                   uniqueness_key,valid_from,valid_until,revision,created_at,updated_at
+                   uniqueness_key,attributes,valid_from,valid_until,revision,created_at,updated_at
             FROM fw_node_relation WHERE id=?
             """, id).stream().findFirst().map(this::map);
     }
@@ -62,7 +62,7 @@ public class NodeRelationRepository {
     public List<ExistingRelation> findLiveBySourceNodeType(UUID sourceNodeTypeId) {
         return dsl.fetch("""
             SELECT r.id,r.source_node_id,r.relation_type,r.target_node_id,r.declared_by_node_id,
-                   r.status,(target_type.namespace || '/' || target_type.code) AS target_type_identity
+                   r.status,(target_type.namespace || '/' || target_type.code) AS target_type_identity,r.attributes
             FROM fw_node_relation r
             LEFT JOIN fw_node target_node ON target_node.id=r.target_node_id
             LEFT JOIN fw_node_type target_type ON target_type.id=target_node.type_id
@@ -76,7 +76,7 @@ public class NodeRelationRepository {
                 row.get("target_node_id", UUID.class),
                 row.get("declared_by_node_id", UUID.class),
                 row.get("status", String.class),
-                row.get("target_type_identity", String.class)));
+                row.get("target_type_identity", String.class), json(row.get("attributes"))));
     }
 
     public boolean hasCardinalityViolation(UUID sourceNodeTypeId, String relationType, String cardinality) {
@@ -149,7 +149,7 @@ public class NodeRelationRepository {
 
     public record ExistingRelation(UUID id, UUID sourceNodeId, String relationType,
                                    UUID targetNodeId, UUID declaredByNodeId,
-                                   String status, String targetTypeIdentity) {}
+                                   String status, String targetTypeIdentity, JsonNode attributes) {}
 
     public boolean hasLiveKey(String key, UUID excludingId) {
         return !dsl.fetch("""
@@ -228,7 +228,7 @@ public class NodeRelationRepository {
         List<NodeRelationDtos.RelationView> items = dsl.select(
                 field(name("id")), field(name("source_node_id")), field(name("relation_type")),
                 field(name("target_node_id")), field(name("declared_by_node_id")), field(name("status")),
-                field(name("uniqueness_key")), field(name("valid_from")), field(name("valid_until")),
+                field(name("uniqueness_key")), field(name("attributes")), field(name("valid_from")), field(name("valid_until")),
                 field(name("revision")), field(name("created_at")), field(name("updated_at")))
             .from(table("fw_node_relation")).where(condition)
             .orderBy(field(name("created_at")).desc(), field(name("id")).asc())
@@ -241,7 +241,7 @@ public class NodeRelationRepository {
             r.get("id", UUID.class), r.get("source_node_id", UUID.class),
             r.get("relation_type", String.class), r.get("target_node_id", UUID.class),
             r.get("declared_by_node_id", UUID.class), r.get("status", String.class), false,
-            json(r.get("uniqueness_key")), timestamp(r.get("valid_from")),
+            json(r.get("uniqueness_key")), json(r.get("attributes")), timestamp(r.get("valid_from")),
             nullableTimestamp(r.get("valid_until")), r.get("revision", Long.class),
             timestamp(r.get("created_at")), timestamp(r.get("updated_at")));
     }
