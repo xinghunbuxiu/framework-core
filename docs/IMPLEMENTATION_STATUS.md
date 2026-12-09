@@ -41,8 +41,13 @@ Status meanings: DONE means implementation and required tests are present and CI
 | HUMAN-only protected Gate invocation | DONE | CI run 59, commit c91ad589314974ff4bcbc520c482679a458ebdcd |
 | Combined SERVICE + HUMAN authentication | NOT STARTED | Human login client-auth chain and dual-principal invocation context |
 | Framework authorization policy execution | NOT STARTED | Required policies currently fail closed; implement policy evaluation and trusted attributes |
-| Host operator integration | NOT STARTED | Integrate Host-owned developer/admin identity and management permissions |
-| Auth policy administration/versioning | NOT STARTED | Define policy lifecycle and revision semantics |
+| Framework AUTH_ROLE NodeType | DONE | SYS/AUTH_ROLE registered; role instances use the shared Node identity and archive lifecycle |
+| HUMAN role membership management | PARTIAL | V13 durable revisioned membership records and service methods exist; caller authorization, scope enforcement, lifecycle integration, and PostgreSQL service tests remain |
+| Role-to-action grant management | PARTIAL | Exact-action grant records and Gate registration checks exist; declarative metadata generation and evaluator integration remain |
+| Declarative role/permission discovery | NOT STARTED | Typed annotations/descriptors, scanner validation, atomic registration, and safe reconciliation are not implemented |
+| Framework platform role catalog | NOT STARTED | Define Platform Administrator and Developer as reviewed platform declarations; no arbitrary platform-role creation |
+| App registration governance | PARTIAL | APP NodeType exists; registration metadata governance, controlled edits, suspension/revocation effects, and audit history remain |
+| Auth policy administration/versioning | PARTIAL | Membership and permission rows have revisions; full policy lifecycle and scope semantics remain |
 
 ## Plugin and release engineering
 
@@ -66,7 +71,7 @@ Status meanings: DONE means implementation and required tests are present and CI
 |---|---|---|
 | Architecture decision records | PARTIAL | ADRs introduced in this milestone; keep them current |
 | Feature implementation ledger | DONE | This file; update per delivery |
-| Runtime Node archive | DONE | ARCHIVED state is separate from TOMBSTONED; no restore in v1 |
+| Runtime Node archive | DONE | Every Node instance, including AUTH_ROLE, is independently archived by its own Node ID/revision in the shared Node archive lifecycle; no restore in v1 |
 | Runtime audit/event history | NOT STARTED | Define retention, integrity, query, and privacy requirements before implementation |
 | Release notes and artifact provenance | NOT STARTED | Add with independent release pipeline |
 
