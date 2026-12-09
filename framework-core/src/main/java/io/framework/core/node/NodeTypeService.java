@@ -15,15 +15,18 @@ public class NodeTypeService {
     private final ObjectMapper objectMapper;
     private final NodeSchemaValidator schemaValidator;
     private final NodeRelationRuleValidator relationRuleValidator;
+    private final NodeRelationRuleCompatibilityValidator relationRuleCompatibilityValidator;
     private final NodeAttrRepository attributes;
 
     public NodeTypeService(NodeTypeRepository repository, ObjectMapper objectMapper,
                            NodeSchemaValidator schemaValidator, NodeRelationRuleValidator relationRuleValidator,
+                           NodeRelationRuleCompatibilityValidator relationRuleCompatibilityValidator,
                            NodeAttrRepository attributes) {
         this.repository = repository;
         this.objectMapper = objectMapper;
         this.schemaValidator = schemaValidator;
         this.relationRuleValidator = relationRuleValidator;
+        this.relationRuleCompatibilityValidator = relationRuleCompatibilityValidator;
         this.attributes = attributes;
     }
 
@@ -74,6 +77,7 @@ public class NodeTypeService {
             }
         }
         relationRuleValidator.validate(request.relationRules());
+        relationRuleCompatibilityValidator.assertCompatible(id, request.relationRules());
         requireObject(request.lifecycleRules(), "lifecycleRules");
         requireObject(request.parentRules(), "parentRules");
         if (repository.update(id, request, write(request.attributesSchema()), write(request.relationRules()),
