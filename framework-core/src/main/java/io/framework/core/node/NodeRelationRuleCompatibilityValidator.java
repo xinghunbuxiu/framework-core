@@ -5,6 +5,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -13,20 +15,23 @@ import java.util.UUID;
 public class NodeRelationRuleCompatibilityValidator {
     private final NodeRelationRepository relations;
     private final NodeSchemaValidator schemaValidator;
+    private final Clock clock;
 
     public NodeRelationRuleCompatibilityValidator(NodeRelationRepository relations,
-                                                   NodeSchemaValidator schemaValidator) {
+                                                   NodeSchemaValidator schemaValidator, Clock clock) {
         this.relations = relations;
         this.schemaValidator = schemaValidator;
+        this.clock = clock;
     }
 
     public void assertCompatible(UUID sourceNodeTypeId, JsonNode proposedRules) {
+        OffsetDateTime now = OffsetDateTime.now(clock);
         Map<String, JsonNode> proposedByType = new HashMap<>();
         for (JsonNode rule : proposedRules.path("outgoing")) {
             proposedByType.put(rule.path("type").asText(), rule);
         }
 
-        var existingRelations = relations.findLiveBySourceNodeType(sourceNodeTypeId);
+        var existingRelations = relations.findLiveBySourceNodeType(sourceNodeTypeId, now);
         for (var relation : existingRelations) {
             JsonNode rule = proposedByType.get(relation.relationType());
             if (rule == null) {
@@ -46,14 +51,14 @@ public class NodeRelationRuleCompatibilityValidator {
                 JsonNode rule = proposedByType.get(relationType);
                 String cardinality = rule.path("cardinality").asText();
                 String uniqueness = rule.path("uniqueness").asText();
-                if (relations.hasCardinalityViolation(sourceNodeTypeId, relationType, cardinality)) {
+                if (relations.hasCardinalityViolation(sourceNodeTypeId, relationType, cardinality, now)) {
                     throw conflict("New cardinality rule would invalidate existing " + relationType + " relations");
                 }
-                if (relations.hasUniquenessViolation(sourceNodeTypeId, relationType, uniqueness)) {
+                if (relations.hasUniquenessViolation(sourceNodeTypeId, relationType, uniqueness, now)) {
                     throw conflict("New uniqueness rule would invalidate existing " + relationType + " relations");
                 }
                 if (rule.path("acyclic").asBoolean()
-                    && relations.hasCycle(sourceNodeTypeId, relationType)) {
+                    && relations.hasCycle(sourceNodeTypeId, relationType, now)) {
                     throw conflict("New acyclic rule would invalidate existing " + relationType + " relations");
                 }
                 boolean keyModeChanged = existingRelations.stream()
@@ -61,7 +66,7 @@ public class NodeRelationRuleCompatibilityValidator {
                     .anyMatch(relation -> !uniqueness.equals(
                         relation.uniquenessKey().path("mode").asText()));
                 if (keyModeChanged) {
-                    relations.rewriteUniquenessKeys(sourceNodeTypeId, relationType, uniqueness);
+                    relations.rewriteUniquenessKeys(sourceNodeTypeId, relationType, uniqueness, now);
                 }
             });
     }
