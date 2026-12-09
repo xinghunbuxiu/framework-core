@@ -25,7 +25,7 @@ Plugin recovery is opt-in. Set `FRAMEWORK_PLUGIN_ENABLED=true` and provide all o
 - `framework.plugin.staging-root`: private writable staging directory;
 - `framework.plugin.artifact-store-root`: persistent content-addressed artifact directory;
 - `framework.plugin.framework-api-version`: exact framework-api compatibility version;
-- a host-provided Spring bean implementing `PluginContextFactory`, which must construct the restricted service/configuration view for each plugin.
+- a host-provided Spring bean implementing `PluginContextFactory`, receiving both the plugin ID and full Manifest; it must enforce deployment grants and return only registered, granted Framework API services. The core wraps this context to reject service IDs not declared in the Manifest.
 
 The application fails startup if recovery is enabled but any active plugin cannot be recovered. It does not fabricate an empty plugin context or silently expose a partially recovered plugin. Keep the artifact store on persistent storage across deployments.
 
