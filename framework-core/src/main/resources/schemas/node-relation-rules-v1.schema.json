@@ -25,6 +25,7 @@
           "pattern": "^[A-Z][A-Z0-9_.-]*$"
         },
         "targetTypes": {
+          "description": "An empty array means any active target NodeType is allowed; use explicit identities to restrict targets.",
           "type": "array",
           "uniqueItems": true,
           "items": {
