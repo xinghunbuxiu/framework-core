@@ -510,6 +510,79 @@ class NodeCrudPostgresTest {
     }
 
     @Test
+    void relationAttributesAreValidatedAndReturnedFromPersistence() throws Exception {
+        var rules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"REQUESTS_ACTION","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,
+              "attributesSchema":{"type":"object","properties":{
+                "actionId":{"type":"string","minLength":1},
+                "requestedScope":{"type":"object"}
+              },"required":["actionId","requestedScope"],"additionalProperties":false}}]}
+            """);
+        var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "RELATION_ATTRS", "Relation attributes", rootId,
+            null, rules, null, null, null));
+        UUID source = createActiveNode(sourceType.id(), "Capability requester");
+        UUID target = createActiveNode(typeId, "Action target");
+        var attributes = objectMapper.readTree("""
+            {"actionId":"document.read","requestedScope":{"documentId":"doc-123"}}
+            """);
+
+        var relation = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            source, "REQUESTS_ACTION", target, rootId, null, null, attributes));
+
+        assertThat(relation.attributes()).isEqualTo(attributes);
+        assertThat(nodeRelationService.get(relation.id()).attributes()).isEqualTo(attributes);
+        assertThat(nodeRelationService.list(source, null, "REQUESTS_ACTION", "ACTIVE", 0, 20)
+            .items().get(0).attributes()).isEqualTo(attributes);
+
+        assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            source, "REQUESTS_ACTION", createActiveNode(typeId, "Second action target"),
+            rootId, null, null, objectMapper.readTree("{\"actionId\":\"document.write\"}"))))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void nodeTypeRuleUpdateCannotInvalidateExistingRelationAttributes() throws Exception {
+        var initialRules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"GRANTS_ACTION","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,
+              "attributesSchema":{"type":"object","properties":{
+                "actionId":{"type":"string"},
+                "approvedScope":{"type":"object"}
+              },"required":["actionId","approvedScope"],"additionalProperties":false}}]}
+            """);
+        var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "RELATION_ATTRS_GUARD", "Relation attributes guard", rootId,
+            null, initialRules, null, null, null));
+        UUID source = createActiveNode(sourceType.id(), "Role");
+        UUID target = createActiveNode(typeId, "Action");
+        var attributes = objectMapper.readTree("""
+            {"actionId":"document.read","approvedScope":{"documentId":"doc-123"}}
+            """);
+        nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            source, "GRANTS_ACTION", target, rootId, null, null, attributes));
+
+        var current = nodeTypeService.get(sourceType.id());
+        var incompatibleRules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"GRANTS_ACTION","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,
+              "attributesSchema":{"type":"object","properties":{
+                "actionId":{"type":"string"},
+                "requestedScope":{"type":"object"}
+              },"required":["actionId","requestedScope"],"additionalProperties":false}}]}
+            """);
+        var update = new NodeTypeDtos.UpdateRequest(current.name(), current.attributesSchema(),
+            incompatibleRules, current.lifecycleRules(), current.parentRules(),
+            current.description(), current.revision());
+
+        assertThatThrownBy(() -> nodeTypeService.update(sourceType.id(), update))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("attributesSchema would invalidate existing relation");
+        assertThat(nodeTypeService.get(sourceType.id()).revision()).isEqualTo(current.revision());
+    }
+
+    @Test
     void relationCardinalityUsesDirectionalSourceAndTargetLimits() throws Exception {
         var oneToManyRules = objectMapper.readTree("""
             {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
