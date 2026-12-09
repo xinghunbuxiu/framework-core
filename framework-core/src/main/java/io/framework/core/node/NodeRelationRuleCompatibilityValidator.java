@@ -1,0 +1,82 @@
+package io.framework.core.node;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+@Component
+public class NodeRelationRuleCompatibilityValidator {
+    private final NodeRelationRepository relations;
+
+    public NodeRelationRuleCompatibilityValidator(NodeRelationRepository relations) {
+        this.relations = relations;
+    }
+
+    public void assertCompatible(UUID sourceNodeTypeId, JsonNode proposedRules) {
+        Map<String, JsonNode> proposedByType = new HashMap<>();
+        for (JsonNode rule : proposedRules.path("outgoing")) {
+            proposedByType.put(rule.path("type").asText(), rule);
+        }
+
+        var existingRelations = relations.findLiveBySourceNodeType(sourceNodeTypeId);
+        for (var relation : existingRelations) {
+            JsonNode rule = proposedByType.get(relation.relationType());
+            if (rule == null) {
+                throw conflict("New relationRules remove relation type " + relation.relationType()
+                    + " while live relation " + relation.id() + " still exists");
+            }
+            validateTargetType(relation, rule);
+            if (relation.sourceNodeId().equals(relation.targetNodeId())
+                && !rule.path("allowSelf").asBoolean()) {
+                throw conflict("New relationRules disallow self relation " + relation.id());
+            }
+        }
+
+        existingRelations.stream().map(NodeRelationRepository.ExistingRelation::relationType)
+            .distinct().forEach(relationType -> {
+                JsonNode rule = proposedByType.get(relationType);
+                String cardinality = rule.path("cardinality").asText();
+                String uniqueness = rule.path("uniqueness").asText();
+                if (relations.hasCardinalityViolation(sourceNodeTypeId, relationType, cardinality)) {
+                    throw conflict("New cardinality rule would invalidate existing " + relationType + " relations");
+                }
+                if (relations.hasUniquenessViolation(sourceNodeTypeId, relationType, uniqueness)) {
+                    throw conflict("New uniqueness rule would invalidate existing " + relationType + " relations");
+                }
+                if (rule.path("acyclic").asBoolean()
+                    && relations.hasCycle(sourceNodeTypeId, relationType)) {
+                    throw conflict("New acyclic rule would invalidate existing " + relationType + " relations");
+                }
+            });
+    }
+
+    private void validateTargetType(NodeRelationRepository.ExistingRelation relation, JsonNode rule) {
+        String targetType = relation.targetTypeIdentity();
+        if (targetType == null) {
+            throw conflict("Existing relation " + relation.id() + " has no resolvable target NodeType");
+        }
+        JsonNode allowedTargets = rule.path("targetTypes");
+        if (!allowedTargets.isArray()) {
+            throw new IllegalStateException("Validated relation rule targetTypes must be an array");
+        }
+        if (!allowedTargets.isEmpty() && !contains(allowedTargets, targetType)) {
+            throw conflict("New targetTypes rule would invalidate existing relation " + relation.id());
+        }
+    }
+
+    private boolean contains(JsonNode values, String expected) {
+        for (JsonNode value : values) {
+            if (expected.equals(value.asText())) return true;
+        }
+        return false;
+    }
+
+    private ResponseStatusException conflict(String reason) {
+        return new ResponseStatusException(HttpStatus.CONFLICT, reason);
+    }
+}
