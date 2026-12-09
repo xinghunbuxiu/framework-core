@@ -382,6 +382,74 @@ class NodeCrudPostgresTest {
     }
 
     @Test
+    void relationCardinalityUsesDirectionalSourceAndTargetLimits() throws Exception {
+        var oneToManyRules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
+              "cardinality":"ONE_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            """);
+        var oneToManyType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "ONE_TO_MANY_SOURCE", "One to many source", rootId,
+            null, oneToManyRules, null, null, null));
+        UUID firstSource = createActiveNode(oneToManyType.id(), "First source");
+        UUID secondSource = createActiveNode(oneToManyType.id(), "Second source");
+        UUID firstTarget = createActiveNode(typeId, "First target");
+        UUID secondTarget = createActiveNode(typeId, "Second target");
+
+        nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            firstSource, "LINKS", firstTarget, rootId, null, null));
+        nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            firstSource, "LINKS", secondTarget, rootId, null, null));
+        assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            secondSource, "LINKS", firstTarget, rootId, null, null)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        var manyToOneRules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
+              "cardinality":"MANY_TO_ONE","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            """);
+        var manyToOneType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "MANY_TO_ONE_SOURCE", "Many to one source", rootId,
+            null, manyToOneRules, null, null, null));
+        UUID thirdSource = createActiveNode(manyToOneType.id(), "Third source");
+        UUID fourthSource = createActiveNode(manyToOneType.id(), "Fourth source");
+        UUID thirdTarget = createActiveNode(typeId, "Third target");
+        UUID fourthTarget = createActiveNode(typeId, "Fourth target");
+
+        nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            thirdSource, "LINKS", thirdTarget, rootId, null, null));
+        assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            thirdSource, "LINKS", fourthTarget, rootId, null, null)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            fourthSource, "LINKS", thirdTarget, rootId, null, null));
+    }
+
+    @Test
+    void sameRelationTypeIsIsolatedBySourceNodeType() throws Exception {
+        var rules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"SHARES_TARGET","targetTypes":[],
+              "cardinality":"ONE_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            """);
+        var firstType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "SHARED_RELATION_A", "Shared relation A", rootId,
+            null, rules, null, null, null));
+        var secondType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "SHARED_RELATION_B", "Shared relation B", rootId,
+            null, rules, null, null, null));
+        UUID firstSource = createActiveNode(firstType.id(), "Source A");
+        UUID secondSource = createActiveNode(secondType.id(), "Source B");
+        UUID sharedTarget = createActiveNode(typeId, "Shared target");
+
+        var first = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            firstSource, "SHARES_TARGET", sharedTarget, rootId, null, null));
+        var second = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            secondSource, "SHARES_TARGET", sharedTarget, rootId, null, null));
+
+        assertThat(first.status()).isEqualTo("ACTIVE");
+        assertThat(second.status()).isEqualTo("ACTIVE");
+    }
+
+    @Test
     void acyclicRelationRuleRejectsCyclesAndExpiredKeyCanBeReused() throws Exception {
         var rules = objectMapper.readTree("""
             {"schemaVersion":1,"outgoing":[{"type":"DEPENDS_ON","targetTypes":["APP.demo/ACYCLIC"],
