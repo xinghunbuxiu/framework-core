@@ -184,7 +184,8 @@ class NodeCrudPostgresTest {
             "APP.demo", "UNIQUE_TYPE", "Duplicate", rootId, null, null, null, null, null)))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         var update = new NodeTypeDtos.UpdateRequest("Updated", objectMapper.createObjectNode(),
-            objectMapper.createObjectNode(), objectMapper.createObjectNode(), objectMapper.createObjectNode(),
+            objectMapper.readTree("{\"schemaVersion\":1,\"outgoing\":[]}"),
+            objectMapper.createObjectNode(), objectMapper.createObjectNode(),
             null, type.revision());
         nodeTypeService.update(type.id(), update);
         assertThatThrownBy(() -> nodeTypeService.update(type.id(), update))
