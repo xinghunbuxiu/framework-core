@@ -1,6 +1,8 @@
 package io.framework.core.plugin;
 
 import io.framework.api.plugin.PluginContext;
+import io.framework.api.plugin.PluginManifest;
+import java.util.List;
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.node.PlatformBootstrap;
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +45,7 @@ class PluginServiceGrantPostgresTest {
 
     @Autowired PluginServiceGrantService grants;
     @Autowired PluginServiceRegistry registry;
+    @Autowired PluginServiceAccessService serviceAccess;
     @Autowired PluginInstallationService installations;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformBootstrap bootstrap;
@@ -84,6 +87,24 @@ class PluginServiceGrantPostgresTest {
         assertThat(regranted.revision()).isEqualTo(3L);
         assertThat(regranted.revokedAt()).isNull();
         assertThat(grants.isGranted(PLUGIN_ID, SERVICE_ID, VERSION)).isTrue();
+    }
+
+    @Test
+    void revocationImmediatelyBlocksSubsequentRuntimeResolution() {
+        var granted = grants.grant(PLUGIN_ID, SERVICE_ID, VERSION);
+        var manifest = new PluginManifest(2, PLUGIN_ID, "1.0.0",
+            new PluginManifest.ApiVersionRange("0.1.0-SNAPSHOT", "1.0.0"),
+            List.of(), List.of(new PluginManifest.ServiceRequirement(SERVICE_ID, VERSION)), List.of());
+
+        assertThat(serviceAccess.resolve(PLUGIN_ID, manifest, SERVICE_ID, PluginContext.class))
+            .isNotNull();
+
+        grants.revoke(PLUGIN_ID, SERVICE_ID, granted.revision());
+
+        assertThatThrownBy(() -> serviceAccess.resolve(
+            PLUGIN_ID, manifest, SERVICE_ID, PluginContext.class))
+            .isInstanceOf(PluginServiceAccessService.PluginServiceAccessDeniedException.class)
+            .hasMessageContaining("has not granted");
     }
 
     @Test
