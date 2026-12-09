@@ -4,7 +4,7 @@ BEGIN
         SELECT 1
         FROM fw_node_relation
         WHERE uniqueness_key ? 'sourceNodeTypeId'
-          AND uniqueness_key->>'sourceNodeTypeId' <> source_node_type_id::text
+          AND uniqueness_key->>'sourceNodeTypeId' IS DISTINCT FROM source_node_type_id::text
     ) THEN
         RAISE EXCEPTION 'Relation uniqueness key sourceNodeTypeId conflicts with the persisted source NodeType';
     END IF;
