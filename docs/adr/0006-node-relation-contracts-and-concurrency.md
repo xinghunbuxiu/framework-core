@@ -165,7 +165,7 @@ Concurrency tests must run against PostgreSQL, not only unit mocks.
 7. Implement deterministic transaction-scoped advisory locks for relation creation/reactivation across uniqueness, outgoing/incoming cardinality and acyclic graph domains. (Implemented; concurrent PostgreSQL coverage committed, CI verification pending.)
 8. Replace direct wall-clock reads with injected Clock and captured operation time. (Implemented; controllable-clock PostgreSQL test committed, CI verification pending.)
 9. Add the measured action lookup index, based on the final Auth query shape.
-10. Add trusted actor context and authorization before exposing grant mutation.
+10. Add trusted actor context and authorization before exposing grant mutation. The generic unauthenticated relation controller is removed; external mutation must be exposed only through Gate/Auth.
 11. Migrate transitional role data only after relation and audit semantics are proven.
 12. Implement Auth evaluator and App Manifest request/approval lifecycle against this contract.
 
