@@ -177,8 +177,14 @@ class PluginRuntimeCoordinatorPostgresTest {
             "SELECT status FROM fw_node WHERE id=?", String.class, nodeIds.get(0)))
             .isEqualTo("ACTIVE");
 
+        PluginContextFactory restartedContextFactory = new PluginContextFactory() {
+            @Override
+            public PluginContext create(String pluginId, PluginManifest manifest) {
+                return context();
+            }
+        };
         var restarted = coordinator.recoverActiveInstallations(
-            pipeline, "0.1.0-SNAPSHOT", (ignored, manifest) -> context());
+            pipeline, "0.1.0-SNAPSHOT", restartedContextFactory);
         assertThat(restarted.failures()).isEmpty();
         assertThat(restarted.recovered()).hasSize(1);
         assertThat(gate.find(ACTION)).isNotNull();
