@@ -36,7 +36,7 @@ Use `fw_node_relation` for relationships whose endpoints are Nodes, including:
 
 The exact relation type names and metadata schemas must be registered and validated as relation rules; the examples above describe semantics, not permission to hardcode arbitrary relation strings.
 
-The shared relation model provides relation identity, source/target Node IDs, declaring/granting Node reference, status, validity window, revision, and timestamps. Queries must be indexed by source, target, status, and relation type so Auth can efficiently find a HUMAN's roles, a role's grants, and an App's approved capabilities.
+The current relation table provides relation identity, source/target Node IDs, declaring Node reference, status, validity window, revision, and timestamps, with source/target/status/type indexes. It does not yet provide a general relation-attributes field. A forward migration must add a schema-validated attributes object (including the exact action identifier for action-level relations) and an appropriate action lookup index; do not overload the existing uniqueness_key JSON solely to carry business metadata. Queries must use the existing directional indexes plus the new action index so Auth can efficiently find a HUMAN's roles, a role's grants, and an App's approved capabilities.
 
 Do not create a second membership/grant relationship subsystem. Do not force non-Node data into Node relations: credential secrets, tokens, and sessions retain their dedicated security tables.
 
@@ -79,7 +79,7 @@ Before writing that migration, specify the relation metadata schema, relation ty
 ## Implementation order
 
 1. Audit relation rules and generic relation service constraints against the authorization relationship requirements.
-2. Define and version relation metadata for membership, exact-action grants, App requests, and App approvals.
+2. Define and version relation rules and the relation attributes schema; add a forward migration for validated attributes and action lookup indexing.
 3. Define the App Manifest schema and registration/review lifecycle.
 4. Implement forward-only V13-to-relation migration with PostgreSQL integration tests.
 5. Replace transitional AuthRoleService persistence with relation-backed services; establish trusted authenticated actor context and enforce administrative authorization.
