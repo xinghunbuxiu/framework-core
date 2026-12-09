@@ -51,6 +51,7 @@ class NodeCrudPostgresTest {
     @Autowired NodeService service;
     @Autowired NodeAttrService nodeAttrService;
     @Autowired NodeRelationService nodeRelationService;
+    @Autowired NodeRelationExpiryScheduler relationExpiryScheduler;
     @Autowired NodeTypeService nodeTypeService;
     @Autowired PlatformBootstrap platformBootstrap;
     @Autowired com.fasterxml.jackson.databind.ObjectMapper objectMapper;
@@ -623,6 +624,8 @@ class NodeCrudPostgresTest {
 
         clock.set(validUntil.toInstant());
         assertThat(nodeRelationService.get(relation.id()).effective()).isFalse();
+        relationExpiryScheduler.expireDueRelations();
+        assertThat(nodeRelationService.get(relation.id()).status()).isEqualTo("EXPIRED");
     }
 
     @Test
