@@ -45,17 +45,17 @@ public class PlatformBootstrap implements ApplicationRunner {
             """, PLATFORM_NODE_ID, PLATFORM_TYPE_ID, PLATFORM_NODE_ID);
 
         insertSystemType(APP_TYPE_ID, "APP", "Application", """
-            {"outgoing":[{"type":"SYS.APP_SERVICE_IDENTITY",
+            {"schemaVersion":1,"outgoing":[{"type":"SYS.APP_SERVICE_IDENTITY",
               "targetTypes":["SYS/SERVICE_IDENTITY"],"cardinality":"ONE_TO_ONE",
-              "uniqueness":"GLOBAL","allowSelf":false}]}
+              "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
             """, "Framework-managed application identity type");
 
         insertSystemType(APP_INSTANCE_TYPE_ID, "APP_INSTANCE", "Application Instance", """
-            {"outgoing":[
+            {"schemaVersion":1,"outgoing":[
               {"type":"SYS.INSTANCE_OF_APP","targetTypes":["SYS/APP"],
-               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false},
+               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false},
               {"type":"SYS.INSTANCE_USES_IDENTITY","targetTypes":["SYS/SERVICE_IDENTITY"],
-               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false}
+               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false}
             ]}
             """, "Framework-managed application instance type");
 
