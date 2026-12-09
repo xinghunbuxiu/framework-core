@@ -23,22 +23,22 @@ public class NodeRelationRepository {
         this.objectMapper = objectMapper;
     }
 
-    public int expireDue() {
+    public int expireDue(OffsetDateTime now) {
         return dsl.execute("""
             UPDATE fw_node_relation
-            SET status='EXPIRED',revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            SET status='EXPIRED',revision=revision+1,updated_at=?
             WHERE status IN ('ACTIVE','SUSPENDED')
-              AND valid_until IS NOT NULL AND valid_until <= CURRENT_TIMESTAMP
-            """);
+              AND valid_until IS NOT NULL AND valid_until <= ?
+            """, now, now);
     }
 
-    public int expireIfDue(UUID relationId) {
+    public int expireIfDue(UUID relationId, OffsetDateTime now) {
         return dsl.execute("""
             UPDATE fw_node_relation
-            SET status='EXPIRED',revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            SET status='EXPIRED',revision=revision+1,updated_at=?
             WHERE id=? AND status IN ('ACTIVE','SUSPENDED')
-              AND valid_until IS NOT NULL AND valid_until <= CURRENT_TIMESTAMP
-            """, relationId);
+              AND valid_until IS NOT NULL AND valid_until <= ?
+            """, now, relationId, now);
     }
 
     public void insert(UUID id, UUID sourceNodeTypeId, NodeRelationDtos.CreateRequest request,
@@ -73,7 +73,7 @@ public class NodeRelationRepository {
             """, id).stream().findFirst().map(this::map);
     }
 
-    public List<ExistingRelation> findLiveBySourceNodeType(UUID sourceNodeTypeId) {
+    public List<ExistingRelation> findLiveBySourceNodeType(UUID sourceNodeTypeId, OffsetDateTime now) {
         return dsl.fetch("""
             SELECT r.id,r.source_node_id,r.relation_type,r.target_node_id,r.declared_by_node_id,
                    r.status,(target_type.namespace || '/' || target_type.code) AS target_type_identity,
@@ -82,9 +82,9 @@ public class NodeRelationRepository {
             LEFT JOIN fw_node target_node ON target_node.id=r.target_node_id
             LEFT JOIN fw_node_type target_type ON target_type.id=target_node.type_id
             WHERE r.source_node_type_id=? AND r.status IN ('ACTIVE','SUSPENDED')
-              AND (r.valid_until IS NULL OR r.valid_until > CURRENT_TIMESTAMP)
+              AND (r.valid_until IS NULL OR r.valid_until > ?)
             ORDER BY r.relation_type,r.id
-            """, sourceNodeTypeId).map(row -> new ExistingRelation(
+            """, sourceNodeTypeId, now).map(row -> new ExistingRelation(
                 row.get("id", UUID.class),
                 row.get("source_node_id", UUID.class),
                 row.get("relation_type", String.class),
@@ -95,7 +95,8 @@ public class NodeRelationRepository {
                 json(row.get("attributes"))));
     }
 
-    public boolean hasCardinalityViolation(UUID sourceNodeTypeId, String relationType, String cardinality) {
+    public boolean hasCardinalityViolation(UUID sourceNodeTypeId, String relationType, String cardinality,
+                                           OffsetDateTime now) {
         String endpointGrouping = switch (cardinality) {
             case "ONE_TO_ONE" -> null;
             case "ONE_TO_MANY" -> "target_node_id";
@@ -105,26 +106,28 @@ public class NodeRelationRepository {
         };
         if ("MANY_TO_MANY".equals(cardinality)) return false;
         if ("ONE_TO_ONE".equals(cardinality)) {
-            return hasGroupedDuplicate(sourceNodeTypeId, relationType, "source_node_id")
-                || hasGroupedDuplicate(sourceNodeTypeId, relationType, "target_node_id");
+            return hasGroupedDuplicate(sourceNodeTypeId, relationType, "source_node_id", now)
+                || hasGroupedDuplicate(sourceNodeTypeId, relationType, "target_node_id", now);
         }
-        return hasGroupedDuplicate(sourceNodeTypeId, relationType, endpointGrouping);
+        return hasGroupedDuplicate(sourceNodeTypeId, relationType, endpointGrouping, now);
     }
 
-    private boolean hasGroupedDuplicate(UUID sourceNodeTypeId, String relationType, String groupColumn) {
+    private boolean hasGroupedDuplicate(UUID sourceNodeTypeId, String relationType, String groupColumn,
+                                        OffsetDateTime now) {
         String sql = """
             SELECT 1 FROM fw_node_relation
             WHERE source_node_type_id=? AND relation_type=?
               AND status IN ('ACTIVE','SUSPENDED')
-              AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP)
+              AND (valid_until IS NULL OR valid_until > ?)
             GROUP BY """ + groupColumn + """
             HAVING COUNT(*) > 1
             LIMIT 1
             """;
-        return !dsl.fetch(sql, sourceNodeTypeId, relationType).isEmpty();
+        return !dsl.fetch(sql, sourceNodeTypeId, relationType, now).isEmpty();
     }
 
-    public int rewriteUniquenessKeys(UUID sourceNodeTypeId, String relationType, String mode) {
+    public int rewriteUniquenessKeys(UUID sourceNodeTypeId, String relationType, String mode,
+                                    OffsetDateTime now) {
         return dsl.execute("""
             UPDATE fw_node_relation r
             SET uniqueness_key =
@@ -142,11 +145,12 @@ public class NodeRelationRepository {
                     ELSE '{}'::jsonb END
             WHERE r.source_node_type_id=? AND r.relation_type=?
               AND r.status IN ('ACTIVE','SUSPENDED')
-              AND (r.valid_until IS NULL OR r.valid_until > CURRENT_TIMESTAMP)
-            """, mode, mode, mode, sourceNodeTypeId, relationType);
+              AND (r.valid_until IS NULL OR r.valid_until > ?)
+            """, mode, mode, mode, sourceNodeTypeId, relationType, now);
     }
 
-    public boolean hasUniquenessViolation(UUID sourceNodeTypeId, String relationType, String mode) {
+    public boolean hasUniquenessViolation(UUID sourceNodeTypeId, String relationType, String mode,
+                                         OffsetDateTime now) {
         String groupColumns = switch (mode) {
             case "GLOBAL" -> "source_node_id,target_node_id";
             case "PER_SOURCE" -> "source_node_id";
@@ -157,22 +161,22 @@ public class NodeRelationRepository {
             SELECT 1 FROM fw_node_relation
             WHERE source_node_type_id=? AND relation_type=?
               AND status IN ('ACTIVE','SUSPENDED')
-              AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP)
+              AND (valid_until IS NULL OR valid_until > ?)
             GROUP BY """ + groupColumns + """
             HAVING COUNT(*) > 1
             LIMIT 1
             """;
-        return !dsl.fetch(sql, sourceNodeTypeId, relationType).isEmpty();
+        return !dsl.fetch(sql, sourceNodeTypeId, relationType, now).isEmpty();
     }
 
-    public boolean hasCycle(UUID sourceNodeTypeId, String relationType) {
+    public boolean hasCycle(UUID sourceNodeTypeId, String relationType, OffsetDateTime now) {
         return !dsl.fetch("""
             WITH RECURSIVE edges(source_id,target_id) AS (
                 SELECT source_node_id,target_node_id
                 FROM fw_node_relation
                 WHERE source_node_type_id=? AND relation_type=?
                   AND status IN ('ACTIVE','SUSPENDED')
-                  AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP)
+                  AND (valid_until IS NULL OR valid_until > ?)
             ),
             reach(start_id,node_id) AS (
                 SELECT source_id,target_id FROM edges
@@ -182,7 +186,7 @@ public class NodeRelationRepository {
                 JOIN edges ON edges.source_id=reach.node_id
             )
             SELECT 1 FROM reach WHERE start_id=node_id LIMIT 1
-            """, sourceNodeTypeId, relationType).isEmpty();
+            """, sourceNodeTypeId, relationType, now).isEmpty();
     }
 
     public record ExistingRelation(UUID id, UUID sourceNodeId, String relationType,
@@ -194,16 +198,17 @@ public class NodeRelationRepository {
             dsl.fetch("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", lockKey));
     }
 
-    public boolean hasLiveKey(String key, UUID excludingId) {
+    public boolean hasLiveKey(String key, UUID excludingId, OffsetDateTime now) {
         return !dsl.fetch("""
             SELECT id FROM fw_node_relation
             WHERE uniqueness_key=?::jsonb AND status IN ('ACTIVE','SUSPENDED')
+              AND (valid_until IS NULL OR valid_until > ?)
               AND (?::uuid IS NULL OR id<>?)
-            """, key, excludingId, excludingId).isEmpty();
+            """, key, now, excludingId, excludingId).isEmpty();
     }
 
     public boolean hasCardinalityConflict(UUID sourceNodeTypeId, String relationType, UUID sourceId,
-                                          UUID targetId, String cardinality, UUID excludingId) {
+                                          UUID targetId, String cardinality, UUID excludingId, OffsetDateTime now) {
         String endpointConstraint = switch (cardinality) {
             case "ONE_TO_ONE" -> "(source_node_id=? OR target_node_id=?)";
             case "ONE_TO_MANY" -> "target_node_id=?";
@@ -217,18 +222,19 @@ public class NodeRelationRepository {
         String sql = """
             SELECT id FROM fw_node_relation
             WHERE source_node_type_id=? AND relation_type=? AND status IN ('ACTIVE','SUSPENDED')
-              AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP)
+              AND (valid_until IS NULL OR valid_until > ?)
               AND """ + endpointConstraint + """
               AND (?::uuid IS NULL OR id<>?)
             """;
         if ("ONE_TO_ONE".equals(cardinality))
-            return !dsl.fetch(sql, sourceNodeTypeId, relationType, sourceId, targetId,
+            return !dsl.fetch(sql, sourceNodeTypeId, relationType, now, sourceId, targetId,
                 excludingId, excludingId).isEmpty();
-        return !dsl.fetch(sql, sourceNodeTypeId, relationType, endpointId,
+        return !dsl.fetch(sql, sourceNodeTypeId, relationType, now, endpointId,
             excludingId, excludingId).isEmpty();
     }
 
-    public boolean createsCycle(UUID sourceNodeTypeId, UUID sourceId, UUID targetId, String relationType) {
+    public boolean createsCycle(UUID sourceNodeTypeId, UUID sourceId, UUID targetId, String relationType,
+                                OffsetDateTime now) {
         return !dsl.fetch("""
             WITH RECURSIVE reachable(node_id) AS (
                 SELECT ?::uuid
@@ -237,11 +243,11 @@ public class NodeRelationRepository {
                 FROM fw_node_relation r
                 JOIN reachable p ON r.source_node_id=p.node_id
                 WHERE r.source_node_type_id=? AND r.relation_type=? AND r.status='ACTIVE'
-                  AND r.valid_from <= CURRENT_TIMESTAMP
-                  AND (r.valid_until IS NULL OR r.valid_until > CURRENT_TIMESTAMP)
+                  AND r.valid_from <= ?
+                  AND (r.valid_until IS NULL OR r.valid_until > ?)
             )
             SELECT node_id FROM reachable WHERE node_id=?
-            """, targetId, sourceNodeTypeId, relationType, sourceId).isEmpty();
+            """, targetId, sourceNodeTypeId, relationType, now, now, sourceId).isEmpty();
     }
 
     public int updateValidity(UUID id, OffsetDateTime validUntil, long expectedRevision) {
