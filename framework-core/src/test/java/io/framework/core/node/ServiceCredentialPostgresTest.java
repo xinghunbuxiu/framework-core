@@ -71,13 +71,13 @@ class ServiceCredentialPostgresTest {
 
         relations.createSystem(new NodeRelationDtos.CreateRequest(
             appId, "SYS.APP_SERVICE_IDENTITY", identityId,
-            PlatformBootstrap.PLATFORM_NODE_ID, null, null));
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, objectMapper.createObjectNode()));
         relations.createSystem(new NodeRelationDtos.CreateRequest(
             instanceId, "SYS.INSTANCE_OF_APP", appId,
-            PlatformBootstrap.PLATFORM_NODE_ID, null, null));
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, objectMapper.createObjectNode()));
         relations.createSystem(new NodeRelationDtos.CreateRequest(
             instanceId, "SYS.INSTANCE_USES_IDENTITY", identityId,
-            PlatformBootstrap.PLATFORM_NODE_ID, null, null));
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, objectMapper.createObjectNode()));
     }
 
     @Test
