@@ -485,6 +485,40 @@ class NodeCrudPostgresTest {
     }
 
     @Test
+    void nodeTypeUniquenessModeChangeRebuildsPersistedIdentityKeys() throws Exception {
+        var initialRules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            """);
+        var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "RULE_UPDATE_KEY_REWRITE", "Rule update key rewrite", rootId,
+            null, initialRules, null, null, null));
+        UUID source = createActiveNode(sourceType.id(), "Uniqueness source");
+        UUID firstTarget = createActiveNode(typeId, "First target");
+        UUID secondTarget = createActiveNode(typeId, "Second target");
+        var relation = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            source, "LINKS", firstTarget, rootId, null, null, objectMapper.createObjectNode()));
+
+        var current = nodeTypeService.get(sourceType.id());
+        var updatedRules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false}]}
+            """);
+        var update = new NodeTypeDtos.UpdateRequest(current.name(), current.attributesSchema(),
+            updatedRules, current.lifecycleRules(), current.parentRules(),
+            current.description(), current.revision());
+
+        nodeTypeService.update(sourceType.id(), update);
+        assertThat(jdbc.queryForObject(
+            "SELECT uniqueness_key->>'mode' FROM fw_node_relation WHERE id=?",
+            String.class, relation.id())).isEqualTo("PER_SOURCE");
+
+        assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            source, "LINKS", secondTarget, rootId, null, null, objectMapper.createObjectNode())))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
     void nodeTypeRuleUpdateCannotIntroduceAcyclicPolicyOverExistingCycle() throws Exception {
         var initialRules = objectMapper.readTree("""
             {"schemaVersion":1,"outgoing":[{"type":"DEPENDS_ON","targetTypes":[],
