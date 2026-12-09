@@ -52,6 +52,11 @@ public class NodeRelationRepository {
             request.declaredByNodeId(), key, attributes, validFrom, request.validUntil());
     }
 
+    public Optional<UUID> findSourceNodeTypeId(UUID relationId) {
+        return dsl.fetch("SELECT source_node_type_id FROM fw_node_relation WHERE id=?", relationId)
+            .stream().findFirst().map(row -> row.get("source_node_type_id", UUID.class));
+    }
+
     public Optional<NodeRelationDtos.RelationView> find(UUID id) {
         return dsl.fetch("""
             SELECT id,source_node_id,relation_type,target_node_id,declared_by_node_id,status,
