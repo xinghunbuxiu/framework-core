@@ -108,7 +108,7 @@ Preserve the existing directed relation foundation and its lifecycle/revision/in
 - relation time checks use direct system time instead of injected Clock;
 - general declarer ownership/authority semantics are not enforced.
 
-Required next work: define versioned relation attributes and rules, ownership/actor semantics, database-level concurrency strategy, and PostgreSQL concurrency tests before adding a forward-only migration. V3 must remain immutable.
+Required next work: add typed relation attributes and scope validation, transaction-scoped invariant locks, trusted actor/declarer authorization, injected Clock, and PostgreSQL concurrency tests before using the relation layer for authorization. V3 must remain immutable; all schema evolution is forward-only.
 
 
 ## Relation contract design checkpoint
