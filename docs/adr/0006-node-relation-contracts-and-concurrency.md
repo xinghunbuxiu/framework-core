@@ -18,7 +18,7 @@ A relation is an edge, not a Node. Keep relation instances in `fw_node_relation`
 
 Do not introduce a Node per relation, a second membership/permission table, a global hardcoded Java enum of business relation names, or a separate relation-type registry duplicating NodeType ownership. A future shared catalog requires a concrete use case and a separate decision.
 
-A relation contract is identified by source NodeType identity plus its declared relation type. The relation type string alone is not a globally trusted permission identifier. Authorization action identity is the target Node ID plus the target Node's stable action ID.
+A relation contract is identified by source NodeType identity plus its declared relation type. The current relation row stores only the relation type string, while cardinality and uniqueness queries filter by that string alone; therefore the current implementation can incorrectly couple two different source NodeTypes that reuse the same relation type. The forward migration must persist an immutable `source_node_type_id` on each relation row (backfilled from its source Node) with a foreign key and indexes/queries scoped by `source_node_type_id + relation_type`. Node type identity is immutable for a Node, so this snapshot is stable and avoids repeated joins in hot authorization queries. The relation type string alone is not a globally trusted permission identifier. Authorization action identity is the target Node ID plus the target Node's stable action ID.
 
 ### 2. Versioned relation-rule contract
 
@@ -76,7 +76,7 @@ REQUEST is never interpreted as GRANT. Requested and approved scopes have separa
 
 The target action owns the meaning and validation rules of its scope. Auth compares invocation context against approved scope; it must not infer semantics from arbitrary JSON field names.
 
-Add a measured action lookup index only after query patterns are fixed. It must support target Node, relation type, action ID, and live status. Prefer a narrow expression/composite index over a broad GIN index when it serves the actual access path.
+Add measured indexes only after query patterns are fixed. Relation lookup/cardinality indexes must include `source_node_type_id + relation_type` where applicable. The action lookup index must support target Node, relation type, action ID, and live status. Prefer a narrow expression/composite index over a broad GIN index when it serves the actual access path.
 
 ### 4. Cardinality semantics are directional
 
@@ -94,10 +94,10 @@ These meanings must be consistent in service logic and PostgreSQL tests. For v1,
 A pre-check followed by insert is not concurrency control. Every mutation affecting uniqueness, cardinality, or reachability must run in a transaction, acquire all relevant transaction-scoped advisory locks in deterministic sorted order, re-read state after locking, validate, then write. Existing rows also use optimistic revision checks.
 
 Lock domains:
-- uniqueness: canonical uniqueness identity;
-- outgoing cardinality: source Node plus relation contract;
-- incoming cardinality: target Node plus relation contract;
-- acyclic graph: one graph-mutation lock per source NodeType/relation contract.
+- uniqueness: canonical uniqueness identity including source NodeType identity;
+- outgoing cardinality: source Node plus `source_node_type_id + relation_type`;
+- incoming cardinality: target Node plus `source_node_type_id + relation_type`;
+- acyclic graph: one graph-mutation lock per `source_node_type_id + relation_type`.
 
 The acyclic lock is intentionally coarse and serializes mutations to that graph. Replace it only with a proven graph-concurrency algorithm and tests. Deterministic lock ordering prevents avoidable deadlocks. Hash collisions may add contention but must never let mutations in the same invariant domain bypass each other. Database unique constraints remain the final guard for canonical uniqueness.
 
