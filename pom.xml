@@ -13,7 +13,6 @@
   <packaging>pom</packaging>
   <modules>
     <module>framework-api</module>
-    <module>framework-processor</module>
     <module>framework-core</module>
   </modules>
   <properties>
