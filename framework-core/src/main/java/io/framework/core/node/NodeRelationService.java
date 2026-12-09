@@ -94,6 +94,7 @@ public class NodeRelationService {
 
     @Transactional
     public NodeRelationDtos.RelationView update(UUID id, NodeRelationDtos.UpdateRequest request) {
+        relations.expireIfDue(id);
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         if (!"ACTIVE".equals(current.status()) && !"SUSPENDED".equals(current.status()))
@@ -106,6 +107,7 @@ public class NodeRelationService {
 
     @Transactional
     public NodeRelationDtos.RelationView suspend(UUID id, long expectedRevision) {
+        relations.expireIfDue(id);
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         if (!"ACTIVE".equals(current.status()))
@@ -117,6 +119,7 @@ public class NodeRelationService {
 
     @Transactional
     public NodeRelationDtos.RelationView activate(UUID id, long expectedRevision) {
+        relations.expireIfDue(id);
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         if (!"SUSPENDED".equals(current.status()))
@@ -143,6 +146,7 @@ public class NodeRelationService {
 
     @Transactional
     public void revoke(UUID id, long expectedRevision) {
+        relations.expireIfDue(id);
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         if (!"ACTIVE".equals(current.status()) && !"SUSPENDED".equals(current.status()))
