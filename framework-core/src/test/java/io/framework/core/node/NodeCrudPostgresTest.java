@@ -447,6 +447,38 @@ class NodeCrudPostgresTest {
     }
 
     @Test
+    void nodeTypeRuleUpdateCannotIntroduceUniquenessThatCollidesWithExistingRelations() throws Exception {
+        var initialRules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            """);
+        var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "RULE_UPDATE_UNIQUENESS_GUARD", "Rule update uniqueness guard", rootId,
+            null, initialRules, null, null, null));
+        UUID source = createActiveNode(sourceType.id(), "Uniqueness source");
+        UUID firstTarget = createActiveNode(typeId, "First target");
+        UUID secondTarget = createActiveNode(typeId, "Second target");
+        nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            source, "LINKS", firstTarget, rootId, null, null));
+        nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            source, "LINKS", secondTarget, rootId, null, null));
+
+        var current = nodeTypeService.get(sourceType.id());
+        var incompatibleRules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false}]}
+            """);
+        var update = new NodeTypeDtos.UpdateRequest(current.name(), current.attributesSchema(),
+            incompatibleRules, current.lifecycleRules(), current.parentRules(),
+            current.description(), current.revision());
+
+        assertThatThrownBy(() -> nodeTypeService.update(sourceType.id(), update))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("uniqueness rule would invalidate existing");
+        assertThat(nodeTypeService.get(sourceType.id()).revision()).isEqualTo(current.revision());
+    }
+
+    @Test
     void nodeTypeRuleUpdateCannotIntroduceAcyclicPolicyOverExistingCycle() throws Exception {
         var initialRules = objectMapper.readTree("""
             {"schemaVersion":1,"outgoing":[{"type":"DEPENDS_ON","targetTypes":[],
