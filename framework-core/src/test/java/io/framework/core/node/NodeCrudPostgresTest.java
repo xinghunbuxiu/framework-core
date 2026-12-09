@@ -378,6 +378,10 @@ class NodeCrudPostgresTest {
         assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
             source, "OWNS", secondTarget, rootId, null, null)))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        UUID secondSource = createActiveNode(sourceType.id(), "Second owner");
+        assertThatThrownBy(() -> nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            secondSource, "OWNS", firstTarget, rootId, null, null)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         assertThat(relation.status()).isEqualTo("ACTIVE");
     }
 
