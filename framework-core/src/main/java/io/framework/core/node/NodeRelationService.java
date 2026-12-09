@@ -18,13 +18,16 @@ public class NodeRelationService {
     private final NodeRepository nodes;
     private final NodeTypeRepository types;
     private final ObjectMapper objectMapper;
+    private final NodeSchemaValidator schemaValidator;
 
     public NodeRelationService(NodeRelationRepository relations, NodeRepository nodes,
-                               NodeTypeRepository types, ObjectMapper objectMapper) {
+                               NodeTypeRepository types, ObjectMapper objectMapper,
+                               NodeSchemaValidator schemaValidator) {
         this.relations = relations;
         this.nodes = nodes;
         this.types = types;
         this.objectMapper = objectMapper;
+        this.schemaValidator = schemaValidator;
     }
 
     @Transactional
@@ -55,6 +58,7 @@ public class NodeRelationService {
 
         RelationRule rule = findRule(sourceType.relationRules(), request.relationType());
         validateTargetType(rule, targetType);
+        validateAttributes(rule, request.attributes());
         if (request.sourceNodeId().equals(request.targetNodeId()) && !rule.allowSelf())
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Self relations are not allowed");
 
@@ -70,7 +74,7 @@ public class NodeRelationService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation would create a cycle");
 
         UUID id = UUID.randomUUID();
-        relations.insert(id, sourceType.id(), request, key, validFrom);
+        relations.insert(id, sourceType.id(), request, key, writeAttributes(request.attributes()), validFrom);
         return get(id);
     }
 
@@ -169,7 +173,7 @@ public class NodeRelationService {
             && activeNodeIds.contains(relation.targetNodeId());
         return new NodeRelationDtos.RelationView(relation.id(), relation.sourceNodeId(),
             relation.relationType(), relation.targetNodeId(), relation.declaredByNodeId(),
-            relation.status(), effective, relation.uniquenessKey(), relation.validFrom(),
+            relation.status(), effective, relation.uniquenessKey(), relation.attributes(), relation.validFrom(),
             relation.validUntil(), relation.revision(), relation.createdAt(), relation.updatedAt());
     }
 
@@ -235,7 +239,8 @@ public class NodeRelationService {
             if (!Set.of("GLOBAL","PER_DECLARER","PER_SOURCE").contains(uniqueness))
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Invalid relation uniqueness rule");
             return new RelationRule(targetTypes, cardinality, uniqueness,
-                item.path("allowSelf").asBoolean(false), item.path("acyclic").asBoolean(false));
+                item.path("allowSelf").asBoolean(false), item.path("acyclic").asBoolean(false),
+                item.get("attributesSchema"));
         }
         throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
             "Relation type is not allowed by source NodeType: " + relationType);
@@ -263,7 +268,25 @@ public class NodeRelationService {
         catch (Exception e) { throw new IllegalStateException("Cannot serialize relation uniqueness key", e); }
     }
 
+    private void validateAttributes(RelationRule rule, JsonNode attributes) {
+        if (attributes == null || !attributes.isObject())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Relation attributes must be a JSON object");
+        if (rule.attributesSchema() == null) {
+            if (!attributes.isEmpty())
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Relation rule does not declare attributesSchema; only empty attributes are allowed");
+            return;
+        }
+        schemaValidator.validate(rule.attributesSchema(), attributes);
+    }
+
+    private String writeAttributes(JsonNode attributes) {
+        try { return objectMapper.writeValueAsString(attributes); }
+        catch (Exception e) { throw new IllegalArgumentException("Cannot serialize relation attributes", e); }
+    }
+
     private record RelationRule(Set<String> targetTypes, String cardinality,
-                                String uniqueness, boolean allowSelf, boolean acyclic) {}
+                                String uniqueness, boolean allowSelf, boolean acyclic,
+                                JsonNode attributesSchema) {}
     private record NodePair(NodeDtos.NodeView source, NodeDtos.NodeView target) {}
 }
