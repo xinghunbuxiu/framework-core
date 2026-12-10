@@ -28,6 +28,7 @@ class NodeRelationDeclarerPolicyMigrationPostgresTest {
     @BeforeEach
     void setUp() throws Exception {
         try (Connection connection = connection(); var statement = connection.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS fw_node_relation");
             statement.execute("DROP TABLE IF EXISTS fw_node_type");
             statement.execute("""
                 CREATE TABLE fw_node_type (
@@ -35,6 +36,15 @@ class NodeRelationDeclarerPolicyMigrationPostgresTest {
                     relation_rules JSONB NOT NULL,
                     revision BIGINT NOT NULL DEFAULT 1,
                     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+                """);
+            statement.execute("""
+                CREATE TABLE fw_node_relation (
+                    id UUID PRIMARY KEY,
+                    source_node_type_id UUID NOT NULL,
+                    declared_by_node_id UUID NOT NULL,
+                    status VARCHAR(16) NOT NULL,
+                    valid_until TIMESTAMPTZ
                 )
                 """);
         }
@@ -64,6 +74,32 @@ class NodeRelationDeclarerPolicyMigrationPostgresTest {
             .contains("\"type\": \"MEMBER_OF\"")
             .contains("\"attributesSchema\"");
         assertThat(readRevision(typeId)).isEqualTo(2);
+    }
+
+    @Test
+    void rejectsLiveLegacyRelationWithNonPlatformDeclarer() throws Exception {
+        UUID typeId = UUID.randomUUID();
+        insert(typeId, """
+            {"schemaVersion":1,"outgoing":[
+              {"type":"OWNS","targetTypes":[],"cardinality":"MANY_TO_MANY",
+               "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}
+            ]}
+            """);
+        try (Connection connection = connection();
+             var statement = connection.prepareStatement("""
+                 INSERT INTO fw_node_relation(id,source_node_type_id,declared_by_node_id,status)
+                 VALUES (?,?,?,'ACTIVE')
+                 """)) {
+            statement.setObject(1, UUID.randomUUID());
+            statement.setObject(2, typeId);
+            statement.setObject(3, UUID.randomUUID());
+            statement.executeUpdate();
+        }
+
+        assertThatThrownBy(this::executeMigration)
+            .isInstanceOf(SQLException.class)
+            .hasMessageContaining("live legacy relations are not platform-declared");
+        assertThat(readRules(typeId)).contains("\"schemaVersion\": 1");
     }
 
     @Test
