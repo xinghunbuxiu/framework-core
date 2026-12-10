@@ -1,6 +1,7 @@
 package io.framework.core.auth;
 
 import io.framework.api.security.AuthenticatedContext;
+import io.framework.api.node.NodeManifest;
 import io.framework.core.gate.GateRegistry;
 import io.framework.core.node.NodeDtos;
 import io.framework.core.node.NodeService;
@@ -81,17 +82,17 @@ public class AuthRoleService {
         requireActiveRole(roleNodeId);
         if (action == null || !ACTION_PATTERN.matcher(action).matches())
             throw new IllegalArgumentException("Invalid action identifier");
-        if (gate.find(action) == null)
+        GateRegistry.RegisteredEntry entry = gate.find(action);
+        if (entry == null)
             throw new IllegalArgumentException("Action is not registered in Gate: " + action);
+        if (entry.declaration().humanAuthentication() != NodeManifest.Requirement.REQUIRED
+            || entry.declaration().authorization() != NodeManifest.Requirement.REQUIRED)
+            throw new IllegalArgumentException(
+                "Role grants are valid only for actions requiring HUMAN authentication and Framework authorization");
         validateExpiry(validUntil);
-        UUID id = UUID.randomUUID();
-        int inserted = jdbc.update("""
-            INSERT INTO fw_auth_role_permission
-              (id,role_node_id,action,status,valid_until,granted_by_human_identity_node_id)
-            VALUES (?,?,?,'ACTIVE',?,?)
-            """, id, roleNodeId, action, validUntil, actorHumanNodeId);
-        if (inserted != 1) throw new IllegalStateException("Could not create role permission");
-        return permission(id);
+        NodeRelationDtos.RelationView relation = membershipRelations.createActionGrant(
+            roleNodeId, entry.nodeId(), action, actorHumanNodeId, validUntil);
+        return permission(relation.id());
     }
 
     @Transactional
@@ -112,13 +113,13 @@ public class AuthRoleService {
     public Permission revokeAction(UUID permissionId, long expectedRevision,
                                    AuthenticatedContext actorContext) {
         UUID actorHumanNodeId = requireHumanActor(actorContext);
-        int changed = jdbc.update("""
-            UPDATE fw_auth_role_permission
-            SET status='REVOKED', revoked_at=CURRENT_TIMESTAMP,
-                revision=revision+1, updated_at=CURRENT_TIMESTAMP
-            WHERE id=? AND revision=? AND status='ACTIVE'
-            """, permissionId, expectedRevision);
-        if (changed != 1) throw new AuthRoleConflictException("Role permission state or revision conflict");
+        try {
+            membershipRelations.revokeActionGrant(permissionId, expectedRevision, actorHumanNodeId);
+        } catch (org.springframework.web.server.ResponseStatusException exception) {
+            if (exception.getStatusCode().value() == 409)
+                throw new AuthRoleConflictException("Role action grant state or revision conflict");
+            throw exception;
+        }
         return permission(permissionId);
     }
 
@@ -146,20 +147,24 @@ public class AuthRoleService {
 
     @Transactional(readOnly = true)
     public Permission permission(UUID id) {
-        return jdbc.query("""
-            SELECT id,role_node_id,action,status,revision,valid_from,valid_until,
-                   granted_by_human_identity_node_id,revoked_at
-            FROM fw_auth_role_permission WHERE id=?
-            """, rs -> {
-                if (!rs.next()) throw new IllegalArgumentException("Role permission not found: " + id);
-                return new Permission(rs.getObject("id", UUID.class),
-                    rs.getObject("role_node_id", UUID.class), rs.getString("action"),
-                    rs.getString("status"), rs.getLong("revision"),
-                    rs.getObject("valid_from", OffsetDateTime.class),
-                    rs.getObject("valid_until", OffsetDateTime.class),
-                    rs.getObject("granted_by_human_identity_node_id", UUID.class),
-                    rs.getObject("revoked_at", OffsetDateTime.class));
-            }, id);
+        try {
+            NodeRelationDtos.RelationView relation = membershipRelations.findActionGrant(id);
+            return new Permission(
+                relation.id(),
+                relation.sourceNodeId(),
+                relation.attributes().path("actionId").asText(),
+                relation.status(),
+                relation.revision(),
+                relation.validFrom(),
+                relation.validUntil(),
+                membershipRelations.findActionGrantor(id),
+                membershipRelations.findActionGrantTerminalAt(id)
+            );
+        } catch (org.springframework.web.server.ResponseStatusException exception) {
+            if (exception.getStatusCode().value() == 404)
+                throw new IllegalArgumentException("Role permission not found: " + id, exception);
+            throw exception;
+        }
     }
 
     private UUID requireHumanActor(AuthenticatedContext context) {
