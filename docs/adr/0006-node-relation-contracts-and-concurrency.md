@@ -63,7 +63,7 @@ The relation-rule schema is versioned independently from the Node's ordinary att
 V16 adds `attributes JSONB NOT NULL` through a forward-only migration; V3 is immutable. Existing rows are backfilled to `{}` during migration, and the database default is then removed so all new writes provide attributes explicitly. V18 persists the `allowSelf` decision on each relation row and replaces V3's unconditional self-edge check with a policy-aware database constraint.
 
 - `uniqueness_key` is only the canonical identity for duplicate prevention.
-- `attributes` stores validated business metadata.
+- `attributes` stores validated business metadata. A textual `actionId` in validated relation attributes is also part of canonical relation identity and its advisory uniqueness lock; this permits multiple action grants from one source Node to one target Node while preventing duplicate grants for the same action. V26 backfills this identity and aborts if existing live relations would collide. Relation-rule uniqueness revalidation and key rewrites preserve the same action dimension.
 - The source NodeType relation contract owns the attributes schema; it is not copied into every relation row.
 - DTOs expose attributes as a required JSON object validated on creation. Relation attributes are immutable after creation in v1; the update API does not expose an attributes mutation path.
 - If a relation rule omits `attributesSchema`, only an empty object is allowed. Arbitrary unvalidated metadata is never accepted.
