@@ -143,8 +143,4 @@ public class FrameworkActionAuthorization {
         return Boolean.TRUE.equals(allowed);
     }
 
-    private ResponseStatusException forbidden() {
-        return new ResponseStatusException(HttpStatus.FORBIDDEN,
-            "The authenticated principal has no active Framework grant for this action");
-    }
 }
