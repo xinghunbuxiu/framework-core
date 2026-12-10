@@ -65,10 +65,11 @@ public class AppAuthorizationService {
         if (entry == null || !entry.nodeId().equals(request.targetNodeId()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Requested action is not currently registered by the target Node");
-        if (entry.declaration().clientAuthentication() != NodeManifest.Requirement.REQUIRED
+        if (entry.declaration().exposure() != NodeManifest.Exposure.EXTERNAL
+            || entry.declaration().clientAuthentication() != NodeManifest.Requirement.REQUIRED
             || entry.declaration().authorization() != NodeManifest.Requirement.REQUIRED)
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
-                "App grants are valid only for actions requiring client authentication and Framework authorization");
+                "App grants are valid only for externally exposed actions requiring client authentication and Framework authorization");
 
         OffsetDateTime reviewedAt = OffsetDateTime.now(clock);
         UUID grantRelationId = null;
