@@ -127,7 +127,7 @@ The actor/declarer mapping for the currently supported single-principal invocati
 
 The current Auth invocation implementation rejects combined HUMAN+SERVICE authentication, so the mapping above is intentionally single-principal. If combined authentication is introduced later, it requires a new explicit principal model and must not be inferred by merging fields.
 
-Record the actual actor, declarer, operation, and decision provenance in an append-only Framework audit/event facility. The relation row's `declared_by_node_id` records declarer only; it is not the authenticated actor and is not proof of permission. Do not put a HUMAN actor in relation endpoint columns or trust caller-supplied actor/declarer IDs as authentication. Public mutation endpoints must not be exposed for ordinary callers before actor derivation, source ownership checks, audit recording, and Auth authorization all exist.
+V19 adds `fw_node_relation_audit_event` with actor kind/Node, declarer Node, relation reference, operation, ALLOW/DENY decision, structured decision context, and occurrence time. `NodeRelationAuditRepository` exposes insert only; successful create, validity update, suspend, activate, revoke, and expiry transitions append an ALLOW event in the same transaction as the mutation, so an audit write failure rolls back the mutation. External create events retain the authenticated SERVICE identity or HUMAN as actor and the derived App/HUMAN as declarer; internal platform operations are marked FRAMEWORK. The current application API is append-only, not tamper-proof against a database owner; no trigger-based enforcement is introduced. Denied-attempt recording in an independent transaction and external actor-aware transition APIs remain outstanding. The relation row's `declared_by_node_id` records declarer only; it is not the authenticated actor and is not proof of permission. Do not put a HUMAN actor in relation endpoint columns or trust caller-supplied actor/declarer IDs as authentication. Public mutation endpoints must not be exposed for ordinary callers before actor derivation, source ownership checks, audit recording, and Auth authorization all exist.
 
 ### 8. Time and effective state
 
@@ -160,7 +160,7 @@ PostgreSQL integration tests must cover:
 12. suspended, revoked, and expired effectiveness;
 13. validity boundaries using injected Clock;
 14. HUMAN self-declaration, SERVICE-to-App declarer derivation, unauthorized source ownership, platform-managed grant authorization, and trusted system mutation;
-15. append-only audit provenance for actor, declarer, mutation, and authorization decision;
+15. audit provenance for actor, declarer, mutation, and authorization decision, including failed attempts;
 15. optimistic revision conflicts and deadlock-safe lock ordering.
 
 Concurrency tests must run against PostgreSQL, not only unit mocks.
@@ -176,7 +176,7 @@ Concurrency tests must run against PostgreSQL, not only unit mocks.
 7. Implement deterministic transaction-scoped advisory locks for relation creation/reactivation across uniqueness, outgoing/incoming cardinality and acyclic graph domains. (Implemented; concurrent PostgreSQL coverage committed, CI verification pending.)
 8. Replace direct wall-clock reads with injected Clock and captured operation time. (Implemented; controllable-clock PostgreSQL test committed, CI verification pending.)
 9. Add the measured action lookup index, based on the final Auth query shape.
-10. Add trusted actor derivation from AuthenticatedContext, source/declarer ownership checks, and append-only audit provenance. The generic unauthenticated relation controller is removed; external mutation must be exposed only through Gate/Auth.
+10. Add trusted actor derivation from AuthenticatedContext, source/declarer ownership checks, and audit provenance. V19 audit ledger and insert-only repository are implemented; successful relation mutations append audit events transactionally. The generic unauthenticated relation controller is removed; external mutation must be exposed only through Gate/Auth. Denied-attempt recording and external actor-aware transition APIs remain.
 11. Add the separate platform-authorized mutation path for privileged relations such as AUTH_ROLE grants; it must check platform authorization, not merely trust an internal caller-supplied Node ID.
 12. Migrate transitional role data only after relation and audit semantics are proven.
 13. Implement Auth evaluator and App Manifest request/approval lifecycle against this contract.
