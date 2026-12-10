@@ -1,0 +1,136 @@
+package io.framework.core.auth;
+
+import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.node.PlatformBootstrap;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+/**
+ * Evaluates exact Framework action grants for each authenticated principal.
+ * Business-resource ownership and tenant/store policies remain with the target Node.
+ */
+@Service
+public class FrameworkActionAuthorization {
+    private final JdbcTemplate jdbc;
+    private final Clock clock;
+
+    public FrameworkActionAuthorization(JdbcTemplate jdbc, Clock clock) {
+        this.jdbc = jdbc;
+        this.clock = clock;
+    }
+
+    public void authorize(UUID targetNodeId, String action, AuthenticatedContext context,
+                          boolean serviceRequired, boolean humanRequired) {
+        if (context == null || (!serviceRequired && !humanRequired)) {
+            throw forbidden();
+        }
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        if (humanRequired && !hasHumanGrant(context.humanNodeId(), targetNodeId, action, now)) {
+            throw forbidden();
+        }
+        if (serviceRequired && !hasAppGrant(context, targetNodeId, action, now)) {
+            throw forbidden();
+        }
+    }
+
+    private boolean hasHumanGrant(UUID humanNodeId, UUID targetNodeId, String action, OffsetDateTime now) {
+        if (humanNodeId == null) return false;
+        Boolean allowed = jdbc.queryForObject("""
+            SELECT EXISTS (
+                SELECT 1
+                FROM fw_node human
+                JOIN fw_node_relation membership
+                  ON membership.source_node_id=human.id
+                 AND membership.source_node_type_id=?
+                 AND membership.relation_type='AUTH.MEMBER_OF'
+                 AND membership.declared_by_node_id=?
+                 AND membership.status='ACTIVE'
+                 AND (membership.valid_from IS NULL OR membership.valid_from<=?)
+                 AND (membership.valid_until IS NULL OR membership.valid_until>?)
+                JOIN fw_node role
+                  ON role.id=membership.target_node_id
+                 AND role.type_id=?
+                 AND role.status='ACTIVE'
+                JOIN fw_node_relation grant_relation
+                  ON grant_relation.source_node_id=role.id
+                 AND grant_relation.source_node_type_id=?
+                 AND grant_relation.relation_type='AUTH.GRANTS_ACTION'
+                 AND grant_relation.target_node_id=?
+                 AND grant_relation.declared_by_node_id=?
+                 AND grant_relation.status='ACTIVE'
+                 AND grant_relation.attributes->>'actionId'=?
+                 AND (grant_relation.valid_from IS NULL OR grant_relation.valid_from<=?)
+                 AND (grant_relation.valid_until IS NULL OR grant_relation.valid_until>?)
+                JOIN fw_node target
+                  ON target.id=grant_relation.target_node_id
+                 AND target.status='ACTIVE'
+                WHERE human.id=? AND human.type_id=? AND human.status='ACTIVE'
+            )
+            """, Boolean.class,
+            PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, PlatformBootstrap.PLATFORM_NODE_ID, now, now,
+            PlatformBootstrap.AUTH_ROLE_TYPE_ID,
+            PlatformBootstrap.AUTH_ROLE_TYPE_ID, targetNodeId, PlatformBootstrap.PLATFORM_NODE_ID,
+            action, now, now, humanNodeId, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
+        return Boolean.TRUE.equals(allowed);
+    }
+
+    private boolean hasAppGrant(AuthenticatedContext context, UUID targetNodeId,
+                                String action, OffsetDateTime now) {
+        if (context.serviceNodeId() == null || context.clientId() == null
+            || context.attributes() == null) return false;
+        Object appValue = context.attributes().get("appNodeId");
+        if (!(appValue instanceof String appText) || appText.isBlank()) return false;
+        final UUID appNodeId;
+        try {
+            appNodeId = UUID.fromString(appText);
+        } catch (IllegalArgumentException exception) {
+            return false;
+        }
+        Boolean allowed = jdbc.queryForObject("""
+            SELECT EXISTS (
+                SELECT 1
+                FROM fw_node app
+                JOIN fw_node_relation grant_relation
+                  ON grant_relation.source_node_id=app.id
+                 AND grant_relation.source_node_type_id=?
+                 AND grant_relation.relation_type='APP.GRANTS_ACTION'
+                 AND grant_relation.target_node_id=?
+                 AND grant_relation.declared_by_node_id=?
+                 AND grant_relation.status='ACTIVE'
+                 AND grant_relation.attributes->>'actionId'=?
+                 AND (grant_relation.valid_from IS NULL OR grant_relation.valid_from<=?)
+                 AND (grant_relation.valid_until IS NULL OR grant_relation.valid_until>?)
+                JOIN fw_node_relation request_relation
+                  ON request_relation.id::text=grant_relation.attributes->>'requestRelationId'
+                 AND request_relation.source_node_id=app.id
+                 AND request_relation.source_node_type_id=?
+                 AND request_relation.relation_type='APP.REQUESTS_ACTION'
+                 AND request_relation.target_node_id=grant_relation.target_node_id
+                 AND request_relation.declared_by_node_id=app.id
+                 AND request_relation.status='ACTIVE'
+                 AND request_relation.attributes->>'actionId'=grant_relation.attributes->>'actionId'
+                 AND (request_relation.valid_from IS NULL OR request_relation.valid_from<=?)
+                 AND (request_relation.valid_until IS NULL OR request_relation.valid_until>?)
+                JOIN fw_node target
+                  ON target.id=grant_relation.target_node_id
+                 AND target.status='ACTIVE'
+                WHERE app.id=? AND app.type_id=? AND app.status='ACTIVE'
+            )
+            """, Boolean.class,
+            PlatformBootstrap.APP_TYPE_ID, targetNodeId, PlatformBootstrap.PLATFORM_NODE_ID,
+            action, now, now, PlatformBootstrap.APP_TYPE_ID, now, now,
+            appNodeId, PlatformBootstrap.APP_TYPE_ID);
+        return Boolean.TRUE.equals(allowed);
+    }
+
+    private ResponseStatusException forbidden() {
+        return new ResponseStatusException(HttpStatus.FORBIDDEN,
+            "The authenticated principal has no active Framework grant for this action");
+    }
+}
