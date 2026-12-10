@@ -3,6 +3,7 @@ package io.framework.core.gate;
 import io.framework.api.node.NodeManifest;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.auth.HumanTokenService;
+import io.framework.core.auth.FrameworkActionAuthorization;
 import io.framework.core.auth.ServiceTokenService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -17,13 +18,16 @@ public class RejectingInvocationSecurity implements InvocationSecurity {
     private final ServiceTokenService serviceTokens;
     private final HumanTokenService humanTokens;
     private final AuthPolicyRegistry policies;
+    private final FrameworkActionAuthorization actionAuthorization;
 
     @Autowired
     public RejectingInvocationSecurity(ServiceTokenService serviceTokens,
-        HumanTokenService humanTokens, AuthPolicyRegistry policies) {
+        HumanTokenService humanTokens, AuthPolicyRegistry policies,
+        FrameworkActionAuthorization actionAuthorization) {
         this.serviceTokens = serviceTokens;
         this.humanTokens = humanTokens;
         this.policies = policies;
+        this.actionAuthorization = actionAuthorization;
     }
 
     @Override
@@ -36,10 +40,6 @@ public class RejectingInvocationSecurity implements InvocationSecurity {
             || entry.authorization() != policy.authorization()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Gate and Auth manifest policy projections do not match");
-        }
-        if (policy.authorization() == NodeManifest.Requirement.REQUIRED) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                "Required Framework authorization policy is not configured");
         }
         if (request == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
             "Invocation request is required");
@@ -66,18 +66,28 @@ public class RejectingInvocationSecurity implements InvocationSecurity {
         AuthenticatedContext human = humanRequired
             ? humanTokens.validate(request.humanAccessToken()) : null;
 
-        if (service == null) return human;
-        if (human == null) return service;
+        AuthenticatedContext authenticated;
+        if (service == null) {
+            authenticated = human;
+        } else if (human == null) {
+            authenticated = service;
+        } else {
+            Map<String, Object> attributes = new LinkedHashMap<>(service.attributes());
+            human.attributes().forEach((key, value) -> {
+                String namespacedKey = "human." + key;
+                if (attributes.putIfAbsent(namespacedKey, value) != null)
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Authenticated principal attribute namespace collision");
+            });
+            authenticated = new AuthenticatedContext(service.clientId(), service.serviceNodeId(),
+                human.humanNodeId(), attributes);
+        }
 
-        Map<String, Object> attributes = new LinkedHashMap<>(service.attributes());
-        human.attributes().forEach((key, value) -> {
-            String namespacedKey = "human." + key;
-            if (attributes.putIfAbsent(namespacedKey, value) != null)
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Authenticated principal attribute namespace collision");
-        });
-        return new AuthenticatedContext(service.clientId(), service.serviceNodeId(),
-            human.humanNodeId(), attributes);
+        if (policy.authorization() == NodeManifest.Requirement.REQUIRED) {
+            actionAuthorization.authorize(policy.nodeId(), entry.action(), authenticated,
+                serviceRequired, humanRequired);
+        }
+        return authenticated;
     }
 
     private boolean hasText(String value) {
