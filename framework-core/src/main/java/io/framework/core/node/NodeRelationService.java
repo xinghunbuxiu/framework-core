@@ -287,7 +287,7 @@ public class NodeRelationService {
     private RelationRule findRule(JsonNode rules, String relationType) {
         JsonNode outgoing = rules == null ? null : rules.get("outgoing");
         if (outgoing == null || !outgoing.isArray())
-            throw new IllegalStateException("Stored NodeType relationRules violate the v1 contract");
+            throw new IllegalStateException("Stored NodeType relationRules violate the versioned contract");
         for (JsonNode item : outgoing) {
             if (!item.isObject() || !relationType.equals(text(item, "type"))) continue;
             JsonNode targets = item.get("targetTypes");
