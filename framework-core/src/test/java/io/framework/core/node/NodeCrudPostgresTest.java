@@ -388,8 +388,8 @@ class NodeCrudPostgresTest {
     @Test
     void nodeRelationsSupportCreateReadUpdateSuspendActivateAndRevoke() throws Exception {
         var rules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"USES","targetTypes":["APP.demo/RESOURCE"],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"USES","targetTypes":["APP.demo/RESOURCE"],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "REL_SOURCE", "Relation source", rootId, null, rules, null, null, null));
@@ -477,8 +477,8 @@ class NodeCrudPostgresTest {
     @Test
     void nodeRelationRulesEnforceTargetTypeUniquenessAndCardinality() throws Exception {
         var rules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"OWNS","targetTypes":["APP.demo/RESOURCE"],
-              "cardinality":"ONE_TO_ONE","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"OWNS","targetTypes":["APP.demo/RESOURCE"],
+              "cardinality":"ONE_TO_ONE","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "ONE_TO_ONE_SOURCE", "One to one source", rootId, null, rules, null, null, null));
@@ -504,8 +504,8 @@ class NodeCrudPostgresTest {
     @Test
     void nodeTypeRuleUpdateCannotInvalidateExistingRelationTargets() throws Exception {
         var initialRules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"USES","targetTypes":["APP.demo/RESOURCE"],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"USES","targetTypes":["APP.demo/RESOURCE"],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "RULE_UPDATE_TARGET_GUARD", "Rule update target guard", rootId,
@@ -517,8 +517,8 @@ class NodeCrudPostgresTest {
 
         var current = nodeTypeService.get(sourceType.id());
         var incompatibleRules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"USES","targetTypes":["APP.demo/OTHER"],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"USES","targetTypes":["APP.demo/OTHER"],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var update = new NodeTypeDtos.UpdateRequest(current.name(), current.attributesSchema(),
             incompatibleRules, current.lifecycleRules(), current.parentRules(),
@@ -533,8 +533,8 @@ class NodeCrudPostgresTest {
     @Test
     void nodeTypeRuleUpdateCannotTightenCardinalityBelowExistingRelations() throws Exception {
         var initialRules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"LINKS","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "RULE_UPDATE_CARDINALITY_GUARD", "Rule update cardinality guard", rootId,
@@ -549,8 +549,8 @@ class NodeCrudPostgresTest {
 
         var current = nodeTypeService.get(sourceType.id());
         var incompatibleRules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
-              "cardinality":"MANY_TO_ONE","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"LINKS","targetTypes":[],
+              "cardinality":"MANY_TO_ONE","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var update = new NodeTypeDtos.UpdateRequest(current.name(), current.attributesSchema(),
             incompatibleRules, current.lifecycleRules(), current.parentRules(),
@@ -565,8 +565,8 @@ class NodeCrudPostgresTest {
     @Test
     void nodeTypeRuleUpdateCannotIntroduceUniquenessThatCollidesWithExistingRelations() throws Exception {
         var initialRules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"LINKS","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "RULE_UPDATE_UNIQUENESS_GUARD", "Rule update uniqueness guard", rootId,
@@ -581,8 +581,8 @@ class NodeCrudPostgresTest {
 
         var current = nodeTypeService.get(sourceType.id());
         var incompatibleRules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
-              "cardinality":"MANY_TO_MANY","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"LINKS","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var update = new NodeTypeDtos.UpdateRequest(current.name(), current.attributesSchema(),
             incompatibleRules, current.lifecycleRules(), current.parentRules(),
@@ -597,8 +597,8 @@ class NodeCrudPostgresTest {
     @Test
     void nodeTypeUniquenessModeChangeRebuildsPersistedIdentityKeys() throws Exception {
         var initialRules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"LINKS","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "RULE_UPDATE_KEY_REWRITE", "Rule update key rewrite", rootId,
@@ -611,8 +611,8 @@ class NodeCrudPostgresTest {
 
         var current = nodeTypeService.get(sourceType.id());
         var updatedRules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
-              "cardinality":"MANY_TO_MANY","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"LINKS","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var update = new NodeTypeDtos.UpdateRequest(current.name(), current.attributesSchema(),
             updatedRules, current.lifecycleRules(), current.parentRules(),
@@ -631,8 +631,8 @@ class NodeCrudPostgresTest {
     @Test
     void nodeTypeRuleUpdateCannotIntroduceAcyclicPolicyOverExistingCycle() throws Exception {
         var initialRules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"DEPENDS_ON","targetTypes":[],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"DEPENDS_ON","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "RULE_UPDATE_CYCLE_GUARD", "Rule update cycle guard", rootId,
@@ -646,7 +646,7 @@ class NodeCrudPostgresTest {
 
         var current = nodeTypeService.get(sourceType.id());
         var incompatibleRules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"DEPENDS_ON","targetTypes":[],
+            {"schemaVersion":2,"outgoing":[{"type":"DEPENDS_ON","targetTypes":[],
               "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":true}]}
             """);
         var update = new NodeTypeDtos.UpdateRequest(current.name(), current.attributesSchema(),
@@ -662,8 +662,8 @@ class NodeCrudPostgresTest {
     @Test
     void relationEffectivenessUsesOneInjectedClockInstant() throws Exception {
         var rules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"VALID_DURING","targetTypes":[],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"VALID_DURING","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "CLOCK_RELATION", "Clock relation", rootId,
@@ -694,8 +694,8 @@ class NodeCrudPostgresTest {
     @Test
     void relationAttributesAreValidatedAndReturnedFromPersistence() throws Exception {
         var rules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"REQUESTS_ACTION","targetTypes":[],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,
+            {"schemaVersion":2,"outgoing":[{"type":"REQUESTS_ACTION","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY",
               "attributesSchema":{"type":"object","properties":{
                 "actionId":{"type":"string","minLength":1},
                 "requestedScope":{"type":"object"}
@@ -727,8 +727,8 @@ class NodeCrudPostgresTest {
     @Test
     void nodeTypeRuleUpdateCannotInvalidateExistingRelationAttributes() throws Exception {
         var initialRules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"GRANTS_ACTION","targetTypes":[],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,
+            {"schemaVersion":2,"outgoing":[{"type":"GRANTS_ACTION","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY",
               "attributesSchema":{"type":"object","properties":{
                 "actionId":{"type":"string"},
                 "approvedScope":{"type":"object"}
@@ -747,8 +747,8 @@ class NodeCrudPostgresTest {
 
         var current = nodeTypeService.get(sourceType.id());
         var incompatibleRules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"GRANTS_ACTION","targetTypes":[],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,
+            {"schemaVersion":2,"outgoing":[{"type":"GRANTS_ACTION","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY",
               "attributesSchema":{"type":"object","properties":{
                 "actionId":{"type":"string"},
                 "requestedScope":{"type":"object"}
@@ -767,8 +767,8 @@ class NodeCrudPostgresTest {
     @Test
     void selfRelationsRequireAndRetainExplicitNodeTypePolicy() throws Exception {
         var allowSelfRules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"ANNOTATES","targetTypes":[],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":true,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"ANNOTATES","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":true,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "SELF_RELATION_POLICY", "Self relation policy", rootId,
@@ -781,8 +781,8 @@ class NodeCrudPostgresTest {
 
         var current = nodeTypeService.get(sourceType.id());
         var disallowSelfRules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"ANNOTATES","targetTypes":[],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"ANNOTATES","targetTypes":[],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var update = new NodeTypeDtos.UpdateRequest(current.name(), current.attributesSchema(),
             disallowSelfRules, current.lifecycleRules(), current.parentRules(),
@@ -796,8 +796,8 @@ class NodeCrudPostgresTest {
     @Test
     void relationCardinalityUsesDirectionalSourceAndTargetLimits() throws Exception {
         var oneToManyRules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
-              "cardinality":"ONE_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"LINKS","targetTypes":[],
+              "cardinality":"ONE_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var oneToManyType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "ONE_TO_MANY_SOURCE", "One to many source", rootId,
@@ -816,8 +816,8 @@ class NodeCrudPostgresTest {
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
 
         var manyToOneRules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"LINKS","targetTypes":[],
-              "cardinality":"MANY_TO_ONE","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"LINKS","targetTypes":[],
+              "cardinality":"MANY_TO_ONE","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var manyToOneType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "MANY_TO_ONE_SOURCE", "Many to one source", rootId,
@@ -839,8 +839,8 @@ class NodeCrudPostgresTest {
     @Test
     void concurrentOneToManyCreatesSerializeOnIncomingCardinalityDomain() throws Exception {
         var rules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"ASSIGNED_TO","targetTypes":[],
-              "cardinality":"ONE_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"ASSIGNED_TO","targetTypes":[],
+              "cardinality":"ONE_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "CONCURRENT_INCOMING", "Concurrent incoming", rootId,
@@ -873,8 +873,8 @@ class NodeCrudPostgresTest {
     @Test
     void concurrentManyToOneCreatesSerializeOnOutgoingCardinalityDomain() throws Exception {
         var rules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"OWNS","targetTypes":[],
-              "cardinality":"MANY_TO_ONE","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"OWNS","targetTypes":[],
+              "cardinality":"MANY_TO_ONE","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "CONCURRENT_OUTGOING", "Concurrent outgoing", rootId,
@@ -907,7 +907,7 @@ class NodeCrudPostgresTest {
     @Test
     void concurrentOpposingEdgesSerializeOnAcyclicGraphDomain() throws Exception {
         var rules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"DEPENDS_ON","targetTypes":[],
+            {"schemaVersion":2,"outgoing":[{"type":"DEPENDS_ON","targetTypes":[],
               "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":true}]}
             """);
         var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
@@ -953,8 +953,8 @@ class NodeCrudPostgresTest {
     @Test
     void sameRelationTypeIsIsolatedBySourceNodeType() throws Exception {
         var rules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"SHARES_TARGET","targetTypes":[],
-              "cardinality":"ONE_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"SHARES_TARGET","targetTypes":[],
+              "cardinality":"ONE_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var firstType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "SHARED_RELATION_A", "Shared relation A", rootId,
@@ -978,7 +978,7 @@ class NodeCrudPostgresTest {
     @Test
     void acyclicRelationRuleRejectsCyclesAndExpiredKeyCanBeReused() throws Exception {
         var rules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"DEPENDS_ON","targetTypes":["APP.demo/ACYCLIC"],
+            {"schemaVersion":2,"outgoing":[{"type":"DEPENDS_ON","targetTypes":["APP.demo/ACYCLIC"],
               "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","acyclic":true}]}
             """);
         var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
@@ -1009,8 +1009,8 @@ class NodeCrudPostgresTest {
         var appType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "APP", "Application", rootId, null, null, null, null, null));
         var instanceRules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"APP.INSTANCE_OF_APP","targetTypes":["APP.demo/APP"],
-              "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"APP.INSTANCE_OF_APP","targetTypes":["APP.demo/APP"],
+              "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var instanceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "APP_INSTANCE", "Application instance", rootId, null,
