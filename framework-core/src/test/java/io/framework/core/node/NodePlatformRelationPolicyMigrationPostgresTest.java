@@ -28,6 +28,7 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
 
     private String migration;
     private String migrationV22;
+    private String migrationV25;
     private UUID appTypeId;
     private UUID humanTypeId;
     private UUID roleTypeId;
@@ -74,6 +75,10 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
             "db/migration/V22__separate_app_and_human_action_grants.sql").getInputStream()) {
             migrationV22 = new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
+        try (var input = new org.springframework.core.io.ClassPathResource(
+            "db/migration/V25__make_action_scope_metadata_non_authoritative.sql").getInputStream()) {
+            migrationV25 = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 
     @Test
@@ -84,6 +89,7 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
 
         executeMigration();
         executeMigrationV22();
+        executeMigrationV25();
 
         try (Connection connection = connection(); var statement = connection.createStatement();
              var result = statement.executeQuery("SELECT count(*) FROM fw_node_type")) {
@@ -96,6 +102,7 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
     void installsAppRequestAndPlatformOnlyHumanRoleContracts() throws Exception {
         executeMigration();
         executeMigrationV22();
+        executeMigrationV25();
 
         assertThat(readRules(appTypeId))
             .contains("\"APP.REQUESTS_ACTION\"")
@@ -117,10 +124,10 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
             .contains("\"PLATFORM_ONLY\"")
             .contains("\"approvedScope\"")
             .contains("\"requestRelationId\"")
-            .contains("\"required\":[\"actionId\",\"approvedScope\"]");
-        assertThat(readRevision(appTypeId)).isEqualTo(3);
+            .contains("\"required\":[\"actionId\"]");
+        assertThat(readRevision(appTypeId)).isEqualTo(4);
         assertThat(readRevision(humanTypeId)).isEqualTo(2);
-        assertThat(readRevision(roleTypeId)).isEqualTo(3);
+        assertThat(readRevision(roleTypeId)).isEqualTo(4);
     }
 
     @Test
@@ -156,6 +163,40 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
 
         assertThatThrownBy(this::executeMigration).isInstanceOf(SQLException.class);
         assertThat(readRules(appTypeId)).contains("\"schemaVersion\": 2").contains("\"outgoing\": []");
+    }
+
+
+    @Test
+    void preservesLegacyScopeMetadataButMakesItOptionalAndNonAuthoritative() throws Exception {
+        executeMigration();
+        UUID roleNode = UUID.randomUUID();
+        insertRelation(UUID.randomUUID(), roleTypeId, roleNode, "AUTH.GRANTS_ACTION", PLATFORM_NODE_ID,
+            UUID.randomUUID(), "{\"actionId\":\"document.read\",\"approvedScope\":{\"organization\":\"org-a\"}}");
+        executeMigrationV22();
+        executeMigrationV25();
+
+        assertThat(readRules(roleTypeId))
+            .contains("\"description\": \"Legacy metadata only; Auth does not evaluate this field.\"")
+            .contains("\"required\": [\"actionId\"]");
+        try (Connection connection = connection();
+             var statement = connection.prepareStatement(
+                 "SELECT attributes::text FROM fw_node_relation WHERE source_node_id=?")) {
+            statement.setObject(1, roleNode);
+            try (var result = statement.executeQuery()) {
+                assertThat(result.next()).isTrue();
+                assertThat(result.getString(1)).contains("\"organization\": \"org-a\"");
+            }
+        }
+    }
+
+    @Test
+    void rejectsMalformedLegacyScopeMetadata() throws Exception {
+        executeMigration();
+        UUID roleNode = UUID.randomUUID();
+        insertRelation(UUID.randomUUID(), roleTypeId, roleNode, "AUTH.GRANTS_ACTION", PLATFORM_NODE_ID,
+            UUID.randomUUID(), "{\"actionId\":\"document.read\",\"approvedScope\":\"global\"}");
+        executeMigrationV22();
+        assertThatThrownBy(this::executeMigrationV25).isInstanceOf(SQLException.class);
     }
 
     private void insertType(UUID id, String code, String rules) throws SQLException {
@@ -210,6 +251,17 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
                 result.next();
                 return result.getLong(1);
             }
+        }
+    }
+
+
+    private void executeMigrationV25() throws SQLException {
+        try (Connection connection = connection()) {
+            connection.setAutoCommit(false);
+            try (var statement = connection.createStatement()) {
+                statement.execute(migrationV25);
+            }
+            connection.commit();
         }
     }
 
