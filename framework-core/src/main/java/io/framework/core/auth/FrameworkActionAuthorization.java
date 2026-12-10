@@ -51,7 +51,7 @@ public class FrameworkActionAuthorization {
                  AND membership.relation_type='AUTH.MEMBER_OF'
                  AND membership.declared_by_node_id=?
                  AND membership.status='ACTIVE'
-                 AND (membership.valid_from IS NULL OR membership.valid_from<=?)
+                 AND membership.valid_from<=?
                  AND (membership.valid_until IS NULL OR membership.valid_until>?)
                 JOIN fw_node role
                   ON role.id=membership.target_node_id
@@ -65,7 +65,7 @@ public class FrameworkActionAuthorization {
                  AND grant_relation.declared_by_node_id=?
                  AND grant_relation.status='ACTIVE'
                  AND grant_relation.attributes->>'actionId'=?
-                 AND (grant_relation.valid_from IS NULL OR grant_relation.valid_from<=?)
+                 AND grant_relation.valid_from<=?
                  AND (grant_relation.valid_until IS NULL OR grant_relation.valid_until>?)
                 JOIN fw_node target
                   ON target.id=grant_relation.target_node_id
@@ -104,7 +104,7 @@ public class FrameworkActionAuthorization {
                  AND grant_relation.declared_by_node_id=?
                  AND grant_relation.status='ACTIVE'
                  AND grant_relation.attributes->>'actionId'=?
-                 AND (grant_relation.valid_from IS NULL OR grant_relation.valid_from<=?)
+                 AND grant_relation.valid_from<=?
                  AND (grant_relation.valid_until IS NULL OR grant_relation.valid_until>?)
                 JOIN fw_node_relation request_relation
                   ON request_relation.id::text=grant_relation.attributes->>'requestRelationId'
@@ -115,7 +115,7 @@ public class FrameworkActionAuthorization {
                  AND request_relation.declared_by_node_id=app.id
                  AND request_relation.status='ACTIVE'
                  AND request_relation.attributes->>'actionId'=grant_relation.attributes->>'actionId'
-                 AND (request_relation.valid_from IS NULL OR request_relation.valid_from<=?)
+                 AND request_relation.valid_from<=?
                  AND (request_relation.valid_until IS NULL OR request_relation.valid_until>?)
                 JOIN fw_node target
                   ON target.id=grant_relation.target_node_id
