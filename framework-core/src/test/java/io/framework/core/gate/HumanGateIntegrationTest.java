@@ -124,6 +124,12 @@ class HumanGateIntegrationTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
             actionAuthorization.authorize(businessNodeId, ACTION, context, false, true))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertAuditCounts(4, 1, 3);
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_authz_decision_event
+            WHERE target_node_id=? AND action_id=? AND human_node_id=?
+              AND reason_code='HUMAN_ACTION_GRANT_MISSING'
+            """, Integer.class, businessNodeId, ACTION, identity.humanIdentityNodeId())).isEqualTo(2);
         gateRegistry.unregister(businessNodeId);
     }
 
@@ -165,6 +171,27 @@ class HumanGateIntegrationTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
             actionAuthorization.authorize(businessNodeId, ACTION, context, true, false))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertAuditCounts(3, 1, 2);
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_authz_decision_event
+            WHERE target_node_id=? AND action_id=? AND app_node_id=?
+              AND reason_code='APP_ACTION_GRANT_MISSING'
+            """, Integer.class, businessNodeId, ACTION, app.id())).isEqualTo(2);
+    }
+
+    private void assertAuditCounts(int total, int allowed, int denied) {
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_authz_decision_event
+            WHERE target_node_id=? AND action_id=?
+            """, Integer.class, businessNodeId, ACTION)).isEqualTo(total);
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_authz_decision_event
+            WHERE target_node_id=? AND action_id=? AND decision='ALLOW'
+            """, Integer.class, businessNodeId, ACTION)).isEqualTo(allowed);
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_authz_decision_event
+            WHERE target_node_id=? AND action_id=? AND decision='DENY'
+            """, Integer.class, businessNodeId, ACTION)).isEqualTo(denied);
     }
 
     private void insertAppRelation(UUID id, UUID appNodeId, String relationType,
