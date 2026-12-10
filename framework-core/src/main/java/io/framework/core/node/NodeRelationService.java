@@ -223,6 +223,76 @@ public class NodeRelationService {
     }
 
     @Transactional
+    NodeRelationDtos.RelationView revokeAppActionGrant(UUID grantId, long expectedRevision,
+                                                        UUID actorHumanNodeId) {
+        var actorNode = activeNode(actorHumanNodeId, "Authenticated actor");
+        var actorType = activeType(actorNode.typeId(), "Authenticated actor");
+        if (!PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID.equals(actorType.id()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "App action grant revocation requires an authenticated HUMAN_IDENTITY actor");
+        var grant = relations.findForUpdate(grantId).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "App action grant not found"));
+        UUID appTypeId = relations.findSourceNodeTypeId(grantId).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "App action grant not found"));
+        if (!"APP.GRANTS_ACTION".equals(grant.relationType())
+            || !PlatformBootstrap.APP_TYPE_ID.equals(appTypeId)
+            || !PlatformBootstrap.PLATFORM_NODE_ID.equals(grant.declaredByNodeId())
+            || grant.attributes() == null
+            || !grant.attributes().path("actionId").isTextual()
+            || !grant.attributes().path("requestRelationId").isTextual())
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Only platform-managed App action grants can use this transition");
+        if (!"ACTIVE".equals(grant.status()) && !"SUSPENDED".equals(grant.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Revoked or expired App action grants are immutable");
+        final UUID requestId;
+        try {
+            requestId = UUID.fromString(grant.attributes().path("requestRelationId").asText());
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "App action grant has invalid request provenance");
+        }
+        var request = relations.findForUpdate(requestId).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.CONFLICT, "App action grant request provenance is missing"));
+        UUID requestTypeId = relations.findSourceNodeTypeId(requestId).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.CONFLICT, "App action grant request provenance is missing"));
+        if (!"APP.REQUESTS_ACTION".equals(request.relationType())
+            || !PlatformBootstrap.APP_TYPE_ID.equals(requestTypeId)
+            || !request.sourceNodeId().equals(grant.sourceNodeId())
+            || !request.targetNodeId().equals(grant.targetNodeId())
+            || !request.sourceNodeId().equals(request.declaredByNodeId())
+            || request.attributes() == null
+            || !grant.attributes().path("actionId").asText().equals(request.attributes().path("actionId").asText()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "App action grant request provenance does not match the grant");
+        OffsetDateTime now = now();
+        if (relations.transition(grantId, grant.status(), "REVOKED", expectedRevision, now) == 0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "App action grant revision conflict");
+        if ("ACTIVE".equals(request.status()) || "SUSPENDED".equals(request.status())) {
+            if (relations.transition(requestId, request.status(), "REVOKED", request.revision(), now) == 0)
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "App action request revision conflict");
+        }
+        ObjectNode context = objectMapper.createObjectNode()
+            .put("origin", "app-authorization-review")
+            .put("authorizationBasis", "PLATFORM_ADMINISTRATOR_MEMBERSHIP")
+            .put("actionId", grant.attributes().path("actionId").asText())
+            .put("requestRelationId", requestId.toString());
+        try {
+            audit.append(new NodeRelationAuditRepository.Event(
+                UUID.randomUUID(), grantId, "HUMAN", actorHumanNodeId,
+                PlatformBootstrap.PLATFORM_NODE_ID, "REVOKE", "ALLOW",
+                writeAttributes(context), now));
+            audit.append(new NodeRelationAuditRepository.Event(
+                UUID.randomUUID(), requestId, "HUMAN", actorHumanNodeId,
+                PlatformBootstrap.PLATFORM_NODE_ID, "CLOSE_AFTER_GRANT_REVOCATION", "ALLOW",
+                writeAttributes(context), now));
+        } catch (RuntimeException exception) {
+            throw new IllegalStateException("Cannot record App action grant revocation audit", exception);
+        }
+        return get(grantId, now);
+    }
+
+    @Transactional
     NodeRelationDtos.RelationView createHumanRoleActionGrant(NodeRelationDtos.CreateRequest request,
                                                               UUID actorHumanNodeId) {
         if (!"AUTH.GRANTS_ACTION".equals(request.relationType())
