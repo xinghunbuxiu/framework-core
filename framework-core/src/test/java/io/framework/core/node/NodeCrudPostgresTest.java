@@ -436,7 +436,7 @@ class NodeCrudPostgresTest {
         var request = new NodeRelationDtos.CreateRequest(
             app, "REQUESTS_ACTION", target, app, null, null, objectMapper.createObjectNode());
 
-        var relation = nodeRelationService.createPlatformManaged(request, context);
+        var relation = nodeRelationService.create(request, context);
 
         assertThat(relation.status()).isEqualTo("ACTIVE");
         assertThat(jdbc.queryForObject("""
@@ -447,12 +447,12 @@ class NodeCrudPostgresTest {
 
         var spoofedDeclarer = new NodeRelationDtos.CreateRequest(
             app, "REQUESTS_ACTION", target, rootId, null, null, objectMapper.createObjectNode());
-        assertThatThrownBy(() -> nodeRelationService.createPlatformManaged(spoofedDeclarer, context))
+        assertThatThrownBy(() -> nodeRelationService.create(spoofedDeclarer, context))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
 
         var otherSource = new NodeRelationDtos.CreateRequest(
             otherApp, "REQUESTS_ACTION", target, otherApp, null, null, objectMapper.createObjectNode());
-        assertThatThrownBy(() -> nodeRelationService.createPlatformManaged(otherSource, context))
+        assertThatThrownBy(() -> nodeRelationService.create(otherSource, context))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
 
