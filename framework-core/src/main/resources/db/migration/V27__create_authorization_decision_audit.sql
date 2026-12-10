@@ -14,10 +14,10 @@ CREATE TABLE fw_authz_decision_event (
     CONSTRAINT ck_fw_authz_decision_event_reason
         CHECK (reason_code ~ '^[A-Z][A-Z0-9_]{1,63}$'),
     CONSTRAINT ck_fw_authz_decision_event_principal
-        CHECK (service_identity_node_id IS NOT NULL
+        CHECK (decision = 'DENY'
+            OR service_identity_node_id IS NOT NULL
             OR app_node_id IS NOT NULL
-            OR human_node_id IS NOT NULL
-            OR reason_code = 'NO_REQUIRED_PRINCIPAL')
+            OR human_node_id IS NOT NULL)
 );
 
 CREATE INDEX idx_fw_authz_decision_target_time
