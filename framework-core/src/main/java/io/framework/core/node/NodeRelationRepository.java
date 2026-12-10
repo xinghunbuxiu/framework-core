@@ -159,7 +159,7 @@ public class NodeRelationRepository {
                 || CASE WHEN ? = 'PER_DECLARER'
                     THEN jsonb_build_object('declaredByNodeId', r.declared_by_node_id::text)
                     ELSE '{}'::jsonb END
-                || CASE WHEN r.relation_type IN ('AUTH.GRANTS_ACTION','APP.GRANTS_ACTION')
+                || CASE WHEN r.relation_type IN ('AUTH.GRANTS_ACTION','APP.GRANTS_ACTION','APP.REQUESTS_ACTION')
                           AND jsonb_typeof(r.attributes->'actionId') = 'string'
                     THEN jsonb_build_object('actionId', r.attributes->>'actionId')
                     ELSE '{}'::jsonb END,
@@ -173,7 +173,8 @@ public class NodeRelationRepository {
     public boolean hasUniquenessViolation(UUID sourceNodeTypeId, String relationType, String mode,
                                          OffsetDateTime now) {
         String actionIdentity = ("AUTH.GRANTS_ACTION".equals(relationType)
-            || "APP.GRANTS_ACTION".equals(relationType))
+            || "APP.GRANTS_ACTION".equals(relationType)
+            || "APP.REQUESTS_ACTION".equals(relationType))
             ? "CASE WHEN jsonb_typeof(attributes->'actionId') = 'string' "
                 + "THEN attributes->>'actionId' END"
             : "NULL";
