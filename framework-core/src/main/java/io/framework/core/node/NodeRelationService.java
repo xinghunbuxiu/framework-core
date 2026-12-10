@@ -60,7 +60,11 @@ public class NodeRelationService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Human role membership must use the platform-managed AUTH.MEMBER_OF relation");
         }
-        activeNode(actorHumanNodeId, "Authenticated actor");
+        var actorNode = activeNode(actorHumanNodeId, "Authenticated actor");
+        var actorType = activeType(actorNode.typeId(), "Authenticated actor");
+        if (!"SYS".equals(actorType.namespace()) || !"HUMAN_IDENTITY".equals(actorType.code()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Platform membership mutation requires an authenticated HUMAN_IDENTITY actor");
         RelationActorResolver.RelationActor actor = new RelationActorResolver.RelationActor(
             "HUMAN", actorHumanNodeId, PlatformBootstrap.PLATFORM_NODE_ID, null, null);
         return createInternal(request, false, actor, true);
@@ -219,7 +223,11 @@ public class NodeRelationService {
     @Transactional
     NodeRelationDtos.RelationView revokeHumanRoleMembership(UUID id, long expectedRevision,
                                                              UUID actorHumanNodeId) {
-        activeNode(actorHumanNodeId, "Authenticated actor");
+        var actorNode = activeNode(actorHumanNodeId, "Authenticated actor");
+        var actorType = activeType(actorNode.typeId(), "Authenticated actor");
+        if (!"SYS".equals(actorType.namespace()) || !"HUMAN_IDENTITY".equals(actorType.code()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Platform membership mutation requires an authenticated HUMAN_IDENTITY actor");
         OffsetDateTime now = now();
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
