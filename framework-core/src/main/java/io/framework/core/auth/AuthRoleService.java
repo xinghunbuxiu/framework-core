@@ -167,9 +167,28 @@ public class AuthRoleService {
             || context.serviceNodeId() != null || context.clientId() != null)
             throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.UNAUTHORIZED,
-                "A HUMAN-authenticated Framework context is required for role administration");
-        requireActiveHuman(context.humanNodeId());
-        return context.humanNodeId();
+                "A single HUMAN-authenticated Framework context is required for role administration");
+        UUID humanNodeId = context.humanNodeId();
+        requireActiveHuman(humanNodeId);
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        Integer administratorMemberships = jdbc.queryForObject("""
+            SELECT count(*)
+            FROM fw_node_relation
+            WHERE source_node_id=?
+              AND target_node_id=?
+              AND declared_by_node_id=?
+              AND relation_type='AUTH.MEMBER_OF'
+              AND status='ACTIVE'
+              AND (valid_from IS NULL OR valid_from<=?)
+              AND (valid_until IS NULL OR valid_until>?)
+            """, Integer.class, humanNodeId,
+            PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID, now, now);
+        if (administratorMemberships == null || administratorMemberships != 1)
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.FORBIDDEN,
+                "Platform Administrator membership is required for role administration");
+        return humanNodeId;
     }
 
     private void requireActiveHuman(UUID nodeId) {
