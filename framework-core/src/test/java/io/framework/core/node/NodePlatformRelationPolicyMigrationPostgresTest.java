@@ -27,6 +27,7 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
         .withPassword("framework");
 
     private String migration;
+    private String migrationV22;
     private UUID appTypeId;
     private UUID humanTypeId;
     private UUID roleTypeId;
@@ -69,6 +70,10 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
             "db/migration/V21__declare_platform_authorized_relation_types.sql").getInputStream()) {
             migration = new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
+        try (var input = new org.springframework.core.io.ClassPathResource(
+            "db/migration/V22__separate_app_and_human_action_grants.sql").getInputStream()) {
+            migrationV22 = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
     }
 
     @Test
@@ -89,9 +94,13 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
     @Test
     void installsAppRequestAndPlatformOnlyHumanRoleContracts() throws Exception {
         executeMigration();
+        executeMigrationV22();
 
         assertThat(readRules(appTypeId))
             .contains("\"APP.REQUESTS_ACTION\"")
+            .contains("\"APP.GRANTS_ACTION\"")
+            .contains("\"approvedScope\"")
+            .contains("\"requestRelationId\"")
             .contains("\"SOURCE_OWNER\"")
             .contains("\"actionId\"")
             .contains("\"requestedScope\"")
@@ -106,10 +115,11 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
             .contains("\"AUTH.GRANTS_ACTION\"")
             .contains("\"PLATFORM_ONLY\"")
             .contains("\"approvedScope\"")
-            .contains("\"requestRelationId\"");
-        assertThat(readRevision(appTypeId)).isEqualTo(2);
+            .contains("\"requestRelationId\"")
+            .contains("\"required\":[\"actionId\",\"approvedScope\"]");
+        assertThat(readRevision(appTypeId)).isEqualTo(3);
         assertThat(readRevision(humanTypeId)).isEqualTo(2);
-        assertThat(readRevision(roleTypeId)).isEqualTo(2);
+        assertThat(readRevision(roleTypeId)).isEqualTo(3);
     }
 
     @Test
@@ -188,6 +198,16 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
             connection.setAutoCommit(false);
             try (var statement = connection.createStatement()) {
                 statement.execute(migration);
+            }
+            connection.commit();
+        }
+    }
+
+    private void executeMigrationV22() throws SQLException {
+        try (Connection connection = connection()) {
+            connection.setAutoCommit(false);
+            try (var statement = connection.createStatement()) {
+                statement.execute(migrationV22);
             }
             connection.commit();
         }
