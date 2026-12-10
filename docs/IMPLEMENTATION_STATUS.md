@@ -187,6 +187,10 @@ The runtime evaluator is now wired into Gate's existing invocation security boun
 The implementation is `FrameworkActionAuthorization`, called by `RelationBasedInvocationSecurity`. Unit tests cover HUMAN-only and App-only grant acceptance, independent dual-principal denial, no-principal denial, and malformed App identity denial. A PostgreSQL integration coverage exercises both HUMAN membership-plus-exact-action-grant and App request-to-approved-grant linkage, including revocation of the underlying membership/grant or request. The App request/review/grant administration lifecycle is still not implemented, so App actions requiring Framework authorization remain denied until a platform-approved grant exists. The evaluator and tests are committed; execution remains unverified pending a working CI runner or local Maven run.
 
 
+## App request identity correction (V28)
+
+`APP.REQUESTS_ACTION` uniqueness now includes the declared `actionId`, matching the fact that each request relation represents one exact action. This permits a single App to request multiple actions on the same target Node while preserving duplicate-request prevention for the same App/target/action tuple. V28 backfills action-aware keys for existing live requests and aborts on malformed metadata or collisions. Runtime key generation, invariant locking, NodeType uniqueness validation, and uniqueness-key rewrites use the same action identity. This does not grant permissions; App approval and `APP.GRANTS_ACTION` remain separate platform-controlled operations.
+
 ## Authorization decision audit (V27)
 
 `fw_authz_decision_event` records one event for each completed Framework action authorization decision: ALLOW or DENY, target Node, stable action ID, SERVICE identity Node, App Node, HUMAN Node, client ID, stable reason code and evaluation timestamp. The evaluator writes the event before Gate dispatch; if the audit write fails, the request does not proceed. The table is separate from relation-mutation audit because invocation decisions are not relation lifecycle operations.
