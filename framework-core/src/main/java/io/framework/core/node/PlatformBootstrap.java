@@ -16,6 +16,8 @@ public class PlatformBootstrap implements ApplicationRunner {
     public static final UUID SERVICE_IDENTITY_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000005");
     public static final UUID HUMAN_IDENTITY_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000006");
     public static final UUID AUTH_ROLE_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000007");
+    public static final UUID PLATFORM_ADMINISTRATOR_ROLE_ID =
+        UUID.fromString("00000000-0000-4000-8000-000000000008");
 
     private final JdbcTemplate jdbc;
 
@@ -101,6 +103,25 @@ public class PlatformBootstrap implements ApplicationRunner {
                  "additionalProperties":false}}
             ]}
             """, "Framework-managed authorization role type");
+
+        jdbc.update("""
+            INSERT INTO fw_node
+              (id,type_id,name,status,owner_node_id,parent_node_id,description)
+            VALUES (?,?,'Platform Administrator','ACTIVE',?,?,?)
+            ON CONFLICT (id) DO NOTHING
+            """, PLATFORM_ADMINISTRATOR_ROLE_ID, AUTH_ROLE_TYPE_ID,
+            PLATFORM_NODE_ID, PLATFORM_NODE_ID,
+            "Reserved platform role for Framework administration");
+
+        Integer administratorRoleCount = jdbc.queryForObject("""
+            SELECT count(*) FROM fw_node
+            WHERE id=? AND type_id=? AND name='Platform Administrator'
+              AND status='ACTIVE' AND owner_node_id=? AND parent_node_id=?
+            """, Integer.class, PLATFORM_ADMINISTRATOR_ROLE_ID, AUTH_ROLE_TYPE_ID,
+            PLATFORM_NODE_ID, PLATFORM_NODE_ID);
+        if (administratorRoleCount == null || administratorRoleCount != 1) {
+            throw new IllegalStateException("Reserved Platform Administrator role conflicts with existing Node");
+        }
 
         Integer typeCount = jdbc.queryForObject("""
             SELECT count(*) FROM fw_node_type
