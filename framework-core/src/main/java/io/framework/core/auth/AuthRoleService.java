@@ -1,5 +1,6 @@
 package io.framework.core.auth;
 
+import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.gate.GateRegistry;
 import io.framework.core.node.NodeDtos;
 import io.framework.core.node.NodeService;
@@ -43,8 +44,8 @@ public class AuthRoleService {
     }
 
     @Transactional
-    public UUID createRole(String name, String description, UUID actorHumanNodeId) {
-        requireActiveHuman(actorHumanNodeId);
+    public UUID createRole(String name, String description, AuthenticatedContext actorContext) {
+        UUID actorHumanNodeId = requireHumanActor(actorContext);
         if (name == null || name.isBlank() || name.length() > 200)
             throw new IllegalArgumentException("Role name must contain 1 to 200 characters");
         NodeDtos.NodeView role = nodes.create(new NodeDtos.CreateRequest(
@@ -62,9 +63,9 @@ public class AuthRoleService {
     }
 
     @Transactional
-    public Membership assignRole(UUID humanNodeId, UUID roleNodeId, UUID actorHumanNodeId,
+    public Membership assignRole(UUID humanNodeId, UUID roleNodeId, AuthenticatedContext actorContext,
                                  OffsetDateTime validUntil) {
-        requireActiveHuman(actorHumanNodeId);
+        UUID actorHumanNodeId = requireHumanActor(actorContext);
         requireActiveHuman(humanNodeId);
         requireActiveRole(roleNodeId);
         validateExpiry(validUntil);
@@ -74,9 +75,9 @@ public class AuthRoleService {
     }
 
     @Transactional
-    public Permission grantAction(UUID roleNodeId, String action, UUID actorHumanNodeId,
+    public Permission grantAction(UUID roleNodeId, String action, AuthenticatedContext actorContext,
                                   OffsetDateTime validUntil) {
-        requireActiveHuman(actorHumanNodeId);
+        UUID actorHumanNodeId = requireHumanActor(actorContext);
         requireActiveRole(roleNodeId);
         if (action == null || !ACTION_PATTERN.matcher(action).matches())
             throw new IllegalArgumentException("Invalid action identifier");
@@ -95,8 +96,8 @@ public class AuthRoleService {
 
     @Transactional
     public Membership revokeMembership(UUID membershipId, long expectedRevision,
-                                       UUID actorHumanNodeId) {
-        requireActiveHuman(actorHumanNodeId);
+                                       AuthenticatedContext actorContext) {
+        UUID actorHumanNodeId = requireHumanActor(actorContext);
         try {
             membershipRelations.revokeMembership(membershipId, expectedRevision, actorHumanNodeId);
         } catch (org.springframework.web.server.ResponseStatusException exception) {
@@ -109,8 +110,8 @@ public class AuthRoleService {
 
     @Transactional
     public Permission revokeAction(UUID permissionId, long expectedRevision,
-                                   UUID actorHumanNodeId) {
-        requireActiveHuman(actorHumanNodeId);
+                                   AuthenticatedContext actorContext) {
+        UUID actorHumanNodeId = requireHumanActor(actorContext);
         int changed = jdbc.update("""
             UPDATE fw_auth_role_permission
             SET status='REVOKED', revoked_at=CURRENT_TIMESTAMP,
@@ -159,6 +160,15 @@ public class AuthRoleService {
                     rs.getObject("granted_by_human_identity_node_id", UUID.class),
                     rs.getObject("revoked_at", OffsetDateTime.class));
             }, id);
+    }
+
+    private UUID requireHumanActor(AuthenticatedContext context) {
+        if (context == null || context.humanNodeId() == null || context.serviceNodeId() != null)
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.UNAUTHORIZED,
+                "A HUMAN-authenticated Framework context is required for role administration");
+        requireActiveHuman(context.humanNodeId());
+        return context.humanNodeId();
     }
 
     private void requireActiveHuman(UUID nodeId) {
