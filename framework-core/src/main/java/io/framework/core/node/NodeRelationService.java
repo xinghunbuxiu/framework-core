@@ -141,6 +141,26 @@ public class NodeRelationService {
         return get(id, now);
     }
 
+    @Transactional(readOnly = true)
+    NodeRelationDtos.RelationView getHumanRoleMembership(UUID id) {
+        var relation = relations.find(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Role membership not found"));
+        UUID sourceTypeId = relations.findSourceNodeTypeId(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Role membership not found"));
+        var source = nodes.findForShare(relation.sourceNodeId()).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Membership HUMAN Node not found"));
+        var target = nodes.findForShare(relation.targetNodeId()).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Membership role Node not found"));
+        if (!"AUTH.MEMBER_OF".equals(relation.relationType())
+            || !PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID.equals(sourceTypeId)
+            || !PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID.equals(source.typeId())
+            || !PlatformBootstrap.AUTH_ROLE_TYPE_ID.equals(target.typeId())
+            || !PlatformBootstrap.PLATFORM_NODE_ID.equals(relation.declaredByNodeId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "HUMAN role membership not found");
+        }
+        return get(id, now());
+    }
+
     @Transactional
     public NodeRelationDtos.RelationView get(UUID id) {
         return get(id, now());
@@ -234,9 +254,11 @@ public class NodeRelationService {
         UUID sourceTypeId = relations.findSourceNodeTypeId(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         var sourceType = activeType(sourceTypeId, "Source");
+        var targetNode = nodes.findForShare(current.targetNodeId()).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Membership role Node not found"));
         if (!"AUTH.MEMBER_OF".equals(current.relationType())
-            || !"SYS".equals(sourceType.namespace())
-            || !"HUMAN_IDENTITY".equals(sourceType.code())
+            || !PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID.equals(sourceType.id())
+            || !PlatformBootstrap.AUTH_ROLE_TYPE_ID.equals(targetNode.typeId())
             || !PlatformBootstrap.PLATFORM_NODE_ID.equals(current.declaredByNodeId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Only platform-managed HUMAN role memberships can use this transition");
