@@ -32,15 +32,15 @@ public class AuthRoleService {
     private final JdbcTemplate jdbc;
     private final NodeService nodes;
     private final GateRegistry gate;
-    private final AuthRoleRelationStore membershipRelations;
+    private final AuthRoleRelationStore roleRelations;
     private final Clock clock;
 
     public AuthRoleService(JdbcTemplate jdbc, NodeService nodes, GateRegistry gate,
-                           AuthRoleRelationStore membershipRelations, Clock clock) {
+                           AuthRoleRelationStore roleRelations, Clock clock) {
         this.jdbc = jdbc;
         this.nodes = nodes;
         this.gate = gate;
-        this.membershipRelations = membershipRelations;
+        this.roleRelations = roleRelations;
         this.clock = clock;
     }
 
@@ -70,7 +70,7 @@ public class AuthRoleService {
         requireActiveHuman(humanNodeId);
         requireActiveRole(roleNodeId);
         validateExpiry(validUntil);
-        NodeRelationDtos.RelationView relation = membershipRelations.createMembership(
+        NodeRelationDtos.RelationView relation = roleRelations.createMembership(
             humanNodeId, roleNodeId, actorHumanNodeId, validUntil);
         return membership(relation.id());
     }
@@ -90,7 +90,7 @@ public class AuthRoleService {
             throw new IllegalArgumentException(
                 "Role grants are valid only for actions requiring HUMAN authentication and Framework authorization");
         validateExpiry(validUntil);
-        NodeRelationDtos.RelationView relation = membershipRelations.createActionGrant(
+        NodeRelationDtos.RelationView relation = roleRelations.createActionGrant(
             roleNodeId, entry.nodeId(), action, actorHumanNodeId, validUntil);
         return permission(relation.id());
     }
@@ -100,7 +100,7 @@ public class AuthRoleService {
                                        AuthenticatedContext actorContext) {
         UUID actorHumanNodeId = requireHumanActor(actorContext);
         try {
-            membershipRelations.revokeMembership(membershipId, expectedRevision, actorHumanNodeId);
+            roleRelations.revokeMembership(membershipId, expectedRevision, actorHumanNodeId);
         } catch (org.springframework.web.server.ResponseStatusException exception) {
             if (exception.getStatusCode().value() == 409)
                 throw new AuthRoleConflictException("Role membership state or revision conflict");
@@ -114,7 +114,7 @@ public class AuthRoleService {
                                    AuthenticatedContext actorContext) {
         UUID actorHumanNodeId = requireHumanActor(actorContext);
         try {
-            membershipRelations.revokeActionGrant(permissionId, expectedRevision, actorHumanNodeId);
+            roleRelations.revokeActionGrant(permissionId, expectedRevision, actorHumanNodeId);
         } catch (org.springframework.web.server.ResponseStatusException exception) {
             if (exception.getStatusCode().value() == 409)
                 throw new AuthRoleConflictException("Role action grant state or revision conflict");
@@ -126,7 +126,7 @@ public class AuthRoleService {
     @Transactional(readOnly = true)
     public Membership membership(UUID id) {
         try {
-            NodeRelationDtos.RelationView relation = membershipRelations.findMembership(id);
+            NodeRelationDtos.RelationView relation = roleRelations.findMembership(id);
             return new Membership(
                 relation.id(),
                 relation.sourceNodeId(),
@@ -135,8 +135,8 @@ public class AuthRoleService {
                 relation.revision(),
                 relation.validFrom(),
                 relation.validUntil(),
-                membershipRelations.findGrantor(id),
-                membershipRelations.findTerminalAt(id)
+                roleRelations.findGrantor(id),
+                roleRelations.findTerminalAt(id)
             );
         } catch (org.springframework.web.server.ResponseStatusException exception) {
             if (exception.getStatusCode().value() == 404)
@@ -148,7 +148,7 @@ public class AuthRoleService {
     @Transactional(readOnly = true)
     public Permission permission(UUID id) {
         try {
-            NodeRelationDtos.RelationView relation = membershipRelations.findActionGrant(id);
+            NodeRelationDtos.RelationView relation = roleRelations.findActionGrant(id);
             return new Permission(
                 relation.id(),
                 relation.sourceNodeId(),
@@ -157,8 +157,8 @@ public class AuthRoleService {
                 relation.revision(),
                 relation.validFrom(),
                 relation.validUntil(),
-                membershipRelations.findActionGrantor(id),
-                membershipRelations.findActionGrantTerminalAt(id)
+                roleRelations.findActionGrantor(id),
+                roleRelations.findActionGrantTerminalAt(id)
             );
         } catch (org.springframework.web.server.ResponseStatusException exception) {
             if (exception.getStatusCode().value() == 404)
