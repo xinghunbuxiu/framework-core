@@ -63,6 +63,9 @@ public class NodeRelationService {
 
     @Transactional
     NodeRelationDtos.RelationView createSystem(NodeRelationDtos.CreateRequest request) {
+        if (!request.relationType().startsWith("SYS."))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Trusted system mutation is restricted to SYS relations");
         if (!PlatformBootstrap.PLATFORM_NODE_ID.equals(request.declaredByNodeId()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "System relations must be declared by the Platform Node");
