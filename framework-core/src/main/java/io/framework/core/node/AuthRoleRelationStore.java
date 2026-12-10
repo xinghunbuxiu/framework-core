@@ -9,6 +9,7 @@ import java.util.UUID;
 @Service
 public class AuthRoleRelationStore {
     private static final String MEMBERSHIP_RELATION = "AUTH.MEMBER_OF";
+    private static final String ACTION_GRANT_RELATION = "AUTH.GRANTS_ACTION";
 
     private final NodeRelationService relations;
     private final NodeRelationAuditRepository audit;
@@ -35,6 +36,41 @@ public class AuthRoleRelationStore {
             objectMapper.createObjectNode()
         );
         return relations.createHumanRoleMembership(request, actorHumanNodeId);
+    }
+
+
+    public NodeRelationDtos.RelationView createActionGrant(UUID roleNodeId, UUID targetNodeId,
+                                                              String actionId, UUID actorHumanNodeId,
+                                                              OffsetDateTime validUntil) {
+        var attributes = objectMapper.createObjectNode().put("actionId", actionId);
+        NodeRelationDtos.CreateRequest request = new NodeRelationDtos.CreateRequest(
+            roleNodeId, ACTION_GRANT_RELATION, targetNodeId,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, validUntil, attributes);
+        return relations.createHumanRoleActionGrant(request, actorHumanNodeId);
+    }
+
+    public NodeRelationDtos.RelationView findActionGrant(UUID relationId) {
+        NodeRelationDtos.RelationView relation = relations.getHumanRoleActionGrant(relationId);
+        if (!ACTION_GRANT_RELATION.equals(relation.relationType())
+            || !PlatformBootstrap.PLATFORM_NODE_ID.equals(relation.declaredByNodeId())) {
+            throw new IllegalArgumentException("NodeRelation is not a platform-managed role action grant");
+        }
+        return relation;
+    }
+
+    public NodeRelationDtos.RelationView revokeActionGrant(UUID relationId, long expectedRevision,
+                                                            UUID actorHumanNodeId) {
+        return relations.revokeHumanRoleActionGrant(relationId, expectedRevision, actorHumanNodeId);
+    }
+
+    public UUID findActionGrantor(UUID relationId) {
+        return audit.findFirstActorNodeId(relationId, "CREATE")
+            .orElseThrow(() -> new IllegalStateException(
+                "Role action grant has no auditable grantor: " + relationId));
+    }
+
+    public OffsetDateTime findActionGrantTerminalAt(UUID relationId) {
+        return audit.findTerminalAt(relationId).orElse(null);
     }
 
     public NodeRelationDtos.RelationView findMembership(UUID relationId) {
