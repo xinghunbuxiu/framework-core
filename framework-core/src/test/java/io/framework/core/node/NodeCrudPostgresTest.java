@@ -425,8 +425,8 @@ class NodeCrudPostgresTest {
     @Test
     void servicePrincipalCanDeclareOnlyForItsAuthenticatedAppAndCreationIsAudited() throws Exception {
         var rules = objectMapper.readTree("""
-            {"schemaVersion":1,"outgoing":[{"type":"REQUESTS_ACTION","targetTypes":["APP.demo/RESOURCE"],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            {"schemaVersion":2,"outgoing":[{"type":"REQUESTS_ACTION","targetTypes":["APP.demo/RESOURCE"],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"SOURCE_OWNER"}]}
             """);
         var appType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "AUDITED_APP", "Audited App", rootId, null, rules, null, null, null));
