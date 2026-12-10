@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -25,16 +26,18 @@ public class AuthRolePermissionMigrationService {
     private final GateRegistry gate;
     private final NodeRelationService relations;
     private final TransactionTemplate transactions;
+    private final Clock clock;
 
     public AuthRolePermissionMigrationService(
         JdbcTemplate jdbc, ObjectMapper objectMapper, GateRegistry gate,
-        NodeRelationService relations, PlatformTransactionManager transactionManager
+        NodeRelationService relations, PlatformTransactionManager transactionManager, Clock clock
     ) {
         this.jdbc = jdbc;
         this.objectMapper = objectMapper;
         this.gate = gate;
         this.relations = relations;
         this.transactions = new TransactionTemplate(transactionManager);
+        this.clock = clock;
     }
 
     public MigrationResult migratePending(int limit) {
@@ -47,7 +50,7 @@ public class AuthRolePermissionMigrationService {
             LIMIT ?
             """, (row, index) -> new LegacyPermission(
                 row.getObject("legacy_id", UUID.class),
-                objectMapper.readTree(row.getString("legacy_record"))
+                readRecord(row.getString("legacy_record"))
             ), limit);
 
         int converted = 0;
@@ -102,7 +105,7 @@ public class AuthRolePermissionMigrationService {
                     optionalTimestamp(record, "valid_until"),
                     timestamp(record, "created_at"),
                     timestamp(record, "updated_at"),
-                    OffsetDateTime.now()
+                    OffsetDateTime.now(clock)
                 );
                 if (!relation.id().equals(legacy.id()))
                     throw new IllegalStateException("Imported relation ID differs from legacy permission ID");
@@ -141,6 +144,14 @@ public class AuthRolePermissionMigrationService {
             SET migration_status='REJECTED',last_error=?,updated_at=CURRENT_TIMESTAMP
             WHERE record_type='ROLE_PERMISSION' AND legacy_id=? AND migration_status='PENDING'
             """, reason, id);
+    }
+
+    private JsonNode readRecord(String json) {
+        try {
+            return objectMapper.readTree(json);
+        } catch (java.io.IOException exception) {
+            throw new IllegalStateException("Staged legacy authorization record contains invalid JSON", exception);
+        }
     }
 
     private String text(JsonNode record, String field) {
