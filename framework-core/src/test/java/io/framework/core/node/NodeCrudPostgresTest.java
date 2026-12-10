@@ -1,6 +1,7 @@
 package io.framework.core.node;
 
 import io.framework.core.FrameworkCoreApplication;
+import io.framework.api.security.AuthenticatedContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +22,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.UUID;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -412,6 +414,45 @@ class NodeCrudPostgresTest {
         nodeRelationService.revoke(relation.id(), activated.revision());
         assertThat(nodeRelationService.get(relation.id()).status()).isEqualTo("REVOKED");
         assertThatThrownBy(() -> nodeRelationService.activate(relation.id(), activated.revision() + 1))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void servicePrincipalCanDeclareOnlyForItsAuthenticatedAppAndCreationIsAudited() throws Exception {
+        var rules = objectMapper.readTree("""
+            {"schemaVersion":1,"outgoing":[{"type":"REQUESTS_ACTION","targetTypes":["APP.demo/RESOURCE"],
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+            """);
+        var appType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "AUDITED_APP", "Audited App", rootId, null, rules, null, null, null));
+        UUID app = createActiveNode(appType.id(), "Authenticated App");
+        UUID otherApp = createActiveNode(appType.id(), "Other App");
+        UUID serviceIdentity = createActiveNode(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID, "Service actor");
+        UUID instance = createActiveNode(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "Service instance");
+        UUID target = createActiveNode(typeId, "Requested action");
+
+        var context = new AuthenticatedContext("audited-client", serviceIdentity, null,
+            Map.of("appNodeId", app.toString(), "instanceNodeId", instance.toString()));
+        var request = new NodeRelationDtos.CreateRequest(
+            app, "REQUESTS_ACTION", target, app, null, null, objectMapper.createObjectNode());
+
+        var relation = nodeRelationService.create(request, context);
+
+        assertThat(relation.status()).isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_node_relation_audit_event
+            WHERE relation_id=? AND actor_kind='SERVICE' AND actor_node_id=?
+              AND declared_by_node_id=? AND operation='CREATE' AND decision='ALLOW'
+            """, Integer.class, relation.id(), serviceIdentity, app)).isEqualTo(1);
+
+        var spoofedDeclarer = new NodeRelationDtos.CreateRequest(
+            app, "REQUESTS_ACTION", target, rootId, null, null, objectMapper.createObjectNode());
+        assertThatThrownBy(() -> nodeRelationService.create(spoofedDeclarer, context))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        var otherSource = new NodeRelationDtos.CreateRequest(
+            otherApp, "REQUESTS_ACTION", target, otherApp, null, null, objectMapper.createObjectNode());
+        assertThatThrownBy(() -> nodeRelationService.create(otherSource, context))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
 
