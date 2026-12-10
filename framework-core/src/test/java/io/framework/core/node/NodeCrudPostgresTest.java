@@ -413,6 +413,11 @@ class NodeCrudPostgresTest {
         assertThat(activated.effective()).isTrue();
         nodeRelationService.revoke(relation.id(), activated.revision());
         assertThat(nodeRelationService.get(relation.id()).status()).isEqualTo("REVOKED");
+        assertThat(jdbc.queryForList("""
+            SELECT operation FROM fw_node_relation_audit_event
+            WHERE relation_id=? ORDER BY occurred_at,id
+            """, String.class, relation.id()))
+            .containsExactly("CREATE", "UPDATE_VALIDITY", "SUSPEND", "ACTIVATE", "REVOKE");
         assertThatThrownBy(() -> nodeRelationService.activate(relation.id(), activated.revision() + 1))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
@@ -667,6 +672,10 @@ class NodeCrudPostgresTest {
         assertThat(nodeRelationService.get(relation.id()).effective()).isFalse();
         relationExpiryScheduler.expireDueRelations();
         assertThat(nodeRelationService.get(relation.id()).status()).isEqualTo("EXPIRED");
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_node_relation_audit_event
+            WHERE relation_id=? AND operation='EXPIRE' AND actor_kind='FRAMEWORK'
+            """, Integer.class, relation.id())).isEqualTo(1);
     }
 
     @Test
