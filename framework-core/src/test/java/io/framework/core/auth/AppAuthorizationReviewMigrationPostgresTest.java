@@ -75,7 +75,7 @@ class AppAuthorizationReviewMigrationPostgresTest {
     }
 
     @Test
-    void rejectsApprovedDecisionWithoutGrantAndDuplicateReview() throws Exception {
+    void rejectsApprovedDecisionWithoutGrant() throws Exception {
         try (Connection connection = connection(); var statement = connection.createStatement()) {
             statement.execute("""
                 INSERT INTO fw_app_action_request_review
@@ -88,6 +88,29 @@ class AppAuthorizationReviewMigrationPostgresTest {
             return;
         }
         throw new AssertionError("Expected APPROVED decision without a grant to violate its check constraint");
+    }
+
+    @Test
+    void allowsOnlyOneReviewDecisionPerRequest() throws Exception {
+        try (Connection connection = connection(); var statement = connection.createStatement()) {
+            statement.execute("""
+                INSERT INTO fw_app_action_request_review
+                    (request_relation_id,decision,reviewed_by_human_node_id,grant_relation_id,reviewed_at)
+                VALUES ('00000000-0000-4000-8000-000000000001','APPROVED',
+                        '00000000-0000-4000-8000-000000000003',
+                        '00000000-0000-4000-8000-000000000002',CURRENT_TIMESTAMP)
+                """);
+        }
+        assertThatThrownBy(() -> {
+            try (Connection connection = connection(); var statement = connection.createStatement()) {
+                statement.execute("""
+                    INSERT INTO fw_app_action_request_review
+                        (request_relation_id,decision,reviewed_by_human_node_id,grant_relation_id,reviewed_at)
+                    VALUES ('00000000-0000-4000-8000-000000000001','REJECTED',
+                            '00000000-0000-4000-8000-000000000004',NULL,CURRENT_TIMESTAMP)
+                    """);
+            }
+        }).isInstanceOf(SQLException.class);
     }
 
     @Test
