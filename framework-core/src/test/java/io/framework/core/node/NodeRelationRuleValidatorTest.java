@@ -58,7 +58,7 @@ class NodeRelationRuleValidatorTest {
         var missing = objectMapper.readTree("""
             {"schemaVersion":2,"outgoing":[
               {"type":"APP.REQUESTS_ACTION","targetTypes":[],"cardinality":"MANY_TO_MANY",
-               "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}
+               "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}
             ]}
             """);
         var unknown = objectMapper.readTree("""
@@ -93,9 +93,9 @@ class NodeRelationRuleValidatorTest {
               "schemaVersion": 2,
               "outgoing": [
                 {"type":"USES","targetTypes":[],"cardinality":"MANY_TO_MANY",
-                 "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false},
+                 "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"},
                 {"type":"USES","targetTypes":[],"cardinality":"MANY_TO_MANY",
-                 "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}
+                 "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}
               ]
             }
             """);
