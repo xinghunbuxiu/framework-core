@@ -96,6 +96,10 @@ Grant creation/revocation is a privileged Auth operation. A HUMAN identity alone
 
 Package-private visibility, a caller-supplied Platform Node ID, or possession of an App request relation does not prove administrative authority.
 
+The platform provisions one reserved `Platform Administrator` AUTH_ROLE Node with a stable platform-owned identity. Every role-management mutation requires the caller to be an active HUMAN with an effective `AUTH.MEMBER_OF` relation to that reserved role. A HUMAN identity alone is insufficient.
+
+Initial administrator enrollment is an explicit operator-controlled bootstrap setting, `framework.auth.bootstrap-administrator-human-node-id`, which must identify an already active HUMAN Node. Bootstrap creates the ordinary HUMAN-to-role relation through the actor-aware relation service and records the HUMAN as actor and Platform as declarer. The setting is intended for first enrollment and should be removed after initialization. Bootstrap never recreates or reactivates membership when any relation history already exists; revocation therefore remains effective across restarts. If no initial administrator is configured, role administration remains closed. The reserved role Node cannot be archived through the ordinary Node lifecycle API.
+
 Grant meaning is immutable after creation. To change a target action or grant semantics, revoke the old relation and create a newly reviewed grant. Lifecycle validity changes remain separately revisioned and audited.
 
 ## Implementation sequence
