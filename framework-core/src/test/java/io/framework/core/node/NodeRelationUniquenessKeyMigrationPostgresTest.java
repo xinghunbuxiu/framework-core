@@ -24,6 +24,7 @@ class NodeRelationUniquenessKeyMigrationPostgresTest {
         .withPassword("framework");
 
     private String migration;
+    private String actionIdentityMigration;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -34,6 +35,8 @@ class NodeRelationUniquenessKeyMigrationPostgresTest {
                     id UUID PRIMARY KEY,
                     source_node_type_id UUID NOT NULL,
                     uniqueness_key JSONB NOT NULL,
+                    attributes JSONB NOT NULL DEFAULT '{}'::jsonb,
+                    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
                     revision BIGINT NOT NULL DEFAULT 1,
                     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
                 )
@@ -42,6 +45,10 @@ class NodeRelationUniquenessKeyMigrationPostgresTest {
         try (var input = new org.springframework.core.io.ClassPathResource(
             "db/migration/V17__scope_legacy_relation_uniqueness_keys.sql").getInputStream()) {
             migration = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        try (var input = new org.springframework.core.io.ClassPathResource(
+            "db/migration/V26__include_action_id_in_relation_identity.sql").getInputStream()) {
+            actionIdentityMigration = new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
 
@@ -79,6 +86,69 @@ class NodeRelationUniquenessKeyMigrationPostgresTest {
 
         assertThatThrownBy(this::executeMigration).isInstanceOf(SQLException.class);
         assertThat(readKey(relationId)).contains(conflictingTypeId.toString());
+    }
+
+
+    @Test
+    void includesActionIdInRelationIdentityAndAllowsDistinctActionsOnSameEndpoints() throws Exception {
+        UUID typeId = UUID.randomUUID();
+        UUID sourceId = UUID.randomUUID();
+        UUID targetId = UUID.randomUUID();
+        UUID readId = UUID.randomUUID();
+        UUID writeId = UUID.randomUUID();
+        String baseKey = """
+            {"mode":"GLOBAL","sourceNodeTypeId":"%s","relationType":"AUTH.GRANTS_ACTION",
+             "sourceNodeId":"%s","targetNodeId":"%s"}
+            """.formatted(typeId, sourceId, targetId);
+        insertWithAttributes(readId, typeId, baseKey, "{\"actionId\":\"document.read\"}");
+        insertWithAttributes(writeId, typeId, baseKey, "{\"actionId\":\"document.write\"}");
+
+        executeActionIdentityMigration();
+
+        assertThat(readKey(readId)).contains("\"actionId\": \"document.read\"");
+        assertThat(readKey(writeId)).contains("\"actionId\": \"document.write\"");
+        assertThat(readRevision(readId)).isEqualTo(2);
+        assertThat(readRevision(writeId)).isEqualTo(2);
+    }
+
+    @Test
+    void rejectsActionIdentityMigrationWhenExistingLiveRelationsWouldCollide() throws Exception {
+        UUID typeId = UUID.randomUUID();
+        UUID sourceId = UUID.randomUUID();
+        UUID targetId = UUID.randomUUID();
+        String key = """
+            {"mode":"GLOBAL","sourceNodeTypeId":"%s","relationType":"AUTH.GRANTS_ACTION",
+             "sourceNodeId":"%s","targetNodeId":"%s"}
+            """.formatted(typeId, sourceId, targetId);
+        insertWithAttributes(UUID.randomUUID(), typeId, key, "{\"actionId\":\"document.read\"}");
+        insertWithAttributes(UUID.randomUUID(), typeId, key, "{\"actionId\":\"document.read\"}");
+
+        assertThatThrownBy(this::executeActionIdentityMigration).isInstanceOf(SQLException.class);
+    }
+
+    private void insertWithAttributes(UUID relationId, UUID sourceNodeTypeId, String key,
+                                      String attributes) throws SQLException {
+        try (Connection connection = connection();
+             var statement = connection.prepareStatement("""
+                 INSERT INTO fw_node_relation(id,source_node_type_id,uniqueness_key,attributes)
+                 VALUES (?,?,?::jsonb,?::jsonb)
+                 """)) {
+            statement.setObject(1, relationId);
+            statement.setObject(2, sourceNodeTypeId);
+            statement.setString(3, key);
+            statement.setString(4, attributes);
+            statement.executeUpdate();
+        }
+    }
+
+    private void executeActionIdentityMigration() throws SQLException {
+        try (Connection connection = connection()) {
+            connection.setAutoCommit(false);
+            try (var statement = connection.createStatement()) {
+                statement.execute(actionIdentityMigration);
+            }
+            connection.commit();
+        }
     }
 
     private Connection connection() throws SQLException {
