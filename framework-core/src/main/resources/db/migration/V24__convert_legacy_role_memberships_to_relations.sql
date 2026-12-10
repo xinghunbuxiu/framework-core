@@ -1,3 +1,19 @@
+INSERT INTO fw_auth_legacy_authorization_migration
+    (record_type, legacy_id, legacy_record, migration_status, captured_at, updated_at)
+SELECT
+    'ROLE_MEMBERSHIP', membership.id, to_jsonb(membership), 'PENDING',
+    CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+FROM fw_auth_role_membership membership
+ON CONFLICT (record_type, legacy_id) DO NOTHING;
+
+INSERT INTO fw_auth_legacy_authorization_migration
+    (record_type, legacy_id, legacy_record, migration_status, captured_at, updated_at)
+SELECT
+    'ROLE_PERMISSION', permission.id, to_jsonb(permission), 'PENDING',
+    CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+FROM fw_auth_role_permission permission
+ON CONFLICT (record_type, legacy_id) DO NOTHING;
+
 DO $$
 DECLARE
     human_type_id UUID;
@@ -51,6 +67,18 @@ BEGIN
           }'::jsonb
     ) THEN
         RAISE EXCEPTION 'V24 aborted: HUMAN_IDENTITY does not declare the expected AUTH.MEMBER_OF contract';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
+        FROM fw_auth_role_membership current_record
+        JOIN fw_auth_legacy_authorization_migration staged
+          ON staged.record_type='ROLE_MEMBERSHIP'
+         AND staged.legacy_id=current_record.id
+        WHERE staged.migration_status='PENDING'
+          AND staged.legacy_record IS DISTINCT FROM to_jsonb(current_record)
+    ) THEN
+        RAISE EXCEPTION 'V24 aborted: a legacy membership changed after it was staged; refresh and review its snapshot';
     END IF;
 
     IF EXISTS (
