@@ -44,7 +44,7 @@ public class NodeRelationAuditRepository {
                 (
                     SELECT NULLIF(staged.legacy_record->>'revoked_at','')::timestamptz
                     FROM fw_auth_legacy_authorization_migration staged
-                    WHERE staged.record_type='ROLE_MEMBERSHIP'
+                    WHERE staged.record_type IN ('ROLE_MEMBERSHIP','ROLE_PERMISSION')
                       AND staged.converted_relation_id=?
                 ),
                 (
