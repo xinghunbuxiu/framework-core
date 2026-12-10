@@ -13,24 +13,30 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.InputStream;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 @Component
 public class NodeRelationRuleValidator {
-    private final JsonSchema contract;
+    private final Map<Integer, JsonSchema> contracts;
     private final NodeSchemaValidator attributeSchemaValidator;
 
     public NodeRelationRuleValidator(ObjectMapper objectMapper,
                                      NodeSchemaValidator attributeSchemaValidator) {
         this.attributeSchemaValidator = attributeSchemaValidator;
-        try (InputStream input = new ClassPathResource(
-                "schemas/node-relation-rules-v1.schema.json").getInputStream()) {
+        this.contracts = Map.of(
+            1, loadContract(objectMapper, "schemas/node-relation-rules-v1.schema.json"),
+            2, loadContract(objectMapper, "schemas/node-relation-rules-v2.schema.json")
+        );
+    }
+
+    private JsonSchema loadContract(ObjectMapper objectMapper, String resource) {
+        try (InputStream input = new ClassPathResource(resource).getInputStream()) {
             JsonNode schema = objectMapper.readTree(input);
-            this.contract = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
-                .getSchema(schema);
-        } catch (Exception e) {
-            throw new IllegalStateException("Cannot load Node relation rule contract schema", e);
+            return JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012).getSchema(schema);
+        } catch (Exception exception) {
+            throw new IllegalStateException("Cannot load Node relation rule contract schema: " + resource, exception);
         }
     }
 
@@ -40,12 +46,21 @@ public class NodeRelationRuleValidator {
                 "relationRules must be a versioned JSON object");
         }
 
+        JsonNode versionNode = relationRules.get("schemaVersion");
+        if (versionNode == null || !versionNode.isIntegralNumber())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "relationRules schemaVersion must be an integer");
+        JsonSchema contract = contracts.get(versionNode.intValue());
+        if (contract == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Unsupported relationRules schemaVersion: " + versionNode.intValue());
+
         Set<ValidationMessage> errors = contract.validate(relationRules);
         if (!errors.isEmpty()) {
             String detail = errors.stream().map(ValidationMessage::getMessage)
                 .sorted().limit(8).collect(Collectors.joining("; "));
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "relationRules do not satisfy schemaVersion 1: " + detail);
+                "relationRules do not satisfy schemaVersion " + versionNode.intValue() + ": " + detail);
         }
 
         Set<String> relationTypes = new HashSet<>();
