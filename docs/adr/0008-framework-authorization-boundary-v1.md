@@ -116,7 +116,7 @@ The migration service resolves each action through the current GateRegistry Regi
 4. Define the dual-principal invocation credential envelope for actions requiring both App/Service and HUMAN authentication.
 5. Implement Auth invocation evaluation using effective HUMAN membership, role grants, App grants, active Nodes, and current Gate registration. (Exact relation-backed evaluator implemented.)
 6. Wire the evaluator into Gate's existing invocation security boundary; keep all checks fail-closed. (Implemented through RelationBasedInvocationSecurity.)
-7. Add PostgreSQL integration tests for App-only, HUMAN-required, dual-principal, missing/expired/revoked grant, exact target Node/action matching, archive/unregister, and administrative grant controls. (Unit tests currently cover independent principal evaluation; PostgreSQL coverage remains outstanding.)
+7. Add PostgreSQL integration tests for App-only, HUMAN-required, dual-principal, missing/expired/revoked grant, exact target Node/action matching, archive/unregister, and administrative grant controls. (HUMAN membership/grant and App request/grant linkage with revocation are covered; dual-principal end-to-end, expiry boundaries, archive/unregister and administration coverage remain.)
 8. Only after this baseline works, evaluate whether a concrete Framework-owned resource requires a separate scoped authorization design.
 
 ## Consequences
@@ -134,4 +134,4 @@ The exact-action evaluator now runs after token authentication and before handle
 
 Dual-principal Manifest entries require both query paths to succeed. The evaluator does not infer a principal from the other principal's token, and does not interpret legacy requestedScope/approvedScope metadata. If no principal is required while Framework authorization is REQUIRED, the request is denied. The target Node remains responsible for business-resource authorization.
 
-Remaining work: App request/review/grant administration; PostgreSQL integration coverage for relation lifecycle and exact matching; protected role-management Gate entry and first-administrator runbook; CI verification. App authorization intentionally remains deny-by-default until a platform-approved App grant is present.
+Remaining work: App request/review/grant administration; dual-principal end-to-end and expiry-boundary PostgreSQL coverage; protected role-management Gate entry and first-administrator runbook; denial auditing; CI verification. App authorization intentionally remains deny-by-default until a platform-approved App grant is present.
