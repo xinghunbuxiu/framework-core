@@ -129,7 +129,7 @@ class HumanGateIntegrationTest {
             SELECT COUNT(*) FROM fw_authz_decision_event
             WHERE target_node_id=? AND action_id=? AND human_node_id=?
               AND reason_code='HUMAN_ACTION_GRANT_MISSING'
-            """, Integer.class, businessNodeId, ACTION, identity.humanIdentityNodeId())).isEqualTo(2);
+            """, Integer.class, businessNodeId, ACTION, identity.humanIdentityNodeId())).isEqualTo(3);
         gateRegistry.unregister(businessNodeId);
     }
 
