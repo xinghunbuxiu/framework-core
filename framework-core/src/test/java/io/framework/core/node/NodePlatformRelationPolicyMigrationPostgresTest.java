@@ -53,7 +53,9 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
                     source_node_type_id UUID NOT NULL,
                     source_node_id UUID NOT NULL,
                     relation_type VARCHAR(120) NOT NULL,
-                    declared_by_node_id UUID NOT NULL
+                    declared_by_node_id UUID NOT NULL,
+                    target_node_id UUID NOT NULL,
+                    attributes JSONB NOT NULL
                 )
                 """);
         }
@@ -99,7 +101,8 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
     void rejectsExistingAppRequestNotDeclaredByItsSourceNode() throws Exception {
         UUID source = UUID.randomUUID();
         UUID unrelatedDeclarer = UUID.randomUUID();
-        insertRelation(UUID.randomUUID(), appTypeId, source, "APP.REQUESTS_ACTION", unrelatedDeclarer);
+        insertRelation(UUID.randomUUID(), appTypeId, source, "APP.REQUESTS_ACTION", unrelatedDeclarer,
+            UUID.randomUUID(), "{\"actionId\":\"document.read\",\"requestedScope\":{},\"manifestVersion\":\"1.0.0\"}");
 
         assertThatThrownBy(this::executeMigration).isInstanceOf(SQLException.class);
         assertThat(readRules(appTypeId)).contains("\"schemaVersion\": 2").contains("\"outgoing\": []");
@@ -119,17 +122,19 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
     }
 
     private void insertRelation(UUID id, UUID sourceType, UUID source,
-                                String relationType, UUID declarer) throws SQLException {
+                                String relationType, UUID declarer, UUID target, String attributes) throws SQLException {
         try (Connection connection = connection();
              var statement = connection.prepareStatement("""
-                 INSERT INTO fw_node_relation(id,source_node_type_id,source_node_id,relation_type,declared_by_node_id)
-                 VALUES (?,?,?,?,?)
+                 INSERT INTO fw_node_relation(id,source_node_type_id,source_node_id,relation_type,declared_by_node_id,target_node_id,attributes)
+                 VALUES (?,?,?,?,?,?,?::jsonb)
                  """)) {
             statement.setObject(1, id);
             statement.setObject(2, sourceType);
             statement.setObject(3, source);
             statement.setString(4, relationType);
             statement.setObject(5, declarer);
+            statement.setObject(6, target);
+            statement.setString(7, attributes);
             statement.executeUpdate();
         }
     }
