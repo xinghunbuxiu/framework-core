@@ -84,7 +84,7 @@ public class NodeRelationService {
         var sourceType = activeType(source.typeId(), "Source");
         var targetType = activeType(target.typeId(), "Target");
         boolean systemRelation = request.relationType().startsWith("SYS.");
-        if (systemRelation != "SYS".equals(sourceType.namespace()))
+        if (systemRelation && !"SYS".equals(sourceType.namespace()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "SYS relations require a SYS source NodeType");
         if (systemRelation && (!trustedSystemCall
             || !PlatformBootstrap.PLATFORM_NODE_ID.equals(request.declaredByNodeId())))
