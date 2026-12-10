@@ -142,6 +142,14 @@ class HumanGateIntegrationTest {
             WHERE id=? AND type_id=? AND status='PENDING'
             """, app.id(), PlatformBootstrap.APP_TYPE_ID);
 
+        var serviceIdentity = nodes.create(new NodeDtos.CreateRequest(
+            PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID, PlatformBootstrap.PLATFORM_NODE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID, "Profile Client Service Identity", null));
+        jdbc.update("""
+            UPDATE fw_node SET status='ACTIVE',revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            WHERE id=? AND type_id=? AND status='PENDING'
+            """, serviceIdentity.id(), PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID);
+
         UUID requestId = UUID.randomUUID();
         var requestAttributes = mapper.createObjectNode()
             .put("actionId", ACTION)
@@ -149,7 +157,7 @@ class HumanGateIntegrationTest {
         insertAppRelation(requestId, app.id(), "APP.REQUESTS_ACTION", businessNodeId,
             app.id(), requestAttributes.toString(), false);
 
-        var context = new AuthenticatedContext("profile-client", UUID.randomUUID(), null,
+        var context = new AuthenticatedContext("profile-client", serviceIdentity.id(), null,
             Map.of("appNodeId", app.id().toString()));
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
             actionAuthorization.authorize(businessNodeId, ACTION, context, true, false))
