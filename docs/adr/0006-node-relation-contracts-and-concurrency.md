@@ -195,3 +195,10 @@ Concurrency tests must run against PostgreSQL, not only unit mocks.
 ## Consequences
 
 NodeType remains the owner of outgoing relationship policy; relation rows remain edges, not Nodes; App intent and platform approval remain distinct. V14/V15 and the relation-rule/runtime changes implement the initial contract foundations; remaining runtime work and verification are tracked in `docs/IMPLEMENTATION_STATUS.md`.
+
+
+## V24 membership conversion details (2026-12-10)
+
+V24 converts only `ROLE_MEMBERSHIP` staged rows to `AUTH.MEMBER_OF` edges. The original legacy UUID is reused as the relation UUID; source/target NodeTypes, grantor identity, relation rule, Platform declarer and uniqueness are checked before insertion. Legacy status, validity, revision and timestamps are retained, with the complete original row retained in the migration ledger for fields (such as `revoked_at`) not represented by the relation schema. The relation insert, migration audit event and ledger state transition run in the same Flyway transaction. V24 refreshes missing V23 snapshots and aborts if a staged row changed in the interim.
+
+The application membership path now uses `AuthRoleRelationStore`; creation and revocation record a HUMAN actor separately from the Platform declarer. Role-to-action permission migration is intentionally not included: legacy action identifiers must resolve through Gate to a concrete target Node, and V13 has no approved scope. No unrestricted scope may be inferred.
