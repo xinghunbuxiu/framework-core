@@ -141,7 +141,7 @@ The current V22 relation contract makes the distinction explicit: `APP.REQUESTS_
 
 ## Legacy data migration checkpoint (2026-12-10)
 
-V23 implements only the first, lossless stage of the V13 migration. It snapshots complete V13 membership and permission rows into `fw_auth_legacy_authorization_migration`, keyed by the original record type and ID. The legacy tables are not dropped or rewritten and remain authoritative; `AuthRoleService` has not yet been switched to relation persistence.
+V23 implements the lossless staging layer for V13 membership and permission rows in `fw_auth_legacy_authorization_migration`, keyed by original record type and ID. V24 converts membership rows and `AuthRoleService` membership create/read/revoke now uses the relation model. V13 permission rows remain staged and permission management remains on the legacy table pending Gate target resolution and a reviewed scope policy.
 
 The second stage must convert memberships to HUMAN `AUTH.MEMBER_OF` relations and permissions to AUTH_ROLE `AUTH.GRANTS_ACTION` relations. Permission conversion must resolve each legacy action through a registered Gate entry and verify the target Node Manifest action. V13 did not store an approved scope; an empty or unrestricted scope must not be inferred without an explicit reviewed policy. Preserve original record IDs and grantor attribution in migration provenance/audit. V13 retirement is prohibited until every staged record is converted or explicitly rejected, source/target counts reconcile, and all Auth reads and writes use the shared relation model.
 
