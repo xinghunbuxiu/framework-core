@@ -10,6 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -30,13 +31,15 @@ public class AuthRoleService {
     private final NodeService nodes;
     private final GateRegistry gate;
     private final AuthRoleRelationStore membershipRelations;
+    private final Clock clock;
 
     public AuthRoleService(JdbcTemplate jdbc, NodeService nodes, GateRegistry gate,
-                           AuthRoleRelationStore membershipRelations) {
+                           AuthRoleRelationStore membershipRelations, Clock clock) {
         this.jdbc = jdbc;
         this.nodes = nodes;
         this.gate = gate;
         this.membershipRelations = membershipRelations;
+        this.clock = clock;
     }
 
     @Transactional
@@ -177,7 +180,7 @@ public class AuthRoleService {
     }
 
     private void validateExpiry(OffsetDateTime validUntil) {
-        if (validUntil != null && !validUntil.isAfter(OffsetDateTime.now()))
+        if (validUntil != null && !validUntil.isAfter(OffsetDateTime.now(clock)))
             throw new IllegalArgumentException("validUntil must be in the future");
     }
 
