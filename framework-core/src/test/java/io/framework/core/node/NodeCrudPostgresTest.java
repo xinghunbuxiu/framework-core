@@ -265,9 +265,14 @@ class NodeCrudPostgresTest {
             PlatformBootstrap.PLATFORM_NODE_ID)).isEqualTo(1);
 
         assertSystemType(PlatformBootstrap.APP_TYPE_ID, "APP", """
-            {"schemaVersion":2,"outgoing":[{"type":"SYS.APP_SERVICE_IDENTITY",
-              "targetTypes":["SYS/SERVICE_IDENTITY"],"cardinality":"ONE_TO_ONE",
-              "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
+            {"schemaVersion":2,"outgoing":[
+              {"type":"SYS.APP_SERVICE_IDENTITY","targetTypes":["SYS/SERVICE_IDENTITY"],
+               "cardinality":"ONE_TO_ONE","uniqueness":"GLOBAL","allowSelf":false,
+               "acyclic":false,"declarerPolicy":"PLATFORM_ONLY"},
+              {"type":"APP.REQUESTS_ACTION","targetTypes":[],"cardinality":"MANY_TO_MANY",
+               "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,
+               "declarerPolicy":"SOURCE_OWNER"}
+            ]}
             """);
         assertSystemType(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "APP_INSTANCE", """
             {"schemaVersion":2,"outgoing":[
@@ -278,7 +283,20 @@ class NodeCrudPostgresTest {
             ]}
             """);
         assertSystemType(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID, "SERVICE_IDENTITY", "{\"schemaVersion\":2,\"outgoing\":[]}");
-        assertSystemType(PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, "HUMAN_IDENTITY", "{\"schemaVersion\":2,\"outgoing\":[]}");
+        assertSystemType(PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, "HUMAN_IDENTITY", """
+            {"schemaVersion":2,"outgoing":[
+              {"type":"AUTH.MEMBER_OF","targetTypes":["SYS/AUTH_ROLE"],
+               "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,
+               "acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}
+            ]}
+            """);
+        assertSystemType(PlatformBootstrap.AUTH_ROLE_TYPE_ID, "AUTH_ROLE", """
+            {"schemaVersion":2,"outgoing":[
+              {"type":"AUTH.GRANTS_ACTION","targetTypes":[],"cardinality":"MANY_TO_MANY",
+               "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,
+               "declarerPolicy":"PLATFORM_ONLY"}
+            ]}
+            """);
     }
 
     private void assertSystemType(UUID id, String code, String expectedRules) throws Exception {
@@ -424,20 +442,8 @@ class NodeCrudPostgresTest {
 
     @Test
     void servicePrincipalCanDeclareOnlyForItsAuthenticatedAppAndCreationIsAudited() throws Exception {
-        var rules = objectMapper.readTree("""
-            {"schemaVersion":2,"outgoing":[
-              {"type":"REQUESTS_ACTION","targetTypes":["APP.demo/RESOURCE"],
-               "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,
-               "acyclic":false,"declarerPolicy":"SOURCE_OWNER"},
-              {"type":"MEMBER_OF","targetTypes":["SYS/AUTH_ROLE"],
-               "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,
-               "acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}
-            ]}
-            """);
-        var appType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
-            "APP.demo", "AUDITED_APP", "Audited App", rootId, null, rules, null, null, null));
-        UUID app = createActiveNode(appType.id(), "Authenticated App");
-        UUID otherApp = createActiveNode(appType.id(), "Other App");
+        UUID app = createActiveNode(PlatformBootstrap.APP_TYPE_ID, "Authenticated App");
+        UUID otherApp = createActiveNode(PlatformBootstrap.APP_TYPE_ID, "Other App");
         UUID serviceIdentity = createActiveNode(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID, "Service actor");
         UUID instance = createActiveNode(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "Service instance");
         UUID target = createActiveNode(typeId, "Requested action");
@@ -445,7 +451,7 @@ class NodeCrudPostgresTest {
         var context = new AuthenticatedContext("audited-client", serviceIdentity, null,
             Map.of("appNodeId", app.toString(), "instanceNodeId", instance.toString()));
         var request = new NodeRelationDtos.CreateRequest(
-            app, "REQUESTS_ACTION", target, app, null, null, objectMapper.createObjectNode());
+            app, "APP.REQUESTS_ACTION", target, app, null, null, objectMapper.createObjectNode());
 
         var relation = nodeRelationService.create(request, context);
 
@@ -457,24 +463,25 @@ class NodeCrudPostgresTest {
             """, Integer.class, relation.id(), serviceIdentity, app)).isEqualTo(1);
 
         var spoofedDeclarer = new NodeRelationDtos.CreateRequest(
-            app, "REQUESTS_ACTION", target, rootId, null, null, objectMapper.createObjectNode());
+            app, "APP.REQUESTS_ACTION", target, rootId, null, null, objectMapper.createObjectNode());
         assertThatThrownBy(() -> nodeRelationService.create(spoofedDeclarer, context))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
 
         var otherSource = new NodeRelationDtos.CreateRequest(
-            otherApp, "REQUESTS_ACTION", target, otherApp, null, null, objectMapper.createObjectNode());
+            otherApp, "APP.REQUESTS_ACTION", target, otherApp, null, null, objectMapper.createObjectNode());
         assertThatThrownBy(() -> nodeRelationService.create(otherSource, context))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
 
+        UUID human = createActiveNode(PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, "Human principal");
         UUID role = createActiveNode(PlatformBootstrap.AUTH_ROLE_TYPE_ID, "Platform role");
-        var selfGrant = new NodeRelationDtos.CreateRequest(
-            app, "MEMBER_OF", role, app, null, null, objectMapper.createObjectNode());
-        assertThatThrownBy(() -> nodeRelationService.create(selfGrant, context))
+        var humanContext = new AuthenticatedContext(null, null, human, Map.of());
+        var selfMembership = new NodeRelationDtos.CreateRequest(
+            human, "AUTH.MEMBER_OF", role, human, null, null, objectMapper.createObjectNode());
+        assertThatThrownBy(() -> nodeRelationService.create(selfMembership, humanContext))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
             .hasMessageContaining("restricted to platform declaration");
     }
-
-    @Test
+est
     void nodeTypeCannotChangePlatformOnlyRelationsToSourceOwnerPolicy() throws Exception {
         var platformRules = objectMapper.readTree("""
             {"schemaVersion":2,"outgoing":[
