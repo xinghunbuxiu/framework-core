@@ -301,7 +301,7 @@ public class NodeRelationService {
                 || uniquenessNode == null || !uniquenessNode.isTextual()
                 || allowSelfNode == null || !allowSelfNode.isBoolean()
                 || acyclicNode == null || !acyclicNode.isBoolean()) {
-                throw new IllegalStateException("Stored relation rule violates the v1 contract: " + relationType);
+                throw new IllegalStateException("Stored relation rule violates the v2 contract: " + relationType);
             }
             Set<String> targetTypes = new HashSet<>();
             for (JsonNode value : targets) {
