@@ -160,4 +160,53 @@ class AppAuthorizationServiceTest {
 
         verify(relations, never()).approve(any(), any(), any());
     }
+
+    @Test
+    void refusesRequestWhoseActionIsNowOwnedByAnotherNode() {
+        arrangeValidRequest();
+        var declaration = new NodeManifest.Entry("documents.read", NodeManifest.Exposure.EXTERNAL,
+            NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
+            NodeManifest.Requirement.REQUIRED, mapper.createObjectNode(), mapper.createObjectNode());
+        when(gate.find("documents.read")).thenReturn(
+            new GateRegistry.RegisteredEntry(UUID.randomUUID(), "OTHER", declaration, (NodeHandler) null));
+
+        assertThatThrownBy(() -> service().review(requestId,
+            AppAuthorizationService.Decision.APPROVED, null, actor()))
+            .isInstanceOf(ResponseStatusException.class);
+
+        verify(relations, never()).approve(any(), any(), any());
+        verify(reviews, never()).insert(any(), anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    void refusesRequestForInternalAction() {
+        arrangeValidRequest();
+        var declaration = new NodeManifest.Entry("documents.read", NodeManifest.Exposure.INTERNAL,
+            NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
+            NodeManifest.Requirement.REQUIRED, mapper.createObjectNode(), mapper.createObjectNode());
+        when(gate.find("documents.read")).thenReturn(
+            new GateRegistry.RegisteredEntry(targetId, "DOCUMENTS", declaration, (NodeHandler) null));
+
+        assertThatThrownBy(() -> service().review(requestId,
+            AppAuthorizationService.Decision.APPROVED, null, actor()))
+            .isInstanceOf(ResponseStatusException.class);
+
+        verify(relations, never()).approve(any(), any(), any());
+    }
+
+    @Test
+    void refusesRequestWhenActionDoesNotRequireClientAuthentication() {
+        arrangeValidRequest();
+        var declaration = new NodeManifest.Entry("documents.read", NodeManifest.Exposure.EXTERNAL,
+            NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
+            NodeManifest.Requirement.REQUIRED, mapper.createObjectNode(), mapper.createObjectNode());
+        when(gate.find("documents.read")).thenReturn(
+            new GateRegistry.RegisteredEntry(targetId, "DOCUMENTS", declaration, (NodeHandler) null));
+
+        assertThatThrownBy(() -> service().review(requestId,
+            AppAuthorizationService.Decision.APPROVED, null, actor()))
+            .isInstanceOf(ResponseStatusException.class);
+
+        verify(relations, never()).approve(any(), any(), any());
+    }
 }
