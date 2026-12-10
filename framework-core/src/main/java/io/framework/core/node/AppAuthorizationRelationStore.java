@@ -31,6 +31,12 @@ public class AppAuthorizationRelationStore {
         return relations.findAppActionRequestForUpdate(requestRelationId);
     }
 
+    public NodeRelationDtos.RelationView revokeGrant(UUID grantRelationId, long expectedRevision,
+                                                      AuthenticatedContext actorContext) {
+        UUID actorHumanNodeId = administratorGuard.requireHumanAdministrator(actorContext);
+        return relations.revokeAppActionGrant(grantRelationId, expectedRevision, actorHumanNodeId);
+    }
+
     public NodeRelationDtos.RelationView reject(UUID requestRelationId,
                                                  NodeRelationDtos.RelationView request,
                                                  AuthenticatedContext actorContext) {
