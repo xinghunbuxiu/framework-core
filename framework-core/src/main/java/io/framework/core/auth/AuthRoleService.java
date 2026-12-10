@@ -3,6 +3,8 @@ package io.framework.core.auth;
 import io.framework.core.gate.GateRegistry;
 import io.framework.core.node.NodeDtos;
 import io.framework.core.node.NodeService;
+import io.framework.core.node.AuthRoleRelationStore;
+import io.framework.core.node.NodeRelationDtos;
 import io.framework.core.node.PlatformBootstrap;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -27,11 +29,14 @@ public class AuthRoleService {
     private final JdbcTemplate jdbc;
     private final NodeService nodes;
     private final GateRegistry gate;
+    private final AuthRoleRelationStore membershipRelations;
 
-    public AuthRoleService(JdbcTemplate jdbc, NodeService nodes, GateRegistry gate) {
+    public AuthRoleService(JdbcTemplate jdbc, NodeService nodes, GateRegistry gate,
+                           AuthRoleRelationStore membershipRelations) {
         this.jdbc = jdbc;
         this.nodes = nodes;
         this.gate = gate;
+        this.membershipRelations = membershipRelations;
     }
 
     @Transactional
@@ -60,15 +65,9 @@ public class AuthRoleService {
         requireActiveHuman(humanNodeId);
         requireActiveRole(roleNodeId);
         validateExpiry(validUntil);
-        UUID id = UUID.randomUUID();
-        int inserted = jdbc.update("""
-            INSERT INTO fw_auth_role_membership
-              (id,human_identity_node_id,role_node_id,status,valid_until,
-               granted_by_human_identity_node_id)
-            VALUES (?,?,?,'ACTIVE',?,?)
-            """, id, humanNodeId, roleNodeId, validUntil, actorHumanNodeId);
-        if (inserted != 1) throw new IllegalStateException("Could not create role membership");
-        return membership(id);
+        NodeRelationDtos.RelationView relation = membershipRelations.createMembership(
+            humanNodeId, roleNodeId, actorHumanNodeId, validUntil);
+        return membership(relation.id());
     }
 
     @Transactional
@@ -95,13 +94,13 @@ public class AuthRoleService {
     public Membership revokeMembership(UUID membershipId, long expectedRevision,
                                        UUID actorHumanNodeId) {
         requireActiveHuman(actorHumanNodeId);
-        int changed = jdbc.update("""
-            UPDATE fw_auth_role_membership
-            SET status='REVOKED', revoked_at=CURRENT_TIMESTAMP,
-                revision=revision+1, updated_at=CURRENT_TIMESTAMP
-            WHERE id=? AND revision=? AND status='ACTIVE'
-            """, membershipId, expectedRevision);
-        if (changed != 1) throw new AuthRoleConflictException("Role membership state or revision conflict");
+        try {
+            membershipRelations.revokeMembership(membershipId, expectedRevision, actorHumanNodeId);
+        } catch (org.springframework.web.server.ResponseStatusException exception) {
+            if (exception.getStatusCode().value() == 409)
+                throw new AuthRoleConflictException("Role membership state or revision conflict");
+            throw exception;
+        }
         return membership(membershipId);
     }
 
@@ -121,20 +120,24 @@ public class AuthRoleService {
 
     @Transactional(readOnly = true)
     public Membership membership(UUID id) {
-        return jdbc.query("""
-            SELECT id,human_identity_node_id,role_node_id,status,revision,valid_from,valid_until,
-                   granted_by_human_identity_node_id,revoked_at
-            FROM fw_auth_role_membership WHERE id=?
-            """, rs -> {
-                if (!rs.next()) throw new IllegalArgumentException("Role membership not found: " + id);
-                return new Membership(rs.getObject("id", UUID.class),
-                    rs.getObject("human_identity_node_id", UUID.class),
-                    rs.getObject("role_node_id", UUID.class), rs.getString("status"),
-                    rs.getLong("revision"), rs.getObject("valid_from", OffsetDateTime.class),
-                    rs.getObject("valid_until", OffsetDateTime.class),
-                    rs.getObject("granted_by_human_identity_node_id", UUID.class),
-                    rs.getObject("revoked_at", OffsetDateTime.class));
-            }, id);
+        try {
+            NodeRelationDtos.RelationView relation = membershipRelations.findMembership(id);
+            return new Membership(
+                relation.id(),
+                relation.sourceNodeId(),
+                relation.targetNodeId(),
+                relation.status(),
+                relation.revision(),
+                relation.validFrom(),
+                relation.validUntil(),
+                membershipRelations.findGrantor(id),
+                membershipRelations.findTerminalAt(id)
+            );
+        } catch (org.springframework.web.server.ResponseStatusException exception) {
+            if (exception.getStatusCode().value() == 404)
+                throw new IllegalArgumentException("Role membership not found: " + id, exception);
+            throw exception;
+        }
     }
 
     @Transactional(readOnly = true)
