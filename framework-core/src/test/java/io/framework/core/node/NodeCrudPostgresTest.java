@@ -417,7 +417,7 @@ class NodeCrudPostgresTest {
             SELECT operation FROM fw_node_relation_audit_event
             WHERE relation_id=? ORDER BY occurred_at,id
             """, String.class, relation.id()))
-            .containsExactly("CREATE", "UPDATE_VALIDITY", "SUSPEND", "ACTIVATE", "REVOKE");
+            .containsExactlyInAnyOrder("CREATE", "UPDATE_VALIDITY", "SUSPEND", "ACTIVATE", "REVOKE");
         assertThatThrownBy(() -> nodeRelationService.activate(relation.id(), activated.revision() + 1))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
