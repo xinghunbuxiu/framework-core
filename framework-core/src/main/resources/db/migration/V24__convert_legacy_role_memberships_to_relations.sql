@@ -26,7 +26,9 @@ BEGIN
 
     IF NOT EXISTS (
         SELECT 1 FROM fw_node
-        WHERE id=platform_node_id AND status='ACTIVE'
+        WHERE id=platform_node_id
+          AND type_id='00000000-0000-4000-8000-000000000001'::uuid
+          AND status='ACTIVE'
     ) THEN
         RAISE EXCEPTION 'V24 aborted: active Platform Node is required';
     END IF;
