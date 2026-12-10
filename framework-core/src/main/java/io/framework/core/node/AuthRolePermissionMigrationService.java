@@ -88,6 +88,14 @@ public class AuthRolePermissionMigrationService {
 
         try {
             Boolean committed = transactions.execute(status -> {
+                String migrationStatus = jdbc.queryForObject("""
+                    SELECT migration_status
+                    FROM fw_auth_legacy_authorization_migration
+                    WHERE record_type='ROLE_PERMISSION' AND legacy_id=?
+                    FOR UPDATE
+                    """, String.class, legacy.id());
+                if (!"PENDING".equals(migrationStatus))
+                    throw new MigrationDeferredException("Legacy permission is no longer pending");
                 GateRegistry.RegisteredEntry current = gate.find(actionId);
                 if (current == null || !current.nodeId().equals(entry.nodeId())
                     || !current.declaration().equals(entry.declaration())) {
