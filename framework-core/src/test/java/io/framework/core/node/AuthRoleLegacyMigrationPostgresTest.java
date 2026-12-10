@@ -86,7 +86,12 @@ class AuthRoleLegacyMigrationPostgresTest {
 
         try (Connection connection = connection();
              var statement = connection.prepareStatement("""
-                 SELECT record_type,legacy_record,migration_status,converted_relation_id
+                 SELECT record_type,legacy_record,migration_status,converted_relation_id,
+                        legacy_record->>'revision' AS legacy_revision,
+                        legacy_record->>'granted_by_human_identity_node_id' AS legacy_grantor,
+                        legacy_record->>'human_identity_node_id' AS legacy_human,
+                        legacy_record->>'role_node_id' AS legacy_role,
+                        legacy_record->>'action' AS legacy_action
                  FROM fw_auth_legacy_authorization_migration
                  WHERE legacy_id=?
                  """)) {
@@ -96,8 +101,10 @@ class AuthRoleLegacyMigrationPostgresTest {
                 assertThat(result.getString("record_type")).isEqualTo("ROLE_MEMBERSHIP");
                 assertThat(result.getString("migration_status")).isEqualTo("PENDING");
                 assertThat(result.getObject("converted_relation_id")).isNull();
-                assertThat(result.getString("legacy_record")).contains(
-                    human.toString(), role.toString(), grantor.toString(), "\\"revision\\": 7");
+                assertThat(result.getString("legacy_revision")).isEqualTo("7");
+                assertThat(result.getString("legacy_grantor")).isEqualTo(grantor.toString());
+                assertThat(result.getString("legacy_human")).isEqualTo(human.toString());
+                assertThat(result.getString("legacy_role")).isEqualTo(role.toString());
             }
             statement.setObject(1, permission);
             try (var result = statement.executeQuery()) {
@@ -105,8 +112,10 @@ class AuthRoleLegacyMigrationPostgresTest {
                 assertThat(result.getString("record_type")).isEqualTo("ROLE_PERMISSION");
                 assertThat(result.getString("migration_status")).isEqualTo("PENDING");
                 assertThat(result.getObject("converted_relation_id")).isNull();
-                assertThat(result.getString("legacy_record")).contains(
-                    role.toString(), grantor.toString(), "document.read", "\\"revision\\": 11");
+                assertThat(result.getString("legacy_revision")).isEqualTo("11");
+                assertThat(result.getString("legacy_grantor")).isEqualTo(grantor.toString());
+                assertThat(result.getString("legacy_role")).isEqualTo(role.toString());
+                assertThat(result.getString("legacy_action")).isEqualTo("document.read");
             }
         }
 
