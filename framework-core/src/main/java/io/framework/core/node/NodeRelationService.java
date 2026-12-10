@@ -117,7 +117,7 @@ public class NodeRelationService {
         relations.insert(id, sourceType.id(), request, key, writeAttributes(request.attributes()), rule.allowSelf(), validFrom, now);
         audit.append(new NodeRelationAuditRepository.Event(
             UUID.randomUUID(), id, actor.kind(), actor.actorNodeId(), actor.declarerNodeId(),
-            "CREATE", "ALLOW", writeAuditContext(actor, request), now));
+            "CREATE", "ALLOW", writeAuditContext(actor, request, rule.declarerPolicy()), now));
         return get(id, now);
     }
 
@@ -405,11 +405,14 @@ public class NodeRelationService {
     }
 
     private String writeAuditContext(RelationActorResolver.RelationActor actor,
-                                     NodeRelationDtos.CreateRequest request) {
+                                     NodeRelationDtos.CreateRequest request, String declarerPolicy) {
         ObjectNode context = objectMapper.createObjectNode()
             .put("relationType", request.relationType())
             .put("sourceNodeId", request.sourceNodeId().toString())
-            .put("targetNodeId", request.targetNodeId().toString());
+            .put("targetNodeId", request.targetNodeId().toString())
+            .put("declarerPolicy", declarerPolicy)
+            .put("authorizationBasis", "FRAMEWORK".equals(actor.kind())
+                ? "TRUSTED_FRAMEWORK_OPERATION" : "AUTHENTICATED_SOURCE_OWNER");
         if (actor.clientId() != null) context.put("clientId", actor.clientId());
         if (actor.instanceNodeId() != null) context.put("instanceNodeId", actor.instanceNodeId().toString());
         if ("FRAMEWORK".equals(actor.kind())) context.put("origin", "framework-internal");
