@@ -1,0 +1,109 @@
+# ADR-0008: Framework Authorization Boundary v1
+
+- Status: Accepted
+- Date: 2026-12-10
+- Supersedes: ADR-0007
+- Scope: Node action capability grants, App capability approval, HUMAN role authorization, Gate invocation
+
+## Context
+
+The Framework needs to answer a narrow security question at its invocation boundary: may this authenticated App/Service and, where required, this HUMAN principal invoke this exact registered Node action?
+
+The previous ADR-0007 proposed per-action scope modes, JSON Schemas for approved scope, a versioned Scope Evaluator SPI, evaluator lifecycle coupling to Gate, and a separate scope-evaluation pipeline. That design assumes a general resource-scope model that the Framework does not currently own or define. No concrete resource identity, trusted resource-resolution contract, or first use case has been established. Building an evaluator registry now would create a second policy extension system before the basic exact-action authorization path works.
+
+## Decision
+
+### 1. Framework authorization v1 is exact-action capability authorization
+
+A permission identifies the exact pair:
+- target Node ID;
+- stable action ID declared by that Node's active Manifest.
+
+A role grant is represented by an `AUTH_ROLE` source Node and an `AUTH.GRANTS_ACTION` relation to the action-owning target Node. Relation attributes contain the stable `actionId` and optional approval provenance. The target Node ID is not inferred from the action string.
+
+An App grant is represented separately by an `APP.GRANTS_ACTION` relation from the App Node to the same exact target Node/action. App request intent remains separate from the platform grant. An App request never creates a grant automatically.
+
+At grant creation and invocation, Auth verifies that:
+- the target Node is active;
+- Gate has a current registration for the target Node;
+- the exact action ID is declared by that Node's active Manifest;
+- the action declares Framework authorization as required where a HUMAN role grant is being evaluated;
+- the relation is effective (status and validity window).
+
+Unknown, inactive, mismatched, revoked, suspended, or expired grants deny access.
+
+### 2. No generic scope engine in v1
+
+Framework action grants do not carry `requestedScope` or `approvedScope` in v1. Do not introduce a Scope Evaluator SPI, evaluator registry, evaluator versioning, or per-action scope JSON Schema at this stage.
+
+The Framework grant answers whether a principal may invoke a capability. It does not automatically authorize access to every business record reachable through that capability.
+
+The target Node owns business-data authorization and validates resource ownership, tenant, organization, store, and record boundaries using its own trusted business model. Caller-supplied tenant/store/resource IDs are input, not proof of authority. The Node must establish the relevant ownership and membership from its trusted data and reject unauthorized access before performing the protected operation.
+
+This preserves the boundary:
+- Gate resolves and dispatches the registered action.
+- Auth verifies identities and evaluates Framework capability grants.
+- The target Node enforces its business/resource authorization.
+
+If a future Framework-owned resource requires cross-Node scoped authorization, define that resource identity, trusted context source, policy owner, and concrete use case in a separate ADR. Do not prebuild a generic policy engine based on hypothetical requirements.
+
+### 3. Invocation authorization conditions
+
+For an App/Service invocation, Auth requires an active platform-approved grant for the exact App-to-Node/action pair.
+
+Where the action requires HUMAN authentication and authorization, Auth additionally requires:
+- a valid HUMAN identity/session;
+- at least one effective HUMAN-to-AUTH_ROLE membership;
+- an effective AUTH_ROLE-to-target-Node/action grant.
+
+The App grant and HUMAN role grant are independent. Neither substitutes for the other. A missing required principal or grant denies invocation.
+
+For an action that does not require HUMAN authorization, Auth does not invent a HUMAN role requirement. App capability approval remains independently enforced according to the App invocation contract.
+
+### 4. Manifest contract
+
+The existing Node Manifest v1 already declares:
+- action identifier;
+- exposure;
+- client authentication requirement;
+- HUMAN authentication requirement;
+- Framework authorization requirement;
+- input and output schemas.
+
+That is sufficient for exact-action capability authorization v1. Do not bump the Manifest version solely to add unused scope metadata.
+
+Gate registration remains the single publication boundary for the Node action declaration and Auth policy projection. The Auth runtime reads the same registered action identity and must not maintain a second independently editable action catalog.
+
+### 5. Relation metadata and migration
+
+Remove unused `requestedScope` and `approvedScope` from the v1 authorization relation contracts through a forward-only migration before enabling relation-backed App/role grants. Keep `requestRelationId` only as optional provenance linking an App grant to the request that was reviewed; it is not itself proof of authorization.
+
+Before the migration changes NodeType relation rules, it must inspect existing live relations. It must not silently discard or reinterpret existing scope attributes. Preserve historical attributes in the migration ledger/audit context and abort if existing live records cannot be safely reconciled.
+
+V13 role-permission rows still require exact Gate action resolution and grantor preservation. Because they have no target Node ID, conversion must resolve the current Gate registration. Their migration must not invent resource scopes. Unresolvable or inactive actions remain staged for explicit disposition.
+
+### 6. Grant administration
+
+Grant creation/revocation is a privileged Auth operation. A HUMAN identity alone is not sufficient. The caller must be authorized for the corresponding administration action, or the operation must be performed through a narrowly defined trusted bootstrap/administrative path.
+
+Package-private visibility, a caller-supplied Platform Node ID, or possession of an App request relation does not prove administrative authority.
+
+Grant meaning is immutable after creation. To change a target action or grant semantics, revoke the old relation and create a newly reviewed grant. Lifecycle validity changes remain separately revisioned and audited.
+
+## Implementation sequence
+
+1. Add a forward migration that removes unused scope fields from the system relation contracts, with strict preflight for existing relations and migration tests.
+2. Implement relation-backed AUTH_ROLE action grant create/read/revoke using the exact Gate target Node ID and action ID.
+3. Implement App request/review/grant lifecycle with request and grant kept distinct.
+4. Implement Auth invocation evaluation using effective HUMAN membership, role grants, App grants, active Nodes, and current Gate registration.
+5. Wire the evaluator into Gate's existing invocation security boundary; keep all checks fail-closed.
+6. Add PostgreSQL integration tests for App-only, HUMAN-required, missing/expired/revoked grant, exact target Node/action matching, archive/unregister, and administrative grant controls.
+7. Only after this baseline works, evaluate whether a concrete Framework-owned resource requires a separate scoped authorization design.
+
+## Consequences
+
+- The first complete authorization path is ordinary capability-based RBAC, not a generic policy engine.
+- Node Manifest v1 remains sufficient for this stage.
+- The Framework does not duplicate App business RBAC or resource ownership rules.
+- Scope semantics are deferred, not guessed or silently treated as global.
+- The App and HUMAN authorization dimensions remain independent and auditable.
