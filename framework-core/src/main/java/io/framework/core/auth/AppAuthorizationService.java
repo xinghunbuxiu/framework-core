@@ -105,7 +105,8 @@ public class AppAuthorizationService {
     }
 
     @Transactional(readOnly = true)
-    public Review findReview(UUID requestRelationId) {
+    public Review findReview(UUID requestRelationId, AuthenticatedContext actorContext) {
+        administratorGuard.requireHumanAdministrator(actorContext);
         return reviews.find(requestRelationId)
             .map(record -> new Review(record.requestRelationId(),
                 Decision.valueOf(record.decision()), record.reviewerHumanNodeId(),
