@@ -39,6 +39,7 @@ public class NodeRelationRuleCompatibilityValidator {
                     + " while live relation " + relation.id() + " still exists");
             }
             validateTargetType(relation, rule);
+            validateDeclarerPolicy(relation, rule);
             validateAttributes(relation, rule);
             if (relation.sourceNodeId().equals(relation.targetNodeId())
                 && !rule.path("allowSelf").asBoolean()) {
@@ -69,6 +70,18 @@ public class NodeRelationRuleCompatibilityValidator {
                     relations.rewriteUniquenessKeys(sourceNodeTypeId, relationType, uniqueness, now);
                 }
             });
+    }
+
+    private void validateDeclarerPolicy(NodeRelationRepository.ExistingRelation relation, JsonNode rule) {
+        String policy = rule.path("declarerPolicy").asText("PLATFORM_ONLY");
+        boolean compatible = switch (policy) {
+            case "SOURCE_OWNER" -> relation.sourceNodeId().equals(relation.declaredByNodeId());
+            case "PLATFORM_ONLY" -> PlatformBootstrap.PLATFORM_NODE_ID.equals(relation.declaredByNodeId());
+            default -> false;
+        };
+        if (!compatible) {
+            throw conflict("New declarerPolicy would invalidate existing relation " + relation.id());
+        }
     }
 
     private void validateAttributes(NodeRelationRepository.ExistingRelation relation, JsonNode rule) {
