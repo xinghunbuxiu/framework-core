@@ -680,7 +680,7 @@ public class NodeRelationService {
         if (!"PER_SOURCE".equals(mode)) key.put("targetNodeId", request.targetNodeId().toString());
         if ("PER_DECLARER".equals(mode)) key.put("declaredByNodeId", request.declaredByNodeId().toString());
         JsonNode actionId = request.attributes() == null ? null : request.attributes().get("actionId");
-        if (isActionGrantRelation(request.relationType()) && actionId != null && actionId.isTextual())
+        if (isActionScopedRelation(request.relationType()) && actionId != null && actionId.isTextual())
             key.put("actionId", actionId.asText());
         try { return objectMapper.writeValueAsString(key); }
         catch (Exception e) { throw new IllegalStateException("Cannot serialize relation uniqueness key", e); }
