@@ -79,7 +79,17 @@ SET relation_rules = '{
             "uniqueness": "GLOBAL",
             "allowSelf": false,
             "acyclic": false,
-            "declarerPolicy": "SOURCE_OWNER"
+            "declarerPolicy": "SOURCE_OWNER",
+            "attributesSchema": {
+                "type": "object",
+                "properties": {
+                    "actionId": {"type": "string", "minLength": 1},
+                    "requestedScope": {"type": "object"},
+                    "manifestVersion": {"type": "string", "minLength": 1}
+                },
+                "required": ["actionId", "requestedScope", "manifestVersion"],
+                "additionalProperties": false
+            }
         }
     ]
 }'::jsonb,
@@ -117,7 +127,17 @@ SET relation_rules = '{
             "uniqueness": "GLOBAL",
             "allowSelf": false,
             "acyclic": false,
-            "declarerPolicy": "PLATFORM_ONLY"
+            "declarerPolicy": "PLATFORM_ONLY",
+            "attributesSchema": {
+                "type": "object",
+                "properties": {
+                    "actionId": {"type": "string", "minLength": 1},
+                    "approvedScope": {"type": "object"},
+                    "requestRelationId": {"type": "string", "minLength": 1}
+                },
+                "required": ["actionId", "approvedScope", "requestRelationId"],
+                "additionalProperties": false
+            }
         }
     ]
 }'::jsonb,
