@@ -6,11 +6,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.auth.HumanIdentityService;
+import io.framework.core.auth.ServiceCredentialService;
 import io.framework.core.auth.FrameworkActionAuthorization;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.node.PlatformBootstrap;
 import io.framework.core.node.NodeDtos;
 import io.framework.core.node.NodeService;
+import io.framework.core.node.NodeRelationService;
 import io.framework.core.node.NodeTypeDtos;
 import io.framework.core.node.NodeTypeService;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,6 +58,8 @@ class HumanGateIntegrationTest {
     @Autowired NodeService nodes;
     @Autowired NodeTypeService nodeTypes;
     @Autowired HumanIdentityService humans;
+    @Autowired ServiceCredentialService serviceCredentials;
+    @Autowired NodeRelationService nodeRelations;
     @Autowired FrameworkActionAuthorization actionAuthorization;
     @Autowired GateRegistry gateRegistry;
     @Autowired MockMvc mockMvc;
@@ -305,4 +309,139 @@ class HumanGateIntegrationTest {
             gateRegistry.unregister(businessNodeId);
         }
     }
+
+    @Test
+    void gateRequiresBothHumanAndServicePrincipalsAndBothExactGrants() throws Exception {
+        var human = humans.create("Dual Principal Human", "dual-principal@example.com", "a-strong-password-123");
+        var role = nodes.create(new NodeDtos.CreateRequest(PlatformBootstrap.AUTH_ROLE_TYPE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, "Dual Principal Role", null));
+        jdbc.update("""
+            UPDATE fw_node SET status='ACTIVE',revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            WHERE id=? AND type_id=? AND status='PENDING'
+            """, role.id(), PlatformBootstrap.AUTH_ROLE_TYPE_ID);
+        insertAuthorizationRelation(human.humanIdentityNodeId(), PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID,
+            "AUTH.MEMBER_OF", role.id(), "{}");
+        insertAuthorizationRelation(role.id(), PlatformBootstrap.AUTH_ROLE_TYPE_ID,
+            "AUTH.GRANTS_ACTION", businessNodeId,
+            mapper.writeValueAsString(mapper.createObjectNode().put("actionId", ACTION)));
+
+        var app = createActiveNode(PlatformBootstrap.APP_TYPE_ID, "Dual Principal App");
+        var instance = createActiveNode(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "Dual Principal Instance");
+        var serviceIdentity = createActiveNode(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID,
+            "Dual Principal Service Identity");
+        nodeRelations.createSystem(new io.framework.core.node.NodeRelationDtos.CreateRequest(
+            app, "SYS.APP_SERVICE_IDENTITY", serviceIdentity,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
+        nodeRelations.createSystem(new io.framework.core.node.NodeRelationDtos.CreateRequest(
+            instance, "SYS.INSTANCE_OF_APP", app,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
+        nodeRelations.createSystem(new io.framework.core.node.NodeRelationDtos.CreateRequest(
+            instance, "SYS.INSTANCE_USES_IDENTITY", serviceIdentity,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
+
+        var credential = serviceCredentials.create(instance, serviceIdentity, null);
+        JsonNode serviceLogin = mapper.readTree(mockMvc.perform(post("/auth/service/token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(Map.of(
+                    "clientId", credential.clientId(), "clientSecret", credential.clientSecret()))))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        String serviceToken = serviceLogin.path("accessToken").asText();
+        assertThat(serviceToken).isNotBlank();
+
+        JsonNode humanLogin = mapper.readTree(mockMvc.perform(post("/auth/human/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"identifier":"dual-principal@example.com","password":"a-strong-password-123"}
+                    """))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        String humanToken = humanLogin.path("accessToken").asText();
+        assertThat(humanToken).isNotBlank();
+
+        UUID requestId = UUID.randomUUID();
+        insertAppRelation(requestId, app, "APP.REQUESTS_ACTION", businessNodeId, app,
+            mapper.writeValueAsString(mapper.createObjectNode()
+                .put("actionId", ACTION).put("manifestVersion", "1")), false);
+        insertAppRelation(UUID.randomUUID(), app, "APP.GRANTS_ACTION", businessNodeId,
+            PlatformBootstrap.PLATFORM_NODE_ID,
+            mapper.writeValueAsString(mapper.createObjectNode()
+                .put("actionId", ACTION).put("requestRelationId", requestId.toString())), true);
+
+        JsonNode schema = mapper.readTree("""
+            {"type":"object","additionalProperties":false,
+             "properties":{"message":{"type":"string"}},"required":["message"]}
+            """);
+        JsonNode outputSchema = mapper.readTree("""
+            {"type":"object","additionalProperties":false,
+             "properties":{"humanIdentity":{"type":"string"},"serviceIdentity":{"type":"string"},
+                           "appIdentity":{"type":"string"}},
+             "required":["humanIdentity","serviceIdentity","appIdentity"]}
+            """);
+        NodeManifest.Entry entry = new NodeManifest.Entry(ACTION, NodeManifest.Exposure.EXTERNAL,
+            NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.REQUIRED,
+            NodeManifest.Requirement.REQUIRED, schema, outputSchema);
+        gateRegistry.register(new NodeManifest("1", businessNodeId, "APP.BUSINESS_PROFILE", List.of(entry)),
+            Map.of(ACTION, (input, context) -> mapper.createObjectNode()
+                .put("humanIdentity", context.humanNodeId().toString())
+                .put("serviceIdentity", context.serviceNodeId().toString())
+                .put("appIdentity", String.valueOf(context.attributes().get("appNodeId")))));
+
+        try {
+            String response = mockMvc.perform(post("/gate/invoke")
+                    .header("Authorization", "Bearer " + serviceToken)
+                    .header("X-Human-Authorization", "Bearer " + humanToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.human.profile","input":{"message":"dual identity"}}
+                        """))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+            JsonNode output = mapper.readTree(response);
+            assertThat(output.path("humanIdentity").asText())
+                .isEqualTo(human.humanIdentityNodeId().toString());
+            assertThat(output.path("serviceIdentity").asText()).isEqualTo(serviceIdentity.toString());
+            assertThat(output.path("appIdentity").asText()).isEqualTo(app.toString());
+
+            mockMvc.perform(post("/gate/invoke")
+                    .header("Authorization", "Bearer " + serviceToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.human.profile","input":{"message":"missing human"}}
+                        """))
+                .andExpect(status().isUnauthorized());
+
+            mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + humanToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.human.profile","input":{"message":"missing service"}}
+                        """))
+                .andExpect(status().isUnauthorized());
+
+            jdbc.update("""
+                UPDATE fw_node_relation SET status='REVOKED',revision=revision+1,updated_at=CURRENT_TIMESTAMP
+                WHERE source_node_id=? AND relation_type='AUTH.GRANTS_ACTION'
+                  AND target_node_id=? AND attributes->>'actionId'=?
+                """, role.id(), businessNodeId, ACTION);
+            mockMvc.perform(post("/gate/invoke")
+                    .header("Authorization", "Bearer " + serviceToken)
+                    .header("X-Human-Authorization", "Bearer " + humanToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.human.profile","input":{"message":"revoked human grant"}}
+                        """))
+                .andExpect(status().isForbidden());
+        } finally {
+            gateRegistry.unregister(businessNodeId);
+        }
+    }
+
+    private UUID createActiveNode(UUID typeId, String name) {
+        var created = nodes.create(new NodeDtos.CreateRequest(typeId,
+            PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, name, null));
+        jdbc.update("UPDATE fw_node SET status='ACTIVE',revision=revision+1 WHERE id=?", created.id());
+        return created.id();
+    }
+
 }
