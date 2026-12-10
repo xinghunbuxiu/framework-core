@@ -2,6 +2,8 @@ package io.framework.core.node;
 
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.api.security.AuthenticatedContext;
+import io.framework.api.node.NodeManifest;
+import io.framework.core.gate.GateRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,6 +56,7 @@ class NodeCrudPostgresTest {
     @Autowired NodeAttrService nodeAttrService;
     @Autowired NodeRelationService nodeRelationService;
     @Autowired io.framework.core.auth.AuthRoleService authRoleService;
+    @Autowired GateRegistry gateRegistry;
     @Autowired NodeRelationExpiryScheduler relationExpiryScheduler;
     @Autowired NodeTypeService nodeTypeService;
     @Autowired PlatformBootstrap platformBootstrap;
@@ -178,6 +181,68 @@ class NodeCrudPostgresTest {
             "Expired admin role", "must be denied", actorContext))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
             .hasMessageContaining("Platform Administrator membership is required");
+    }
+
+
+    @Test
+    void roleActionGrantsUseExactGateNodeAndSupportMultipleActionsPerTarget() throws Exception {
+        var human = service.create(new NodeDtos.CreateRequest(
+            PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, rootId, rootId, "Grant administrator", null));
+        jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", human.id());
+        new PlatformBootstrap(jdbc, nodeRelationService, objectMapper, human.id().toString()).initialize();
+        AuthenticatedContext actorContext = new AuthenticatedContext(null, null, human.id(), Map.of());
+
+        UUID roleId = authRoleService.createRole("Document reviewer", "review permissions", actorContext);
+        var target = service.create(new NodeDtos.CreateRequest(
+            typeId, rootId, rootId, "Document service", null));
+        jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", target.id());
+
+        var schema = objectMapper.readTree("{\"type\":\"object\"}");
+        var readEntry = new NodeManifest.Entry(
+            "documents.read", NodeManifest.Exposure.EXTERNAL,
+            NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
+            NodeManifest.Requirement.REQUIRED, schema, schema);
+        var writeEntry = new NodeManifest.Entry(
+            "documents.write", NodeManifest.Exposure.EXTERNAL,
+            NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
+            NodeManifest.Requirement.REQUIRED, schema, schema);
+        gateRegistry.register(new NodeManifest("1", target.id(), "APP.demo/RESOURCE",
+            java.util.List.of(readEntry, writeEntry)),
+            Map.of(
+                "documents.read", (input, context) -> objectMapper.createObjectNode(),
+                "documents.write", (input, context) -> objectMapper.createObjectNode()));
+
+        try {
+            var readGrant = authRoleService.grantAction(
+                roleId, "documents.read", actorContext, OffsetDateTime.now(clock).plusDays(1));
+            var writeGrant = authRoleService.grantAction(
+                roleId, "documents.write", actorContext, OffsetDateTime.now(clock).plusDays(1));
+
+            assertThat(readGrant.roleNodeId()).isEqualTo(roleId);
+            assertThat(readGrant.action()).isEqualTo("documents.read");
+            assertThat(writeGrant.action()).isEqualTo("documents.write");
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM fw_node_relation
+                WHERE source_node_id=? AND target_node_id=?
+                  AND relation_type='AUTH.GRANTS_ACTION'
+                  AND declared_by_node_id=? AND status='ACTIVE'
+                """, Integer.class, roleId, target.id(), rootId)).isEqualTo(2);
+
+            assertThatThrownBy(() -> authRoleService.grantAction(
+                roleId, "documents.read", actorContext, OffsetDateTime.now(clock).plusDays(1)))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                .hasMessageContaining("equivalent live relation");
+
+            var revoked = authRoleService.revokeAction(readGrant.id(), readGrant.revision(), actorContext);
+            assertThat(revoked.status()).isEqualTo("REVOKED");
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM fw_node_relation_audit_event
+                WHERE relation_id=? AND actor_kind='HUMAN' AND actor_node_id=?
+                  AND declared_by_node_id=? AND operation='REVOKE' AND decision='ALLOW'
+                """, Integer.class, readGrant.id(), human.id(), rootId)).isEqualTo(1);
+        } finally {
+            gateRegistry.unregister(target.id());
+        }
     }
 
     @Test
