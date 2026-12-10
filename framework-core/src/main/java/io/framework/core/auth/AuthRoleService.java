@@ -34,19 +34,22 @@ public class AuthRoleService {
     private final GateRegistry gate;
     private final AuthRoleRelationStore roleRelations;
     private final Clock clock;
+    private final PlatformAdministratorGuard administratorGuard;
 
     public AuthRoleService(JdbcTemplate jdbc, NodeService nodes, GateRegistry gate,
-                           AuthRoleRelationStore roleRelations, Clock clock) {
+                           AuthRoleRelationStore roleRelations, Clock clock,
+                           PlatformAdministratorGuard administratorGuard) {
         this.jdbc = jdbc;
         this.nodes = nodes;
         this.gate = gate;
         this.roleRelations = roleRelations;
         this.clock = clock;
+        this.administratorGuard = administratorGuard;
     }
 
     @Transactional
     public UUID createRole(String name, String description, AuthenticatedContext actorContext) {
-        UUID actorHumanNodeId = requireHumanActor(actorContext);
+        UUID actorHumanNodeId = administratorGuard.requireHumanAdministrator(actorContext);
         if (name == null || name.isBlank() || name.length() > 200)
             throw new IllegalArgumentException("Role name must contain 1 to 200 characters");
         NodeDtos.NodeView role = nodes.create(new NodeDtos.CreateRequest(
@@ -165,44 +168,6 @@ public class AuthRoleService {
                 throw new IllegalArgumentException("Role permission not found: " + id, exception);
             throw exception;
         }
-    }
-
-    private UUID requireHumanActor(AuthenticatedContext context) {
-        if (context == null || context.humanNodeId() == null
-            || context.serviceNodeId() != null || context.clientId() != null)
-            throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.UNAUTHORIZED,
-                "A single HUMAN-authenticated Framework context is required for role administration");
-        UUID humanNodeId = context.humanNodeId();
-        requireActiveHuman(humanNodeId);
-        OffsetDateTime now = OffsetDateTime.now(clock);
-        Integer administratorMemberships = jdbc.queryForObject("""
-            SELECT count(*)
-            FROM fw_node_relation
-            WHERE source_node_id=?
-              AND target_node_id=?
-              AND declared_by_node_id=?
-              AND relation_type='AUTH.MEMBER_OF'
-              AND status='ACTIVE'
-              AND (valid_from IS NULL OR valid_from<=?)
-              AND (valid_until IS NULL OR valid_until>?)
-            """, Integer.class, humanNodeId,
-            PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
-            PlatformBootstrap.PLATFORM_NODE_ID, now, now);
-        if (administratorMemberships == null || administratorMemberships != 1)
-            throw new org.springframework.web.server.ResponseStatusException(
-                org.springframework.http.HttpStatus.FORBIDDEN,
-                "Platform Administrator membership is required for role administration");
-        return humanNodeId;
-    }
-
-    private void requireActiveHuman(UUID nodeId) {
-        Integer count = jdbc.queryForObject("""
-            SELECT count(*) FROM fw_node
-            WHERE id=? AND type_id=? AND status='ACTIVE'
-            """, Integer.class, nodeId, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
-        if (count == null || count != 1)
-            throw new IllegalArgumentException("Active HUMAN identity is required: " + nodeId);
     }
 
     private void requireActiveRole(UUID nodeId) {
