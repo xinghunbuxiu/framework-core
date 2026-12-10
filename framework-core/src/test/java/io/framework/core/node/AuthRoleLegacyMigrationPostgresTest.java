@@ -11,6 +11,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -188,7 +189,7 @@ class AuthRoleLegacyMigrationPostgresTest {
         UUID revokedMembership = UUID.randomUUID();
         UUID expiredMembership = UUID.randomUUID();
         UUID pendingPermission = UUID.randomUUID();
-        OffsetDateTime now = OffsetDateTime.now().withNano(0);
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC).withNano(0);
         OffsetDateTime past = now.minusDays(2);
         OffsetDateTime future = now.plusDays(10);
 
@@ -387,7 +388,7 @@ class AuthRoleLegacyMigrationPostgresTest {
         UUID role = UUID.randomUUID();
         UUID grantor = UUID.randomUUID();
         UUID membership = UUID.randomUUID();
-        OffsetDateTime validFrom = OffsetDateTime.now().minusDays(1).withNano(0);
+        OffsetDateTime validFrom = OffsetDateTime.now(ZoneOffset.UTC).minusDays(1).withNano(0);
         insertPlatformNodes(humanType, roleType, platform, new UUID[]{human, grantor}, new UUID[]{role});
         execute(migrationV23);
         insertMembership(membership, human, role, grantor, "ACTIVE", 2, validFrom, null, null);
