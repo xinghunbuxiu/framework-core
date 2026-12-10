@@ -26,6 +26,41 @@ public class NodeRelationAuditRepository {
             event.decisionContext(), event.occurredAt());
     }
 
+    public java.util.Optional<UUID> findFirstActorNodeId(UUID relationId, String operation) {
+        var row = dsl.fetchOne("""
+            SELECT actor_node_id
+            FROM fw_node_relation_audit_event
+            WHERE relation_id=? AND operation=? AND decision='ALLOW'
+            ORDER BY occurred_at ASC,id ASC
+            LIMIT 1
+            """, relationId, operation);
+        return row == null ? java.util.Optional.empty()
+            : java.util.Optional.ofNullable(row.get("actor_node_id", UUID.class));
+    }
+
+    public java.util.Optional<OffsetDateTime> findTerminalAt(UUID relationId) {
+        var row = dsl.fetchOne("""
+            SELECT COALESCE(
+                (
+                    SELECT NULLIF(staged.legacy_record->>'revoked_at','')::timestamptz
+                    FROM fw_auth_legacy_authorization_migration staged
+                    WHERE staged.record_type='ROLE_MEMBERSHIP'
+                      AND staged.converted_relation_id=?
+                ),
+                (
+                    SELECT event.occurred_at
+                    FROM fw_node_relation_audit_event event
+                    WHERE event.relation_id=? AND event.operation IN ('REVOKE','EXPIRE')
+                      AND event.decision='ALLOW'
+                    ORDER BY event.occurred_at DESC,event.id DESC
+                    LIMIT 1
+                )
+            ) AS terminal_at
+            """, relationId, relationId);
+        return row == null ? java.util.Optional.empty()
+            : java.util.Optional.ofNullable(row.get("terminal_at", OffsetDateTime.class));
+    }
+
     public record Event(
         UUID id,
         UUID relationId,
