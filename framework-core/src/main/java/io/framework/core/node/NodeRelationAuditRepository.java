@@ -30,7 +30,7 @@ public class NodeRelationAuditRepository {
         var row = dsl.fetchOne("""
             SELECT actor_node_id
             FROM fw_node_relation_audit_event
-            WHERE relation_id=? AND operation=? AND decision='ALLOW'
+            WHERE relation_id=? AND operation=? AND decision='ALLOW' AND actor_kind='HUMAN'
             ORDER BY occurred_at ASC,id ASC
             LIMIT 1
             """, relationId, operation);
