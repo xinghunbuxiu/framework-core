@@ -9,19 +9,19 @@ BEGIN
         ORDER BY id
         FOR UPDATE
     LOOP
-        IF jsonb_typeof(node_type_row.relation_rules) <> 'object'
-           OR jsonb_typeof(node_type_row.relation_rules->'schemaVersion') <> 'number'
-           OR node_type_row.relation_rules->>'schemaVersion' <> '1'
-           OR jsonb_typeof(node_type_row.relation_rules->'outgoing') <> 'array' THEN
+        IF jsonb_typeof(node_type_row.relation_rules) IS DISTINCT FROM 'object'
+           OR jsonb_typeof(node_type_row.relation_rules->'schemaVersion') IS DISTINCT FROM 'number'
+           OR node_type_row.relation_rules->>'schemaVersion' IS DISTINCT FROM '1'
+           OR jsonb_typeof(node_type_row.relation_rules->'outgoing') IS DISTINCT FROM 'array' THEN
             RAISE EXCEPTION 'V20 aborted: NodeType % must have a valid version 1 relation contract', node_type_row.id;
         END IF;
 
         FOR rule IN
             SELECT value FROM jsonb_array_elements(node_type_row.relation_rules->'outgoing')
         LOOP
-            IF jsonb_typeof(rule) <> 'object'
+            IF jsonb_typeof(rule) IS DISTINCT FROM 'object'
                OR NOT (rule ? 'type')
-               OR jsonb_typeof(rule->'type') <> 'string'
+               OR jsonb_typeof(rule->'type') IS DISTINCT FROM 'string'
                OR rule ? 'declarerPolicy' THEN
                 RAISE EXCEPTION 'V20 aborted: NodeType % contains a malformed version 1 relation rule', node_type_row.id;
             END IF;
