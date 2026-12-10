@@ -92,6 +92,9 @@ public class NodeRelationService {
                 "SYS relations can only be created by trusted Framework services");
 
         RelationRule rule = findRule(sourceType.relationRules(), request.relationType());
+        if (!"FRAMEWORK".equals(actor.kind()) && !"SOURCE_OWNER".equals(rule.declarerPolicy()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "This relation rule is restricted to platform declaration");
         validateTargetType(rule, targetType);
         validateAttributes(rule, request.attributes());
         if (request.sourceNodeId().equals(request.targetNodeId()) && !rule.allowSelf())
@@ -311,7 +314,11 @@ public class NodeRelationService {
                 || !Set.of("GLOBAL","PER_DECLARER","PER_SOURCE").contains(uniqueness)) {
                 throw new IllegalStateException("Stored relation rule contains an unsupported invariant: " + relationType);
             }
-            return new RelationRule(targetTypes, cardinality, uniqueness,
+            int schemaVersion = rules.path("schemaVersion").asInt(1);
+            String declarerPolicy = schemaVersion == 1 ? "PLATFORM_ONLY" : text(item, "declarerPolicy");
+            if (!Set.of("SOURCE_OWNER", "PLATFORM_ONLY").contains(declarerPolicy))
+                throw new IllegalStateException("Stored relation rule has an unsupported declarerPolicy: " + relationType);
+            return new RelationRule(targetTypes, cardinality, uniqueness, declarerPolicy,
                 allowSelfNode.asBoolean(), acyclicNode.asBoolean(), item.get("attributesSchema"));
         }
         throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
@@ -418,7 +425,7 @@ public class NodeRelationService {
     }
 
     private record RelationRule(Set<String> targetTypes, String cardinality,
-                                String uniqueness, boolean allowSelf, boolean acyclic,
+                                String uniqueness, String declarerPolicy, boolean allowSelf, boolean acyclic,
                                 JsonNode attributesSchema) {}
     private record NodePair(NodeDtos.NodeView source, NodeDtos.NodeView target) {}
 }
