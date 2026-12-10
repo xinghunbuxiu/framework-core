@@ -116,13 +116,21 @@ The migration service resolves each action through the current GateRegistry Regi
 
 1. Add a forward migration that makes legacy scope metadata optional and explicitly non-authoritative, preserving existing values and validating their shape. (V25 implemented; PostgreSQL verification pending.)
 2. Implement relation-backed AUTH_ROLE action grant create/read/revoke using the exact Gate target Node ID and action ID. (Implemented in AuthRoleService/NodeRelationService; V26 adds action-aware relation identity. PostgreSQL/CI verification pending.)
-3. Implement App request/review/grant lifecycle with request and grant kept distinct.
+3. Implement App request/review/grant lifecycle with request and grant kept distinct. (V28 makes request identity action-specific; V29 adds a one-time review decision record; AppAuthorizationService now validates the current Gate Manifest, requires a Platform Administrator HUMAN, and creates an APP.GRANTS_ACTION relation atomically with APPROVED. REJECTED records do not create grants. Protected Gate management entry and request-submission API remain outstanding.)
 4. Define the dual-principal invocation credential envelope for actions requiring both App/Service and HUMAN authentication.
 5. Implement Auth invocation evaluation using effective HUMAN membership, role grants, App grants, active Nodes, and current Gate registration. (Exact relation-backed evaluator implemented.)
 6. Wire the evaluator into Gate's existing invocation security boundary; keep all checks fail-closed. (Implemented through RelationBasedInvocationSecurity.)
 7. Add PostgreSQL integration tests for App-only, HUMAN-required, dual-principal, missing/expired/revoked grant, exact target Node/action matching, archive/unregister, and administrative grant controls. (HUMAN membership/grant and App request/grant linkage with revocation are covered; dual-principal end-to-end, expiry boundaries, archive/unregister and administration coverage remain.)
 8. Record every completed authorization decision before dispatch; audit persistence failure must deny invocation. (V27 event table and evaluator integration implemented; PostgreSQL assertions cover ALLOW/DENY counts and reason codes.)
 9. Only after this baseline works, evaluate whether a concrete Framework-owned resource requires a separate scoped authorization design.
+
+## App request review lifecycle (2026-12-10)
+
+V29 adds `fw_app_action_request_review`, a one-decision-per-request record. The decision is either APPROVED or REJECTED; an APPROVED decision must reference its resulting `APP.GRANTS_ACTION` relation, while a REJECTED decision cannot reference a grant. The request relation itself is not relabeled REVOKED to represent rejection: rejection is a distinct review outcome, not a lifecycle transition.
+
+`AppAuthorizationService` locks the request relation before review, requires an active HUMAN with effective membership in the reserved Platform Administrator role, verifies that the request is active/effective, checks its Manifest version against Gate, and resolves the exact action to the same target Node. It only approves actions whose Manifest requires client authentication and Framework authorization. Approval creates the platform-declared grant linked to the exact request and inserts the review decision in the same transaction. Rejection inserts only the decision. The shared PlatformAdministratorGuard is also used by AuthRoleService so both privileged authorization-management services enforce the same administrator boundary.
+
+The review record is application-level append-only: the service exposes insert/read, not update/delete. This is not protection against privileged database operators. The service remains internal; no unprotected HTTP endpoint or management Gate action is added. A protected administrative Node entry and an App request submission entry are still required before exposing this workflow to external callers.
 
 ## Consequences
 
