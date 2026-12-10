@@ -73,7 +73,7 @@ Status meanings: DONE means implementation and required tests are present and CI
 | Architecture decision records | PARTIAL | ADRs introduced in this milestone; keep them current |
 | Feature implementation ledger | DONE | This file; update per delivery |
 | Runtime Node archive | DONE | Every Node instance, including AUTH_ROLE, is independently archived by its own Node ID/revision in the shared Node archive lifecycle; no restore in v1 |
-| Runtime audit/event history | NOT STARTED | Define retention, integrity, query, and privacy requirements before implementation |
+| Runtime audit/event history | PARTIAL | V19 relation audit ledger stores actor, declarer, operation, decision, context and time; insert-only repository records successful relation mutations transactionally. Denied-attempt logging, retention/integrity policy, query API and wider Framework event coverage remain |
 | Release notes and artifact provenance | NOT STARTED | Add with independent release pipeline |
 
 ## Delivery rule
@@ -104,11 +104,11 @@ Preserve the directed relation foundation and its lifecycle/revision/indexes. Th
 - NodeType relationRules are validated eagerly; rule updates check live target types, attributes, cardinality, uniqueness, self-edge and acyclic compatibility before commit;
 - V15 snapshots source_node_type_id on each relation; cardinality, uniqueness identity and acyclic reachability now scope by source NodeType;
 - directional cardinality semantics are implemented; deterministic advisory locks serialize create/reactivate checks across uniqueness, outgoing/incoming cardinality and acyclic graph domains;
-- the generic unauthenticated NodeRelationController has been removed; trusted actor/declarer authorization remains incomplete and mutation is internal-only;
+- the generic unauthenticated NodeRelationController has been removed; external create derives HUMAN/SERVICE actor and HUMAN/App declarer from AuthenticatedContext, enforces source ownership, and appends an audit event transactionally; platform-managed and SYS operations remain internal-only; external transition APIs and denied-attempt audit remain;
 - relation lifecycle, effective-state reads and expiry scheduling use injected Clock with one captured instant per operation;
-- general declarer ownership/authority semantics are not enforced.
+- platform-authorized role-grant creation and broader declarer authority policies remain unimplemented.
 
-Required next work: implement AuthenticatedContext actor derivation, source/declarer ownership enforcement, append-only mutation audit, and platform-authorized grant mutation through Gate/Auth; complete PostgreSQL concurrency verification before exposing relation mutation externally. Concrete App request/grant schemas and Auth evaluation remain separate follow-on work. V3 must remain immutable; all schema evolution is forward-only.
+Required next work: implement actor-aware external transition APIs, independent denied-attempt audit, and platform-authorized grant mutation through Gate/Auth; complete PostgreSQL concurrency verification before exposing relation mutation externally. Concrete App request/grant schemas and Auth evaluation remain separate follow-on work. V3 must remain immutable; all schema evolution is forward-only.
 
 
 ## Relation contract design checkpoint
@@ -121,4 +121,4 @@ ADR-0006 defines the accepted v1 relation contract:
 - declarer identity is separate from the trusted authenticated actor;
 - authorization evaluates relation effectiveness at invocation time using an injected Clock.
 
-ADR-0006 is accepted. Implemented foundations include the v1 JSON Schema and validator; V14 relation-rule normalization; V15 source NodeType snapshot; V16 typed immutable relation attributes; V17 legacy uniqueness-key normalization; V18 policy-aware self-edge persistence; directional cardinality and source-type-scoped uniqueness/cycle checks; existing-relation compatibility checks for NodeType rule updates; canonical uniqueness-key rewrites when uniqueness mode changes; deterministic advisory locks for create/reactivate; and injected Clock semantics for lifecycle/effectiveness/expiry. PostgreSQL coverage is committed for migrations, attributes, rule compatibility, concurrent cardinality/acyclic mutations and clock boundaries. These tests remain unverified: GitHub Actions jobs are failing before runner assignment (`runner_id=0`, empty steps, no downloadable logs), so no Maven test result is available. Keep this capability PARTIAL. Remaining gates: trusted actor/declarer enforcement, append-only mutation audit, full CI verification and broader concurrency coverage. Empty `targetTypes` means unrestricted targets; a missing `attributesSchema` permits only an empty attributes object.
+ADR-0006 is accepted. Implemented foundations include the v1 JSON Schema and validator; V14 relation-rule normalization; V15 source NodeType snapshot; V16 typed immutable relation attributes; V17 legacy uniqueness-key normalization; V18 policy-aware self-edge persistence; directional cardinality and source-type-scoped uniqueness/cycle checks; existing-relation compatibility checks for NodeType rule updates; canonical uniqueness-key rewrites when uniqueness mode changes; deterministic advisory locks for create/reactivate; and injected Clock semantics for lifecycle/effectiveness/expiry. PostgreSQL coverage is committed for migrations, attributes, rule compatibility, concurrent cardinality/acyclic mutations and clock boundaries. These tests remain unverified: GitHub Actions jobs are failing before runner assignment (`runner_id=0`, empty steps, no downloadable logs), so no Maven test result is available. Keep this capability PARTIAL. Remaining gates: platform grant authorization, actor-aware external transitions, denied-attempt audit, full CI verification and broader concurrency coverage. Empty `targetTypes` means unrestricted targets; a missing `attributesSchema` permits only an empty attributes object.
