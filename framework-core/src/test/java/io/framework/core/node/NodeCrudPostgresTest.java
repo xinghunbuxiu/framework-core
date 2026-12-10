@@ -425,8 +425,14 @@ class NodeCrudPostgresTest {
     @Test
     void servicePrincipalCanDeclareOnlyForItsAuthenticatedAppAndCreationIsAudited() throws Exception {
         var rules = objectMapper.readTree("""
-            {"schemaVersion":2,"outgoing":[{"type":"REQUESTS_ACTION","targetTypes":["APP.demo/RESOURCE"],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"SOURCE_OWNER"}]}
+            {"schemaVersion":2,"outgoing":[
+              {"type":"REQUESTS_ACTION","targetTypes":["APP.demo/RESOURCE"],
+               "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,
+               "acyclic":false,"declarerPolicy":"SOURCE_OWNER"},
+              {"type":"MEMBER_OF","targetTypes":["SYS/AUTH_ROLE"],
+               "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,
+               "acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}
+            ]}
             """);
         var appType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "AUDITED_APP", "Audited App", rootId, null, rules, null, null, null));
@@ -459,6 +465,13 @@ class NodeCrudPostgresTest {
             otherApp, "REQUESTS_ACTION", target, otherApp, null, null, objectMapper.createObjectNode());
         assertThatThrownBy(() -> nodeRelationService.create(otherSource, context))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        UUID role = createActiveNode(PlatformBootstrap.AUTH_ROLE_TYPE_ID, "Platform role");
+        var selfGrant = new NodeRelationDtos.CreateRequest(
+            app, "MEMBER_OF", role, app, null, null, objectMapper.createObjectNode());
+        assertThatThrownBy(() -> nodeRelationService.create(selfGrant, context))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("restricted to platform declaration");
     }
 
     @Test
