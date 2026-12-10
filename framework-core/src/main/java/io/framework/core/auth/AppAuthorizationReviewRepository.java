@@ -47,6 +47,22 @@ public class AppAuthorizationReviewRepository {
             ), requestRelationId).stream().findFirst();
     }
 
+    public Optional<Review> findByGrantRelationId(UUID grantRelationId) {
+        return jdbc.query("""
+            SELECT request_relation_id,decision,reviewed_by_human_node_id,
+                   decision_reason,grant_relation_id,reviewed_at
+            FROM fw_app_action_request_review
+            WHERE grant_relation_id=?
+            """, (rs, row) -> new Review(
+                rs.getObject("request_relation_id", UUID.class),
+                rs.getString("decision"),
+                rs.getObject("reviewed_by_human_node_id", UUID.class),
+                rs.getString("decision_reason"),
+                rs.getObject("grant_relation_id", UUID.class),
+                rs.getObject("reviewed_at", OffsetDateTime.class)
+            ), grantRelationId).stream().findFirst();
+    }
+
     public record Review(UUID requestRelationId, String decision, UUID reviewerHumanNodeId,
                          String reason, UUID grantRelationId, OffsetDateTime reviewedAt) {}
 
