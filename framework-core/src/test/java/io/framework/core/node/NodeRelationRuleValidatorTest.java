@@ -42,6 +42,38 @@ class NodeRelationRuleValidatorTest {
     }
 
     @Test
+    void acceptsVersionTwoWithExplicitDeclarerPolicy() throws Exception {
+        var rules = objectMapper.readTree("""
+            {"schemaVersion":2,"outgoing":[
+              {"type":"APP.REQUESTS_ACTION","targetTypes":["SYS/RESOURCE"],
+               "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL",
+               "allowSelf":false,"acyclic":false,"declarerPolicy":"SOURCE_OWNER"}
+            ]}
+            """);
+        assertThatCode(() -> validator.validate(rules)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void rejectsVersionTwoWithoutDeclarerPolicyOrWithUnknownPolicy() throws Exception {
+        var missing = objectMapper.readTree("""
+            {"schemaVersion":2,"outgoing":[
+              {"type":"APP.REQUESTS_ACTION","targetTypes":[],"cardinality":"MANY_TO_MANY",
+               "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}
+            ]}
+            """);
+        var unknown = objectMapper.readTree("""
+            {"schemaVersion":2,"outgoing":[
+              {"type":"APP.REQUESTS_ACTION","targetTypes":[],"cardinality":"MANY_TO_MANY",
+               "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"ANY_ACTIVE_NODE"}
+            ]}
+            """);
+        assertThatThrownBy(() -> validator.validate(missing))
+            .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> validator.validate(unknown))
+            .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
     void rejectsUnversionedOrIncompleteRules() throws Exception {
         var unversioned = objectMapper.readTree("{\"outgoing\":[]}");
         var incomplete = objectMapper.readTree("""
