@@ -36,6 +36,21 @@ BEGIN
     IF EXISTS (
         SELECT 1 FROM fw_node_relation
         WHERE source_node_type_id=app_type_id
+          AND relation_type='APP.REQUESTS_ACTION'
+          AND (
+              jsonb_typeof(attributes) IS DISTINCT FROM 'object'
+              OR NULLIF(attributes->>'actionId', '') IS NULL
+              OR jsonb_typeof(attributes->'requestedScope') IS DISTINCT FROM 'object'
+              OR NULLIF(attributes->>'manifestVersion', '') IS NULL
+              OR source_node_id=target_node_id
+          )
+    ) THEN
+        RAISE EXCEPTION 'V21 aborted: existing App action requests violate the v2 metadata or self-edge contract';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM fw_node_relation
+        WHERE source_node_type_id=app_type_id
           AND relation_type='SYS.APP_SERVICE_IDENTITY'
           AND declared_by_node_id <> platform_node_id
     ) THEN
@@ -56,6 +71,21 @@ BEGIN
           AND (relation_type <> 'AUTH.GRANTS_ACTION' OR declared_by_node_id <> platform_node_id)
     ) THEN
         RAISE EXCEPTION 'V21 aborted: existing AUTH_ROLE relations conflict with platform-managed grants';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM fw_node_relation
+        WHERE source_node_type_id=role_type_id
+          AND relation_type='AUTH.GRANTS_ACTION'
+          AND (
+              jsonb_typeof(attributes) IS DISTINCT FROM 'object'
+              OR NULLIF(attributes->>'actionId', '') IS NULL
+              OR jsonb_typeof(attributes->'approvedScope') IS DISTINCT FROM 'object'
+              OR NULLIF(attributes->>'requestRelationId', '') IS NULL
+              OR source_node_id=target_node_id
+          )
+    ) THEN
+        RAISE EXCEPTION 'V21 aborted: existing role grants violate the v2 metadata or self-edge contract';
     END IF;
 END $$;
 
