@@ -23,13 +23,15 @@ public class NodeRelationRepository {
         this.objectMapper = objectMapper;
     }
 
-    public int expireDue(OffsetDateTime now) {
-        return dsl.execute("""
+    public List<ExpiredRelation> expireDue(OffsetDateTime now) {
+        return dsl.fetch("""
             UPDATE fw_node_relation
             SET status='EXPIRED',revision=revision+1,updated_at=?
             WHERE status IN ('ACTIVE','SUSPENDED')
               AND valid_until IS NOT NULL AND valid_until <= ?
-            """, now, now);
+            RETURNING id,declared_by_node_id
+            """, now, now).map(row -> new ExpiredRelation(
+                row.get("id", UUID.class), row.get("declared_by_node_id", UUID.class)));
     }
 
     public int expireIfDue(UUID relationId, OffsetDateTime now) {
@@ -189,6 +191,8 @@ public class NodeRelationRepository {
             SELECT 1 FROM reach WHERE start_id=node_id LIMIT 1
             """, sourceNodeTypeId, relationType, now).isEmpty();
     }
+
+    public record ExpiredRelation(UUID id, UUID declaredByNodeId) {}
 
     public record ExistingRelation(UUID id, UUID sourceNodeId, String relationType,
                                    UUID targetNodeId, UUID declaredByNodeId,
