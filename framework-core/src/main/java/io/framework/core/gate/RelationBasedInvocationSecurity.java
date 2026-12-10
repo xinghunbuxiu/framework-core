@@ -1,0 +1,95 @@
+package io.framework.core.gate;
+
+import io.framework.api.node.NodeManifest;
+import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.auth.HumanTokenService;
+import io.framework.core.auth.FrameworkActionAuthorization;
+import io.framework.core.auth.ServiceTokenService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+@Component
+public class RelationBasedInvocationSecurity implements InvocationSecurity {
+    private final ServiceTokenService serviceTokens;
+    private final HumanTokenService humanTokens;
+    private final AuthPolicyRegistry policies;
+    private final FrameworkActionAuthorization actionAuthorization;
+
+    @Autowired
+    public RelationBasedInvocationSecurity(ServiceTokenService serviceTokens,
+        HumanTokenService humanTokens, AuthPolicyRegistry policies,
+        FrameworkActionAuthorization actionAuthorization) {
+        this.serviceTokens = serviceTokens;
+        this.humanTokens = humanTokens;
+        this.policies = policies;
+        this.actionAuthorization = actionAuthorization;
+    }
+
+    @Override
+    public AuthenticatedContext authenticateAndAuthorize(NodeManifest.Entry entry, InvocationRequest request) {
+        AuthPolicyRegistry.Policy policy = policies.find(entry.action());
+        if (policy == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+            "No Auth policy is registered for this entry");
+        if (entry.humanAuthentication() != policy.humanAuthentication()
+            || entry.clientAuthentication() != policy.clientAuthentication()
+            || entry.authorization() != policy.authorization()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Gate and Auth manifest policy projections do not match");
+        }
+        if (request == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            "Invocation request is required");
+
+        boolean serviceRequired = policy.clientAuthentication() == NodeManifest.Requirement.REQUIRED;
+        boolean humanRequired = policy.humanAuthentication() == NodeManifest.Requirement.REQUIRED;
+        boolean serviceSupplied = hasText(request.serviceAccessToken());
+        boolean humanSupplied = hasText(request.humanAccessToken());
+
+        if (serviceRequired != serviceSupplied || humanRequired != humanSupplied) {
+            if ((serviceRequired && !serviceSupplied) || (humanRequired && !humanSupplied)) {
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                    "Credentials for every required principal must be supplied");
+            }
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                "Credentials were supplied for a principal not required by this entry");
+        }
+
+        AuthenticatedContext service = serviceRequired
+            ? serviceTokens.validate(request.serviceAccessToken()) : null;
+        AuthenticatedContext human = humanRequired
+            ? humanTokens.validate(request.humanAccessToken()) : null;
+
+        AuthenticatedContext authenticated;
+        if (service == null && human == null) {
+            authenticated = new AuthenticatedContext(null, null, null, Map.of());
+        } else if (service == null) {
+            authenticated = human;
+        } else if (human == null) {
+            authenticated = service;
+        } else {
+            Map<String, Object> attributes = new LinkedHashMap<>(service.attributes());
+            human.attributes().forEach((key, value) -> {
+                String namespacedKey = "human." + key;
+                if (attributes.putIfAbsent(namespacedKey, value) != null)
+                    throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Authenticated principal attribute namespace collision");
+            });
+            authenticated = new AuthenticatedContext(service.clientId(), service.serviceNodeId(),
+                human.humanNodeId(), attributes);
+        }
+
+        if (policy.authorization() == NodeManifest.Requirement.REQUIRED) {
+            actionAuthorization.authorize(policy.nodeId(), entry.action(), authenticated,
+                serviceRequired, humanRequired);
+        }
+        return authenticated;
+    }
+
+    private boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
+}
