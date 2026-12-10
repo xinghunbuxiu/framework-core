@@ -58,16 +58,15 @@ public class RejectingInvocationSecurity implements InvocationSecurity {
                 "Credentials were supplied for a principal not required by this entry");
         }
 
-        if (!serviceRequired && !humanRequired)
-            return new AuthenticatedContext(null, null, null, Map.of());
-
         AuthenticatedContext service = serviceRequired
             ? serviceTokens.validate(request.serviceAccessToken()) : null;
         AuthenticatedContext human = humanRequired
             ? humanTokens.validate(request.humanAccessToken()) : null;
 
         AuthenticatedContext authenticated;
-        if (service == null) {
+        if (service == null && human == null) {
+            authenticated = new AuthenticatedContext(null, null, null, Map.of());
+        } else if (service == null) {
             authenticated = human;
         } else if (human == null) {
             authenticated = service;
