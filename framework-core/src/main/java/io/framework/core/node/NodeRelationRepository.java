@@ -144,6 +144,9 @@ public class NodeRelationRepository {
                     ELSE '{}'::jsonb END
                 || CASE WHEN ? = 'PER_DECLARER'
                     THEN jsonb_build_object('declaredByNodeId', r.declared_by_node_id::text)
+                    ELSE '{}'::jsonb END
+                || CASE WHEN jsonb_typeof(r.attributes->'actionId') = 'string'
+                    THEN jsonb_build_object('actionId', r.attributes->>'actionId')
                     ELSE '{}'::jsonb END,
                 revision=revision+1,updated_at=?
             WHERE r.source_node_type_id=? AND r.relation_type=?
@@ -154,10 +157,12 @@ public class NodeRelationRepository {
 
     public boolean hasUniquenessViolation(UUID sourceNodeTypeId, String relationType, String mode,
                                          OffsetDateTime now) {
+        String actionIdentity = "CASE WHEN jsonb_typeof(attributes->'actionId') = 'string' "
+            + "THEN attributes->>'actionId' END";
         String groupColumns = switch (mode) {
-            case "GLOBAL" -> "source_node_id,target_node_id";
-            case "PER_SOURCE" -> "source_node_id";
-            case "PER_DECLARER" -> "source_node_id,target_node_id,declared_by_node_id";
+            case "GLOBAL" -> "source_node_id,target_node_id," + actionIdentity;
+            case "PER_SOURCE" -> "source_node_id," + actionIdentity;
+            case "PER_DECLARER" -> "source_node_id,target_node_id,declared_by_node_id," + actionIdentity;
             default -> throw new IllegalArgumentException("Unsupported relation uniqueness: " + mode);
         };
         String sql = """
