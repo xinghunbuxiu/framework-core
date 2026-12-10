@@ -41,7 +41,8 @@ class AuthRoleLegacyMigrationPostgresTest {
             statement.execute("""
                 CREATE TABLE fw_node_type (
                     id UUID PRIMARY KEY, namespace VARCHAR(80) NOT NULL,
-                    code VARCHAR(80) NOT NULL, status VARCHAR(16) NOT NULL
+                    code VARCHAR(80) NOT NULL, status VARCHAR(16) NOT NULL,
+                    relation_rules JSONB NOT NULL DEFAULT '{}'::jsonb
                 )
                 """);
             statement.execute("""
@@ -284,6 +285,25 @@ class AuthRoleLegacyMigrationPostgresTest {
                 """)) {
                 statement.setObject(1, humanType);
                 statement.setObject(2, roleType);
+                statement.executeUpdate();
+            }
+            try (var statement = connection.prepareStatement("""
+                UPDATE fw_node_type
+                SET relation_rules='{
+                    "schemaVersion":2,
+                    "outgoing":[{
+                        "type":"AUTH.MEMBER_OF",
+                        "targetTypes":["SYS/AUTH_ROLE"],
+                        "cardinality":"MANY_TO_MANY",
+                        "uniqueness":"GLOBAL",
+                        "allowSelf":false,
+                        "acyclic":false,
+                        "declarerPolicy":"PLATFORM_ONLY"
+                    }]
+                }'::jsonb
+                WHERE id=?
+                """)) {
+                statement.setObject(1, humanType);
                 statement.executeUpdate();
             }
             try (var statement = connection.prepareStatement("""
