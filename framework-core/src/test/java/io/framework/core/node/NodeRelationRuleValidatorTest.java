@@ -18,17 +18,17 @@ class NodeRelationRuleValidatorTest {
     }
 
     @Test
-    void acceptsCompleteVersionOneContract() throws Exception {
+    void acceptsCompleteVersionTwoContract() throws Exception {
         var rules = objectMapper.readTree("""
             {
-              "schemaVersion": 1,
+              "schemaVersion": 2,
               "outgoing": [{
                 "type": "APP.REQUESTS",
                 "targetTypes": ["SYS/RESOURCE"],
                 "cardinality": "MANY_TO_MANY",
                 "uniqueness": "GLOBAL",
                 "allowSelf": false,
-                "acyclic": false,
+                "acyclic": false, "declarerPolicy": "PLATFORM_ONLY",
                 "attributesSchema": {
                   "type": "object",
                   "properties": {"actionId": {"type": "string"}},
@@ -90,7 +90,7 @@ class NodeRelationRuleValidatorTest {
     void rejectsDuplicateRelationTypes() throws Exception {
         var duplicate = objectMapper.readTree("""
             {
-              "schemaVersion": 1,
+              "schemaVersion": 2,
               "outgoing": [
                 {"type":"USES","targetTypes":[],"cardinality":"MANY_TO_MANY",
                  "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false},
@@ -108,7 +108,7 @@ class NodeRelationRuleValidatorTest {
     void rejectsInvalidNestedAttributesSchema() throws Exception {
         var invalid = objectMapper.readTree("""
             {
-              "schemaVersion": 1,
+              "schemaVersion": 2,
               "outgoing": [{
                 "type":"USES","targetTypes":[],"cardinality":"MANY_TO_MANY",
                 "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,
