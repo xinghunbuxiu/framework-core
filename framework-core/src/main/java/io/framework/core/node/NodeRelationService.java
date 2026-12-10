@@ -574,7 +574,8 @@ public class NodeRelationService {
         if (!"PER_SOURCE".equals(uniquenessMode)) uniquenessIdentity += ":" + targetNodeId;
         if ("PER_DECLARER".equals(uniquenessMode)) uniquenessIdentity += ":" + declaredByNodeId;
         JsonNode actionId = attributes == null ? null : attributes.get("actionId");
-        if (actionId != null && actionId.isTextual()) uniquenessIdentity += ":actionId:" + actionId.asText();
+        if (isActionGrantRelation(relationType) && actionId != null && actionId.isTextual())
+            uniquenessIdentity += ":actionId:" + actionId.asText();
         lockKeys.add("node-relation:uniqueness:" + uniquenessIdentity);
         lockKeys.add("node-relation:outgoing:" + sourceNodeTypeId + ":" + relationType + ":" + sourceNodeId);
         lockKeys.add("node-relation:incoming:" + sourceNodeTypeId + ":" + relationType + ":" + targetNodeId);
@@ -582,6 +583,10 @@ public class NodeRelationService {
             lockKeys.add("node-relation:graph:" + sourceNodeTypeId + ":" + relationType);
         }
         relations.acquireInvariantLocks(lockKeys);
+    }
+
+    private boolean isActionGrantRelation(String relationType) {
+        return "AUTH.GRANTS_ACTION".equals(relationType) || "APP.GRANTS_ACTION".equals(relationType);
     }
 
     private String uniquenessKey(NodeRelationDtos.CreateRequest request, UUID sourceNodeTypeId, String mode) {
@@ -593,7 +598,8 @@ public class NodeRelationService {
         if (!"PER_SOURCE".equals(mode)) key.put("targetNodeId", request.targetNodeId().toString());
         if ("PER_DECLARER".equals(mode)) key.put("declaredByNodeId", request.declaredByNodeId().toString());
         JsonNode actionId = request.attributes() == null ? null : request.attributes().get("actionId");
-        if (actionId != null && actionId.isTextual()) key.put("actionId", actionId.asText());
+        if (isActionGrantRelation(request.relationType()) && actionId != null && actionId.isTextual())
+            key.put("actionId", actionId.asText());
         try { return objectMapper.writeValueAsString(key); }
         catch (Exception e) { throw new IllegalStateException("Cannot serialize relation uniqueness key", e); }
     }
