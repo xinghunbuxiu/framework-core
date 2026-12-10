@@ -57,6 +57,7 @@ class NodeCrudPostgresTest {
     @Autowired NodeRelationService nodeRelationService;
     @Autowired io.framework.core.auth.AuthRoleService authRoleService;
     @Autowired GateRegistry gateRegistry;
+    @Autowired AuthRolePermissionMigrationService permissionMigrationService;
     @Autowired NodeRelationExpiryScheduler relationExpiryScheduler;
     @Autowired NodeTypeService nodeTypeService;
     @Autowired PlatformBootstrap platformBootstrap;
@@ -245,6 +246,71 @@ class NodeCrudPostgresTest {
         }
     }
 
+
+
+    @Test
+    void stagedLegacyPermissionMigrationResolvesCurrentGateNodeAndCommitsAtomically() throws Exception {
+        var grantor = service.create(new NodeDtos.CreateRequest(
+            PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, rootId, rootId, "Staged migration grantor", null));
+        jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", grantor.id());
+        new PlatformBootstrap(jdbc, nodeRelationService, objectMapper, grantor.id().toString()).initialize();
+        UUID roleId = authRoleService.createRole(
+            "Staged migration role", "legacy grant", new AuthenticatedContext(null, null, grantor.id(), Map.of()));
+        var target = service.create(new NodeDtos.CreateRequest(
+            typeId, rootId, rootId, "Staged migration target", null));
+        jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", target.id());
+
+        var schema = objectMapper.readTree("{\"type\":\"object\"}");
+        var declaration = new NodeManifest.Entry(
+            "legacy.archive.read", NodeManifest.Exposure.EXTERNAL,
+            NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
+            NodeManifest.Requirement.REQUIRED, schema, schema);
+        gateRegistry.register(new NodeManifest("1", target.id(), "APP.legacy/RESOURCE",
+            java.util.List.of(declaration)),
+            Map.of("legacy.archive.read", (input, context) -> objectMapper.createObjectNode()));
+
+        UUID legacyId = UUID.randomUUID();
+        OffsetDateTime validFrom = OffsetDateTime.parse("2026-11-01T00:00:00Z");
+        OffsetDateTime validUntil = OffsetDateTime.parse("2027-01-01T00:00:00Z");
+        OffsetDateTime createdAt = OffsetDateTime.parse("2026-11-02T00:00:00Z");
+        OffsetDateTime updatedAt = OffsetDateTime.parse("2026-11-03T00:00:00Z");
+        var legacyRecord = objectMapper.createObjectNode()
+            .put("id", legacyId.toString())
+            .put("role_node_id", roleId.toString())
+            .put("action", "legacy.archive.read")
+            .put("status", "ACTIVE")
+            .put("revision", 4)
+            .put("valid_from", validFrom.toString())
+            .put("valid_until", validUntil.toString())
+            .put("granted_by_human_identity_node_id", grantor.id().toString())
+            .put("created_at", createdAt.toString())
+            .put("updated_at", updatedAt.toString());
+        try {
+            jdbc.update("""
+                INSERT INTO fw_auth_legacy_authorization_migration
+                  (record_type,legacy_id,legacy_record,migration_status,captured_at,updated_at)
+                VALUES ('ROLE_PERMISSION',?,?::jsonb,'PENDING',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+                """, legacyId, objectMapper.writeValueAsString(legacyRecord));
+
+            var result = permissionMigrationService.migratePending(10);
+
+            assertThat(result.examined()).isEqualTo(1);
+            assertThat(result.converted()).isEqualTo(1);
+            assertThat(result.waiting()).isZero();
+            assertThat(result.rejected()).isZero();
+            assertThat(jdbc.queryForObject("""
+                SELECT migration_status FROM fw_auth_legacy_authorization_migration
+                WHERE record_type='ROLE_PERMISSION' AND legacy_id=?
+                """, String.class, legacyId)).isEqualTo("CONVERTED");
+            var imported = nodeRelationService.getHumanRoleActionGrant(legacyId);
+            assertThat(imported.sourceNodeId()).isEqualTo(roleId);
+            assertThat(imported.targetNodeId()).isEqualTo(target.id());
+            assertThat(imported.attributes().path("actionId").asText()).isEqualTo("legacy.archive.read");
+            assertThat(imported.revision()).isEqualTo(4);
+        } finally {
+            gateRegistry.unregister(target.id());
+        }
+    }
 
     @Test
     void legacyRolePermissionImportPreservesRelationIdentityLifecycleAndGrantor() throws Exception {
