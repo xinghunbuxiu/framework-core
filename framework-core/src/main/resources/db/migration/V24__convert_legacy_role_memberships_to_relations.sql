@@ -29,7 +29,7 @@ BEGIN
         WHERE staged.record_type='ROLE_MEMBERSHIP'
           AND staged.migration_status='PENDING'
           AND (
-              staged.legacy_record->>'status' NOT IN ('ACTIVE','REVOKED','EXPIRED')
+              (staged.legacy_record->>'status' IS NULL OR staged.legacy_record->>'status' NOT IN ('ACTIVE','REVOKED','EXPIRED'))
               OR COALESCE(staged.legacy_record->>'revision','') !~ '^[1-9][0-9]*$'
               OR COALESCE(staged.legacy_record->>'human_identity_node_id','') !~
                  '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
@@ -85,12 +85,7 @@ BEGIN
         WHERE staged.record_type='ROLE_MEMBERSHIP'
           AND staged.migration_status='PENDING'
           AND staged.legacy_record->>'status'='ACTIVE'
-          AND (
-              staged.legacy_record->>'valid_until' IS NULL
-              OR (staged.legacy_record->>'valid_until')::timestamptz > CURRENT_TIMESTAMP
-          )
           AND existing.status IN ('ACTIVE','SUSPENDED')
-          AND (existing.valid_until IS NULL OR existing.valid_until > CURRENT_TIMESTAMP)
     ) THEN
         RAISE EXCEPTION 'V24 aborted: a live membership relation already exists for a staged legacy membership';
     END IF;
