@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /**
  * Narrow privileged relation operations for App action request review.
- * Approval authority is checked by the Auth service before these methods are called.
+ * Every privileged mutation revalidates the authenticated HUMAN administrator context.
  */
 @Service
 public class AppAuthorizationRelationStore {
