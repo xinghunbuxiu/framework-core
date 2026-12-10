@@ -98,6 +98,7 @@ class AppAuthorizationServiceTest {
         assertThat(result.decision()).isEqualTo(AppAuthorizationService.Decision.REJECTED);
         assertThat(result.grantRelationId()).isNull();
         verify(relations, never()).approve(any(), any(), any());
+        verify(relations).reject(eq(requestId), any(), eq(reviewerId));
         verify(reviews).insert(eq(requestId), eq("REJECTED"), eq(reviewerId),
             eq("Insufficient justification"), isNull(), any());
     }
