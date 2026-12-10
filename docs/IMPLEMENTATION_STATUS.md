@@ -39,7 +39,7 @@ Status meanings: DONE means implementation and required tests are present and CI
 | HUMAN access token/session | DONE | Online session, credential, identity and revision checks |
 | HUMAN refresh token | DONE | Opaque hash storage, rotation, replay-family revocation |
 | HUMAN-only protected Gate invocation | DONE | CI run 59, commit c91ad589314974ff4bcbc520c482679a458ebdcd |
-| Combined SERVICE + HUMAN authentication | NOT STARTED | Current Gate security rejects entries requiring both; define separate credentials and a dual-principal invocation context without merging actor identity |
+| Combined SERVICE + HUMAN authentication | PARTIAL | Gate accepts SERVICE bearer in `Authorization` and HUMAN bearer in `X-Human-Authorization`; each token is validated independently and the resulting context retains both identities. Credentials for unrequired principals are rejected. Framework grant evaluation remains fail-closed and is not implemented; relation mutations still require one explicit actor kind |
 | Framework authorization policy execution | NOT STARTED | Required policies currently fail closed; implement policy evaluation and trusted attributes |
 | Versioned Node relation contract | PARTIAL | v2 JSON Schema requires explicit SOURCE_OWNER/PLATFORM_ONLY declarer policy; V20 converts legacy v1 rules to PLATFORM_ONLY and aborts if live legacy relations have non-Platform declarers; V21 declares APP.REQUESTS_ACTION, AUTH.MEMBER_OF and AUTH.GRANTS_ACTION with typed request/grant metadata schemas; V14/V15/V16/V17/V18/V19 foundations, scoped relation checks, rule compatibility guards and PostgreSQL migration/integration tests are committed; full CI verification, denied-attempt audit, external transition APIs and platform grant authorization remain |
 | Framework AUTH_ROLE NodeType | DONE | SYS/AUTH_ROLE registered; role instances use the shared Node identity and archive lifecycle |
@@ -158,3 +158,10 @@ The target Node owns business/resource authorization (organization, store, tenan
 The existing system relation contracts contain requestedScope/approvedScope fields from V21/V22. V25 makes these fields optional legacy metadata, validates any existing values, preserves them unchanged, and explicitly excludes them from authorization decisions. New v1 grant writers omit them. V25 migration and PostgreSQL tests are committed; verification remains pending. No role/App grant relation write path is enabled until the relation-backed grant implementation is complete.
 
 Next implementation checkpoint: implement role grants through the shared relation model using exact Gate target Node ID plus action ID, then implement the exact-action Auth evaluator. Manifest v1 remains sufficient.
+
+
+## Dual-principal Gate transport checkpoint (2026-12-10)
+
+Gate invocation now carries independent SERVICE and HUMAN credentials: `Authorization` for SERVICE/App and `X-Human-Authorization` for HUMAN. Credentials remain outside the business input. `RejectingInvocationSecurity` validates each required token with its own token service, rejects credentials for principals not required by the Manifest, and constructs one context retaining both principal IDs without collapsing them. SERVICE attributes remain available for App/instance routing; HUMAN token attributes are namespaced under `human.`. The relation actor resolver intentionally continues to reject composite contexts for relation mutations because each mutation must record one unambiguous actor.
+
+This is transport/authentication plumbing only. Required Framework authorization still fails closed; App grant, HUMAN membership/role grant evaluation and privileged role administration remain unimplemented. The controller forwarding test and Gate invocation constructor tests are committed; GitHub Actions continues to fail before runner assignment, so compilation and test execution are not verified.
