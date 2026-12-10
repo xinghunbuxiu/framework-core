@@ -45,9 +45,14 @@ public class PlatformBootstrap implements ApplicationRunner {
             """, PLATFORM_NODE_ID, PLATFORM_TYPE_ID, PLATFORM_NODE_ID);
 
         insertSystemType(APP_TYPE_ID, "APP", "Application", """
-            {"schemaVersion":2,"outgoing":[{"type":"SYS.APP_SERVICE_IDENTITY",
-              "targetTypes":["SYS/SERVICE_IDENTITY"],"cardinality":"ONE_TO_ONE",
-              "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
+            {"schemaVersion":2,"outgoing":[
+              {"type":"SYS.APP_SERVICE_IDENTITY","targetTypes":["SYS/SERVICE_IDENTITY"],
+               "cardinality":"ONE_TO_ONE","uniqueness":"GLOBAL","allowSelf":false,
+               "acyclic":false,"declarerPolicy":"PLATFORM_ONLY"},
+              {"type":"APP.REQUESTS_ACTION","targetTypes":[],
+               "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,
+               "acyclic":false,"declarerPolicy":"SOURCE_OWNER"}
+            ]}
             """, "Framework-managed application identity type");
 
         insertSystemType(APP_INSTANCE_TYPE_ID, "APP_INSTANCE", "Application Instance", """
@@ -61,10 +66,20 @@ public class PlatformBootstrap implements ApplicationRunner {
 
         insertSystemType(SERVICE_IDENTITY_TYPE_ID, "SERVICE_IDENTITY", "Service Identity",
             "{\"schemaVersion\":2,\"outgoing\":[]}", "Framework-managed machine identity type");
-        insertSystemType(HUMAN_IDENTITY_TYPE_ID, "HUMAN_IDENTITY", "Human Identity",
-            "{\"schemaVersion\":2,\"outgoing\":[]}", "Framework-managed human identity type");
-        insertSystemType(AUTH_ROLE_TYPE_ID, "AUTH_ROLE", "Authorization Role",
-            "{\"schemaVersion\":2,\"outgoing\":[]}", "Framework-managed authorization role type");
+        insertSystemType(HUMAN_IDENTITY_TYPE_ID, "HUMAN_IDENTITY", "Human Identity", """
+            {"schemaVersion":2,"outgoing":[
+              {"type":"AUTH.MEMBER_OF","targetTypes":["SYS/AUTH_ROLE"],
+               "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,
+               "acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}
+            ]}
+            """, "Framework-managed human identity type");
+        insertSystemType(AUTH_ROLE_TYPE_ID, "AUTH_ROLE", "Authorization Role", """
+            {"schemaVersion":2,"outgoing":[
+              {"type":"AUTH.GRANTS_ACTION","targetTypes":[],
+               "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,
+               "acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}
+            ]}
+            """, "Framework-managed authorization role type");
 
         Integer typeCount = jdbc.queryForObject("""
             SELECT count(*) FROM fw_node_type
