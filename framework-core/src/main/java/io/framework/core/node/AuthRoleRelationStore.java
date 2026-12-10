@@ -38,7 +38,7 @@ public class AuthRoleRelationStore {
     }
 
     public NodeRelationDtos.RelationView findMembership(UUID relationId) {
-        NodeRelationDtos.RelationView relation = relations.get(relationId);
+        NodeRelationDtos.RelationView relation = relations.getHumanRoleMembership(relationId);
         requireMembership(relation);
         return relation;
     }
