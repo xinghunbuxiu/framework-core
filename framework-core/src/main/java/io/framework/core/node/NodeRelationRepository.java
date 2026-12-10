@@ -54,6 +54,20 @@ public class NodeRelationRepository {
             request.declaredByNodeId(), key, attributes, allowSelf, validFrom, request.validUntil(), now, now);
     }
 
+    public void insertMigrated(UUID id, UUID sourceNodeTypeId, NodeRelationDtos.CreateRequest request,
+                               String key, String attributes, boolean allowSelf, String status,
+                               OffsetDateTime validFrom, OffsetDateTime validUntil, long revision,
+                               OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+        dsl.execute("""
+            INSERT INTO fw_node_relation
+              (id,source_node_id,source_node_type_id,relation_type,target_node_id,declared_by_node_id,status,
+               uniqueness_key,attributes,allow_self,valid_from,valid_until,revision,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,?,?,?::jsonb,?,?,?, ?,?,?)
+            """, id, request.sourceNodeId(), sourceNodeTypeId, request.relationType(),
+            request.targetNodeId(), request.declaredByNodeId(), status, key, attributes,
+            allowSelf, validFrom, validUntil, revision, createdAt, updatedAt);
+    }
+
     public Optional<UUID> findSourceNodeTypeId(UUID relationId) {
         return dsl.fetch("SELECT source_node_type_id FROM fw_node_relation WHERE id=?", relationId)
             .stream().findFirst().map(row -> row.get("source_node_type_id", UUID.class));
