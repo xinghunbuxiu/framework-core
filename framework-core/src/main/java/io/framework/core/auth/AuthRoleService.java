@@ -69,7 +69,7 @@ public class AuthRoleService {
     @Transactional
     public Membership assignRole(UUID humanNodeId, UUID roleNodeId, AuthenticatedContext actorContext,
                                  OffsetDateTime validUntil) {
-        UUID actorHumanNodeId = requireHumanActor(actorContext);
+        UUID actorHumanNodeId = administratorGuard.requireHumanAdministrator(actorContext);
         requireActiveHuman(humanNodeId);
         requireActiveRole(roleNodeId);
         validateExpiry(validUntil);
@@ -81,7 +81,7 @@ public class AuthRoleService {
     @Transactional
     public Permission grantAction(UUID roleNodeId, String action, AuthenticatedContext actorContext,
                                   OffsetDateTime validUntil) {
-        UUID actorHumanNodeId = requireHumanActor(actorContext);
+        UUID actorHumanNodeId = administratorGuard.requireHumanAdministrator(actorContext);
         requireActiveRole(roleNodeId);
         if (action == null || !ACTION_PATTERN.matcher(action).matches())
             throw new IllegalArgumentException("Invalid action identifier");
@@ -101,7 +101,7 @@ public class AuthRoleService {
     @Transactional
     public Membership revokeMembership(UUID membershipId, long expectedRevision,
                                        AuthenticatedContext actorContext) {
-        UUID actorHumanNodeId = requireHumanActor(actorContext);
+        UUID actorHumanNodeId = administratorGuard.requireHumanAdministrator(actorContext);
         try {
             roleRelations.revokeMembership(membershipId, expectedRevision, actorHumanNodeId);
         } catch (org.springframework.web.server.ResponseStatusException exception) {
@@ -115,7 +115,7 @@ public class AuthRoleService {
     @Transactional
     public Permission revokeAction(UUID permissionId, long expectedRevision,
                                    AuthenticatedContext actorContext) {
-        UUID actorHumanNodeId = requireHumanActor(actorContext);
+        UUID actorHumanNodeId = administratorGuard.requireHumanAdministrator(actorContext);
         try {
             roleRelations.revokeActionGrant(permissionId, expectedRevision, actorHumanNodeId);
         } catch (org.springframework.web.server.ResponseStatusException exception) {
