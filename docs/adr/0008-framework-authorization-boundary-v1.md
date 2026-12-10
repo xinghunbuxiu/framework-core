@@ -122,7 +122,7 @@ The migration service resolves each action through the current GateRegistry Regi
 6. Wire the evaluator into Gate's existing invocation security boundary; keep all checks fail-closed. (Implemented through RelationBasedInvocationSecurity.)
 7. Add PostgreSQL integration tests for App-only, HUMAN-required, dual-principal, missing/expired/revoked grant, exact target Node/action matching, archive/unregister, and administrative grant controls. (HUMAN membership/grant and App request/grant linkage with revocation are covered; dual-principal end-to-end, expiry boundaries, archive/unregister and administration coverage remain.)
 8. Record every completed authorization decision before dispatch; audit persistence failure must deny invocation. (V27 event table and evaluator integration implemented; PostgreSQL assertions cover ALLOW/DENY counts and reason codes.)
-8. Only after this baseline works, evaluate whether a concrete Framework-owned resource requires a separate scoped authorization design.
+9. Only after this baseline works, evaluate whether a concrete Framework-owned resource requires a separate scoped authorization design.
 
 ## Consequences
 
