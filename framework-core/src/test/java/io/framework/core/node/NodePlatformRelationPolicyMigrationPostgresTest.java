@@ -124,7 +124,7 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
             .contains("\"PLATFORM_ONLY\"")
             .contains("\"approvedScope\"")
             .contains("\"requestRelationId\"")
-            .contains("\"required\":[\"actionId\"]");
+            .contains("\"required\": [\"actionId\"]");
         assertThat(readRevision(appTypeId)).isEqualTo(4);
         assertThat(readRevision(humanTypeId)).isEqualTo(2);
         assertThat(readRevision(roleTypeId)).isEqualTo(4);
@@ -138,9 +138,10 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
             UUID.randomUUID(), "{\"actionId\":\"document.read\",\"approvedScope\":{}}");
 
         executeMigrationV22();
+        executeMigrationV25();
 
         assertThat(readRules(roleTypeId))
-            .contains("\"required\":[\"actionId\",\"approvedScope\"]");
+            .contains("\"required\": [\"actionId\"]");
     }
 
     @Test
