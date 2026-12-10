@@ -35,7 +35,7 @@ public class NodeTypeService {
         if (!repository.activeRegistrarExists(request.registeredByNodeId()))
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Registering Node is not active");
         JsonNode attributes = valueOrDefault(request.attributesSchema(), "{\"type\":\"object\",\"additionalProperties\":false}");
-        JsonNode relations = valueOrDefault(request.relationRules(), "{\"schemaVersion\":1,\"outgoing\":[]}");
+        JsonNode relations = valueOrDefault(request.relationRules(), "{\"schemaVersion\":2,\"outgoing\":[]}");
         JsonNode lifecycle = valueOrDefault(request.lifecycleRules(), "{}");
         JsonNode parent = valueOrDefault(request.parentRules(), "{}");
         requireObject(attributes, "attributesSchema");
