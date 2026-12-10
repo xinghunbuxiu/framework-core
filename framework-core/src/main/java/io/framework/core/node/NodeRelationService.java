@@ -1,6 +1,7 @@
 package io.framework.core.node;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.framework.api.security.AuthenticatedContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.http.HttpStatus;
@@ -23,29 +24,54 @@ public class NodeRelationService {
     private final ObjectMapper objectMapper;
     private final NodeSchemaValidator schemaValidator;
     private final Clock clock;
+    private final RelationActorResolver actorResolver;
+    private final NodeRelationAuditRepository audit;
 
     public NodeRelationService(NodeRelationRepository relations, NodeRepository nodes,
                                NodeTypeRepository types, ObjectMapper objectMapper,
-                               NodeSchemaValidator schemaValidator, Clock clock) {
+                               NodeSchemaValidator schemaValidator, Clock clock,
+                               RelationActorResolver actorResolver, NodeRelationAuditRepository audit) {
         this.relations = relations;
         this.nodes = nodes;
         this.types = types;
         this.objectMapper = objectMapper;
         this.schemaValidator = schemaValidator;
         this.clock = clock;
+        this.actorResolver = actorResolver;
+        this.audit = audit;
     }
 
     @Transactional
-    public NodeRelationDtos.RelationView create(NodeRelationDtos.CreateRequest request) {
-        return createInternal(request, false);
+    public NodeRelationDtos.RelationView create(NodeRelationDtos.CreateRequest request, AuthenticatedContext context) {
+        RelationActorResolver.RelationActor actor = actorResolver.resolve(context);
+        if (!actor.declarerNodeId().equals(request.declaredByNodeId())
+            || !actor.declarerNodeId().equals(request.sourceNodeId()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "An authenticated principal may declare ordinary relations only from its own Node");
+        activeNode(actor.actorNodeId(), "Authenticated actor");
+        return createInternal(request, false, actor);
+    }
+
+    @Transactional
+    NodeRelationDtos.RelationView createPlatformManaged(NodeRelationDtos.CreateRequest request) {
+        if (!PlatformBootstrap.PLATFORM_NODE_ID.equals(request.declaredByNodeId()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Platform-managed relations must be declared by the Platform Node");
+        return createInternal(request, false, new RelationActorResolver.RelationActor(
+            "FRAMEWORK", PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, null, null));
     }
 
     @Transactional
     NodeRelationDtos.RelationView createSystem(NodeRelationDtos.CreateRequest request) {
-        return createInternal(request, true);
+        if (!PlatformBootstrap.PLATFORM_NODE_ID.equals(request.declaredByNodeId()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "System relations must be declared by the Platform Node");
+        return createInternal(request, true, new RelationActorResolver.RelationActor(
+            "FRAMEWORK", PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, null, null));
     }
 
-    private NodeRelationDtos.RelationView createInternal(NodeRelationDtos.CreateRequest request, boolean trustedSystemCall) {
+    private NodeRelationDtos.RelationView createInternal(NodeRelationDtos.CreateRequest request, boolean trustedSystemCall,
+                                                          RelationActorResolver.RelationActor actor) {
         OffsetDateTime now = now();
         relations.expireDue(now);
         NodePair endpoints = activeEndpoints(request.sourceNodeId(), request.targetNodeId());
@@ -83,6 +109,9 @@ public class NodeRelationService {
 
         UUID id = UUID.randomUUID();
         relations.insert(id, sourceType.id(), request, key, writeAttributes(request.attributes()), rule.allowSelf(), validFrom, now);
+        audit.append(new NodeRelationAuditRepository.Event(
+            UUID.randomUUID(), id, actor.kind(), actor.actorNodeId(), actor.declarerNodeId(),
+            "CREATE", "ALLOW", writeAuditContext(actor, request), now));
         return get(id, now);
     }
 
@@ -329,6 +358,21 @@ public class NodeRelationService {
             return;
         }
         schemaValidator.validate(rule.attributesSchema(), attributes);
+    }
+
+    private String writeAuditContext(RelationActorResolver.RelationActor actor,
+                                     NodeRelationDtos.CreateRequest request) {
+        ObjectNode context = objectMapper.createObjectNode()
+            .put("relationType", request.relationType())
+            .put("sourceNodeId", request.sourceNodeId().toString())
+            .put("targetNodeId", request.targetNodeId().toString());
+        if (actor.clientId() != null) context.put("clientId", actor.clientId());
+        if (actor.instanceNodeId() != null) context.put("instanceNodeId", actor.instanceNodeId().toString());
+        if ("FRAMEWORK".equals(actor.kind())) context.put("origin", "framework-internal");
+        try { return objectMapper.writeValueAsString(context); }
+        catch (Exception exception) {
+            throw new IllegalStateException("Cannot serialize relation audit context", exception);
+        }
     }
 
     private String writeAttributes(JsonNode attributes) {
