@@ -132,41 +132,38 @@ class NodeCrudPostgresTest {
     }
 
     @Test
-    void authRoleMembershipUsesPlatformRelationAndActorAwareAudit() {
+    void roleAdministrationRejectsHumanWithoutPlatformAdministratorMembership() {
         var human = service.create(new NodeDtos.CreateRequest(
-            PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, rootId, rootId, "Membership actor", null));
+            PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, rootId, rootId, "Unprivileged actor", null));
         jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", human.id());
-
         AuthenticatedContext actorContext = new AuthenticatedContext(null, null, human.id(), Map.of());
-        UUID roleId = authRoleService.createRole("Membership role", "role description", actorContext);
-        var membership = authRoleService.assignRole(
-            human.id(), roleId, actorContext, OffsetDateTime.now(clock).plusDays(3));
 
-        assertThat(membership.humanNodeId()).isEqualTo(human.id());
-        assertThat(membership.roleNodeId()).isEqualTo(roleId);
-        assertThat(membership.status()).isEqualTo("ACTIVE");
-        assertThat(membership.grantedByHumanNodeId()).isEqualTo(human.id());
-        assertThat(membership.revision()).isEqualTo(1);
+        var administratorRole = service.get(PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID);
+        assertThat(administratorRole.typeId()).isEqualTo(PlatformBootstrap.AUTH_ROLE_TYPE_ID);
+        assertThat(administratorRole.status()).isEqualTo("ACTIVE");
 
-        var revoked = authRoleService.revokeMembership(
-            membership.id(), membership.revision(), actorContext);
-        assertThat(revoked.status()).isEqualTo("REVOKED");
-        assertThat(revoked.revision()).isEqualTo(2);
-        assertThat(revoked.grantedByHumanNodeId()).isEqualTo(human.id());
-        assertThat(revoked.revokedAt()).isNotNull();
+        assertThatThrownBy(() -> authRoleService.createRole(
+            "Unauthorized role", "must be denied", actorContext))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Platform Administrator membership is required");
 
-        var audit = jdbc.queryForMap("""
-            SELECT actor_kind,actor_node_id,declared_by_node_id,operation,
-                   decision_context->>'authorizationBasis' AS authorization_basis
-            FROM fw_node_relation_audit_event
-            WHERE relation_id=? AND operation='REVOKE'
-            """, membership.id());
-        assertThat(audit.get("actor_kind")).isEqualTo("HUMAN");
-        assertThat(audit.get("actor_node_id")).isEqualTo(human.id());
-        assertThat(audit.get("declared_by_node_id")).isEqualTo(rootId);
-        assertThat(audit.get("authorization_basis")).isEqualTo("AUTHENTICATED_PLATFORM_OPERATION");
-        assertThat(jdbc.queryForObject(
-            "SELECT count(*) FROM fw_auth_role_membership", Integer.class)).isZero();
+        assertThatThrownBy(() -> authRoleService.assignRole(
+            human.id(), PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, actorContext,
+            OffsetDateTime.now(clock).plusDays(1)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Platform Administrator membership is required");
+
+        assertThatThrownBy(() -> authRoleService.grantAction(
+            PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, "auth.roles.manage", actorContext,
+            OffsetDateTime.now(clock).plusDays(1)))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Platform Administrator membership is required");
+
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM fw_node_relation
+            WHERE source_node_id=? AND target_node_id=?
+              AND relation_type='AUTH.MEMBER_OF' AND status='ACTIVE'
+            """, Integer.class, human.id(), PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID)).isZero();
     }
 
     @Test
