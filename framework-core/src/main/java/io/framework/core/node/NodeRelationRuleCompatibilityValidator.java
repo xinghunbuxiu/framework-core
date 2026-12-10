@@ -73,7 +73,7 @@ public class NodeRelationRuleCompatibilityValidator {
     }
 
     private void validateDeclarerPolicy(NodeRelationRepository.ExistingRelation relation, JsonNode rule) {
-        String policy = rule.path("declarerPolicy").asText("PLATFORM_ONLY");
+        String policy = rule.path("declarerPolicy").asText();
         boolean compatible = switch (policy) {
             case "SOURCE_OWNER" -> relation.sourceNodeId().equals(relation.declaredByNodeId());
             case "PLATFORM_ONLY" -> PlatformBootstrap.PLATFORM_NODE_ID.equals(relation.declaredByNodeId());
