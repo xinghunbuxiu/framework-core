@@ -51,16 +51,20 @@ If a future Framework-owned resource requires cross-Node scoped authorization, d
 
 For an App/Service invocation, Auth requires an active platform-approved grant for the exact App-to-Node/action pair.
 
-Where the action requires HUMAN authentication and authorization, Auth additionally requires:
+Where the action requires HUMAN authentication and authorization, Auth authenticates the SERVICE/App caller and HUMAN principal independently and additionally requires:
 - a valid HUMAN identity/session;
 - at least one effective HUMAN-to-AUTH_ROLE membership;
 - an effective AUTH_ROLE-to-target-Node/action grant.
 
-The App grant and HUMAN role grant are independent. Neither substitutes for the other. A missing required principal or grant denies invocation.
+The App grant and HUMAN role grant are independent. Neither substitutes for the other. A missing required principal or grant denies invocation. The invocation context must preserve both principals as distinct identities; it must not collapse them into one actor. Relation mutations still select one explicit actor kind per operation, so a composite invocation context cannot be passed through a relation actor resolver as though it were a single HUMAN or SERVICE actor.
 
 For an action that does not require HUMAN authorization, Auth does not invent a HUMAN role requirement. App capability approval remains independently enforced according to the App invocation contract.
 
-### 4. Manifest contract
+#### 3.1 Dual-principal invocation is a required integration step
+
+The current invocation security implementation rejects entries that require both HUMAN and client authentication. That is a temporary fail-closed limitation, not the desired authorization model. Before declaring App-plus-HUMAN invocation complete, define an explicit credential envelope and produce an invocation context that retains both the authenticated App/Service principal and HUMAN principal. Do not weaken either check or infer one identity from the other. Role-administration mutations must continue to require an unambiguous HUMAN actor context.
+
+## 4. Manifest contract
 
 The existing Node Manifest v1 already declares:
 - action identifier;
@@ -95,10 +99,11 @@ Grant meaning is immutable after creation. To change a target action or grant se
 1. Add a forward migration that makes legacy scope metadata optional and explicitly non-authoritative, preserving existing values and validating their shape. (V25 implemented; PostgreSQL verification pending.)
 2. Implement relation-backed AUTH_ROLE action grant create/read/revoke using the exact Gate target Node ID and action ID.
 3. Implement App request/review/grant lifecycle with request and grant kept distinct.
-4. Implement Auth invocation evaluation using effective HUMAN membership, role grants, App grants, active Nodes, and current Gate registration.
-5. Wire the evaluator into Gate's existing invocation security boundary; keep all checks fail-closed.
-6. Add PostgreSQL integration tests for App-only, HUMAN-required, missing/expired/revoked grant, exact target Node/action matching, archive/unregister, and administrative grant controls.
-7. Only after this baseline works, evaluate whether a concrete Framework-owned resource requires a separate scoped authorization design.
+4. Define the dual-principal invocation credential envelope for actions requiring both App/Service and HUMAN authentication.
+5. Implement Auth invocation evaluation using effective HUMAN membership, role grants, App grants, active Nodes, and current Gate registration.
+6. Wire the evaluator into Gate's existing invocation security boundary; keep all checks fail-closed.
+7. Add PostgreSQL integration tests for App-only, HUMAN-required, dual-principal, missing/expired/revoked grant, exact target Node/action matching, archive/unregister, and administrative grant controls.
+8. Only after this baseline works, evaluate whether a concrete Framework-owned resource requires a separate scoped authorization design.
 
 ## Consequences
 
