@@ -28,7 +28,7 @@ Conceptual shape (illustrative, not yet the published JSON Schema):
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "outgoing": [
     {
       "type": "APP.REQUESTS",
@@ -37,6 +37,7 @@ Conceptual shape (illustrative, not yet the published JSON Schema):
       "uniqueness": "GLOBAL",
       "allowSelf": false,
       "acyclic": false,
+      "declarerPolicy": "SOURCE_OWNER",
       "attributesSchema": {
         "type": "object",
         "properties": {
@@ -51,7 +52,7 @@ Conceptual shape (illustrative, not yet the published JSON Schema):
 }
 ```
 
-The published v1 JSON Schema is `framework-core/src/main/resources/schemas/node-relation-rules-v1.schema.json`; `NodeRelationRuleValidator` validates the contract and nested `attributesSchema`. V14 performs a forward-only normalization of legacy declarations, preserving their current defaults as explicit values. `NodeTypeService` now validates v1 declarations on create/update; omitted create-time rules use an explicit empty v1 document. Focused unit tests cover valid declarations, unversioned/incomplete declarations, duplicates, and invalid nested schemas. PostgreSQL migration and service integration still require CI verification. Empty `targetTypes` explicitly means any active target NodeType is allowed, matching the pre-v1 runtime behavior; callers should enumerate target identities when they need a restriction.
+The published v1 JSON Schema remains the immutable pre-policy contract. V20 migrates persisted v1 declarations to v2 and assigns `PLATFORM_ONLY` to every legacy outgoing rule; it never grants legacy rows source-owner mutation rights. New writes use `framework-core/src/main/resources/schemas/node-relation-rules-v2.schema.json`, and `NodeRelationRuleValidator` accepts only v2, including its required `declarerPolicy`. V14 first normalizes legacy rule structure; V20 then adds explicit mutation authority. `NodeTypeService` validates v2 declarations on create/update; omitted create-time rules use an explicit empty v2 document. Focused unit tests cover valid declarations, unversioned/incomplete declarations, duplicates, and invalid nested schemas. PostgreSQL migration and service integration still require CI verification. Empty `targetTypes` explicitly means any active target NodeType is allowed, matching the pre-v1 runtime behavior; callers should enumerate target identities when they need a restriction.
 
 The relation-rule schema is versioned independently from the Node's ordinary attributes schema. Updating it increments the NodeType revision and must not silently reinterpret existing rows. Defaults must be explicit in the published contract, not scattered runtime fallbacks.
 
@@ -117,6 +118,10 @@ Never silently delete, rewrite, or reinterpret existing relations. An incompatib
 
 Mutation boundaries must receive a trusted `AuthenticatedContext` from Gate/Auth. The caller must never supply an actor identity.
 
+Relation rules v2 add a required per-edge `declarerPolicy`:
+- `SOURCE_OWNER`: only the authenticated owner of the source Node may declare the edge.
+- `PLATFORM_ONLY`: only a trusted platform mutation path may declare the edge; this is the required policy for role membership and role-to-action grants unless a future reviewed policy explicitly narrows authority.
+
 The actor/declarer mapping for the currently supported single-principal invocation modes is:
 - HUMAN invocation: the authenticated `humanNodeId` is the actor and, for ordinary self-declared relations, the declarer.
 - SERVICE invocation: the authenticated `serviceNodeId` is the actor; the App Node ID in the validated context attributes (`appNodeId`) is the declarer. The service identity is not substituted for the App.
@@ -161,6 +166,7 @@ PostgreSQL integration tests must cover:
 13. validity boundaries using injected Clock;
 14. HUMAN self-declaration, SERVICE-to-App declarer derivation, unauthorized source ownership, platform-managed grant authorization, and trusted system mutation;
 15. audit provenance for actor, declarer, mutation, and authorization decision, including failed attempts;
+16. v2 declarer policy enforcement and V20 legacy migration to PLATFORM_ONLY;
 15. optimistic revision conflicts and deadlock-safe lock ordering.
 
 Concurrency tests must run against PostgreSQL, not only unit mocks.
@@ -176,10 +182,11 @@ Concurrency tests must run against PostgreSQL, not only unit mocks.
 7. Implement deterministic transaction-scoped advisory locks for relation creation/reactivation across uniqueness, outgoing/incoming cardinality and acyclic graph domains. (Implemented; concurrent PostgreSQL coverage committed, CI verification pending.)
 8. Replace direct wall-clock reads with injected Clock and captured operation time. (Implemented; controllable-clock PostgreSQL test committed, CI verification pending.)
 9. Add the measured action lookup index, based on the final Auth query shape.
-10. Add trusted actor derivation from AuthenticatedContext, source/declarer ownership checks, and audit provenance. V19 audit ledger and insert-only repository are implemented; successful relation mutations append audit events transactionally. The generic unauthenticated relation controller is removed; external mutation must be exposed only through Gate/Auth. Denied-attempt recording and external actor-aware transition APIs remain.
-11. Add the separate platform-authorized mutation path for privileged relations such as AUTH_ROLE grants; it must check platform authorization, not merely trust an internal caller-supplied Node ID.
-12. Migrate transitional role data only after relation and audit semantics are proven.
-13. Implement Auth evaluator and App Manifest request/approval lifecycle against this contract.
+10. Add trusted actor derivation from AuthenticatedContext, source/declarer ownership checks, and audit provenance. V19 audit ledger and insert-only repository are implemented; successful relation mutations append audit events transactionally.
+11. Add per-rule declarerPolicy in relation contract v2; V20 migrates all existing v1 rules to PLATFORM_ONLY. New source-owner declarations require an explicit SOURCE_OWNER rule. The generic unauthenticated relation controller is removed; external mutation must be exposed only through Gate/Auth. Denied-attempt recording and external actor-aware transition APIs remain.
+12. Add the separate platform-authorized mutation path for privileged relations such as AUTH_ROLE grants; it must check platform authorization, not merely trust an internal caller-supplied Node ID.
+13. Migrate transitional role data only after relation and audit semantics are proven.
+14. Implement Auth evaluator and App Manifest request/approval lifecycle against this contract.
 
 ## Consequences
 
