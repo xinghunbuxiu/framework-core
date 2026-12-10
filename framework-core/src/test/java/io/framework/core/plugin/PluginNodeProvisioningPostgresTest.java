@@ -54,6 +54,7 @@ class PluginNodeProvisioningPostgresTest {
     void setUp() {
         bootstrap.initialize();
         jdbc.update("DELETE FROM fw_plugin_node_binding");
+        jdbc.update("DELETE FROM fw_node_relation_audit_event");
         jdbc.update("DELETE FROM fw_node_relation");
         jdbc.update("DELETE FROM fw_node_attr WHERE node_id <> ?", ROOT_ID);
         jdbc.update("DELETE FROM fw_node WHERE id <> ?", ROOT_ID);
