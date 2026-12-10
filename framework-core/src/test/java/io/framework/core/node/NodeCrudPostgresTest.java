@@ -53,6 +53,7 @@ class NodeCrudPostgresTest {
     @Autowired NodeService service;
     @Autowired NodeAttrService nodeAttrService;
     @Autowired NodeRelationService nodeRelationService;
+    @Autowired io.framework.core.auth.AuthRoleService authRoleService;
     @Autowired NodeRelationExpiryScheduler relationExpiryScheduler;
     @Autowired NodeTypeService nodeTypeService;
     @Autowired PlatformBootstrap platformBootstrap;
@@ -128,6 +129,43 @@ class NodeCrudPostgresTest {
         assertThat(service.list(rootId, typeId, null, 0, 20).total()).isEqualTo(1);
         service.delete(updated.id(), updated.revision());
         assertThat(service.list(rootId, typeId, null, 0, 20).total()).isZero();
+    }
+
+    @Test
+    void authRoleMembershipUsesPlatformRelationAndActorAwareAudit() {
+        var human = service.create(new NodeDtos.CreateRequest(
+            PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, rootId, rootId, "Membership actor", null));
+        jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", human.id());
+
+        UUID roleId = authRoleService.createRole("Membership role", "role description", human.id());
+        var membership = authRoleService.assignRole(
+            human.id(), roleId, human.id(), OffsetDateTime.now(clock).plusDays(3));
+
+        assertThat(membership.humanNodeId()).isEqualTo(human.id());
+        assertThat(membership.roleNodeId()).isEqualTo(roleId);
+        assertThat(membership.status()).isEqualTo("ACTIVE");
+        assertThat(membership.grantedByHumanNodeId()).isEqualTo(human.id());
+        assertThat(membership.revision()).isEqualTo(1);
+
+        var revoked = authRoleService.revokeMembership(
+            membership.id(), membership.revision(), human.id());
+        assertThat(revoked.status()).isEqualTo("REVOKED");
+        assertThat(revoked.revision()).isEqualTo(2);
+        assertThat(revoked.grantedByHumanNodeId()).isEqualTo(human.id());
+        assertThat(revoked.revokedAt()).isNotNull();
+
+        var audit = jdbc.queryForMap("""
+            SELECT actor_kind,actor_node_id,declared_by_node_id,operation,
+                   decision_context->>'authorizationBasis' AS authorization_basis
+            FROM fw_node_relation_audit_event
+            WHERE relation_id=? AND operation='REVOKE'
+            """, membership.id());
+        assertThat(audit.get("actor_kind")).isEqualTo("HUMAN");
+        assertThat(audit.get("actor_node_id")).isEqualTo(human.id());
+        assertThat(audit.get("declared_by_node_id")).isEqualTo(rootId);
+        assertThat(audit.get("authorization_basis")).isEqualTo("AUTHENTICATED_PLATFORM_OPERATION");
+        assertThat(jdbc.queryForObject(
+            "SELECT count(*) FROM fw_auth_role_membership", Integer.class)).isZero();
     }
 
     @Test
