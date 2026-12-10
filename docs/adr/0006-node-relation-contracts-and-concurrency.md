@@ -115,9 +115,19 @@ Never silently delete, rewrite, or reinterpret existing relations. An incompatib
 
 `declared_by_node_id` identifies the Node declaring/owning the relationship under the source NodeType policy. It is not the authenticated human/operator and is not proof of permission.
 
-Mutation boundaries must receive a trusted principal from Auth and verify that the principal is active and may manage the source Node and relation contract; that the declarer is allowed by source ownership policy; and that system relations are mutated only by explicitly trusted Framework services.
+Mutation boundaries must receive a trusted `AuthenticatedContext` from Gate/Auth. The caller must never supply an actor identity.
 
-Record the actual actor and decision provenance in the Framework audit/event facility. Do not put a HUMAN actor in relation endpoint columns or trust caller-supplied actor/declarer IDs as authentication. Public mutation endpoints must not be exposed for ordinary callers before this boundary exists.
+The actor/declarer mapping for the currently supported single-principal invocation modes is:
+- HUMAN invocation: the authenticated `humanNodeId` is the actor and, for ordinary self-declared relations, the declarer.
+- SERVICE invocation: the authenticated `serviceNodeId` is the actor; the App Node ID in the validated context attributes (`appNodeId`) is the declarer. The service identity is not substituted for the App.
+- A SERVICE invocation may create an ordinary relation only from the App Node represented by its authenticated `appNodeId`; a HUMAN invocation may create an ordinary self-declared relation only from that HUMAN Node. This prevents a valid principal from writing edges on behalf of an unrelated source Node.
+- The request's `declaredByNodeId` is not an authority input. For external invocation it must be derived from AuthenticatedContext; preferably remove it from the external request DTO. Internal platform operations may supply a declarer only through a non-public trusted method.
+- Platform-managed relations, including role-to-action grants, are not self-declared by the source role. They require an explicitly authorized platform actor and a separate internal/admin mutation path. Do not grant this capability merely because a caller can name the Platform Node.
+- `SYS.*` relations remain restricted to trusted Framework bootstrap/system services, independently of ordinary relation authorization.
+
+The current Auth invocation implementation rejects combined HUMAN+SERVICE authentication, so the mapping above is intentionally single-principal. If combined authentication is introduced later, it requires a new explicit principal model and must not be inferred by merging fields.
+
+Record the actual actor, declarer, operation, and decision provenance in an append-only Framework audit/event facility. The relation row's `declared_by_node_id` records declarer only; it is not the authenticated actor and is not proof of permission. Do not put a HUMAN actor in relation endpoint columns or trust caller-supplied actor/declarer IDs as authentication. Public mutation endpoints must not be exposed for ordinary callers before actor derivation, source ownership checks, audit recording, and Auth authorization all exist.
 
 ### 8. Time and effective state
 
@@ -149,7 +159,8 @@ PostgreSQL integration tests must cover:
 11. rejection of rule updates invalidating existing relations;
 12. suspended, revoked, and expired effectiveness;
 13. validity boundaries using injected Clock;
-14. unauthorized actor, unauthorized declarer, and trusted system mutation;
+14. HUMAN self-declaration, SERVICE-to-App declarer derivation, unauthorized source ownership, platform-managed grant authorization, and trusted system mutation;
+15. append-only audit provenance for actor, declarer, mutation, and authorization decision;
 15. optimistic revision conflicts and deadlock-safe lock ordering.
 
 Concurrency tests must run against PostgreSQL, not only unit mocks.
@@ -165,9 +176,10 @@ Concurrency tests must run against PostgreSQL, not only unit mocks.
 7. Implement deterministic transaction-scoped advisory locks for relation creation/reactivation across uniqueness, outgoing/incoming cardinality and acyclic graph domains. (Implemented; concurrent PostgreSQL coverage committed, CI verification pending.)
 8. Replace direct wall-clock reads with injected Clock and captured operation time. (Implemented; controllable-clock PostgreSQL test committed, CI verification pending.)
 9. Add the measured action lookup index, based on the final Auth query shape.
-10. Add trusted actor context and authorization before exposing grant mutation. The generic unauthenticated relation controller is removed; external mutation must be exposed only through Gate/Auth.
-11. Migrate transitional role data only after relation and audit semantics are proven.
-12. Implement Auth evaluator and App Manifest request/approval lifecycle against this contract.
+10. Add trusted actor derivation from AuthenticatedContext, source/declarer ownership checks, and append-only audit provenance. The generic unauthenticated relation controller is removed; external mutation must be exposed only through Gate/Auth.
+11. Add the separate platform-authorized mutation path for privileged relations such as AUTH_ROLE grants; it must check platform authorization, not merely trust an internal caller-supplied Node ID.
+12. Migrate transitional role data only after relation and audit semantics are proven.
+13. Implement Auth evaluator and App Manifest request/approval lifecycle against this contract.
 
 ## Consequences
 
