@@ -102,6 +102,12 @@ Initial administrator enrollment is an explicit operator-controlled bootstrap se
 
 Grant meaning is immutable after creation. To change a target action or grant semantics, revoke the old relation and create a newly reviewed grant. Lifecycle validity changes remain separately revisioned and audited.
 
+## Legacy role permission migration
+
+V13 role permission rows store an action identifier but no target Node ID. SQL startup migrations cannot infer the target: the authoritative mapping exists only in the active Gate registration. Therefore migration is an explicit post-registration operation, not an ApplicationRunner.
+
+The migration service resolves each action through the current GateRegistry RegisteredEntry, rechecks that registration inside the transaction, and imports the exact registered Node ID. It requires both HUMAN authentication and Framework authorization, preserves the legacy relation ID, role, status, validity, revision, timestamps and grantor provenance, and updates the staging ledger atomically. An action not currently registered remains PENDING with a diagnostic. A registered action with incompatible security requirements is REJECTED for operator review. No action string is mapped by guesswork.
+
 ## Implementation sequence
 
 1. Add a forward migration that makes legacy scope metadata optional and explicitly non-authoritative, preserving existing values and validating their shape. (V25 implemented; PostgreSQL verification pending.)
