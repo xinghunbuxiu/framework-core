@@ -265,16 +265,16 @@ class NodeCrudPostgresTest {
             PlatformBootstrap.PLATFORM_NODE_ID)).isEqualTo(1);
 
         assertSystemType(PlatformBootstrap.APP_TYPE_ID, "APP", """
-            {"schemaVersion":1,"outgoing":[{"type":"SYS.APP_SERVICE_IDENTITY",
+            {"schemaVersion":2,"outgoing":[{"type":"SYS.APP_SERVICE_IDENTITY",
               "targetTypes":["SYS/SERVICE_IDENTITY"],"cardinality":"ONE_TO_ONE",
-              "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+              "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         assertSystemType(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "APP_INSTANCE", """
-            {"schemaVersion":1,"outgoing":[
+            {"schemaVersion":2,"outgoing":[
               {"type":"SYS.INSTANCE_OF_APP","targetTypes":["SYS/APP"],
-               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false},
+               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"},
               {"type":"SYS.INSTANCE_USES_IDENTITY","targetTypes":["SYS/SERVICE_IDENTITY"],
-               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false}
+               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}
             ]}
             """);
         assertSystemType(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID, "SERVICE_IDENTITY", "{\"schemaVersion\":1,\"outgoing\":[]}");
