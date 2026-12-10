@@ -124,7 +124,7 @@ public class NodeRelationService {
         validateValidity(validFrom, request.validUntil(), now);
         String key = uniquenessKey(request, sourceType.id(), rule.uniqueness());
         lockInvariants(sourceType.id(), request.relationType(), request.sourceNodeId(),
-            request.targetNodeId(), request.declaredByNodeId(), rule.uniqueness(), rule.acyclic());
+            request.targetNodeId(), request.declaredByNodeId(), rule.uniqueness(), rule.acyclic(), request.attributes());
         if (relations.hasLiveKey(key, null, now))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An equivalent live relation already exists");
         if (relations.hasCardinalityConflict(sourceType.id(), request.relationType(), request.sourceNodeId(),
@@ -138,6 +138,87 @@ public class NodeRelationService {
         audit.append(new NodeRelationAuditRepository.Event(
             UUID.randomUUID(), id, actor.kind(), actor.actorNodeId(), actor.declarerNodeId(),
             "CREATE", "ALLOW", writeAuditContext(actor, request, rule.declarerPolicy()), now));
+        return get(id, now);
+    }
+
+
+    @Transactional
+    NodeRelationDtos.RelationView createHumanRoleActionGrant(NodeRelationDtos.CreateRequest request,
+                                                              UUID actorHumanNodeId) {
+        if (!"AUTH.GRANTS_ACTION".equals(request.relationType())
+            || !PlatformBootstrap.PLATFORM_NODE_ID.equals(request.declaredByNodeId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Human role action grants must use the platform-managed AUTH.GRANTS_ACTION relation");
+        }
+        var actorNode = activeNode(actorHumanNodeId, "Authenticated actor");
+        var actorType = activeType(actorNode.typeId(), "Authenticated actor");
+        if (!"SYS".equals(actorType.namespace()) || !"HUMAN_IDENTITY".equals(actorType.code()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Role grant mutation requires an authenticated HUMAN_IDENTITY actor");
+        var sourceNode = activeNode(request.sourceNodeId(), "Role");
+        var sourceType = activeType(sourceNode.typeId(), "Role");
+        if (!PlatformBootstrap.AUTH_ROLE_TYPE_ID.equals(sourceType.id()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "AUTH.GRANTS_ACTION source must be an AUTH_ROLE Node");
+        return createInternal(request, false, new RelationActorResolver.RelationActor(
+            "HUMAN", actorHumanNodeId, PlatformBootstrap.PLATFORM_NODE_ID, null, null), true);
+    }
+
+    @Transactional(readOnly = true)
+    NodeRelationDtos.RelationView getHumanRoleActionGrant(UUID id) {
+        var relation = relations.find(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Role action grant not found"));
+        UUID sourceTypeId = relations.findSourceNodeTypeId(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Role action grant not found"));
+        var source = nodes.findForShare(relation.sourceNodeId()).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Grant role Node not found"));
+        if (!"AUTH.GRANTS_ACTION".equals(relation.relationType())
+            || !PlatformBootstrap.AUTH_ROLE_TYPE_ID.equals(sourceTypeId)
+            || !PlatformBootstrap.AUTH_ROLE_TYPE_ID.equals(source.typeId())
+            || !PlatformBootstrap.PLATFORM_NODE_ID.equals(relation.declaredByNodeId())
+            || relation.attributes() == null || !relation.attributes().path("actionId").isTextual()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "HUMAN role action grant not found");
+        }
+        return get(id, now());
+    }
+
+    @Transactional
+    NodeRelationDtos.RelationView revokeHumanRoleActionGrant(UUID id, long expectedRevision,
+                                                              UUID actorHumanNodeId) {
+        var actorNode = activeNode(actorHumanNodeId, "Authenticated actor");
+        var actorType = activeType(actorNode.typeId(), "Authenticated actor");
+        if (!"SYS".equals(actorType.namespace()) || !"HUMAN_IDENTITY".equals(actorType.code()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Role grant mutation requires an authenticated HUMAN_IDENTITY actor");
+        OffsetDateTime now = now();
+        var current = relations.findForUpdate(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Role action grant not found"));
+        UUID sourceTypeId = relations.findSourceNodeTypeId(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Role action grant not found"));
+        if (!"AUTH.GRANTS_ACTION".equals(current.relationType())
+            || !PlatformBootstrap.AUTH_ROLE_TYPE_ID.equals(sourceTypeId)
+            || !PlatformBootstrap.PLATFORM_NODE_ID.equals(current.declaredByNodeId())
+            || current.attributes() == null || !current.attributes().path("actionId").isTextual())
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Only platform-managed HUMAN role action grants can use this transition");
+        if (!"ACTIVE".equals(current.status()) && !"SUSPENDED".equals(current.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Revoked or expired role action grants are immutable");
+        if (relations.transition(id, current.status(), "REVOKED", expectedRevision, now) == 0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
+        ObjectNode context = objectMapper.createObjectNode()
+            .put("origin", "auth-role-management")
+            .put("authorizationBasis", "PLATFORM_ADMINISTRATOR_MEMBERSHIP")
+            .put("relationType", "AUTH.GRANTS_ACTION")
+            .put("actionId", current.attributes().path("actionId").asText());
+        try {
+            audit.append(new NodeRelationAuditRepository.Event(
+                UUID.randomUUID(), id, "HUMAN", actorHumanNodeId,
+                PlatformBootstrap.PLATFORM_NODE_ID, "REVOKE", "ALLOW",
+                objectMapper.writeValueAsString(context), now));
+        } catch (Exception exception) {
+            throw new IllegalStateException("Cannot record role action grant revocation audit", exception);
+        }
         return get(id, now);
     }
 
@@ -225,7 +306,7 @@ public class NodeRelationService {
         if (current.sourceNodeId().equals(current.targetNodeId()) && !rule.allowSelf())
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Current relation violates the self-edge policy");
         lockInvariants(sourceType.id(), current.relationType(), current.sourceNodeId(),
-            current.targetNodeId(), current.declaredByNodeId(), rule.uniqueness(), rule.acyclic());
+            current.targetNodeId(), current.declaredByNodeId(), rule.uniqueness(), rule.acyclic(), current.attributes());
         if (relations.hasLiveKey(current.uniquenessKey().toString(), id, now))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation uniqueness key is already in use");
         if (relations.hasCardinalityConflict(sourceType.id(), current.relationType(), current.sourceNodeId(),
@@ -419,11 +500,13 @@ public class NodeRelationService {
 
     private void lockInvariants(UUID sourceNodeTypeId, String relationType, UUID sourceNodeId,
                                 UUID targetNodeId, UUID declaredByNodeId,
-                                String uniquenessMode, boolean acyclic) {
+                                String uniquenessMode, boolean acyclic, JsonNode attributes) {
         List<String> lockKeys = new ArrayList<>();
         String uniquenessIdentity = uniquenessMode + ":" + sourceNodeTypeId + ":" + relationType + ":" + sourceNodeId;
         if (!"PER_SOURCE".equals(uniquenessMode)) uniquenessIdentity += ":" + targetNodeId;
         if ("PER_DECLARER".equals(uniquenessMode)) uniquenessIdentity += ":" + declaredByNodeId;
+        JsonNode actionId = attributes == null ? null : attributes.get("actionId");
+        if (actionId != null && actionId.isTextual()) uniquenessIdentity += ":actionId:" + actionId.asText();
         lockKeys.add("node-relation:uniqueness:" + uniquenessIdentity);
         lockKeys.add("node-relation:outgoing:" + sourceNodeTypeId + ":" + relationType + ":" + sourceNodeId);
         lockKeys.add("node-relation:incoming:" + sourceNodeTypeId + ":" + relationType + ":" + targetNodeId);
@@ -441,6 +524,8 @@ public class NodeRelationService {
         key.put("sourceNodeId", request.sourceNodeId().toString());
         if (!"PER_SOURCE".equals(mode)) key.put("targetNodeId", request.targetNodeId().toString());
         if ("PER_DECLARER".equals(mode)) key.put("declaredByNodeId", request.declaredByNodeId().toString());
+        JsonNode actionId = request.attributes() == null ? null : request.attributes().get("actionId");
+        if (actionId != null && actionId.isTextual()) key.put("actionId", actionId.asText());
         try { return objectMapper.writeValueAsString(key); }
         catch (Exception e) { throw new IllegalStateException("Cannot serialize relation uniqueness key", e); }
     }
