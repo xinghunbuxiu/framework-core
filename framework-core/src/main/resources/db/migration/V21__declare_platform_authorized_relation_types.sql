@@ -12,10 +12,10 @@ BEGIN
     SELECT id INTO role_type_id
     FROM fw_node_type WHERE namespace='SYS' AND code='AUTH_ROLE' AND status='ACTIVE';
 
-    IF app_type_id IS NOT NULL OR human_type_id IS NOT NULL OR role_type_id IS NOT NULL THEN
-        IF app_type_id IS NULL OR human_type_id IS NULL OR role_type_id IS NULL THEN
-            RAISE EXCEPTION 'V21 aborted: platform NodeType catalog is only partially initialized';
-        END IF;
+    IF (app_type_id IS NULL OR human_type_id IS NULL OR role_type_id IS NULL)
+       AND (app_type_id IS NOT NULL OR human_type_id IS NOT NULL OR role_type_id IS NOT NULL) THEN
+        RAISE EXCEPTION 'V21 aborted: platform NodeType catalog is only partially initialized';
+    END IF;
 
     IF EXISTS (
         SELECT 1 FROM fw_node_relation
@@ -88,9 +88,7 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'V21 aborted: existing role grants violate the v2 metadata or self-edge contract';
     END IF;
-    END IF;
-    END IF;
-END $;
+END $$;
 
 UPDATE fw_node_type
 SET relation_rules = '{
