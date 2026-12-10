@@ -114,9 +114,9 @@ The migration service resolves each action through the current GateRegistry Regi
 2. Implement relation-backed AUTH_ROLE action grant create/read/revoke using the exact Gate target Node ID and action ID. (Implemented in AuthRoleService/NodeRelationService; V26 adds action-aware relation identity. PostgreSQL/CI verification pending.)
 3. Implement App request/review/grant lifecycle with request and grant kept distinct.
 4. Define the dual-principal invocation credential envelope for actions requiring both App/Service and HUMAN authentication.
-5. Implement Auth invocation evaluation using effective HUMAN membership, role grants, App grants, active Nodes, and current Gate registration.
-6. Wire the evaluator into Gate's existing invocation security boundary; keep all checks fail-closed.
-7. Add PostgreSQL integration tests for App-only, HUMAN-required, dual-principal, missing/expired/revoked grant, exact target Node/action matching, archive/unregister, and administrative grant controls.
+5. Implement Auth invocation evaluation using effective HUMAN membership, role grants, App grants, active Nodes, and current Gate registration. (Exact relation-backed evaluator implemented.)
+6. Wire the evaluator into Gate's existing invocation security boundary; keep all checks fail-closed. (Implemented through RelationBasedInvocationSecurity.)
+7. Add PostgreSQL integration tests for App-only, HUMAN-required, dual-principal, missing/expired/revoked grant, exact target Node/action matching, archive/unregister, and administrative grant controls. (Unit tests currently cover independent principal evaluation; PostgreSQL coverage remains outstanding.)
 8. Only after this baseline works, evaluate whether a concrete Framework-owned resource requires a separate scoped authorization design.
 
 ## Consequences
@@ -126,3 +126,12 @@ The migration service resolves each action through the current GateRegistry Regi
 - The Framework does not duplicate App business RBAC or resource ownership rules.
 - Scope semantics are deferred, not guessed or silently treated as global.
 - The App and HUMAN authorization dimensions remain independent and auditable.
+
+
+## Runtime evaluation implementation note (2026-12-10)
+
+The exact-action evaluator now runs after token authentication and before handler dispatch. HUMAN membership and role action grants are joined as separate effective relations, with active HUMAN/role/target Nodes and platform declarer checks. SERVICE/App authorization resolves the App Node from the authenticated service-token attributes and requires an active App grant linked by `requestRelationId` to a matching active App request. Both queries enforce relation lifecycle validity at the injected Framework clock.
+
+Dual-principal Manifest entries require both query paths to succeed. The evaluator does not infer a principal from the other principal's token, and does not interpret legacy requestedScope/approvedScope metadata. If no principal is required while Framework authorization is REQUIRED, the request is denied. The target Node remains responsible for business-resource authorization.
+
+Remaining work: App request/review/grant administration; PostgreSQL integration coverage for relation lifecycle and exact matching; protected role-management Gate entry and first-administrator runbook; CI verification. App authorization intentionally remains deny-by-default until a platform-approved App grant is present.
