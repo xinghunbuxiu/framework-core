@@ -137,3 +137,10 @@ No schema or runtime changes are included in this audit commit. V3 remains immut
 ## Authorization model correction (2026-12-10)
 
 The current V22 relation contract makes the distinction explicit: `APP.REQUESTS_ACTION` is App-owned intent; `APP.GRANTS_ACTION` is a platform-only grant linked to the exact request relation; `AUTH_ROLE.GRANTS_ACTION` is a platform-only HUMAN-role grant and does not require an App request link. At invocation time, App grant and HUMAN role grant are independently evaluated. The optional historical `requestRelationId` property on an existing role grant is retained as provenance only and is not required or interpreted as the authorization basis.
+
+
+## Legacy data migration checkpoint (2026-12-10)
+
+V23 implements only the first, lossless stage of the V13 migration. It snapshots complete V13 membership and permission rows into `fw_auth_legacy_authorization_migration`, keyed by the original record type and ID. The legacy tables are not dropped or rewritten and remain authoritative; `AuthRoleService` has not yet been switched to relation persistence.
+
+The second stage must convert memberships to HUMAN `AUTH.MEMBER_OF` relations and permissions to AUTH_ROLE `AUTH.GRANTS_ACTION` relations. Permission conversion must resolve each legacy action through a registered Gate entry and verify the target Node Manifest action. V13 did not store an approved scope; an empty or unrestricted scope must not be inferred without an explicit reviewed policy. Preserve original record IDs and grantor attribution in migration provenance/audit. V13 retirement is prohibited until every staged record is converted or explicitly rejected, source/target counts reconcile, and all Auth reads and writes use the shared relation model.
