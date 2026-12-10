@@ -72,6 +72,21 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
     }
 
     @Test
+    void isSafeBeforeFirstInstallPlatformBootstrap() throws Exception {
+        try (Connection connection = connection(); var statement = connection.createStatement()) {
+            statement.execute("DELETE FROM fw_node_type");
+        }
+
+        executeMigration();
+
+        try (Connection connection = connection(); var statement = connection.createStatement();
+             var result = statement.executeQuery("SELECT count(*) FROM fw_node_type")) {
+            result.next();
+            assertThat(result.getLong(1)).isZero();
+        }
+    }
+
+    @Test
     void installsAppRequestAndPlatformOnlyHumanRoleContracts() throws Exception {
         executeMigration();
 
