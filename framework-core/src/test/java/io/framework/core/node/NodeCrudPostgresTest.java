@@ -475,6 +475,40 @@ class NodeCrudPostgresTest {
     }
 
     @Test
+    void nodeTypeCannotChangePlatformOnlyRelationsToSourceOwnerPolicy() throws Exception {
+        var platformRules = objectMapper.readTree("""
+            {"schemaVersion":2,"outgoing":[
+              {"type":"MEMBER_OF","targetTypes":["APP.demo/RESOURCE"],
+               "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL",
+               "allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}
+            ]}
+            """);
+        var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
+            "APP.demo", "DECLARER_POLICY", "Declarer policy", rootId, null,
+            platformRules, null, null, null));
+        UUID source = createActiveNode(sourceType.id(), "Policy source");
+        UUID target = createActiveNode(typeId, "Policy target");
+        nodeRelationService.createPlatformManaged(new NodeRelationDtos.CreateRequest(
+            source, "MEMBER_OF", target, rootId, null, null, objectMapper.createObjectNode()));
+
+        var sourceOwnerRules = objectMapper.readTree("""
+            {"schemaVersion":2,"outgoing":[
+              {"type":"MEMBER_OF","targetTypes":["APP.demo/RESOURCE"],
+               "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL",
+               "allowSelf":false,"acyclic":false,"declarerPolicy":"SOURCE_OWNER"}
+            ]}
+            """);
+        var current = nodeTypeService.get(sourceType.id());
+        var update = new NodeTypeDtos.UpdateRequest(current.name(), current.attributesSchema(),
+            sourceOwnerRules, current.lifecycleRules(), current.parentRules(),
+            current.description(), current.revision());
+
+        assertThatThrownBy(() -> nodeTypeService.update(sourceType.id(), update))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("New declarerPolicy would invalidate existing relation");
+    }
+
+    @Test
     void nodeRelationRulesEnforceTargetTypeUniquenessAndCardinality() throws Exception {
         var rules = objectMapper.readTree("""
             {"schemaVersion":2,"outgoing":[{"type":"OWNS","targetTypes":["APP.demo/RESOURCE"],
