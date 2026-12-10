@@ -170,6 +170,15 @@ public class AuthRoleService {
         }
     }
 
+    private void requireActiveHuman(UUID nodeId) {
+        Integer count = jdbc.queryForObject("""
+            SELECT count(*) FROM fw_node
+            WHERE id=? AND type_id=? AND status='ACTIVE'
+            """, Integer.class, nodeId, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
+        if (count == null || count != 1)
+            throw new IllegalArgumentException("Active HUMAN identity is required: " + nodeId);
+    }
+
     private void requireActiveRole(UUID nodeId) {
         Integer count = jdbc.queryForObject("""
             SELECT count(*) FROM fw_node
