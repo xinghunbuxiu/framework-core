@@ -34,16 +34,21 @@ public class PlatformAdministratorGuard {
             FROM fw_node human
             JOIN fw_node_relation membership
               ON membership.source_node_id=human.id
+             AND membership.source_node_type_id=?
              AND membership.target_node_id=?
              AND membership.declared_by_node_id=?
              AND membership.relation_type='AUTH.MEMBER_OF'
              AND membership.status='ACTIVE'
              AND membership.valid_from<=?
              AND (membership.valid_until IS NULL OR membership.valid_until>?)
+            JOIN fw_node role
+              ON role.id=membership.target_node_id
+             AND role.type_id=? AND role.status='ACTIVE'
             WHERE human.id=? AND human.type_id=? AND human.status='ACTIVE'
-            """, Integer.class, PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
+            """, Integer.class, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID,
+            PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
             PlatformBootstrap.PLATFORM_NODE_ID, now, now,
-            humanNodeId, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
+            PlatformBootstrap.AUTH_ROLE_TYPE_ID, humanNodeId, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
         if (allowed == null || allowed != 1)
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Platform Administrator membership is required");
