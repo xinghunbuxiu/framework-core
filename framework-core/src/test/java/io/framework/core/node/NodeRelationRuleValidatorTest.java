@@ -76,11 +76,14 @@ class NodeRelationRuleValidatorTest {
     @Test
     void rejectsUnversionedOrIncompleteRules() throws Exception {
         var unversioned = objectMapper.readTree("{\"outgoing\":[]}");
+        var legacyV1 = objectMapper.readTree("{\"schemaVersion\":1,\"outgoing\":[]}");
         var incomplete = objectMapper.readTree("""
             {"schemaVersion":1,"outgoing":[{"type":"USES","targetTypes":[]}]}
             """);
 
         assertThatThrownBy(() -> validator.validate(unversioned))
+            .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> validator.validate(legacyV1))
             .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> validator.validate(incomplete))
             .isInstanceOf(ResponseStatusException.class);
