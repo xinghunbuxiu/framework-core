@@ -27,7 +27,18 @@ BEGIN
             END IF;
         END LOOP;
     END LOOP;
-END $$;
+    IF EXISTS (
+        SELECT 1
+        FROM fw_node_relation r
+        JOIN fw_node_type t ON t.id=r.source_node_type_id
+        WHERE t.relation_rules->>'schemaVersion'='1'
+          AND r.status IN ('ACTIVE','SUSPENDED')
+          AND (r.valid_until IS NULL OR r.valid_until > CURRENT_TIMESTAMP)
+          AND r.declared_by_node_id <> '00000000-0000-4000-8000-000000000002'::uuid
+    ) THEN
+        RAISE EXCEPTION 'V20 aborted: live legacy relations are not platform-declared; review declarer authority before migration';
+    END IF;
+END $;
 
 UPDATE fw_node_type t
 SET relation_rules = jsonb_build_object(
