@@ -19,24 +19,38 @@ import java.util.UUID;
 public class FrameworkActionAuthorization {
     private final JdbcTemplate jdbc;
     private final Clock clock;
+    private final AuthorizationDecisionAuditRepository audit;
 
-    public FrameworkActionAuthorization(JdbcTemplate jdbc, Clock clock) {
+    public FrameworkActionAuthorization(JdbcTemplate jdbc, Clock clock,
+                                        AuthorizationDecisionAuditRepository audit) {
         this.jdbc = jdbc;
         this.clock = clock;
+        this.audit = audit;
     }
 
     public void authorize(UUID targetNodeId, String action, AuthenticatedContext context,
                           boolean serviceRequired, boolean humanRequired) {
-        if (context == null || (!serviceRequired && !humanRequired)) {
-            throw forbidden();
-        }
         OffsetDateTime now = OffsetDateTime.now(clock);
+        if (context == null) {
+            deny(targetNodeId, action, null, "AUTHENTICATED_CONTEXT_MISSING", now);
+        }
+        if (!serviceRequired && !humanRequired) {
+            deny(targetNodeId, action, context, "NO_REQUIRED_PRINCIPAL", now);
+        }
         if (humanRequired && !hasHumanGrant(context.humanNodeId(), targetNodeId, action, now)) {
-            throw forbidden();
+            deny(targetNodeId, action, context, "HUMAN_ACTION_GRANT_MISSING", now);
         }
         if (serviceRequired && !hasAppGrant(context, targetNodeId, action, now)) {
-            throw forbidden();
+            deny(targetNodeId, action, context, "APP_ACTION_GRANT_MISSING", now);
         }
+        audit.append(targetNodeId, action, context, "ALLOW", "ACTION_GRANTS_MATCHED", now);
+    }
+
+    private void deny(UUID targetNodeId, String action, AuthenticatedContext context,
+                      String reasonCode, OffsetDateTime evaluatedAt) {
+        audit.append(targetNodeId, action, context, "DENY", reasonCode, evaluatedAt);
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+            "Framework authorization denied: " + reasonCode);
     }
 
     private boolean hasHumanGrant(UUID humanNodeId, UUID targetNodeId, String action, OffsetDateTime now) {
