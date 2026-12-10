@@ -54,7 +54,7 @@ Conceptual shape (illustrative, not yet the published JSON Schema):
 
 The published v1 JSON Schema remains the immutable pre-policy contract. V20 migrates persisted v1 declarations to v2 and assigns `PLATFORM_ONLY` to every legacy outgoing rule; it never grants legacy rows source-owner mutation rights. New writes use `framework-core/src/main/resources/schemas/node-relation-rules-v2.schema.json`, and `NodeRelationRuleValidator` accepts only v2, including its required `declarerPolicy`. V14 first normalizes legacy rule structure; V20 then adds explicit mutation authority. `NodeTypeService` validates v2 declarations on create/update; omitted create-time rules use an explicit empty v2 document. Focused unit tests cover valid declarations, unversioned/incomplete declarations, duplicates, and invalid nested schemas. PostgreSQL migration and service integration still require CI verification. Empty `targetTypes` explicitly means any active target NodeType is allowed, matching the pre-v1 runtime behavior; callers should enumerate target identities when they need a restriction.
 
-The relation-rule schema is versioned independently from the Node's ordinary attributes schema. Updating it increments the NodeType revision and must not silently reinterpret existing rows. Defaults must be explicit in the published contract, not scattered runtime fallbacks.
+The relation-rule schema is versioned independently from the Node's ordinary attributes schema. Updating it increments the NodeType revision and must not silently reinterpret existing rows. Defaults must be explicit in the published contract, not scattered runtime fallbacks. V21 declares `APP.REQUESTS_ACTION` with required `actionId`, `requestedScope`, and `manifestVersion`; `HUMAN_IDENTITY` exposes `AUTH.MEMBER_OF` as `PLATFORM_ONLY`; `AUTH_ROLE` exposes `AUTH.GRANTS_ACTION` as `PLATFORM_ONLY` with required `actionId`, `approvedScope`, and `requestRelationId`. Requested and approved scopes are deliberately separate schemas.
 
 ### 3. Relation attributes are separate from uniqueness identity
 
@@ -167,6 +167,7 @@ PostgreSQL integration tests must cover:
 14. HUMAN self-declaration, SERVICE-to-App declarer derivation, unauthorized source ownership, platform-managed grant authorization, and trusted system mutation;
 15. audit provenance for actor, declarer, mutation, and authorization decision, including failed attempts;
 16. v2 declarer policy enforcement and V20 legacy migration to PLATFORM_ONLY;
+17. V21 system NodeType declarations for App requests, HUMAN membership and AUTH_ROLE grants, including distinct request/grant metadata schemas;
 15. optimistic revision conflicts and deadlock-safe lock ordering.
 
 Concurrency tests must run against PostgreSQL, not only unit mocks.
@@ -184,9 +185,10 @@ Concurrency tests must run against PostgreSQL, not only unit mocks.
 9. Add the measured action lookup index, based on the final Auth query shape.
 10. Add trusted actor derivation from AuthenticatedContext, source/declarer ownership checks, and audit provenance. V19 audit ledger and insert-only repository are implemented; successful relation mutations append audit events transactionally.
 11. Add per-rule declarerPolicy in relation contract v2; V20 migrates all existing v1 rules to PLATFORM_ONLY. New source-owner declarations require an explicit SOURCE_OWNER rule. The generic unauthenticated relation controller is removed; external mutation must be exposed only through Gate/Auth. Denied-attempt recording and external actor-aware transition APIs remain.
-12. Add the separate platform-authorized mutation path for privileged relations such as AUTH_ROLE grants; it must check platform authorization, not merely trust an internal caller-supplied Node ID.
-13. Migrate transitional role data only after relation and audit semantics are proven.
-14. Implement Auth evaluator and App Manifest request/approval lifecycle against this contract.
+12. Declare APP.REQUESTS_ACTION, HUMAN AUTH.MEMBER_OF, and AUTH_ROLE AUTH.GRANTS_ACTION in system NodeTypes with separate request/approved metadata schemas through V21. (Implemented; PostgreSQL migration coverage committed, CI verification pending.)
+13. Add the separate platform-authorized mutation path for privileged relations such as AUTH_ROLE grants; it must check platform authorization, not merely trust an internal caller-supplied Node ID.
+14. Migrate transitional role data only after relation and audit semantics are proven.
+15. Implement Auth evaluator and App Manifest request/approval lifecycle against this contract.
 
 ## Consequences
 
