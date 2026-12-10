@@ -481,7 +481,8 @@ class NodeCrudPostgresTest {
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
             .hasMessageContaining("restricted to platform declaration");
     }
-est
+
+    @Test
     void nodeTypeCannotChangePlatformOnlyRelationsToSourceOwnerPolicy() throws Exception {
         var platformRules = objectMapper.readTree("""
             {"schemaVersion":2,"outgoing":[
