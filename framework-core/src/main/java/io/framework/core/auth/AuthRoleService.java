@@ -49,7 +49,7 @@ public class AuthRoleService {
 
     @Transactional
     public UUID createRole(String name, String description, AuthenticatedContext actorContext) {
-        UUID actorHumanNodeId = administratorGuard.requireHumanAdministrator(actorContext);
+        administratorGuard.requireHumanAdministrator(actorContext);
         if (name == null || name.isBlank() || name.length() > 200)
             throw new IllegalArgumentException("Role name must contain 1 to 200 characters");
         NodeDtos.NodeView role = nodes.create(new NodeDtos.CreateRequest(
