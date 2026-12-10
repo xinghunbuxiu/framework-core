@@ -143,6 +143,47 @@ public class NodeRelationService {
 
 
     @Transactional
+    NodeRelationDtos.RelationView createAppActionGrant(NodeRelationDtos.CreateRequest request,
+                                                        UUID actorHumanNodeId) {
+        if (!"APP.GRANTS_ACTION".equals(request.relationType())
+            || !PlatformBootstrap.PLATFORM_NODE_ID.equals(request.declaredByNodeId()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "App action grants must use the platform-managed APP.GRANTS_ACTION relation");
+        var actorNode = activeNode(actorHumanNodeId, "Authenticated actor");
+        var actorType = activeType(actorNode.typeId(), "Authenticated actor");
+        if (!PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID.equals(actorType.id()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "App action grant approval requires an authenticated HUMAN_IDENTITY actor");
+        var appNode = activeNode(request.sourceNodeId(), "App");
+        var appType = activeType(appNode.typeId(), "App");
+        if (!PlatformBootstrap.APP_TYPE_ID.equals(appType.id()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "APP.GRANTS_ACTION source must be an APP Node");
+        if (!request.attributes().path("actionId").isTextual()
+            || !request.attributes().path("requestRelationId").isTextual())
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "App action grant must identify its action and originating request");
+        return createInternal(request, false, new RelationActorResolver.RelationActor(
+            "HUMAN", actorHumanNodeId, PlatformBootstrap.PLATFORM_NODE_ID, null, null), true);
+    }
+
+    @Transactional
+    NodeRelationDtos.RelationView findAppActionRequestForUpdate(UUID requestId) {
+        var relation = relations.findForUpdate(requestId).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "App action request not found"));
+        UUID sourceTypeId = relations.findSourceNodeTypeId(requestId).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "App action request not found"));
+        if (!"APP.REQUESTS_ACTION".equals(relation.relationType())
+            || !PlatformBootstrap.APP_TYPE_ID.equals(sourceTypeId)
+            || !relation.sourceNodeId().equals(relation.declaredByNodeId())
+            || relation.attributes() == null
+            || !relation.attributes().path("actionId").isTextual()
+            || !relation.attributes().path("manifestVersion").isTextual())
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "App action request not found");
+        return get(requestId, now());
+    }
+
+    @Transactional
     NodeRelationDtos.RelationView createHumanRoleActionGrant(NodeRelationDtos.CreateRequest request,
                                                               UUID actorHumanNodeId) {
         if (!"AUTH.GRANTS_ACTION".equals(request.relationType())
