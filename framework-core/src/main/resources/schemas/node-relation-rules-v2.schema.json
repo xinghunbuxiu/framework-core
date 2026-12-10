@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://framework.invalid/schemas/node-relation-rules-v2.schema.json",
+  "title": "Framework NodeType relation rules",
+  "description": "Version 2 contract for outgoing Node-to-Node relation rules.",
+  "type": "object",
+  "required": ["schemaVersion", "outgoing"],
+  "properties": {
+    "schemaVersion": { "const": 2 },
+    "outgoing": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/outgoingRule" }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "outgoingRule": {
+      "type": "object",
+      "required": ["type", "targetTypes", "cardinality", "uniqueness", "allowSelf", "acyclic", "declarerPolicy"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[A-Z][A-Z0-9_.-]*$"
+        },
+        "targetTypes": {
+          "description": "An empty array means any active target NodeType is allowed; use explicit identities to restrict targets.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 160,
+            "pattern": "^[A-Z][A-Z0-9_-]*(\\.[a-z0-9][a-z0-9_-]*)*\\/[A-Z][A-Z0-9_]*$"
+          }
+        },
+        "cardinality": {
+          "enum": ["ONE_TO_ONE", "ONE_TO_MANY", "MANY_TO_ONE", "MANY_TO_MANY"]
+        },
+        "uniqueness": { "enum": ["GLOBAL", "PER_DECLARER", "PER_SOURCE"] },
+        "declarerPolicy": { "enum": ["SOURCE_OWNER", "PLATFORM_ONLY"] },
+        "allowSelf": { "type": "boolean" },
+        "acyclic": { "type": "boolean" },
+        "attributesSchema": {
+          "type": "object",
+          "description": "JSON Schema for relation instance attributes; validated separately as a JSON Schema."
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
