@@ -83,6 +83,7 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
         }
 
         executeMigration();
+        executeMigrationV22();
 
         try (Connection connection = connection(); var statement = connection.createStatement();
              var result = statement.executeQuery("SELECT count(*) FROM fw_node_type")) {
@@ -120,6 +121,30 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
         assertThat(readRevision(appTypeId)).isEqualTo(3);
         assertThat(readRevision(humanTypeId)).isEqualTo(2);
         assertThat(readRevision(roleTypeId)).isEqualTo(3);
+    }
+
+    @Test
+    void acceptsRoleGrantWithoutAppRequestLinkage() throws Exception {
+        executeMigration();
+        UUID roleNode = UUID.randomUUID();
+        insertRelation(UUID.randomUUID(), roleTypeId, roleNode, "AUTH.GRANTS_ACTION", PLATFORM_NODE_ID,
+            UUID.randomUUID(), "{\"actionId\":\"document.read\",\"approvedScope\":{}}");
+
+        executeMigrationV22();
+
+        assertThat(readRules(roleTypeId))
+            .contains("\"required\":[\"actionId\",\"approvedScope\"]");
+    }
+
+    @Test
+    void rejectsAppGrantWithoutMatchingRequestRelation() throws Exception {
+        executeMigration();
+        UUID appNode = UUID.randomUUID();
+        insertRelation(UUID.randomUUID(), appTypeId, appNode, "APP.GRANTS_ACTION", PLATFORM_NODE_ID,
+            UUID.randomUUID(), "{\"actionId\":\"document.read\",\"approvedScope\":{},\"requestRelationId\":\""
+                + UUID.randomUUID() + "\"}");
+
+        assertThatThrownBy(this::executeMigrationV22).isInstanceOf(SQLException.class);
     }
 
     @Test
