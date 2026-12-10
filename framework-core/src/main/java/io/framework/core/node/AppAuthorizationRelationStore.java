@@ -1,6 +1,8 @@
 package io.framework.core.node;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.auth.PlatformAdministratorGuard;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
@@ -16,10 +18,13 @@ public class AppAuthorizationRelationStore {
 
     private final NodeRelationService relations;
     private final ObjectMapper objectMapper;
+    private final PlatformAdministratorGuard administratorGuard;
 
-    public AppAuthorizationRelationStore(NodeRelationService relations, ObjectMapper objectMapper) {
+    public AppAuthorizationRelationStore(NodeRelationService relations, ObjectMapper objectMapper,
+                                         PlatformAdministratorGuard administratorGuard) {
         this.relations = relations;
         this.objectMapper = objectMapper;
+        this.administratorGuard = administratorGuard;
     }
 
     public NodeRelationDtos.RelationView findRequestForUpdate(UUID requestRelationId) {
@@ -28,13 +33,15 @@ public class AppAuthorizationRelationStore {
 
     public NodeRelationDtos.RelationView reject(UUID requestRelationId,
                                                  NodeRelationDtos.RelationView request,
-                                                 UUID actorHumanNodeId) {
+                                                 AuthenticatedContext actorContext) {
+        UUID actorHumanNodeId = administratorGuard.requireHumanAdministrator(actorContext);
         return relations.rejectAppActionRequest(requestRelationId, request.revision(), actorHumanNodeId);
     }
 
     public NodeRelationDtos.RelationView approve(UUID requestRelationId,
                                                   NodeRelationDtos.RelationView request,
-                                                  UUID actorHumanNodeId) {
+                                                  AuthenticatedContext actorContext) {
+        UUID actorHumanNodeId = administratorGuard.requireHumanAdministrator(actorContext);
         var attributes = objectMapper.createObjectNode()
             .put("actionId", request.attributes().path("actionId").asText())
             .put("requestRelationId", requestRelationId.toString());
