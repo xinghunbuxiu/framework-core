@@ -245,6 +245,60 @@ class NodeCrudPostgresTest {
         }
     }
 
+
+    @Test
+    void legacyRolePermissionImportPreservesRelationIdentityLifecycleAndGrantor() throws Exception {
+        var grantor = service.create(new NodeDtos.CreateRequest(
+            PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, rootId, rootId, "Legacy grantor", null));
+        jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", grantor.id());
+        new PlatformBootstrap(jdbc, nodeRelationService, objectMapper, grantor.id().toString()).initialize();
+
+        UUID roleId = authRoleService.createRole(
+            "Legacy permission role", "Imported from V13", new AuthenticatedContext(null, null, grantor.id(), Map.of()));
+        var target = service.create(new NodeDtos.CreateRequest(
+            typeId, rootId, rootId, "Legacy permission target", null));
+        jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", target.id());
+
+        var schema = objectMapper.readTree("{\"type\":\"object\"}");
+        var declaration = new NodeManifest.Entry(
+            "legacy.documents.read", NodeManifest.Exposure.EXTERNAL,
+            NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
+            NodeManifest.Requirement.REQUIRED, schema, schema);
+        gateRegistry.register(new NodeManifest("1", target.id(), "APP.legacy/RESOURCE",
+            java.util.List.of(declaration)),
+            Map.of("legacy.documents.read", (input, context) -> objectMapper.createObjectNode()));
+
+        UUID legacyPermissionId = UUID.randomUUID();
+        OffsetDateTime validFrom = OffsetDateTime.parse("2026-11-01T00:00:00Z");
+        OffsetDateTime validUntil = OffsetDateTime.parse("2027-01-01T00:00:00Z");
+        OffsetDateTime createdAt = OffsetDateTime.parse("2026-11-02T00:00:00Z");
+        OffsetDateTime updatedAt = OffsetDateTime.parse("2026-11-03T00:00:00Z");
+        try {
+            var imported = nodeRelationService.importLegacyRoleActionGrant(
+                legacyPermissionId, roleId, target.id(), "legacy.documents.read", grantor.id(),
+                "REVOKED", 9, validFrom, validUntil, createdAt, updatedAt, OffsetDateTime.now(clock));
+
+            assertThat(imported.id()).isEqualTo(legacyPermissionId);
+            assertThat(imported.sourceNodeId()).isEqualTo(roleId);
+            assertThat(imported.targetNodeId()).isEqualTo(target.id());
+            assertThat(imported.status()).isEqualTo("REVOKED");
+            assertThat(imported.revision()).isEqualTo(9);
+            assertThat(imported.validFrom()).isEqualTo(validFrom);
+            assertThat(imported.validUntil()).isEqualTo(validUntil);
+            assertThat(imported.createdAt()).isEqualTo(createdAt);
+            assertThat(imported.updatedAt()).isEqualTo(updatedAt);
+            assertThat(imported.attributes().path("actionId").asText()).isEqualTo("legacy.documents.read");
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM fw_node_relation_audit_event
+                WHERE relation_id=? AND operation='CREATE' AND actor_kind='HUMAN'
+                  AND actor_node_id=? AND declared_by_node_id=?
+                  AND decision_context->>'legacyRecordType'='ROLE_PERMISSION'
+                """, Integer.class, legacyPermissionId, grantor.id(), rootId)).isEqualTo(1);
+        } finally {
+            gateRegistry.unregister(target.id());
+        }
+    }
+
     @Test
     void roleAdministrationRejectsHumanWithoutPlatformAdministratorMembership() {
         var human = service.create(new NodeDtos.CreateRequest(
