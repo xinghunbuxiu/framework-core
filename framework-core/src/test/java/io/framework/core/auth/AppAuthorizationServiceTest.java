@@ -74,7 +74,7 @@ class AppAuthorizationServiceTest {
     @Test
     void approvalCreatesGrantAndDecisionInSameServiceTransaction() {
         arrangeValidRequest();
-        when(relations.approve(eq(requestId), any(), eq(reviewerId))).thenReturn(
+        when(relations.approve(eq(requestId), any(), eq(actor()))).thenReturn(
             new NodeRelationDtos.RelationView(grantId, appId, "APP.GRANTS_ACTION", targetId,
                 UUID.randomUUID(), "ACTIVE", true, mapper.createObjectNode(),
                 mapper.createObjectNode(), null, null, 1, null, null));
@@ -98,7 +98,7 @@ class AppAuthorizationServiceTest {
         assertThat(result.decision()).isEqualTo(AppAuthorizationService.Decision.REJECTED);
         assertThat(result.grantRelationId()).isNull();
         verify(relations, never()).approve(any(), any(), any());
-        verify(relations).reject(eq(requestId), any(), eq(reviewerId));
+        verify(relations).reject(eq(requestId), any(), eq(actor()));
         verify(reviews).insert(eq(requestId), eq("REJECTED"), eq(reviewerId),
             eq("Insufficient justification"), isNull(), any());
     }
