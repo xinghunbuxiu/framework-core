@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.auth.HumanIdentityService;
+import io.framework.core.auth.FrameworkActionAuthorization;
+import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.node.PlatformBootstrap;
 import io.framework.core.node.NodeDtos;
 import io.framework.core.node.NodeService;
@@ -54,6 +56,7 @@ class HumanGateIntegrationTest {
     @Autowired NodeService nodes;
     @Autowired NodeTypeService nodeTypes;
     @Autowired HumanIdentityService humans;
+    @Autowired FrameworkActionAuthorization actionAuthorization;
     @Autowired GateRegistry gateRegistry;
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper mapper;
@@ -77,6 +80,71 @@ class HumanGateIntegrationTest {
         gateRegistry.unregister(businessNodeId);
         businessNodeRevision = businessNode.revision();
         jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", businessNodeId);
+    }
+
+    @Test
+    void humanActionAuthorizationRequiresEffectiveMembershipAndExactRoleGrant() throws Exception {
+        var identity = humans.create("Authorized Human", "authorized-human@example.com", "a-strong-password-123");
+        var role = nodes.create(new NodeDtos.CreateRequest(PlatformBootstrap.AUTH_ROLE_TYPE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, "Profile Reader", null));
+        jdbc.update("""
+            UPDATE fw_node SET status='ACTIVE',revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            WHERE id=? AND type_id=? AND status='PENDING'
+            """, role.id(), PlatformBootstrap.AUTH_ROLE_TYPE_ID);
+
+        JsonNode schema = mapper.readTree("{\"type\":\"object\"}");
+        NodeManifest.Entry entry = new NodeManifest.Entry(ACTION, NodeManifest.Exposure.EXTERNAL,
+            NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
+            NodeManifest.Requirement.REQUIRED, schema, schema);
+        gateRegistry.register(new NodeManifest("1", businessNodeId, "APP.BUSINESS_PROFILE", List.of(entry)),
+            Map.of(ACTION, (input, context) -> mapper.createObjectNode()));
+        var context = new AuthenticatedContext(null, null, identity.humanIdentityNodeId(), Map.of());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+            actionAuthorization.authorize(businessNodeId, ACTION, context, false, true))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        insertAuthorizationRelation(identity.humanIdentityNodeId(), PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID,
+            "AUTH.MEMBER_OF", role.id(), "{}");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+            actionAuthorization.authorize(businessNodeId, ACTION, context, false, true))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        insertAuthorizationRelation(role.id(), PlatformBootstrap.AUTH_ROLE_TYPE_ID,
+            "AUTH.GRANTS_ACTION", businessNodeId, mapper.writeValueAsString(
+                mapper.createObjectNode().put("actionId", ACTION)));
+
+        actionAuthorization.authorize(businessNodeId, ACTION, context, false, true);
+
+        jdbc.update("""
+            UPDATE fw_node_relation SET status='REVOKED',revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            WHERE source_node_id=? AND relation_type='AUTH.GRANTS_ACTION'
+              AND target_node_id=? AND attributes->>'actionId'=?
+            """, role.id(), businessNodeId, ACTION);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+            actionAuthorization.authorize(businessNodeId, ACTION, context, false, true))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        gateRegistry.unregister(businessNodeId);
+    }
+
+    private void insertAuthorizationRelation(UUID sourceNodeId, UUID sourceNodeTypeId,
+                                             String relationType, UUID targetNodeId,
+                                             String attributes) {
+        String uniquenessKey = """
+            {"mode":"GLOBAL","sourceNodeTypeId":"%s","relationType":"%s",
+             "sourceNodeId":"%s","targetNodeId":"%s"%s}
+            """.formatted(sourceNodeTypeId, relationType, sourceNodeId, targetNodeId,
+                "AUTH.GRANTS_ACTION".equals(relationType)
+                    ? ",\"actionId\":\"" + ACTION + "\"" : "");
+        jdbc.update("""
+            INSERT INTO fw_node_relation
+              (id,source_node_id,source_node_type_id,relation_type,target_node_id,
+               declared_by_node_id,status,uniqueness_key,attributes,allow_self,
+               valid_from,valid_until,revision,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,'ACTIVE',?::jsonb,?::jsonb,false,
+                    CURRENT_TIMESTAMP,NULL,1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+            """, UUID.randomUUID(), sourceNodeId, sourceNodeTypeId, relationType, targetNodeId,
+            PlatformBootstrap.PLATFORM_NODE_ID, uniquenessKey, attributes);
     }
 
     @Test
