@@ -137,9 +137,10 @@ class NodeCrudPostgresTest {
             PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, rootId, rootId, "Membership actor", null));
         jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", human.id());
 
-        UUID roleId = authRoleService.createRole("Membership role", "role description", human.id());
+        AuthenticatedContext actorContext = new AuthenticatedContext(null, null, human.id(), Map.of());
+        UUID roleId = authRoleService.createRole("Membership role", "role description", actorContext);
         var membership = authRoleService.assignRole(
-            human.id(), roleId, human.id(), OffsetDateTime.now(clock).plusDays(3));
+            human.id(), roleId, actorContext, OffsetDateTime.now(clock).plusDays(3));
 
         assertThat(membership.humanNodeId()).isEqualTo(human.id());
         assertThat(membership.roleNodeId()).isEqualTo(roleId);
@@ -148,7 +149,7 @@ class NodeCrudPostgresTest {
         assertThat(membership.revision()).isEqualTo(1);
 
         var revoked = authRoleService.revokeMembership(
-            membership.id(), membership.revision(), human.id());
+            membership.id(), membership.revision(), actorContext);
         assertThat(revoked.status()).isEqualTo("REVOKED");
         assertThat(revoked.revision()).isEqualTo(2);
         assertThat(revoked.grantedByHumanNodeId()).isEqualTo(human.id());
