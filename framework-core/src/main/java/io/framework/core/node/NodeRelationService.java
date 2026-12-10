@@ -49,7 +49,21 @@ public class NodeRelationService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "An authenticated principal may declare ordinary relations only from its own Node");
         activeNode(actor.actorNodeId(), "Authenticated actor");
-        return createInternal(request, false, actor);
+        return createInternal(request, false, actor, false);
+    }
+
+    @Transactional
+    NodeRelationDtos.RelationView createHumanRoleMembership(NodeRelationDtos.CreateRequest request,
+                                                             UUID actorHumanNodeId) {
+        if (!"AUTH.MEMBER_OF".equals(request.relationType())
+            || !PlatformBootstrap.PLATFORM_NODE_ID.equals(request.declaredByNodeId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Human role membership must use the platform-managed AUTH.MEMBER_OF relation");
+        }
+        activeNode(actorHumanNodeId, "Authenticated actor");
+        RelationActorResolver.RelationActor actor = new RelationActorResolver.RelationActor(
+            "HUMAN", actorHumanNodeId, PlatformBootstrap.PLATFORM_NODE_ID, null, null);
+        return createInternal(request, false, actor, true);
     }
 
     @Transactional
@@ -58,7 +72,7 @@ public class NodeRelationService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Platform-managed relations must be declared by the Platform Node");
         return createInternal(request, false, new RelationActorResolver.RelationActor(
-            "FRAMEWORK", PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, null, null));
+            "FRAMEWORK", PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, null, null), true);
     }
 
     @Transactional
@@ -70,11 +84,12 @@ public class NodeRelationService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "System relations must be declared by the Platform Node");
         return createInternal(request, true, new RelationActorResolver.RelationActor(
-            "FRAMEWORK", PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, null, null));
+            "FRAMEWORK", PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, null, null), true);
     }
 
     private NodeRelationDtos.RelationView createInternal(NodeRelationDtos.CreateRequest request, boolean trustedSystemCall,
-                                                          RelationActorResolver.RelationActor actor) {
+                                                          RelationActorResolver.RelationActor actor,
+                                                          boolean platformAuthorization) {
         OffsetDateTime now = now();
         expireDueAndAudit(now);
         NodePair endpoints = activeEndpoints(request.sourceNodeId(), request.targetNodeId());
@@ -92,7 +107,8 @@ public class NodeRelationService {
                 "SYS relations can only be created by trusted Framework services");
 
         RelationRule rule = findRule(sourceType.relationRules(), request.relationType());
-        if (!"FRAMEWORK".equals(actor.kind()) && !"SOURCE_OWNER".equals(rule.declarerPolicy()))
+        if (!"FRAMEWORK".equals(actor.kind()) && !platformAuthorization
+            && !"SOURCE_OWNER".equals(rule.declarerPolicy()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "This relation rule is restricted to platform declaration");
         validateTargetType(rule, targetType);
@@ -197,6 +213,43 @@ public class NodeRelationService {
         if (relations.transition(id, "SUSPENDED", "ACTIVE", expectedRevision, now) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
         appendFrameworkAudit(id, current.declaredByNodeId(), "ACTIVATE", now);
+        return get(id, now);
+    }
+
+    @Transactional
+    NodeRelationDtos.RelationView revokeHumanRoleMembership(UUID id, long expectedRevision,
+                                                             UUID actorHumanNodeId) {
+        activeNode(actorHumanNodeId, "Authenticated actor");
+        OffsetDateTime now = now();
+        var current = relations.findForUpdate(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
+        UUID sourceTypeId = relations.findSourceNodeTypeId(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
+        var sourceType = activeType(sourceTypeId, "Source");
+        if (!"AUTH.MEMBER_OF".equals(current.relationType())
+            || !"SYS".equals(sourceType.namespace())
+            || !"HUMAN_IDENTITY".equals(sourceType.code())
+            || !PlatformBootstrap.PLATFORM_NODE_ID.equals(current.declaredByNodeId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Only platform-managed HUMAN role memberships can use this transition");
+        }
+        if (!"ACTIVE".equals(current.status()) && !"SUSPENDED".equals(current.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Revoked or expired memberships are immutable");
+        if (relations.transition(id, current.status(), "REVOKED", expectedRevision, now) == 0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
+        ObjectNode context = objectMapper.createObjectNode()
+            .put("origin", "auth-role-management")
+            .put("authorizationBasis", "AUTHENTICATED_PLATFORM_OPERATION")
+            .put("relationType", "AUTH.MEMBER_OF");
+        try {
+            audit.append(new NodeRelationAuditRepository.Event(
+                UUID.randomUUID(), id, "HUMAN", actorHumanNodeId,
+                PlatformBootstrap.PLATFORM_NODE_ID, "REVOKE", "ALLOW",
+                objectMapper.writeValueAsString(context), now));
+        } catch (Exception exception) {
+            throw new IllegalStateException("Cannot record role membership revocation audit", exception);
+        }
         return get(id, now);
     }
 
@@ -412,7 +465,9 @@ public class NodeRelationService {
             .put("targetNodeId", request.targetNodeId().toString())
             .put("declarerPolicy", declarerPolicy)
             .put("authorizationBasis", "FRAMEWORK".equals(actor.kind())
-                ? "TRUSTED_FRAMEWORK_OPERATION" : "AUTHENTICATED_SOURCE_OWNER");
+                ? "TRUSTED_FRAMEWORK_OPERATION"
+                : actor.declarerNodeId().equals(request.sourceNodeId())
+                    ? "AUTHENTICATED_SOURCE_OWNER" : "AUTHENTICATED_PLATFORM_OPERATION");
         if (actor.clientId() != null) context.put("clientId", actor.clientId());
         if (actor.instanceNodeId() != null) context.put("instanceNodeId", actor.instanceNodeId().toString());
         if ("FRAMEWORK".equals(actor.kind())) context.put("origin", "framework-internal");
