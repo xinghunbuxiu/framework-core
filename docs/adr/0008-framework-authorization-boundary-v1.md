@@ -21,7 +21,7 @@ A permission identifies the exact pair:
 
 A role grant is represented by an `AUTH_ROLE` source Node and an `AUTH.GRANTS_ACTION` relation to the action-owning target Node. Relation attributes contain the stable `actionId` and optional approval provenance. The target Node ID is not inferred from the action string.
 
-An App grant is represented separately by an `APP.GRANTS_ACTION` relation from the App Node to the same exact target Node/action. App request intent remains separate from the platform grant. An App request never creates a grant automatically.
+An App grant is represented separately by an `APP.GRANTS_ACTION` relation from the App Node to the same exact target Node/action. App request intent remains separate from the platform grant. An App request never creates a grant automatically. Each `APP.REQUESTS_ACTION` relation represents one exact action; its uniqueness identity includes `actionId`, allowing one App to request multiple actions on the same target Node without conflating them.
 
 At grant creation and invocation, Auth verifies that:
 - the target Node is active;
