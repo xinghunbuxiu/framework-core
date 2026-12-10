@@ -215,7 +215,9 @@ class HumanGateIntegrationTest {
             .put("relationType", relationType)
             .put("sourceNodeId", appNodeId.toString())
             .put("targetNodeId", targetNodeId.toString());
-        if (actionGrant) key.put("actionId", ACTION);
+        JsonNode relationAttributes = mapper.readTree(attributes);
+        JsonNode actionId = relationAttributes.get("actionId");
+        if (actionId != null && actionId.isTextual()) key.set("actionId", actionId);
         jdbc.update("""
             INSERT INTO fw_node_relation
               (id,source_node_id,source_node_type_id,relation_type,target_node_id,
