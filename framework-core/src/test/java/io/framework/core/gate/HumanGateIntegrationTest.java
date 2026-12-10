@@ -127,6 +127,67 @@ class HumanGateIntegrationTest {
         gateRegistry.unregister(businessNodeId);
     }
 
+    @Test
+    void appActionAuthorizationRequiresMatchingActiveApprovalRelation() throws Exception {
+        var app = nodes.create(new NodeDtos.CreateRequest(PlatformBootstrap.APP_TYPE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, "Profile Client App", null));
+        jdbc.update("""
+            UPDATE fw_node SET status='ACTIVE',revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            WHERE id=? AND type_id=? AND status='PENDING'
+            """, app.id(), PlatformBootstrap.APP_TYPE_ID);
+
+        UUID requestId = UUID.randomUUID();
+        var requestAttributes = mapper.createObjectNode()
+            .put("actionId", ACTION)
+            .put("manifestVersion", "1");
+        insertAppRelation(requestId, app.id(), "APP.REQUESTS_ACTION", businessNodeId,
+            app.id(), requestAttributes.toString(), false);
+
+        var context = new AuthenticatedContext("profile-client", UUID.randomUUID(), null,
+            Map.of("appNodeId", app.id().toString()));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+            actionAuthorization.authorize(businessNodeId, ACTION, context, true, false))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        UUID grantId = UUID.randomUUID();
+        var grantAttributes = mapper.createObjectNode()
+            .put("actionId", ACTION)
+            .put("requestRelationId", requestId.toString());
+        insertAppRelation(grantId, app.id(), "APP.GRANTS_ACTION", businessNodeId,
+            PlatformBootstrap.PLATFORM_NODE_ID, grantAttributes.toString(), true);
+
+        actionAuthorization.authorize(businessNodeId, ACTION, context, true, false);
+
+        jdbc.update("""
+            UPDATE fw_node_relation SET status='REVOKED',revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            WHERE id=?
+            """, requestId);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+            actionAuthorization.authorize(businessNodeId, ACTION, context, true, false))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    private void insertAppRelation(UUID id, UUID appNodeId, String relationType,
+                                   UUID targetNodeId, UUID declaredByNodeId,
+                                   String attributes, boolean actionGrant) throws Exception {
+        var key = mapper.createObjectNode()
+            .put("mode", "GLOBAL")
+            .put("sourceNodeTypeId", PlatformBootstrap.APP_TYPE_ID.toString())
+            .put("relationType", relationType)
+            .put("sourceNodeId", appNodeId.toString())
+            .put("targetNodeId", targetNodeId.toString());
+        if (actionGrant) key.put("actionId", ACTION);
+        jdbc.update("""
+            INSERT INTO fw_node_relation
+              (id,source_node_id,source_node_type_id,relation_type,target_node_id,
+               declared_by_node_id,status,uniqueness_key,attributes,allow_self,
+               valid_from,valid_until,revision,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,'ACTIVE',?::jsonb,?::jsonb,false,
+                    CURRENT_TIMESTAMP,NULL,1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+            """, id, appNodeId, PlatformBootstrap.APP_TYPE_ID, relationType, targetNodeId,
+            declaredByNodeId, mapper.writeValueAsString(key), attributes);
+    }
+
     private void insertAuthorizationRelation(UUID sourceNodeId, UUID sourceNodeTypeId,
                                              String relationType, UUID targetNodeId,
                                              String attributes) {
