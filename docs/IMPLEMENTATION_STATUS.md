@@ -151,3 +151,14 @@ ADR-0007 is accepted. An action with `authorization=REQUIRED` must explicitly de
 The scope evaluator is a trusted Framework/plugin contribution published and retired with its action through Gate's runtime lifecycle. It is side-effect-free and cannot issue grants or execute business handlers. HUMAN role grants target the exact action-owning Node ID plus stable action ID; Auth validates the action against the active Manifest both when granting and invoking. App grants remain a separate authorization dimension and App requested scope never becomes approved scope without platform review.
 
 V13 permission rows contain neither target Node ID nor approved scope. They remain staged until a reviewed migration policy can resolve the exact Gate entry and safely determine scope. No missing scope is converted to global or unrestricted access. The current AuthRoleService still writes role permissions to the V13 table; relation-backed role grant mutation and the invocation evaluator are not implemented. Manifest versioning and evaluator registration are the next implementation steps.
+
+
+## Authorization direction review (2026-12-10)
+
+A second architecture review rejected the premature generic scope-evaluator design in ADR-0007; ADR-0008 now defines the accepted v1 boundary. Framework authorization v1 is exact-action capability RBAC: App grants and HUMAN role grants independently identify the target Node ID plus the action ID declared by its active Gate Manifest. No generic Scope Evaluator SPI, evaluator registry, per-action scope schema, or Manifest v2 is required for this baseline.
+
+The target Node owns business/resource authorization (organization, store, tenant, record ownership) and must validate those boundaries from trusted business data before protected operations. Caller-supplied resource IDs are not authorization evidence. A future Framework-owned cross-Node scope requirement needs a concrete resource model and a separate ADR.
+
+The existing system relation contracts still contain requestedScope/approvedScope fields from V21/V22. They are not to be treated as effective authorization semantics. A forward-only migration must remove unused fields only after strict preflight and preservation of any existing relation metadata. No role/App grant relation write path is enabled until this migration and its PostgreSQL tests are complete.
+
+Next implementation checkpoint: inspect existing live APP.REQUESTS_ACTION, APP.GRANTS_ACTION, and AUTH.GRANTS_ACTION relations; design and test the forward migration; then move role grants to the shared relation model and implement the exact-action Auth evaluator. Manifest v1 remains sufficient.
