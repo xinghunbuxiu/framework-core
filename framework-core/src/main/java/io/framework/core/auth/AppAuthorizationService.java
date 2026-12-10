@@ -88,6 +88,22 @@ public class AppAuthorizationService {
             normalizedReason, grantRelationId, reviewedAt);
     }
 
+    @Transactional
+    public NodeRelationDtos.RelationView revokeGrant(UUID grantRelationId, long expectedRevision,
+                                                     AuthenticatedContext actorContext) {
+        administratorGuard.requireHumanAdministrator(actorContext);
+        if (grantRelationId == null || expectedRevision < 1)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Grant relation ID and positive expected revision are required");
+        AppAuthorizationReviewRepository.Review review = reviews.findByGrantRelationId(grantRelationId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "Approved App action grant review not found"));
+        if (!"APPROVED".equals(review.decision()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Only an approved App action grant can be revoked");
+        return relations.revokeGrant(grantRelationId, expectedRevision, actorContext);
+    }
+
     @Transactional(readOnly = true)
     public Review findReview(UUID requestRelationId) {
         return reviews.find(requestRelationId)
