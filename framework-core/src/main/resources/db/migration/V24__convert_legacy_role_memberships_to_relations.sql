@@ -4,6 +4,14 @@ DECLARE
     role_type_id UUID;
     platform_node_id UUID := '00000000-0000-4000-8000-000000000002';
 BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM fw_auth_legacy_authorization_migration
+        WHERE record_type='ROLE_MEMBERSHIP' AND migration_status='PENDING'
+    ) THEN
+        RETURN;
+    END IF;
+
     SELECT id INTO human_type_id
     FROM fw_node_type
     WHERE namespace='SYS' AND code='HUMAN_IDENTITY' AND status='ACTIVE';
@@ -21,6 +29,26 @@ BEGIN
         WHERE id=platform_node_id AND status='ACTIVE'
     ) THEN
         RAISE EXCEPTION 'V24 aborted: active Platform Node is required';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM fw_node_type
+        WHERE id=human_type_id
+          AND relation_rules @> '{
+              "schemaVersion": 2,
+              "outgoing": [{
+                  "type": "AUTH.MEMBER_OF",
+                  "targetTypes": ["SYS/AUTH_ROLE"],
+                  "cardinality": "MANY_TO_MANY",
+                  "uniqueness": "GLOBAL",
+                  "allowSelf": false,
+                  "acyclic": false,
+                  "declarerPolicy": "PLATFORM_ONLY"
+              }]
+          }'::jsonb
+    ) THEN
+        RAISE EXCEPTION 'V24 aborted: HUMAN_IDENTITY does not declare the expected AUTH.MEMBER_OF contract';
     END IF;
 
     IF EXISTS (
