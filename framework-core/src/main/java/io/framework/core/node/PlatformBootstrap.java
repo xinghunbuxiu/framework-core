@@ -2,7 +2,9 @@ package io.framework.core.node;
 
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
@@ -20,8 +22,19 @@ public class PlatformBootstrap implements ApplicationRunner {
         UUID.fromString("00000000-0000-4000-8000-000000000008");
 
     private final JdbcTemplate jdbc;
+    private final NodeRelationService relations;
+    private final ObjectMapper objectMapper;
+    private final String bootstrapAdministratorHumanNodeId;
 
-    public PlatformBootstrap(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    public PlatformBootstrap(JdbcTemplate jdbc, NodeRelationService relations,
+                             ObjectMapper objectMapper,
+                             @Value("${framework.auth.bootstrap-administrator-human-node-id:}")
+                             String bootstrapAdministratorHumanNodeId) {
+        this.jdbc = jdbc;
+        this.relations = relations;
+        this.objectMapper = objectMapper;
+        this.bootstrapAdministratorHumanNodeId = bootstrapAdministratorHumanNodeId;
+    }
 
     @Override
     @Transactional
@@ -123,6 +136,8 @@ public class PlatformBootstrap implements ApplicationRunner {
             throw new IllegalStateException("Reserved Platform Administrator role conflicts with existing Node");
         }
 
+        enrollInitialAdministratorIfConfigured();
+
         Integer typeCount = jdbc.queryForObject("""
             SELECT count(*) FROM fw_node_type
             WHERE id=? AND namespace='SYS' AND code='PLATFORM' AND status='ACTIVE'
@@ -134,6 +149,43 @@ public class PlatformBootstrap implements ApplicationRunner {
             """, Integer.class, PLATFORM_NODE_ID, PLATFORM_TYPE_ID, PLATFORM_NODE_ID);
         if (typeCount == null || typeCount != 1 || nodeCount == null || nodeCount != 1) {
             throw new IllegalStateException("Existing platform root records conflict with reserved platform identity");
+        }
+    }
+
+
+    /**
+     * One-time operator-controlled enrollment. Existing relation history is never
+     * reactivated by restarting the application, even when this property remains set.
+     */
+    private void enrollInitialAdministratorIfConfigured() {
+        if (bootstrapAdministratorHumanNodeId == null || bootstrapAdministratorHumanNodeId.isBlank()) return;
+        final UUID humanNodeId;
+        try {
+            humanNodeId = UUID.fromString(bootstrapAdministratorHumanNodeId);
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalStateException(
+                "framework.auth.bootstrap-administrator-human-node-id must be a UUID", exception);
+        }
+        Integer humanCount = jdbc.queryForObject("""
+            SELECT count(*) FROM fw_node
+            WHERE id=? AND type_id=? AND status='ACTIVE'
+            """, Integer.class, humanNodeId, HUMAN_IDENTITY_TYPE_ID);
+        if (humanCount == null || humanCount != 1)
+            throw new IllegalStateException("Configured bootstrap administrator must be an active HUMAN Node");
+
+        Integer existingHistory = jdbc.queryForObject("""
+            SELECT count(*) FROM fw_node_relation
+            WHERE source_node_id=? AND target_node_id=?
+              AND relation_type='AUTH.MEMBER_OF'
+            """, Integer.class, humanNodeId, PLATFORM_ADMINISTRATOR_ROLE_ID);
+        if (existingHistory != null && existingHistory > 0) return;
+
+        try {
+            relations.createHumanRoleMembership(new NodeRelationDtos.CreateRequest(
+                humanNodeId, "AUTH.MEMBER_OF", PLATFORM_ADMINISTRATOR_ROLE_ID,
+                PLATFORM_NODE_ID, null, null, objectMapper.createObjectNode()), humanNodeId);
+        } catch (RuntimeException exception) {
+            throw new IllegalStateException("Could not enroll configured initial Platform Administrator", exception);
         }
     }
 
