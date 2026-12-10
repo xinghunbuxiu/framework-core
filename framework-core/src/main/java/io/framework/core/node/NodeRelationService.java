@@ -184,6 +184,45 @@ public class NodeRelationService {
     }
 
     @Transactional
+    NodeRelationDtos.RelationView rejectAppActionRequest(UUID requestId, long expectedRevision,
+                                                          UUID actorHumanNodeId) {
+        var actorNode = activeNode(actorHumanNodeId, "Authenticated actor");
+        var actorType = activeType(actorNode.typeId(), "Authenticated actor");
+        if (!PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID.equals(actorType.id()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "App request rejection requires an authenticated HUMAN_IDENTITY actor");
+        var current = relations.findForUpdate(requestId).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "App action request not found"));
+        UUID sourceTypeId = relations.findSourceNodeTypeId(requestId).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "App action request not found"));
+        if (!"APP.REQUESTS_ACTION".equals(current.relationType())
+            || !PlatformBootstrap.APP_TYPE_ID.equals(sourceTypeId)
+            || !current.sourceNodeId().equals(current.declaredByNodeId()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Only an App-owned action request can be rejected through this operation");
+        if (!"ACTIVE".equals(current.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Only an active App action request can be rejected");
+        OffsetDateTime now = now();
+        if (relations.transition(requestId, "ACTIVE", "REVOKED", expectedRevision, now) == 0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "App request revision conflict");
+        ObjectNode context = objectMapper.createObjectNode()
+            .put("origin", "app-authorization-review")
+            .put("operation", "REJECT_REQUEST")
+            .put("authorizationBasis", "PLATFORM_ADMINISTRATOR_MEMBERSHIP")
+            .put("relationType", "APP.REQUESTS_ACTION");
+        try {
+            audit.append(new NodeRelationAuditRepository.Event(
+                UUID.randomUUID(), requestId, "HUMAN", actorHumanNodeId,
+                PlatformBootstrap.PLATFORM_NODE_ID, "REJECT_REQUEST", "ALLOW",
+                writeAttributes(context), now));
+        } catch (RuntimeException exception) {
+            throw new IllegalStateException("Cannot record App request rejection audit", exception);
+        }
+        return get(requestId, now);
+    }
+
+    @Transactional
     NodeRelationDtos.RelationView createHumanRoleActionGrant(NodeRelationDtos.CreateRequest request,
                                                               UUID actorHumanNodeId) {
         if (!"AUTH.GRANTS_ACTION".equals(request.relationType())
