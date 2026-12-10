@@ -164,6 +164,74 @@ public class NodeRelationService {
             "HUMAN", actorHumanNodeId, PlatformBootstrap.PLATFORM_NODE_ID, null, null), true);
     }
 
+    @Transactional
+    NodeRelationDtos.RelationView importLegacyRoleActionGrant(
+        UUID relationId, UUID roleNodeId, UUID targetNodeId, String actionId, UUID grantorHumanNodeId,
+        String legacyStatus, long revision, OffsetDateTime validFrom, OffsetDateTime validUntil,
+        OffsetDateTime createdAt, OffsetDateTime updatedAt, OffsetDateTime now) {
+        var endpoints = activeEndpoints(roleNodeId, targetNodeId);
+        var role = endpoints.source();
+        var target = endpoints.target();
+        var roleType = activeType(role.typeId(), "Role");
+        if (!PlatformBootstrap.AUTH_ROLE_TYPE_ID.equals(roleType.id()))
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Legacy permission role is not an active AUTH_ROLE Node");
+        var targetType = activeType(target.typeId(), "Action target");
+        activeNode(PlatformBootstrap.PLATFORM_NODE_ID, "Platform declarer");
+        var grantor = nodes.findForShare(grantorHumanNodeId).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Legacy grantor HUMAN Node not found"));
+        var grantorType = activeType(grantor.typeId(), "Legacy grantor");
+        if (!"SYS".equals(grantorType.namespace()) || !"HUMAN_IDENTITY".equals(grantorType.code()))
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Legacy grantor must reference a HUMAN_IDENTITY NodeType");
+        if (revision < 1 || validFrom == null || createdAt == null || updatedAt == null
+            || validUntil != null && !validUntil.isAfter(validFrom))
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Legacy permission lifecycle metadata is invalid");
+        ObjectNode attributes = objectMapper.createObjectNode().put("actionId", actionId);
+        NodeRelationDtos.CreateRequest request = new NodeRelationDtos.CreateRequest(
+            roleNodeId, "AUTH.GRANTS_ACTION", targetNodeId, PlatformBootstrap.PLATFORM_NODE_ID,
+            validFrom, validUntil, attributes);
+        RelationRule rule = findRule(roleType.relationRules(), request.relationType());
+        validateTargetType(rule, targetType);
+        validateAttributes(rule, attributes);
+        String key = uniquenessKey(request, roleType.id(), rule.uniqueness());
+        lockInvariants(roleType.id(), request.relationType(), roleNodeId, targetNodeId,
+            PlatformBootstrap.PLATFORM_NODE_ID, rule.uniqueness(), rule.acyclic(), attributes);
+        String status = switch (legacyStatus) {
+            case "REVOKED" -> "REVOKED";
+            case "EXPIRED" -> "EXPIRED";
+            case "ACTIVE" -> validUntil != null && !validUntil.isAfter(now) ? "EXPIRED" : "ACTIVE";
+            default -> throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Unsupported legacy permission status");
+        };
+        if ("ACTIVE".equals(status)) {
+            if (relations.hasLiveKey(key, null, now))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "An equivalent live role action grant already exists");
+            if (relations.hasCardinalityConflict(roleType.id(), request.relationType(), roleNodeId,
+                targetNodeId, rule.cardinality(), null, now))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Role action grant cardinality would be exceeded");
+        }
+        relations.insertMigrated(relationId, roleType.id(), request, key,
+            writeAttributes(attributes), rule.allowSelf(), status, validFrom, validUntil,
+            revision, createdAt, updatedAt);
+        ObjectNode auditContext = objectMapper.createObjectNode()
+            .put("origin", "legacy-authorization-migration")
+            .put("legacyRecordType", "ROLE_PERMISSION")
+            .put("legacyRecordId", relationId.toString())
+            .put("legacyStatus", legacyStatus)
+            .put("legacyRevision", revision)
+            .put("legacyGrantedAt", createdAt.toString());
+        if (validUntil != null) auditContext.put("legacyValidUntil", validUntil.toString());
+        audit.append(new NodeRelationAuditRepository.Event(
+            UUID.randomUUID(), relationId, "HUMAN", grantorHumanNodeId,
+            PlatformBootstrap.PLATFORM_NODE_ID, "CREATE", "ALLOW",
+            writeAttributes(auditContext), createdAt));
+        return get(relationId, now);
+    }
+
     @Transactional(readOnly = true)
     NodeRelationDtos.RelationView getHumanRoleActionGrant(UUID id) {
         var relation = relations.find(id).orElseThrow(() ->
