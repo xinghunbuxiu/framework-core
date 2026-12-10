@@ -143,6 +143,10 @@ BEGIN
         WHERE staged.record_type='ROLE_MEMBERSHIP'
           AND staged.migration_status='PENDING'
           AND staged.legacy_record->>'status'='ACTIVE'
+          AND (
+              staged.legacy_record->>'valid_until' IS NULL
+              OR (staged.legacy_record->>'valid_until')::timestamptz > CURRENT_TIMESTAMP
+          )
           AND existing.status IN ('ACTIVE','SUSPENDED')
     ) THEN
         RAISE EXCEPTION 'V24 aborted: a live membership relation already exists for a staged legacy membership';
