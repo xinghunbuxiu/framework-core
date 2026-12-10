@@ -35,7 +35,7 @@ Node tables are not a fixed table-count constraint. Add a dedicated table only w
 
 Node Manifest is the versioned declaration contract shared by App registration, Node registration, Gate, and Auth. It describes Node identity/type, entries, input/output schemas, exposure, authentication requirements, and the actions the Node exposes.
 
-An App registers its own versioned App Manifest. The App declares which Framework Node actions it intends to call and the requested permission scope for those actions, in the same spirit as an Android application manifest. This is a request for review, not a grant. Registration, requested capabilities, platform approval, and effective grants are distinct states.
+An App registers its own versioned App Manifest. The App declares which Framework Node actions it intends to call, in the same spirit as an Android application manifest. The declaration is a capability request, not a permission grant. This is a request for review, not a grant. Registration, requested capabilities, platform approval, and effective grants are distinct states.
 
 The App invokes Framework capabilities through its own application flow. At the protected invocation boundary, Gate resolves the declared action and Auth evaluates the verified App/Service caller and, when required, the authenticated HUMAN principal. A missing or revoked grant is denied with a typed authorization error. An App grant never implies that every HUMAN using that App is authorized; a HUMAN role never gives an App permission to call an action.
 
@@ -71,7 +71,7 @@ Identity domains remain distinct:
 
 Successful authentication does not imply authorization. Auth owns Framework-level capability authorization. Framework platform roles such as Platform Administrator and Developer are first-class AUTH_ROLE Nodes with their own identity and shared Node lifecycle; the platform role catalog is controlled by reviewed platform configuration, not arbitrary self-service creation. An App owns its business RBAC and business data scope; App business roles do not grant Framework platform capabilities.
 
-Relationships between HUMAN and AUTH_ROLE, and between AUTH_ROLE and the exact Node action it is granted, use the shared fw_node_relation model. The relationship row carries relationship identity, status, validity, revision, and declaring/granting Node reference; relationship-specific metadata identifies the exact action where the target is a Node exposing multiple actions. App capability requests and approved grants are also represented distinctly and must never be conflated. The shared relation model is the source of truth; Auth queries it using indexed source/target/relation dimensions.
+Relationships between HUMAN and AUTH_ROLE, and between AUTH_ROLE and the exact Node action it is granted, use the shared fw_node_relation model. The relationship row carries relationship identity, status, validity, revision, and declaring/granting Node reference; relationship-specific metadata identifies the exact action where the target is a Node exposing multiple actions. App capability requests and approved grants are represented distinctly and must never be conflated. Framework authorization v1 grants exact Node/action capabilities; the target Node owns business-data authorization such as organization, store, tenant, and record ownership. A generic scope evaluator is not part of v1. The shared relation model is the source of truth; Auth queries it using indexed source/target/relation dimensions.
 
 ## 7. Invocation pipeline
 
