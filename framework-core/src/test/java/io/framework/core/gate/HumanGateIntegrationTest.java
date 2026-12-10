@@ -159,7 +159,7 @@ class HumanGateIntegrationTest {
             .put("actionId", ACTION)
             .put("manifestVersion", "1");
         insertAppRelation(requestId, app.id(), "APP.REQUESTS_ACTION", businessNodeId,
-            app.id(), requestAttributes.toString(), false);
+            app.id(), requestAttributes.toString());
 
         var context = new AuthenticatedContext("profile-client", serviceIdentity.id(), null,
             Map.of("appNodeId", app.id().toString()));
@@ -172,7 +172,7 @@ class HumanGateIntegrationTest {
             .put("actionId", ACTION)
             .put("requestRelationId", requestId.toString());
         insertAppRelation(grantId, app.id(), "APP.GRANTS_ACTION", businessNodeId,
-            PlatformBootstrap.PLATFORM_NODE_ID, grantAttributes.toString(), true);
+            PlatformBootstrap.PLATFORM_NODE_ID, grantAttributes.toString());
 
         actionAuthorization.authorize(businessNodeId, ACTION, context, true, false);
 
@@ -208,7 +208,7 @@ class HumanGateIntegrationTest {
 
     private void insertAppRelation(UUID id, UUID appNodeId, String relationType,
                                    UUID targetNodeId, UUID declaredByNodeId,
-                                   String attributes, boolean actionGrant) throws Exception {
+                                   String attributes) throws Exception {
         var key = mapper.createObjectNode()
             .put("mode", "GLOBAL")
             .put("sourceNodeTypeId", PlatformBootstrap.APP_TYPE_ID.toString())
@@ -364,11 +364,11 @@ class HumanGateIntegrationTest {
         UUID requestId = UUID.randomUUID();
         insertAppRelation(requestId, app, "APP.REQUESTS_ACTION", businessNodeId, app,
             mapper.writeValueAsString(mapper.createObjectNode()
-                .put("actionId", ACTION).put("manifestVersion", "1")), false);
+                .put("actionId", ACTION).put("manifestVersion", "1")));
         insertAppRelation(UUID.randomUUID(), app, "APP.GRANTS_ACTION", businessNodeId,
             PlatformBootstrap.PLATFORM_NODE_ID,
             mapper.writeValueAsString(mapper.createObjectNode()
-                .put("actionId", ACTION).put("requestRelationId", requestId.toString())), true);
+                .put("actionId", ACTION).put("requestRelationId", requestId.toString())));
 
         JsonNode schema = mapper.readTree("""
             {"type":"object","additionalProperties":false,
