@@ -163,6 +163,21 @@ class NodeCrudPostgresTest {
         AuthenticatedContext actorContext = new AuthenticatedContext(null, null, human.id(), Map.of());
         UUID roleId = authRoleService.createRole("Managed role", "created by platform administrator", actorContext);
         assertThat(service.get(roleId).status()).isEqualTo("ACTIVE");
+        assertThatThrownBy(() -> service.archive(
+            PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
+            service.get(PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID).revision()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Reserved platform security Nodes cannot be archived");
+
+        jdbc.update("""
+            UPDATE fw_node_relation SET valid_until=?
+            WHERE source_node_id=? AND target_node_id=? AND relation_type='AUTH.MEMBER_OF'
+            """, OffsetDateTime.now(clock).minusSeconds(1),
+            human.id(), PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID);
+        assertThatThrownBy(() -> authRoleService.createRole(
+            "Expired admin role", "must be denied", actorContext))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Platform Administrator membership is required");
     }
 
     @Test
