@@ -89,6 +89,7 @@ BEGIN
         RAISE EXCEPTION 'V21 aborted: existing role grants violate the v2 metadata or self-edge contract';
     END IF;
     END IF;
+    END IF;
 END $;
 
 UPDATE fw_node_type
