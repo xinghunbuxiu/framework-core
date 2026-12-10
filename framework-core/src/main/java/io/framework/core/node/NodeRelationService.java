@@ -73,7 +73,7 @@ public class NodeRelationService {
     private NodeRelationDtos.RelationView createInternal(NodeRelationDtos.CreateRequest request, boolean trustedSystemCall,
                                                           RelationActorResolver.RelationActor actor) {
         OffsetDateTime now = now();
-        relations.expireDue(now);
+        expireDueAndAudit(now);
         NodePair endpoints = activeEndpoints(request.sourceNodeId(), request.targetNodeId());
         var source = endpoints.source();
         var target = endpoints.target();
@@ -130,9 +130,9 @@ public class NodeRelationService {
     }
 
     @Transactional
-    public NodeRelationDtos.RelationView update(UUID id, NodeRelationDtos.UpdateRequest request) {
+    NodeRelationDtos.RelationView update(UUID id, NodeRelationDtos.UpdateRequest request) {
         OffsetDateTime now = now();
-        relations.expireIfDue(id, now);
+        expireIfDueAndAudit(id, now);
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         if (!"ACTIVE".equals(current.status()) && !"SUSPENDED".equals(current.status()))
@@ -140,11 +140,12 @@ public class NodeRelationService {
         validateValidity(current.validFrom(), request.validUntil(), now);
         if (relations.updateValidity(id, request.validUntil(), request.expectedRevision(), now) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
+        appendFrameworkAudit(id, current.declaredByNodeId(), "UPDATE_VALIDITY", now);
         return get(id, now);
     }
 
     @Transactional
-    public NodeRelationDtos.RelationView suspend(UUID id, long expectedRevision) {
+    NodeRelationDtos.RelationView suspend(UUID id, long expectedRevision) {
         OffsetDateTime now = now();
         relations.expireIfDue(id, now);
         var current = relations.findForUpdate(id).orElseThrow(() ->
@@ -153,11 +154,12 @@ public class NodeRelationService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only active relations can be suspended");
         if (relations.transition(id, "ACTIVE", "SUSPENDED", expectedRevision, now) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
+        appendFrameworkAudit(id, current.declaredByNodeId(), "SUSPEND", now);
         return get(id, now);
     }
 
     @Transactional
-    public NodeRelationDtos.RelationView activate(UUID id, long expectedRevision) {
+    NodeRelationDtos.RelationView activate(UUID id, long expectedRevision) {
         OffsetDateTime now = now();
         UUID sourceNodeTypeId = relations.findSourceNodeTypeId(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
@@ -188,11 +190,12 @@ public class NodeRelationService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation would create a cycle");
         if (relations.transition(id, "SUSPENDED", "ACTIVE", expectedRevision, now) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
+        appendFrameworkAudit(id, current.declaredByNodeId(), "ACTIVATE", now);
         return get(id, now);
     }
 
     @Transactional
-    public void revoke(UUID id, long expectedRevision) {
+    void revoke(UUID id, long expectedRevision) {
         OffsetDateTime now = now();
         relations.expireIfDue(id, now);
         var current = relations.findForUpdate(id).orElseThrow(() ->
@@ -201,6 +204,7 @@ public class NodeRelationService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Revoked or expired relations are immutable");
         if (relations.transition(id, current.status(), "REVOKED", expectedRevision, now) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
+        appendFrameworkAudit(id, current.declaredByNodeId(), "REVOKE", now);
     }
 
     @Transactional
@@ -358,6 +362,36 @@ public class NodeRelationService {
             return;
         }
         schemaValidator.validate(rule.attributesSchema(), attributes);
+    }
+
+    @Transactional
+    public void expireDueRelations() {
+        expireDueAndAudit(now());
+    }
+
+    private void expireDueAndAudit(OffsetDateTime now) {
+        for (NodeRelationRepository.ExpiredRelation expired : relations.expireDue(now))
+            appendFrameworkAudit(expired.id(), expired.declaredByNodeId(), "EXPIRE", now);
+    }
+
+    private void expireIfDueAndAudit(UUID relationId, OffsetDateTime now) {
+        var before = relations.find(relationId);
+        if (relations.expireIfDue(relationId, now) > 0 && before.isPresent())
+            appendFrameworkAudit(relationId, before.get().declaredByNodeId(), "EXPIRE", now);
+    }
+
+    private void appendFrameworkAudit(UUID relationId, UUID declaredByNodeId,
+                                      String operation, OffsetDateTime now) {
+        ObjectNode context = objectMapper.createObjectNode()
+            .put("origin", "framework-internal")
+            .put("operation", operation);
+        try {
+            audit.append(new NodeRelationAuditRepository.Event(
+                UUID.randomUUID(), relationId, "FRAMEWORK", PlatformBootstrap.PLATFORM_NODE_ID,
+                declaredByNodeId, operation, "ALLOW", objectMapper.writeValueAsString(context), now));
+        } catch (Exception exception) {
+            throw new IllegalStateException("Cannot record relation mutation audit event", exception);
+        }
     }
 
     private String writeAuditContext(RelationActorResolver.RelationActor actor,
