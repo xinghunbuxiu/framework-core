@@ -132,6 +132,40 @@ class NodeCrudPostgresTest {
     }
 
     @Test
+    void configuredBootstrapAdministratorIsEnrolledOnceAndCanCreateRoles() {
+        var human = service.create(new NodeDtos.CreateRequest(
+            PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, rootId, rootId, "Initial administrator", null));
+        jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", human.id());
+
+        var configuredBootstrap = new PlatformBootstrap(
+            jdbc, nodeRelationService, objectMapper, human.id().toString());
+        configuredBootstrap.initialize();
+        configuredBootstrap.initialize();
+
+        Integer memberships = jdbc.queryForObject("""
+            SELECT count(*) FROM fw_node_relation
+            WHERE source_node_id=? AND target_node_id=?
+              AND relation_type='AUTH.MEMBER_OF' AND declared_by_node_id=?
+              AND status='ACTIVE'
+            """, Integer.class, human.id(), PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, rootId);
+        assertThat(memberships).isEqualTo(1);
+
+        Integer auditEvents = jdbc.queryForObject("""
+            SELECT count(*) FROM fw_node_relation_audit_event
+            WHERE relation_id IN (
+                SELECT id FROM fw_node_relation
+                WHERE source_node_id=? AND target_node_id=?
+                  AND relation_type='AUTH.MEMBER_OF'
+            ) AND actor_kind='HUMAN' AND actor_node_id=? AND operation='CREATE'
+            """, Integer.class, human.id(), PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, human.id());
+        assertThat(auditEvents).isEqualTo(1);
+
+        AuthenticatedContext actorContext = new AuthenticatedContext(null, null, human.id(), Map.of());
+        UUID roleId = authRoleService.createRole("Managed role", "created by platform administrator", actorContext);
+        assertThat(service.get(roleId).status()).isEqualTo("ACTIVE");
+    }
+
+    @Test
     void roleAdministrationRejectsHumanWithoutPlatformAdministratorMembership() {
         var human = service.create(new NodeDtos.CreateRequest(
             PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, rootId, rootId, "Unprivileged actor", null));
