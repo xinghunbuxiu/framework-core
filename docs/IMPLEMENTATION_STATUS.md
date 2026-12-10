@@ -117,7 +117,7 @@ ADR-0006 defines the accepted v2 relation contract:
 - relation instances remain directed edges in `fw_node_relation`; no per-relation Node or duplicate global relation registry;
 - the source NodeType owns versioned v2 outgoing relation rules, each rule's attributes schema and explicit SOURCE_OWNER/PLATFORM_ONLY declaration policy;
 - APP.REQUESTS_ACTION is source-owner declared; HUMAN.MEMBER_OF and AUTH_ROLE.GRANTS_ACTION are platform-only;
-- relation attributes are separate from the uniqueness key; App requested scope and approved scope remain distinct;
+- relation attributes are separate from the uniqueness key; V25 makes historical requestedScope/approvedScope metadata optional and non-authoritative for Auth;
 - relation creation/reactivation use deterministic transaction-scoped advisory locks for uniqueness, directional cardinality and acyclic graph domains; concurrent PostgreSQL tests are committed but await CI execution;
 - declarer identity is separate from the trusted authenticated actor;
 - authorization evaluates relation effectiveness at invocation time using an injected Clock.
