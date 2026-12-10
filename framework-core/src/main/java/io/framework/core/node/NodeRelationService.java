@@ -286,8 +286,9 @@ public class NodeRelationService {
 
     private RelationRule findRule(JsonNode rules, String relationType) {
         JsonNode outgoing = rules == null ? null : rules.get("outgoing");
-        if (outgoing == null || !outgoing.isArray())
-            throw new IllegalStateException("Stored NodeType relationRules violate the versioned contract");
+        if (rules == null || rules.path("schemaVersion").asInt(-1) != 2
+            || outgoing == null || !outgoing.isArray())
+            throw new IllegalStateException("Stored NodeType relationRules violate schemaVersion 2");
         for (JsonNode item : outgoing) {
             if (!item.isObject() || !relationType.equals(text(item, "type"))) continue;
             JsonNode targets = item.get("targetTypes");
@@ -314,8 +315,7 @@ public class NodeRelationService {
                 || !Set.of("GLOBAL","PER_DECLARER","PER_SOURCE").contains(uniqueness)) {
                 throw new IllegalStateException("Stored relation rule contains an unsupported invariant: " + relationType);
             }
-            int schemaVersion = rules.path("schemaVersion").asInt(1);
-            String declarerPolicy = schemaVersion == 1 ? "PLATFORM_ONLY" : text(item, "declarerPolicy");
+            String declarerPolicy = text(item, "declarerPolicy");
             if (!Set.of("SOURCE_OWNER", "PLATFORM_ONLY").contains(declarerPolicy))
                 throw new IllegalStateException("Stored relation rule has an unsupported declarerPolicy: " + relationType);
             return new RelationRule(targetTypes, cardinality, uniqueness, declarerPolicy,
