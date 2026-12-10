@@ -127,7 +127,7 @@ ADR-0006 is accepted. Implemented foundations include the v2 JSON Schema and val
 
 ## Authorization relation correction (2026-12-10)
 
-V22 separates App approval from HUMAN role authorization: APP.GRANTS_ACTION is a platform-only grant linked to its matching APP.REQUESTS_ACTION; AUTH_ROLE.GRANTS_ACTION no longer requires App request linkage. Migration preflight rejects malformed or orphaned App grants. The V13 dedicated tables remain transitional; AuthRoleService still needs to be migrated to relation-backed persistence, followed by the evaluator.
+V22 separates App approval from HUMAN role authorization: APP.GRANTS_ACTION is a platform-only grant linked to its matching APP.REQUESTS_ACTION; AUTH_ROLE.GRANTS_ACTION no longer requires App request linkage. Migration preflight rejects malformed or orphaned App grants. The V13 membership table is no longer an application write source; V13 permission records remain transitional. AuthRoleService membership persistence is relation-backed; the evaluator and permission conversion remain outstanding.
 
 
 ## Legacy authorization migration checkpoint (2026-12-10)
@@ -135,13 +135,6 @@ V22 separates App approval from HUMAN role authorization: APP.GRANTS_ACTION is a
 V23 adds `fw_auth_legacy_authorization_migration` as a durable conversion ledger. V24 refreshes any records written after V23, rejects changed staged membership snapshots, and converts pending role memberships to `AUTH.MEMBER_OF` relations. It preserves original membership IDs, validity, status, revision and grantor attribution; terminal source metadata remains in the full JSONB ledger and audit context. The `AuthRoleService` membership methods now read and write the relation model. The V13 membership table is retained as immutable migration evidence and is no longer the membership write path.
 
 Role-permission conversion must resolve the legacy action through the currently registered Gate entry and use that entry's Node ID as the relation target. It must validate that the target Node Manifest still declares the exact action. V13 contains no approved scope, so conversion must not infer an unrestricted scope from missing data; define a reviewed legacy-scope policy before converting those rows. Membership conversion and permission conversion must preserve legacy identifiers and grantor attribution in auditable provenance. Do not retire V13 tables until all staged rows are converted or explicitly rejected, counts and invariants are reconciled, and the new Auth evaluator no longer reads legacy tables.
-
-
-## V24 membership conversion checkpoint (2026-12-10)
-
-V24 converts only the membership dimension. It requires the active platform Node identity and the exact v2 HUMAN_IDENTITY `AUTH.MEMBER_OF` contract. It refuses conversion when a source/role/grantor Node is missing or has the wrong NodeType, when the source snapshot changed after staging, when the original relation ID collides, or when an active relation uniqueness key conflicts. Legacy relation IDs are reused as relation IDs. ACTIVE rows whose validity has already elapsed are materialized as EXPIRED; REVOKED/EXPIRED states and original timestamps remain in the migration ledger. Each migrated relation receives an audit CREATE event with the original grantor as HUMAN actor and Platform Node as declarer.
-
-`AuthRoleService.assignRole`, `membership`, and `revokeMembership` now use `AuthRoleRelationStore`; membership revocation records the authenticated HUMAN actor and platform declarer. V13 role-permission rows remain staged and the permission management methods still use the legacy table. Do not retire V13 until action grants are resolved through Gate Manifest and migrated under an explicit approved-scope policy.
 
 
 ## V24 membership conversion checkpoint (2026-12-10)
