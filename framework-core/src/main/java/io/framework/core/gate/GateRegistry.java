@@ -93,6 +93,10 @@ public class GateRegistry {
         return runtime.findEntry(action);
     }
 
+    public boolean supportsManifestVersion(String version) {
+        return MANIFEST_VERSION.equals(version);
+    }
+
     public GateRuntimeRegistry.InvocationLease acquire(String action) {
         return runtime.acquire(action);
     }
