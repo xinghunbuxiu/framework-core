@@ -57,6 +57,15 @@ public class PlatformBootstrap implements ApplicationRunner {
                  "requestedScope":{"type":"object"},
                  "manifestVersion":{"type":"string","minLength":1}},
                  "required":["actionId","requestedScope","manifestVersion"],
+                 "additionalProperties":false}},
+              {"type":"APP.GRANTS_ACTION","targetTypes":[],
+               "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,
+               "acyclic":false,"declarerPolicy":"PLATFORM_ONLY",
+               "attributesSchema":{"type":"object","properties":{
+                 "actionId":{"type":"string","minLength":1},
+                 "approvedScope":{"type":"object"},
+                 "requestRelationId":{"type":"string","minLength":1}},
+                 "required":["actionId","approvedScope"],
                  "additionalProperties":false}}
             ]}
             """, "Framework-managed application identity type");
