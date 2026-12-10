@@ -271,7 +271,13 @@ class NodeCrudPostgresTest {
                "acyclic":false,"declarerPolicy":"PLATFORM_ONLY"},
               {"type":"APP.REQUESTS_ACTION","targetTypes":[],"cardinality":"MANY_TO_MANY",
                "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,
-               "declarerPolicy":"SOURCE_OWNER"}
+               "declarerPolicy":"SOURCE_OWNER",
+               "attributesSchema":{"type":"object","properties":{
+                 "actionId":{"type":"string","minLength":1},
+                 "requestedScope":{"type":"object"},
+                 "manifestVersion":{"type":"string","minLength":1}},
+                 "required":["actionId","requestedScope","manifestVersion"],
+                 "additionalProperties":false}}
             ]}
             """);
         assertSystemType(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "APP_INSTANCE", """
@@ -294,7 +300,13 @@ class NodeCrudPostgresTest {
             {"schemaVersion":2,"outgoing":[
               {"type":"AUTH.GRANTS_ACTION","targetTypes":[],"cardinality":"MANY_TO_MANY",
                "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,
-               "declarerPolicy":"PLATFORM_ONLY"}
+               "declarerPolicy":"PLATFORM_ONLY",
+               "attributesSchema":{"type":"object","properties":{
+                 "actionId":{"type":"string","minLength":1},
+                 "approvedScope":{"type":"object"},
+                 "requestRelationId":{"type":"string","minLength":1}},
+                 "required":["actionId","approvedScope","requestRelationId"],
+                 "additionalProperties":false}}
             ]}
             """);
     }
@@ -450,8 +462,11 @@ class NodeCrudPostgresTest {
 
         var context = new AuthenticatedContext("audited-client", serviceIdentity, null,
             Map.of("appNodeId", app.toString(), "instanceNodeId", instance.toString()));
+        var requestAttributes = objectMapper.readTree("""
+            {"actionId":"document.read","requestedScope":{},"manifestVersion":"1.0.0"}
+            """);
         var request = new NodeRelationDtos.CreateRequest(
-            app, "APP.REQUESTS_ACTION", target, app, null, null, objectMapper.createObjectNode());
+            app, "APP.REQUESTS_ACTION", target, app, null, null, requestAttributes);
 
         var relation = nodeRelationService.create(request, context);
 
