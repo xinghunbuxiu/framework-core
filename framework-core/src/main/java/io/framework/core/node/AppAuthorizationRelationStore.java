@@ -12,7 +12,6 @@ import java.util.UUID;
  */
 @Service
 public class AppAuthorizationRelationStore {
-    private static final String APP_REQUEST_RELATION = "APP.REQUESTS_ACTION";
     private static final String APP_GRANT_RELATION = "APP.GRANTS_ACTION";
 
     private final NodeRelationService relations;
@@ -25,6 +24,12 @@ public class AppAuthorizationRelationStore {
 
     public NodeRelationDtos.RelationView findRequestForUpdate(UUID requestRelationId) {
         return relations.findAppActionRequestForUpdate(requestRelationId);
+    }
+
+    public NodeRelationDtos.RelationView reject(UUID requestRelationId,
+                                                 NodeRelationDtos.RelationView request,
+                                                 UUID actorHumanNodeId) {
+        return relations.rejectAppActionRequest(requestRelationId, request.revision(), actorHumanNodeId);
     }
 
     public NodeRelationDtos.RelationView approve(UUID requestRelationId,
