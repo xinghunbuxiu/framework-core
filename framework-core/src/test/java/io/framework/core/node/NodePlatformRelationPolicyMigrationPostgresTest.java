@@ -80,11 +80,11 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
             .contains("\"requestedScope\"")
             .contains("\"manifestVersion\"")
             .contains("\"SYS.APP_SERVICE_IDENTITY\"")
-            .contains("\"PLATFORM_ONLY"");
+            .contains("\"PLATFORM_ONLY\"");
         assertThat(readRules(humanTypeId))
             .contains("\"AUTH.MEMBER_OF\"")
             .contains("\"SYS/AUTH_ROLE\"")
-            .contains("\"PLATFORM_ONLY"");
+            .contains("\"PLATFORM_ONLY\"");
         assertThat(readRules(roleTypeId))
             .contains("\"AUTH.GRANTS_ACTION\"")
             .contains("\"PLATFORM_ONLY\"")
