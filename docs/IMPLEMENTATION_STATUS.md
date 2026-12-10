@@ -191,6 +191,14 @@ The implementation is `FrameworkActionAuthorization`, called by `RelationBasedIn
 
 `APP.REQUESTS_ACTION` uniqueness now includes the declared `actionId`, matching the fact that each request relation represents one exact action. This permits a single App to request multiple actions on the same target Node while preserving duplicate-request prevention for the same App/target/action tuple. V28 backfills action-aware keys for existing live requests and aborts on malformed metadata or collisions. Runtime key generation, invariant locking, NodeType uniqueness validation, and uniqueness-key rewrites use the same action identity. This does not grant permissions; App approval and `APP.GRANTS_ACTION` remain separate platform-controlled operations.
 
+## App action request review service (V29)
+
+App action request review is now implemented as an internal service. `AppAuthorizationService` requires the shared Platform Administrator HUMAN guard, locks the exact `APP.REQUESTS_ACTION` relation, rejects inactive/ineffective or already-reviewed requests, checks the stored Manifest version against Gate, and confirms that the exact action is still registered by the request's target Node. Only actions requiring both client authentication and Framework authorization can receive App grants.
+
+An APPROVED decision creates an `APP.GRANTS_ACTION` relation from the requesting App to the exact target Node/action, linked to the originating request, then stores the review decision in the same transaction. A REJECTED decision stores the reviewer, time and optional reason without creating a grant. V29 enforces one review record per request and the decision/grant nullability invariant. The review repository has no update/delete operation; this is application-level append-only, not tamper-proof against database administrators.
+
+The Platform Administrator check was extracted into `PlatformAdministratorGuard` and reused by AuthRoleService. The App relation store exposes only the narrow platform grant operation; ordinary App relation creation remains source-owned. Unit tests cover approval, rejection, unsupported Manifest version and duplicate decisions. The service is not yet exposed through Gate: protected administrative review actions and the App request-submission entry remain outstanding. CI execution remains unverified.
+
 ## Authorization decision audit (V27)
 
 `fw_authz_decision_event` records one event for each completed Framework action authorization decision: ALLOW or DENY, target Node, stable action ID, SERVICE identity Node, App Node, HUMAN Node, client ID, stable reason code and evaluation timestamp. The evaluator writes the event before Gate dispatch; if the audit write fails, the request does not proceed. The table is separate from relation-mutation audit because invocation decisions are not relation lifecycle operations.
