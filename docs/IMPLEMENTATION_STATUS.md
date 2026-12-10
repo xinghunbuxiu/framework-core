@@ -172,3 +172,16 @@ This is transport/authentication plumbing only. Required Framework authorization
 A reserved Platform Administrator role Node is now provisioned under the shared AUTH_ROLE NodeType. AuthRoleService write operations require the caller to be an active HUMAN with an effective AUTH.MEMBER_OF relation to that reserved role; merely possessing a HUMAN session is insufficient. The optional `framework.auth.bootstrap-administrator-human-node-id` setting enrolls one already-active HUMAN through NodeRelationService, recording HUMAN actor and Platform declarer in the normal relation audit. If any membership history already exists, bootstrap does not recreate or reactivate it. With no configured initial administrator, all role mutations remain denied. NodeService prevents archiving the reserved role.
 
 PostgreSQL tests cover denial for an ordinary HUMAN, idempotent bootstrap enrollment, audit provenance, and authorized role creation. These tests are committed but not verified because GitHub Actions jobs continue to fail before runner assignment. The administrative Gate entry and an operational first-admin runbook remain outstanding; do not expose role-management APIs until those are complete.
+
+
+## Relation-backed Gate authorization checkpoint (2026-12-10)
+
+The runtime evaluator is now wired into Gate's existing invocation security boundary. For an action whose Manifest declares Framework authorization as REQUIRED:
+
+- HUMAN authorization requires an active HUMAN Node, an effective platform-declared `AUTH.MEMBER_OF` relation to an active AUTH_ROLE Node, and an effective platform-declared `AUTH.GRANTS_ACTION` relation from that role to the exact registered target Node with the exact action ID.
+- SERVICE/App authorization requires the authenticated service context's App Node to be active and an effective platform-declared `APP.GRANTS_ACTION` relation to the exact target Node/action. The grant must reference an active `APP.REQUESTS_ACTION` relation matching the same App, target Node and action ID.
+- An entry requiring both principals must pass both checks. Neither principal can substitute for the other. Missing, revoked, suspended, expired, not-yet-valid, wrong-target, wrong-action, inactive-Node, or missing-request grants deny invocation.
+- If Framework authorization is REQUIRED but the Manifest requires neither SERVICE nor HUMAN authentication, invocation is denied. This avoids an unauthenticated authorization bypass.
+- Business resource ownership and tenant/organization/store checks remain inside the target Node. No generic scope evaluator was introduced.
+
+The implementation is `FrameworkActionAuthorization`, called by `RelationBasedInvocationSecurity`. Unit tests cover HUMAN-only grant acceptance, independent dual-principal denial, no-principal denial, and malformed App identity denial. The App request/review/grant administration lifecycle is still not implemented, so App actions requiring Framework authorization remain denied until a platform-approved grant exists. The evaluator and tests are committed; execution remains unverified pending a working CI runner or local Maven run.
