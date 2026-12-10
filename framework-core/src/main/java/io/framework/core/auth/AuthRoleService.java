@@ -163,7 +163,8 @@ public class AuthRoleService {
     }
 
     private UUID requireHumanActor(AuthenticatedContext context) {
-        if (context == null || context.humanNodeId() == null || context.serviceNodeId() != null)
+        if (context == null || context.humanNodeId() == null
+            || context.serviceNodeId() != null || context.clientId() != null)
             throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.UNAUTHORIZED,
                 "A HUMAN-authenticated Framework context is required for role administration");
