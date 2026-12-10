@@ -151,7 +151,7 @@ ADR-0007's generic GLOBAL/SCOPED evaluator design was superseded by ADR-0008 aft
 
 ## Authorization direction review (2026-12-10)
 
-A second architecture review rejected the premature generic scope-evaluator design in ADR-0007; ADR-0008 now defines the accepted v1 boundary. Framework authorization v1 is exact-action capability RBAC: App grants and HUMAN role grants independently identify the target Node ID plus the action ID declared by its active Gate Manifest. No generic Scope Evaluator SPI, evaluator registry, per-action scope schema, or Manifest v2 is required for this baseline.
+A second architecture review rejected the premature generic scope-evaluator design in ADR-0007; ADR-0008 now defines the accepted v1 boundary. Framework authorization v1 is exact-action capability RBAC: App grants and HUMAN role grants independently identify the target Node ID plus the action ID declared by its active Gate Manifest. No generic Scope Evaluator SPI, evaluator registry, per-action scope schema, or Manifest v2 is required for this baseline. V25 and PostgreSQL migration tests are committed; CI verification is pending.
 
 The target Node owns business/resource authorization (organization, store, tenant, record ownership) and must validate those boundaries from trusted business data before protected operations. Caller-supplied resource IDs are not authorization evidence. A future Framework-owned cross-Node scope requirement needs a concrete resource model and a separate ADR.
 
