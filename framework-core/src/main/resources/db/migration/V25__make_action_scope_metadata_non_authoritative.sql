@@ -138,7 +138,7 @@ SET relation_rules = '{
 }'::jsonb,
 revision = revision + 1,
 updated_at = CURRENT_TIMESTAMP
-WHERE id = '00000000-0000-4000-8000-000000000003';
+WHERE namespace='SYS' AND code='APP' AND status='ACTIVE';
 
 UPDATE fw_node_type
 SET relation_rules = '{
@@ -170,4 +170,4 @@ SET relation_rules = '{
 }'::jsonb,
 revision = revision + 1,
 updated_at = CURRENT_TIMESTAMP
-WHERE id = '00000000-0000-4000-8000-000000000007';
+WHERE namespace='SYS' AND code='AUTH_ROLE' AND status='ACTIVE';
