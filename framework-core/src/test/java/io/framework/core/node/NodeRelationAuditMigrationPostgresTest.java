@@ -103,8 +103,15 @@ class NodeRelationAuditMigrationPostgresTest {
 
     @Test
     void enforcesActorAndRelationForeignKeys() throws Exception {
-        UUID missing = UUID.randomUUID();
-        assertThatThrownBy(() -> insertAudit("HUMAN", missing, "CREATE", "ALLOW", "{}"))
+        UUID actor = UUID.randomUUID();
+        insertNode(actor);
+        UUID missingRelation = UUID.randomUUID();
+        assertThatThrownBy(() -> insertAuditWithRelation(
+            "HUMAN", actor, missingRelation, "CREATE", "ALLOW", "{}"))
+            .isInstanceOf(SQLException.class);
+
+        UUID missingActor = UUID.randomUUID();
+        assertThatThrownBy(() -> insertAudit("HUMAN", missingActor, "CREATE", "ALLOW", "{}"))
             .isInstanceOf(SQLException.class);
     }
 
@@ -125,6 +132,25 @@ class NodeRelationAuditMigrationPostgresTest {
         try (Connection connection = connection();
              var statement = connection.prepareStatement("INSERT INTO fw_node_relation(id) VALUES (?)")) {
             statement.setObject(1, id);
+            statement.executeUpdate();
+        }
+    }
+
+    private void insertAuditWithRelation(String actorKind, UUID actor, UUID relation,
+                                         String operation, String decision, String context) throws SQLException {
+        try (Connection connection = connection();
+             var statement = connection.prepareStatement("""
+                 INSERT INTO fw_node_relation_audit_event
+                   (id,relation_id,actor_kind,actor_node_id,operation,decision,decision_context,occurred_at)
+                 VALUES (?,?,?,?,?, ?,?::jsonb,CURRENT_TIMESTAMP)
+                 """)) {
+            statement.setObject(1, UUID.randomUUID());
+            statement.setObject(2, relation);
+            statement.setString(3, actorKind);
+            statement.setObject(4, actor);
+            statement.setString(5, operation);
+            statement.setString(6, decision);
+            statement.setString(7, context);
             statement.executeUpdate();
         }
     }
