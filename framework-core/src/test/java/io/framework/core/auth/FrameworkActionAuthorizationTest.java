@@ -39,6 +39,17 @@ class FrameworkActionAuthorizationTest {
     }
 
     @Test
+    void acceptsAppOnlyActionWhenApprovedRequestAndExactGrantExist() {
+        when(jdbc.queryForObject(anyString(), eq(Boolean.class), any(Object[].class))).thenReturn(true);
+        var context = new AuthenticatedContext("client", UUID.randomUUID(), null,
+            Map.of("appNodeId", UUID.randomUUID().toString()));
+
+        authorization().authorize(UUID.randomUUID(), "profile.read", context, true, false);
+
+        verify(jdbc).queryForObject(anyString(), eq(Boolean.class), any(Object[].class));
+    }
+
+    @Test
     void appGrantCannotSubstituteForMissingHumanGrant() {
         when(jdbc.queryForObject(anyString(), eq(Boolean.class), any(Object[].class)))
             .thenReturn(false);
