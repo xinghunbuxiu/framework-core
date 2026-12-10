@@ -27,6 +27,7 @@ BEGIN
             END IF;
         END LOOP;
     END LOOP;
+
     IF EXISTS (
         SELECT 1
         FROM fw_node_relation r
@@ -38,7 +39,7 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'V20 aborted: live legacy relations are not platform-declared; review declarer authority before migration';
     END IF;
-END $;
+END $$;
 
 UPDATE fw_node_type t
 SET relation_rules = jsonb_build_object(
