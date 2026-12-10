@@ -54,7 +54,7 @@ public class PlatformBootstrap implements ApplicationRunner {
                "acyclic":false,"declarerPolicy":"SOURCE_OWNER",
                "attributesSchema":{"type":"object","properties":{
                  "actionId":{"type":"string","minLength":1},
-                 "requestedScope":{"type":"object"},
+                 "requestedScope":{"type":"object","description":"Legacy request metadata only; Auth does not evaluate this field."},
                  "manifestVersion":{"type":"string","minLength":1}},
                  "required":["actionId","manifestVersion"],
                  "additionalProperties":false}},
@@ -63,7 +63,7 @@ public class PlatformBootstrap implements ApplicationRunner {
                "acyclic":false,"declarerPolicy":"PLATFORM_ONLY",
                "attributesSchema":{"type":"object","properties":{
                  "actionId":{"type":"string","minLength":1},
-                 "approvedScope":{"type":"object"},
+                 "approvedScope":{"type":"object","description":"Legacy metadata only; Auth does not evaluate this field."},
                  "requestRelationId":{"type":"string","minLength":1}},
                  "required":["actionId","requestRelationId"],
                  "additionalProperties":false}}
