@@ -132,3 +132,8 @@ No schema or runtime changes are included in this audit commit. V3 remains immut
 - Gate and Auth responsibilities remain narrow and testable.
 - The annotation processor is no longer part of the build or architecture.
 - Existing V13 data is preserved until a tested forward migration is delivered.
+
+
+## Authorization model correction (2026-12-10)
+
+The current V22 relation contract makes the distinction explicit: `APP.REQUESTS_ACTION` is App-owned intent; `APP.GRANTS_ACTION` is a platform-only grant linked to the exact request relation; `AUTH_ROLE.GRANTS_ACTION` is a platform-only HUMAN-role grant and does not require an App request link. At invocation time, App grant and HUMAN role grant are independently evaluated. The optional historical `requestRelationId` property on an existing role grant is retained as provenance only and is not required or interpreted as the authorization basis.
