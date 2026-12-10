@@ -76,6 +76,10 @@ public class AppAuthorizationService {
             NodeRelationDtos.RelationView grant =
                 relations.approve(requestRelationId, request, reviewerHumanNodeId);
             grantRelationId = grant.id();
+        } else {
+            // A rejected request is terminal, allowing a later resubmission as a new relation.
+            // The review row preserves the semantic distinction between rejection and revocation.
+            relations.reject(requestRelationId, request, reviewerHumanNodeId);
         }
         reviews.insert(requestRelationId, decision.name(), reviewerHumanNodeId,
             normalizedReason, grantRelationId, reviewedAt);
