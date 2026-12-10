@@ -1,0 +1,134 @@
+package io.framework.core.auth;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.node.NodeManifest;
+import io.framework.api.node.NodeHandler;
+import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.gate.GateRegistry;
+import io.framework.core.node.AppAuthorizationRelationStore;
+import io.framework.core.node.NodeRelationDtos;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class AppAuthorizationServiceTest {
+    @Mock PlatformAdministratorGuard administratorGuard;
+    @Mock AppAuthorizationRelationStore relations;
+    @Mock AppAuthorizationReviewRepository reviews;
+    @Mock GateRegistry gate;
+
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final UUID reviewerId = UUID.randomUUID();
+    private final UUID appId = UUID.randomUUID();
+    private final UUID targetId = UUID.randomUUID();
+    private final UUID requestId = UUID.randomUUID();
+    private final UUID grantId = UUID.randomUUID();
+
+    private AppAuthorizationService service() {
+        return new AppAuthorizationService(administratorGuard, relations, reviews, gate,
+            Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC));
+    }
+
+    private AuthenticatedContext actor() {
+        return new AuthenticatedContext(null, null, reviewerId, Map.of());
+    }
+
+    private NodeRelationDtos.RelationView request(String manifestVersion) {
+        var attributes = mapper.createObjectNode()
+            .put("actionId", "documents.read")
+            .put("manifestVersion", manifestVersion);
+        return new NodeRelationDtos.RelationView(requestId, appId, "APP.REQUESTS_ACTION",
+            targetId, appId, "ACTIVE", true, mapper.createObjectNode(), attributes,
+            java.time.OffsetDateTime.parse("2026-12-10T11:00:00Z"), null, 1,
+            java.time.OffsetDateTime.parse("2026-12-10T11:00:00Z"),
+            java.time.OffsetDateTime.parse("2026-12-10T11:00:00Z"));
+    }
+
+    private void arrangeValidRequest() {
+        when(administratorGuard.requireHumanAdministrator(actor())).thenReturn(reviewerId);
+        when(relations.findRequestForUpdate(requestId)).thenReturn(request("1"));
+        when(reviews.find(requestId)).thenReturn(Optional.empty());
+        when(gate.supportsManifestVersion("1")).thenReturn(true);
+        var declaration = new NodeManifest.Entry("documents.read", NodeManifest.Exposure.EXTERNAL,
+            NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
+            NodeManifest.Requirement.REQUIRED, mapper.createObjectNode(), mapper.createObjectNode());
+        when(gate.find("documents.read")).thenReturn(
+            new GateRegistry.RegisteredEntry(targetId, "DOCUMENTS", declaration, (NodeHandler) null));
+    }
+
+    @Test
+    void approvalCreatesGrantAndDecisionInSameServiceTransaction() {
+        arrangeValidRequest();
+        when(relations.approve(eq(requestId), any(), eq(reviewerId))).thenReturn(
+            new NodeRelationDtos.RelationView(grantId, appId, "APP.GRANTS_ACTION", targetId,
+                UUID.randomUUID(), "ACTIVE", true, mapper.createObjectNode(),
+                mapper.createObjectNode(), null, null, 1, null, null));
+
+        var result = service().review(requestId, AppAuthorizationService.Decision.APPROVED,
+            "Approved after review", actor());
+
+        assertThat(result.decision()).isEqualTo(AppAuthorizationService.Decision.APPROVED);
+        assertThat(result.grantRelationId()).isEqualTo(grantId);
+        verify(reviews).insert(eq(requestId), eq("APPROVED"), eq(reviewerId),
+            eq("Approved after review"), eq(grantId), any());
+    }
+
+    @Test
+    void rejectionRecordsDecisionWithoutCreatingGrant() {
+        arrangeValidRequest();
+
+        var result = service().review(requestId, AppAuthorizationService.Decision.REJECTED,
+            "Insufficient justification", actor());
+
+        assertThat(result.decision()).isEqualTo(AppAuthorizationService.Decision.REJECTED);
+        assertThat(result.grantRelationId()).isNull();
+        verify(relations, never()).approve(any(), any(), any());
+        verify(reviews).insert(eq(requestId), eq("REJECTED"), eq(reviewerId),
+            eq("Insufficient justification"), isNull(), any());
+    }
+
+    @Test
+    void refusesRequestWhenManifestVersionIsNoLongerSupported() {
+        when(administratorGuard.requireHumanAdministrator(actor())).thenReturn(reviewerId);
+        when(relations.findRequestForUpdate(requestId)).thenReturn(request("unsupported"));
+        when(reviews.find(requestId)).thenReturn(Optional.empty());
+        when(gate.supportsManifestVersion("unsupported")).thenReturn(false);
+
+        assertThatThrownBy(() -> service().review(requestId,
+            AppAuthorizationService.Decision.APPROVED, null, actor()))
+            .isInstanceOf(ResponseStatusException.class);
+
+        verify(relations, never()).approve(any(), any(), any());
+        verify(reviews, never()).insert(any(), anyString(), any(), any(), any(), any());
+    }
+
+    @Test
+    void refusesSecondDecisionForAlreadyReviewedRequest() {
+        when(administratorGuard.requireHumanAdministrator(actor())).thenReturn(reviewerId);
+        when(relations.findRequestForUpdate(requestId)).thenReturn(request("1"));
+        when(reviews.find(requestId)).thenReturn(Optional.of(
+            new AppAuthorizationReviewRepository.Review(requestId, "REJECTED",
+                reviewerId, "No", null, java.time.OffsetDateTime.now())));
+
+        assertThatThrownBy(() -> service().review(requestId,
+            AppAuthorizationService.Decision.APPROVED, null, actor()))
+            .isInstanceOf(ResponseStatusException.class);
+
+        verify(relations, never()).approve(any(), any(), any());
+    }
+}
