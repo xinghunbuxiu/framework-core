@@ -51,7 +51,13 @@ public class PlatformBootstrap implements ApplicationRunner {
                "acyclic":false,"declarerPolicy":"PLATFORM_ONLY"},
               {"type":"APP.REQUESTS_ACTION","targetTypes":[],
                "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,
-               "acyclic":false,"declarerPolicy":"SOURCE_OWNER"}
+               "acyclic":false,"declarerPolicy":"SOURCE_OWNER",
+               "attributesSchema":{"type":"object","properties":{
+                 "actionId":{"type":"string","minLength":1},
+                 "requestedScope":{"type":"object"},
+                 "manifestVersion":{"type":"string","minLength":1}},
+                 "required":["actionId","requestedScope","manifestVersion"],
+                 "additionalProperties":false}}
             ]}
             """, "Framework-managed application identity type");
 
@@ -77,7 +83,13 @@ public class PlatformBootstrap implements ApplicationRunner {
             {"schemaVersion":2,"outgoing":[
               {"type":"AUTH.GRANTS_ACTION","targetTypes":[],
                "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,
-               "acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}
+               "acyclic":false,"declarerPolicy":"PLATFORM_ONLY",
+               "attributesSchema":{"type":"object","properties":{
+                 "actionId":{"type":"string","minLength":1},
+                 "approvedScope":{"type":"object"},
+                 "requestRelationId":{"type":"string","minLength":1}},
+                 "required":["actionId","approvedScope","requestRelationId"],
+                 "additionalProperties":false}}
             ]}
             """, "Framework-managed authorization role type");
 
