@@ -34,7 +34,7 @@ Unknown, inactive, mismatched, revoked, suspended, or expired grants deny access
 
 ### 2. No generic scope engine in v1
 
-Framework action grants do not carry `requestedScope` or `approvedScope` in v1. Do not introduce a Scope Evaluator SPI, evaluator registry, evaluator versioning, or per-action scope JSON Schema at this stage.
+New Framework action grants do not carry `requestedScope` or `approvedScope` in v1. Do not introduce a Scope Evaluator SPI, evaluator registry, evaluator versioning, or per-action scope JSON Schema at this stage.
 
 The Framework grant answers whether a principal may invoke a capability. It does not automatically authorize access to every business record reachable through that capability.
 
@@ -92,7 +92,7 @@ Grant meaning is immutable after creation. To change a target action or grant se
 
 ## Implementation sequence
 
-1. Add a forward migration that removes unused scope fields from the system relation contracts, with strict preflight for existing relations and migration tests.
+1. Add a forward migration that makes legacy scope metadata optional and explicitly non-authoritative, preserving existing values and validating their shape. (V25 implemented; PostgreSQL verification pending.)
 2. Implement relation-backed AUTH_ROLE action grant create/read/revoke using the exact Gate target Node ID and action ID.
 3. Implement App request/review/grant lifecycle with request and grant kept distinct.
 4. Implement Auth invocation evaluation using effective HUMAN membership, role grants, App grants, active Nodes, and current Gate registration.
