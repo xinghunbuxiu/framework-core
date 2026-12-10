@@ -56,7 +56,7 @@ public class PlatformBootstrap implements ApplicationRunner {
                  "actionId":{"type":"string","minLength":1},
                  "requestedScope":{"type":"object"},
                  "manifestVersion":{"type":"string","minLength":1}},
-                 "required":["actionId","requestedScope","manifestVersion"],
+                 "required":["actionId","manifestVersion"],
                  "additionalProperties":false}},
               {"type":"APP.GRANTS_ACTION","targetTypes":[],
                "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,
@@ -65,7 +65,7 @@ public class PlatformBootstrap implements ApplicationRunner {
                  "actionId":{"type":"string","minLength":1},
                  "approvedScope":{"type":"object"},
                  "requestRelationId":{"type":"string","minLength":1}},
-                 "required":["actionId","approvedScope","requestRelationId"],
+                 "required":["actionId","requestRelationId"],
                  "additionalProperties":false}}
             ]}
             """, "Framework-managed application identity type");
@@ -97,7 +97,7 @@ public class PlatformBootstrap implements ApplicationRunner {
                  "actionId":{"type":"string","minLength":1},
                  "approvedScope":{"type":"object"},
                  "requestRelationId":{"type":"string","minLength":1}},
-                 "required":["actionId","approvedScope"],
+                 "required":["actionId"],
                  "additionalProperties":false}}
             ]}
             """, "Framework-managed authorization role type");
