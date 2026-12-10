@@ -379,6 +379,81 @@ class AuthRoleLegacyMigrationPostgresTest {
     }
 
     @Test
+    void refreshesMembershipRowsWrittenAfterV23BeforeConversion() throws Exception {
+        UUID humanType = UUID.randomUUID();
+        UUID roleType = UUID.randomUUID();
+        UUID platform = UUID.fromString("00000000-0000-4000-8000-000000000002");
+        UUID human = UUID.randomUUID();
+        UUID role = UUID.randomUUID();
+        UUID grantor = UUID.randomUUID();
+        UUID membership = UUID.randomUUID();
+        OffsetDateTime validFrom = OffsetDateTime.now().minusDays(1).withNano(0);
+        insertPlatformNodes(humanType, roleType, platform, new UUID[]{human, grantor}, new UUID[]{role});
+        execute(migrationV23);
+        insertMembership(membership, human, role, grantor, "ACTIVE", 2, validFrom, null, null);
+
+        execute(migrationV24);
+
+        assertRelation(membership, human, role, humanType, "ACTIVE", 2, null);
+        try (Connection connection = connection();
+             var statement = connection.prepareStatement("""
+                 SELECT migration_status FROM fw_auth_legacy_authorization_migration
+                 WHERE record_type='ROLE_MEMBERSHIP' AND legacy_id=?
+                 """)) {
+            statement.setObject(1, membership);
+            try (var result = statement.executeQuery()) {
+                assertThat(result.next()).isTrue();
+                assertThat(result.getString(1)).isEqualTo("CONVERTED");
+            }
+        }
+    }
+
+    @Test
+    void rejectsLegacyMembershipChangedAfterItsSnapshot() throws Exception {
+        UUID humanType = UUID.randomUUID();
+        UUID roleType = UUID.randomUUID();
+        UUID platform = UUID.fromString("00000000-0000-4000-8000-000000000002");
+        UUID human = UUID.randomUUID();
+        UUID role = UUID.randomUUID();
+        UUID grantor = UUID.randomUUID();
+        UUID membership = UUID.randomUUID();
+        OffsetDateTime validFrom = OffsetDateTime.now().minusDays(1).withNano(0);
+        insertPlatformNodes(humanType, roleType, platform, new UUID[]{human, grantor}, new UUID[]{role});
+        insertMembership(membership, human, role, grantor, "ACTIVE", 2, validFrom, null, null);
+        execute(migrationV23);
+        try (Connection connection = connection();
+             var statement = connection.prepareStatement("""
+                 UPDATE fw_auth_role_membership
+                 SET revision=revision+1,updated_at=CURRENT_TIMESTAMP
+                 WHERE id=?
+                 """)) {
+            statement.setObject(1, membership);
+            statement.executeUpdate();
+        }
+
+        assertThatThrownBy(() -> execute(migrationV24)).isInstanceOf(SQLException.class);
+
+        try (Connection connection = connection(); var statement = connection.createStatement();
+             var result = statement.executeQuery("SELECT count(*) FROM fw_node_relation")) {
+            assertThat(result.next()).isTrue();
+            assertThat(result.getInt(1)).isZero();
+        }
+    }
+
+    @Test
+    void freshInstallWithNoPendingMembershipsDoesNotRequirePlatformBootstrap() throws Exception {
+        execute(migrationV23);
+
+        execute(migrationV24);
+
+        try (Connection connection = connection(); var statement = connection.createStatement();
+             var result = statement.executeQuery("SELECT count(*) FROM fw_node_relation")) {
+            assertThat(result.next()).isTrue();
+            assertThat(result.getInt(1)).isZero();
+        }
+    }
+
+    @Test
     void enforcesMigrationStatusAndConversionReferenceConsistency() throws Exception {
         execute(migrationV23);
         UUID id = UUID.randomUUID();
