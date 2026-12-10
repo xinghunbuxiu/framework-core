@@ -574,7 +574,7 @@ public class NodeRelationService {
         if (!"PER_SOURCE".equals(uniquenessMode)) uniquenessIdentity += ":" + targetNodeId;
         if ("PER_DECLARER".equals(uniquenessMode)) uniquenessIdentity += ":" + declaredByNodeId;
         JsonNode actionId = attributes == null ? null : attributes.get("actionId");
-        if (isActionGrantRelation(relationType) && actionId != null && actionId.isTextual())
+        if (isActionScopedRelation(relationType) && actionId != null && actionId.isTextual())
             uniquenessIdentity += ":actionId:" + actionId.asText();
         lockKeys.add("node-relation:uniqueness:" + uniquenessIdentity);
         lockKeys.add("node-relation:outgoing:" + sourceNodeTypeId + ":" + relationType + ":" + sourceNodeId);
@@ -585,8 +585,10 @@ public class NodeRelationService {
         relations.acquireInvariantLocks(lockKeys);
     }
 
-    private boolean isActionGrantRelation(String relationType) {
-        return "AUTH.GRANTS_ACTION".equals(relationType) || "APP.GRANTS_ACTION".equals(relationType);
+    private boolean isActionScopedRelation(String relationType) {
+        return "AUTH.GRANTS_ACTION".equals(relationType)
+            || "APP.GRANTS_ACTION".equals(relationType)
+            || "APP.REQUESTS_ACTION".equals(relationType);
     }
 
     private String uniquenessKey(NodeRelationDtos.CreateRequest request, UUID sourceNodeTypeId, String mode) {
