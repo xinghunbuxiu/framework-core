@@ -1,6 +1,7 @@
 # ADR-0007: Action Authorization Scope Contract
 
-- Status: Accepted
+- Status: Superseded by ADR-0008
+- Superseded date: 2026-12-10
 - Date: 2026-12-10
 - Scope: Node Manifest, Gate registration, Auth role grants, App grants, invocation-time authorization
 
