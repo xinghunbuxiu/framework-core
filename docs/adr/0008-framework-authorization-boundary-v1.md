@@ -105,7 +105,7 @@ Grant meaning is immutable after creation. To change a target action or grant se
 ## Implementation sequence
 
 1. Add a forward migration that makes legacy scope metadata optional and explicitly non-authoritative, preserving existing values and validating their shape. (V25 implemented; PostgreSQL verification pending.)
-2. Implement relation-backed AUTH_ROLE action grant create/read/revoke using the exact Gate target Node ID and action ID.
+2. Implement relation-backed AUTH_ROLE action grant create/read/revoke using the exact Gate target Node ID and action ID. (Implemented in AuthRoleService/NodeRelationService; V26 adds action-aware relation identity. PostgreSQL/CI verification pending.)
 3. Implement App request/review/grant lifecycle with request and grant kept distinct.
 4. Define the dual-principal invocation credential envelope for actions requiring both App/Service and HUMAN authentication.
 5. Implement Auth invocation evaluation using effective HUMAN membership, role grants, App grants, active Nodes, and current Gate registration.
