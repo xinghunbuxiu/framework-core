@@ -32,7 +32,7 @@ public class PlatformBootstrap implements ApplicationRunner {
               (id,namespace,code,name,registered_by_node_id,status,attributes_schema,
                relation_rules,lifecycle_rules,parent_rules,description)
             VALUES (?,'SYS','PLATFORM','Platform',?,'ACTIVE',
-                    '{"type":"object","additionalProperties":false}'::jsonb,'{"schemaVersion":1,"outgoing":[]}'::jsonb,'{}'::jsonb,'{}'::jsonb,
+                    '{"type":"object","additionalProperties":false}'::jsonb,'{"schemaVersion":2,"outgoing":[]}'::jsonb,'{}'::jsonb,'{}'::jsonb,
                     'Framework platform root type')
             ON CONFLICT (id) DO NOTHING
             """, PLATFORM_TYPE_ID, PLATFORM_NODE_ID);
@@ -45,17 +45,17 @@ public class PlatformBootstrap implements ApplicationRunner {
             """, PLATFORM_NODE_ID, PLATFORM_TYPE_ID, PLATFORM_NODE_ID);
 
         insertSystemType(APP_TYPE_ID, "APP", "Application", """
-            {"schemaVersion":1,"outgoing":[{"type":"SYS.APP_SERVICE_IDENTITY",
+            {"schemaVersion":2,"outgoing":[{"type":"SYS.APP_SERVICE_IDENTITY",
               "targetTypes":["SYS/SERVICE_IDENTITY"],"cardinality":"ONE_TO_ONE",
-              "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}]}
+              "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}]}
             """, "Framework-managed application identity type");
 
         insertSystemType(APP_INSTANCE_TYPE_ID, "APP_INSTANCE", "Application Instance", """
-            {"schemaVersion":1,"outgoing":[
+            {"schemaVersion":2,"outgoing":[
               {"type":"SYS.INSTANCE_OF_APP","targetTypes":["SYS/APP"],
-               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false},
+               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"},
               {"type":"SYS.INSTANCE_USES_IDENTITY","targetTypes":["SYS/SERVICE_IDENTITY"],
-               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false}
+               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}
             ]}
             """, "Framework-managed application instance type");
 
