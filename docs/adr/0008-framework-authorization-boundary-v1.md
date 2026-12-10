@@ -60,9 +60,13 @@ The App grant and HUMAN role grant are independent. Neither substitutes for the 
 
 For an action that does not require HUMAN authorization, Auth does not invent a HUMAN role requirement. App capability approval remains independently enforced according to the App invocation contract.
 
-#### 3.1 Dual-principal invocation is a required integration step
+#### 3.1 Dual-principal invocation credential contract
 
-The current invocation security implementation rejects entries that require both HUMAN and client authentication. That is a temporary fail-closed limitation, not the desired authorization model. Before declaring App-plus-HUMAN invocation complete, define an explicit credential envelope and produce an invocation context that retains both the authenticated App/Service principal and HUMAN principal. Do not weaken either check or infer one identity from the other. Role-administration mutations must continue to require an unambiguous HUMAN actor context.
+The Gate transport carries the SERVICE/App bearer credential in `Authorization` and the HUMAN bearer credential in `X-Human-Authorization`. Neither credential belongs in the business JSON body. Each token is validated independently by its own token service; supplying a token for a principal that the Manifest does not require is rejected.
+
+The resulting `AuthenticatedContext` retains `clientId` and `serviceNodeId` from SERVICE authentication and `humanNodeId` from HUMAN authentication. SERVICE attributes remain available to service-side routing (including App and instance identity); HUMAN token attributes are namespaced under `human.`. No identity is inferred from the other credential.
+
+This implements the transport and identity-envelope foundation only. Framework authorization remains fail-closed until the App grant and HUMAN role grant evaluator is implemented. Relation mutations still select one explicit actor kind per operation, so a composite invocation context cannot be passed through a relation actor resolver as though it were a single HUMAN or SERVICE actor.
 
 ## 4. Manifest contract
 
