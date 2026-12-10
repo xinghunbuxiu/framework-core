@@ -76,9 +76,9 @@ Gate registration remains the single publication boundary for the Node action de
 
 ### 5. Relation metadata and migration
 
-Remove unused `requestedScope` and `approvedScope` from the v1 authorization relation contracts through a forward-only migration before enabling relation-backed App/role grants. Keep `requestRelationId` only as optional provenance linking an App grant to the request that was reviewed; it is not itself proof of authorization.
+Retain `requestedScope` and `approvedScope` only as optional legacy/request metadata fields during the transition; Auth must never read them as effective permission scope. New v1 App requests and grants omit these fields. The relation-rule schemas must no longer require them, so action-level grant creation does not need to invent `{}` values. Keep `requestRelationId` on App grants as the required link to the reviewed request; on HUMAN role grants it is optional provenance only and is not proof of authorization.
 
-Before the migration changes NodeType relation rules, it must inspect existing live relations. It must not silently discard or reinterpret existing scope attributes. Preserve historical attributes in the migration ledger/audit context and abort if existing live records cannot be safely reconciled.
+A forward-only migration updates the system NodeType relation contracts to make the scope metadata optional while preserving any existing JSON values. It must validate that any present legacy value is an object and must not rewrite or discard existing relation attributes. A later removal, if ever needed, requires a separate data review and migration.
 
 V13 role-permission rows still require exact Gate action resolution and grantor preservation. Because they have no target Node ID, conversion must resolve the current Gate registration. Their migration must not invent resource scopes. Unresolvable or inactive actions remain staged for explicit disposition.
 
