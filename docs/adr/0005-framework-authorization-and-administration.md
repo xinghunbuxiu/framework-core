@@ -122,7 +122,7 @@ No schema or runtime changes are included in this audit commit. V3 remains immut
 5. Replace transitional AuthRoleService persistence with relation-backed services; establish trusted authenticated actor context and enforce administrative authorization.
 6. Implement the Auth evaluator and wire it into the Gate invocation pipeline.
 7. Implement App suspension/revocation effects and audit history.
-8. Add tests for App-only calls, HUMAN-only authorization, combined checks, scope isolation, revocation, expiry, archive, concurrency, and fail-closed behavior.
+8. Add tests for App-only calls, HUMAN-only authorization, combined checks, exact Node/action matching, dual-principal invocation, revocation, expiry, archive, concurrency, and fail-closed behavior.
 
 ## Consequences
 
@@ -141,9 +141,9 @@ The current V22 relation contract makes the distinction explicit: `APP.REQUESTS_
 
 ## Legacy data migration checkpoint (2026-12-10)
 
-V23 implements the lossless staging layer for V13 membership and permission rows in `fw_auth_legacy_authorization_migration`, keyed by original record type and ID. V24 converts membership rows and `AuthRoleService` membership create/read/revoke now uses the relation model. V13 permission rows remain staged and permission management remains on the legacy table pending Gate target resolution and a reviewed scope policy.
+V23 implements the lossless staging layer for V13 membership and permission rows in `fw_auth_legacy_authorization_migration`, keyed by original record type and ID. V24 converts membership rows and `AuthRoleService` membership create/read/revoke now uses the relation model. V13 permission rows remain staged and permission management remains on the legacy table pending Gate target resolution and relation-backed exact-action grant implementation.
 
-The second stage must convert memberships to HUMAN `AUTH.MEMBER_OF` relations and permissions to AUTH_ROLE `AUTH.GRANTS_ACTION` relations. Permission conversion must resolve each legacy action through a registered Gate entry and verify the target Node Manifest action. V13 did not store an approved scope; an empty or unrestricted scope must not be inferred without an explicit reviewed policy. Preserve original record IDs and grantor attribution in migration provenance/audit. V13 retirement is prohibited until every staged record is converted or explicitly rejected, source/target counts reconcile, and all Auth reads and writes use the shared relation model.
+The second stage must convert memberships to HUMAN `AUTH.MEMBER_OF` relations and permissions to AUTH_ROLE `AUTH.GRANTS_ACTION` relations. Permission conversion must resolve each legacy action through a registered Gate entry and verify the target Node Manifest action. V13 did not store a target Node ID; migration must resolve the action through the current Gate registration. ADR-0008 defines exact-action capability grants and defers generic resource scopes to the target Node. Preserve original record IDs and grantor attribution in migration provenance/audit. V13 retirement is prohibited until every staged record is converted or explicitly rejected, source/target counts reconcile, and all Auth reads and writes use the shared relation model.
 
 
 ## V24 membership migration and service cutover (2026-12-10)
