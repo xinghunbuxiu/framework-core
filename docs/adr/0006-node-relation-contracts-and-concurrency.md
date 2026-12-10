@@ -69,17 +69,17 @@ V16 adds `attributes JSONB NOT NULL` through a forward-only migration; V3 is imm
 - If a relation rule omits `attributesSchema`, only an empty object is allowed. Arbitrary unvalidated metadata is never accepted.
 - NodeType rule compatibility checks validate existing relation attributes against a proposed schema before the rule update can commit.
 
-Authorization metadata must distinguish intent from approval:
+Authorization metadata distinguishes request intent from platform approval, but ADR-0008 narrows Framework authorization v1 to exact Node/action capability grants:
 
-| Relation semantic | Required metadata |
+| Relation semantic | v1 authorization metadata |
 | --- | --- |
-| App requests action | `actionId`, `requestedScope`, App Manifest version/reference |
-| App is granted action | `actionId`, `approvedScope`, approval provenance |
-| Role grants action | `actionId`, Framework-defined authorization scope |
+| App requests action | `actionId`, App Manifest version/reference |
+| App is granted action | `actionId`, required request-relation provenance |
+| Role grants action | `actionId`, optional approval provenance |
 
-REQUEST is never interpreted as GRANT. Requested and approved scopes have separate fields and schemas. A grant may narrow a request and must be traceable to the reviewed request and policy decision. Manifest declaration never creates a grant automatically.
+Historical `requestedScope` and `approvedScope` values from V21/V22 remain optional opaque metadata during the transition. V25 makes them optional and documents that Auth does not evaluate them. New v1 grant writers omit them. REQUEST is never interpreted as GRANT; an App request never creates a grant automatically.
 
-The target action owns the meaning and validation rules of its scope. Auth compares invocation context against approved scope; it must not infer semantics from arbitrary JSON field names.
+Framework Auth authorizes invocation of the exact registered Node/action. The target Node owns business/resource authorization such as tenant, organization, store, and record ownership. A generic cross-Node scope evaluator is not part of v1; any future Framework-owned scope model requires a separate ADR grounded in a concrete resource and trusted context contract.
 
 Add measured indexes only after query patterns are fixed. Relation lookup/cardinality indexes must include `source_node_type_id + relation_type` where applicable. The action lookup index must support target Node, relation type, action ID, and live status. Prefer a narrow expression/composite index over a broad GIN index when it serves the actual access path.
 
