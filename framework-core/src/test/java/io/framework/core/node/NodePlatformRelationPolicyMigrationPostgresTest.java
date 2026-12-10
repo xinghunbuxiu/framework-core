@@ -193,10 +193,10 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
     @Test
     void rejectsMalformedLegacyScopeMetadata() throws Exception {
         executeMigration();
+        executeMigrationV22();
         UUID roleNode = UUID.randomUUID();
         insertRelation(UUID.randomUUID(), roleTypeId, roleNode, "AUTH.GRANTS_ACTION", PLATFORM_NODE_ID,
             UUID.randomUUID(), "{\"actionId\":\"document.read\",\"approvedScope\":\"global\"}");
-        executeMigrationV22();
         assertThatThrownBy(this::executeMigrationV25).isInstanceOf(SQLException.class);
     }
 
