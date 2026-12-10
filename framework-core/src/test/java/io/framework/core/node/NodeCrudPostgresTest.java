@@ -476,6 +476,8 @@ class NodeCrudPostgresTest {
             SELECT COUNT(*) FROM fw_node_relation_audit_event
             WHERE relation_id=? AND actor_kind='SERVICE' AND actor_node_id=?
               AND declared_by_node_id=? AND operation='CREATE' AND decision='ALLOW'
+              AND decision_context->>'declarerPolicy'='SOURCE_OWNER'
+              AND decision_context->>'authorizationBasis'='AUTHENTICATED_SOURCE_OWNER'
             """, Integer.class, relation.id(), serviceIdentity, app)).isEqualTo(1);
 
         var spoofedDeclarer = new NodeRelationDtos.CreateRequest(
