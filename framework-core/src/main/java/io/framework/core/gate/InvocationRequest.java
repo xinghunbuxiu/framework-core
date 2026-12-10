@@ -2,9 +2,10 @@ package io.framework.core.gate;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
-/** Internal invocation envelope. Credentials are never part of the business JSON body. */
+/** Internal invocation envelope; SERVICE and HUMAN credentials remain independent. */
 public record InvocationRequest(
     String action,
     JsonNode input,
-    String accessToken
+    String serviceAccessToken,
+    String humanAccessToken
 ) {}
