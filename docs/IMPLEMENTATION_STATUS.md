@@ -162,9 +162,9 @@ Next implementation checkpoint: implement role grants through the shared relatio
 
 ## Dual-principal Gate transport checkpoint (2026-12-10)
 
-Gate invocation now carries independent SERVICE and HUMAN credentials: `Authorization` for SERVICE/App and `X-Human-Authorization` for HUMAN. Credentials remain outside the business input. `RejectingInvocationSecurity` validates each required token with its own token service, rejects credentials for principals not required by the Manifest, and constructs one context retaining both principal IDs without collapsing them. SERVICE attributes remain available for App/instance routing; HUMAN token attributes are namespaced under `human.`. The relation actor resolver intentionally continues to reject composite contexts for relation mutations because each mutation must record one unambiguous actor.
+Gate invocation now carries independent SERVICE and HUMAN credentials: `Authorization` for SERVICE/App and `X-Human-Authorization` for HUMAN. Credentials remain outside the business input. `RelationBasedInvocationSecurity` validates each required token with its own token service, rejects credentials for principals not required by the Manifest, and constructs one context retaining both principal IDs without collapsing them. SERVICE attributes remain available for App/instance routing; HUMAN token attributes are namespaced under `human.`. The relation actor resolver intentionally continues to reject composite contexts for relation mutations because each mutation must record one unambiguous actor.
 
-This is transport/authentication plumbing only. Required Framework authorization still fails closed; App grant, HUMAN membership/role grant evaluation and privileged role administration remain unimplemented. The controller forwarding test and Gate invocation constructor tests are committed; GitHub Actions continues to fail before runner assignment, so compilation and test execution are not verified.
+At this checkpoint the relation-backed action evaluator had not yet been wired; the later Relation-backed Gate authorization checkpoint below records its implementation. The controller forwarding test and Gate invocation constructor tests are committed.
 
 
 ## Platform role administration checkpoint (2026-12-10)
