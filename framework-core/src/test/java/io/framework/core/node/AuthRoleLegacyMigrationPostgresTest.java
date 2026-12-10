@@ -279,7 +279,8 @@ class AuthRoleLegacyMigrationPostgresTest {
         try (Connection connection = connection()) {
             try (var statement = connection.prepareStatement("""
                 INSERT INTO fw_node_type (id,namespace,code,status)
-                VALUES (?,'SYS','HUMAN_IDENTITY','ACTIVE'),(?,'SYS','AUTH_ROLE','ACTIVE')
+                VALUES (?,'SYS','HUMAN_IDENTITY','ACTIVE'),(?,'SYS','AUTH_ROLE','ACTIVE'),
+                       ('00000000-0000-4000-8000-000000000001','SYS','PLATFORM','ACTIVE')
                 """)) {
                 statement.setObject(1, humanType);
                 statement.setObject(2, roleType);
@@ -289,7 +290,7 @@ class AuthRoleLegacyMigrationPostgresTest {
                 INSERT INTO fw_node (id,type_id,status) VALUES (?,?,'ACTIVE')
                 """)) {
                 statement.setObject(1, platform);
-                statement.setObject(2, humanType);
+                statement.setObject(2, UUID.fromString("00000000-0000-4000-8000-000000000001"));
                 statement.addBatch();
                 for (UUID human : humans) {
                     statement.setObject(1, human);
