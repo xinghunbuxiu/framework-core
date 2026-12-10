@@ -159,7 +159,8 @@ public class NodeRelationRepository {
                 || CASE WHEN ? = 'PER_DECLARER'
                     THEN jsonb_build_object('declaredByNodeId', r.declared_by_node_id::text)
                     ELSE '{}'::jsonb END
-                || CASE WHEN jsonb_typeof(r.attributes->'actionId') = 'string'
+                || CASE WHEN r.relation_type IN ('AUTH.GRANTS_ACTION','APP.GRANTS_ACTION')
+                          AND jsonb_typeof(r.attributes->'actionId') = 'string'
                     THEN jsonb_build_object('actionId', r.attributes->>'actionId')
                     ELSE '{}'::jsonb END,
                 revision=revision+1,updated_at=?
@@ -171,8 +172,11 @@ public class NodeRelationRepository {
 
     public boolean hasUniquenessViolation(UUID sourceNodeTypeId, String relationType, String mode,
                                          OffsetDateTime now) {
-        String actionIdentity = "CASE WHEN jsonb_typeof(attributes->'actionId') = 'string' "
-            + "THEN attributes->>'actionId' END";
+        String actionIdentity = ("AUTH.GRANTS_ACTION".equals(relationType)
+            || "APP.GRANTS_ACTION".equals(relationType))
+            ? "CASE WHEN jsonb_typeof(attributes->'actionId') = 'string' "
+                + "THEN attributes->>'actionId' END"
+            : "NULL";
         String groupColumns = switch (mode) {
             case "GLOBAL" -> "source_node_id,target_node_id," + actionIdentity;
             case "PER_SOURCE" -> "source_node_id," + actionIdentity;
