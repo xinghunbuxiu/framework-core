@@ -19,13 +19,15 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.times;
 
 @ExtendWith(MockitoExtension.class)
 class FrameworkActionAuthorizationTest {
     @Mock JdbcTemplate jdbc;
+    @Mock AuthorizationDecisionAuditRepository audit;
 
     private FrameworkActionAuthorization authorization() {
-        return new FrameworkActionAuthorization(jdbc, Clock.systemUTC());
+        return new FrameworkActionAuthorization(jdbc, Clock.systemUTC(), audit);
     }
 
     @Test
@@ -36,6 +38,8 @@ class FrameworkActionAuthorizationTest {
             new AuthenticatedContext(null, null, UUID.randomUUID(), Map.of()), false, true);
 
         verify(jdbc).queryForObject(anyString(), eq(Boolean.class), any(Object[].class));
+        verify(audit).append(any(), eq("profile.read"), any(), eq("ALLOW"),
+            eq("ACTION_GRANTS_MATCHED"), any());
     }
 
     @Test
@@ -47,6 +51,8 @@ class FrameworkActionAuthorizationTest {
         authorization().authorize(UUID.randomUUID(), "profile.read", context, true, false);
 
         verify(jdbc).queryForObject(anyString(), eq(Boolean.class), any(Object[].class));
+        verify(audit).append(any(), eq("profile.read"), eq(context), eq("ALLOW"),
+            eq("ACTION_GRANTS_MATCHED"), any());
     }
 
     @Test
@@ -62,6 +68,8 @@ class FrameworkActionAuthorizationTest {
             .isInstanceOf(ResponseStatusException.class);
 
         verify(jdbc).queryForObject(anyString(), eq(Boolean.class), any(Object[].class));
+        verify(audit).append(any(), eq("profile.read"), eq(context), eq("DENY"),
+            eq("HUMAN_ACTION_GRANT_MISSING"), any());
     }
 
     @Test
@@ -76,8 +84,9 @@ class FrameworkActionAuthorizationTest {
             "profile.read", context, true, true))
             .isInstanceOf(ResponseStatusException.class);
 
-        verify(jdbc, org.mockito.Mockito.times(2))
-            .queryForObject(anyString(), eq(Boolean.class), any(Object[].class));
+        verify(jdbc, times(2)).queryForObject(anyString(), eq(Boolean.class), any(Object[].class));
+        verify(audit).append(any(), eq("profile.read"), eq(context), eq("DENY"),
+            eq("APP_ACTION_GRANT_MISSING"), any());
     }
 
     @Test
@@ -87,6 +96,8 @@ class FrameworkActionAuthorizationTest {
             .isInstanceOf(ResponseStatusException.class);
 
         verify(jdbc, never()).queryForObject(anyString(), eq(Boolean.class), any(Object[].class));
+        verify(audit).append(any(), eq("profile.read"), any(), eq("DENY"),
+            eq("NO_REQUIRED_PRINCIPAL"), any());
     }
 
     @Test
@@ -99,5 +110,20 @@ class FrameworkActionAuthorizationTest {
             .isInstanceOf(ResponseStatusException.class);
 
         verify(jdbc, never()).queryForObject(anyString(), eq(Boolean.class), any(Object[].class));
+        verify(audit).append(any(), eq("profile.read"), eq(context), eq("DENY"),
+            eq("APP_ACTION_GRANT_MISSING"), any());
+    }
+
+    @Test
+    void auditFailurePreventsAuthorizationSuccess() {
+        when(jdbc.queryForObject(anyString(), eq(Boolean.class), any(Object[].class))).thenReturn(true);
+        org.mockito.Mockito.doThrow(new org.springframework.dao.DataAccessResourceFailureException("audit unavailable"))
+            .when(audit).append(any(), anyString(), any(), anyString(), anyString(), any());
+
+        var context = new AuthenticatedContext(null, null, UUID.randomUUID(), Map.of());
+
+        assertThatThrownBy(() -> authorization().authorize(UUID.randomUUID(), "profile.read",
+            context, false, true))
+            .isInstanceOf(org.springframework.dao.DataAccessResourceFailureException.class);
     }
 }
