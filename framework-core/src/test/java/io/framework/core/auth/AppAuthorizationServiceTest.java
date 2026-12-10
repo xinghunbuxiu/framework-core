@@ -104,6 +104,34 @@ class AppAuthorizationServiceTest {
     }
 
     @Test
+    void revokesOnlyARecordedApprovedGrant() {
+        when(administratorGuard.requireHumanAdministrator(actor())).thenReturn(reviewerId);
+        when(reviews.findByGrantRelationId(grantId)).thenReturn(Optional.of(
+            new AppAuthorizationReviewRepository.Review(requestId, "APPROVED",
+                reviewerId, null, grantId, java.time.OffsetDateTime.now())));
+        var revoked = new NodeRelationDtos.RelationView(grantId, appId, "APP.GRANTS_ACTION",
+            targetId, UUID.randomUUID(), "REVOKED", false, mapper.createObjectNode(),
+            mapper.createObjectNode(), null, null, 2, null, null);
+        when(relations.revokeGrant(grantId, 2L, actor())).thenReturn(revoked);
+
+        var result = service().revokeGrant(grantId, 2L, actor());
+
+        assertThat(result.status()).isEqualTo("REVOKED");
+        verify(relations).revokeGrant(grantId, 2L, actor());
+    }
+
+    @Test
+    void refusesGrantRevocationWithoutApprovedReviewProvenance() {
+        when(administratorGuard.requireHumanAdministrator(actor())).thenReturn(reviewerId);
+        when(reviews.findByGrantRelationId(grantId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service().revokeGrant(grantId, 1L, actor()))
+            .isInstanceOf(ResponseStatusException.class);
+
+        verify(relations, never()).revokeGrant(any(), anyLong(), any());
+    }
+
+    @Test
     void refusesRequestWhenManifestVersionIsNoLongerSupported() {
         when(administratorGuard.requireHumanAdministrator(actor())).thenReturn(reviewerId);
         when(relations.findRequestForUpdate(requestId)).thenReturn(request("unsupported"));
