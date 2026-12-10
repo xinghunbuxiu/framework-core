@@ -66,7 +66,7 @@ The Gate transport carries the SERVICE/App bearer credential in `Authorization` 
 
 The resulting `AuthenticatedContext` retains `clientId` and `serviceNodeId` from SERVICE authentication and `humanNodeId` from HUMAN authentication. SERVICE attributes remain available to service-side routing (including App and instance identity); HUMAN token attributes are namespaced under `human.`. No identity is inferred from the other credential.
 
-This implements the transport and identity-envelope foundation only. Framework authorization remains fail-closed until the App grant and HUMAN role grant evaluator is implemented. Relation mutations still select one explicit actor kind per operation, so a composite invocation context cannot be passed through a relation actor resolver as though it were a single HUMAN or SERVICE actor.
+This implements the transport and identity-envelope foundation. The exact-action evaluator is implemented in `FrameworkActionAuthorization` and invoked by `RelationBasedInvocationSecurity`. HUMAN membership/role grants and App request/grant provenance are checked independently; dual-principal actions must pass both. Relation mutations still select one explicit actor kind per operation, so a composite invocation context cannot be passed through a relation actor resolver as though it were a single HUMAN or SERVICE actor.
 
 ## 4. Manifest contract
 
@@ -102,6 +102,10 @@ Initial administrator enrollment is an explicit operator-controlled bootstrap se
 
 Grant meaning is immutable after creation. To change a target action or grant semantics, revoke the old relation and create a newly reviewed grant. Lifecycle validity changes remain separately revisioned and audited.
 
+## Authorization decision audit
+
+V27 adds `fw_authz_decision_event`, separate from relation-mutation audit. The evaluator records ALLOW/DENY, exact target Node/action, principal Node IDs, client ID, a stable reason code, and evaluation time before dispatch. If writing the decision event fails, invocation fails closed and the handler is not called. V1 does not persist bearer credentials, token IDs, request bodies, or arbitrary caller attributes. This is application-level append-only behavior, not tamper-proof against privileged database operators. Authentication failures that occur before the evaluator, request correlation IDs, and retention/export policy are outside this first version.
+
 ## Legacy role permission migration
 
 V13 role permission rows store an action identifier but no target Node ID. SQL startup migrations cannot infer the target: the authoritative mapping exists only in the active Gate registration. Therefore migration is an explicit post-registration operation, not an ApplicationRunner.
@@ -117,6 +121,7 @@ The migration service resolves each action through the current GateRegistry Regi
 5. Implement Auth invocation evaluation using effective HUMAN membership, role grants, App grants, active Nodes, and current Gate registration. (Exact relation-backed evaluator implemented.)
 6. Wire the evaluator into Gate's existing invocation security boundary; keep all checks fail-closed. (Implemented through RelationBasedInvocationSecurity.)
 7. Add PostgreSQL integration tests for App-only, HUMAN-required, dual-principal, missing/expired/revoked grant, exact target Node/action matching, archive/unregister, and administrative grant controls. (HUMAN membership/grant and App request/grant linkage with revocation are covered; dual-principal end-to-end, expiry boundaries, archive/unregister and administration coverage remain.)
+8. Record every completed authorization decision before dispatch; audit persistence failure must deny invocation. (V27 event table and evaluator integration implemented; PostgreSQL assertions cover ALLOW/DENY counts and reason codes.)
 8. Only after this baseline works, evaluate whether a concrete Framework-owned resource requires a separate scoped authorization design.
 
 ## Consequences
@@ -134,4 +139,4 @@ The exact-action evaluator now runs after token authentication and before handle
 
 Dual-principal Manifest entries require both query paths to succeed. The evaluator does not infer a principal from the other principal's token, and does not interpret legacy requestedScope/approvedScope metadata. If no principal is required while Framework authorization is REQUIRED, the request is denied. The target Node remains responsible for business-resource authorization.
 
-Remaining work: App request/review/grant administration; dual-principal end-to-end and expiry-boundary PostgreSQL coverage; protected role-management Gate entry and first-administrator runbook; denial auditing; CI verification. App authorization intentionally remains deny-by-default until a platform-approved App grant is present.
+Remaining work: App request/review/grant administration; dual-principal end-to-end and expiry-boundary PostgreSQL coverage; protected role-management Gate entry and first-administrator runbook; correlation IDs and audit retention/export; CI verification. App authorization intentionally remains deny-by-default until a platform-approved App grant is present.
