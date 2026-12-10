@@ -1,0 +1,173 @@
+DO $$
+DECLARE
+    app_type_id UUID;
+    human_type_id UUID;
+    role_type_id UUID;
+    platform_node_id UUID := '00000000-0000-4000-8000-000000000002';
+BEGIN
+    SELECT id INTO app_type_id FROM fw_node_type
+    WHERE namespace='SYS' AND code='APP' AND status='ACTIVE';
+    SELECT id INTO human_type_id FROM fw_node_type
+    WHERE namespace='SYS' AND code='HUMAN_IDENTITY' AND status='ACTIVE';
+    SELECT id INTO role_type_id FROM fw_node_type
+    WHERE namespace='SYS' AND code='AUTH_ROLE' AND status='ACTIVE';
+
+    IF app_type_id IS NULL AND human_type_id IS NULL AND role_type_id IS NULL THEN
+        RETURN;
+    END IF;
+    IF app_type_id IS NULL OR human_type_id IS NULL OR role_type_id IS NULL THEN
+        RAISE EXCEPTION 'V25 aborted: platform authorization NodeTypes are only partially initialized';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM fw_node_relation
+        WHERE source_node_type_id=app_type_id
+          AND relation_type='APP.REQUESTS_ACTION'
+          AND (
+              jsonb_typeof(attributes) IS DISTINCT FROM 'object'
+              OR NULLIF(attributes->>'actionId','') IS NULL
+              OR NULLIF(attributes->>'manifestVersion','') IS NULL
+              OR (attributes ? 'requestedScope'
+                  AND jsonb_typeof(attributes->'requestedScope') IS DISTINCT FROM 'object')
+              OR declared_by_node_id <> source_node_id
+          )
+    ) THEN
+        RAISE EXCEPTION 'V25 aborted: existing App action requests violate the action-only request contract';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM fw_node_relation grant_relation
+        WHERE grant_relation.source_node_type_id=app_type_id
+          AND grant_relation.relation_type='APP.GRANTS_ACTION'
+          AND (
+              grant_relation.declared_by_node_id <> platform_node_id
+              OR jsonb_typeof(grant_relation.attributes) IS DISTINCT FROM 'object'
+              OR NULLIF(grant_relation.attributes->>'actionId','') IS NULL
+              OR (grant_relation.attributes ? 'approvedScope'
+                  AND jsonb_typeof(grant_relation.attributes->'approvedScope') IS DISTINCT FROM 'object')
+              OR NULLIF(grant_relation.attributes->>'requestRelationId','') IS NULL
+              OR NOT EXISTS (
+                  SELECT 1 FROM fw_node_relation request_relation
+                  WHERE request_relation.id::text = grant_relation.attributes->>'requestRelationId'
+                    AND request_relation.source_node_id = grant_relation.source_node_id
+                    AND request_relation.target_node_id = grant_relation.target_node_id
+                    AND request_relation.relation_type = 'APP.REQUESTS_ACTION'
+                    AND request_relation.attributes->>'actionId' = grant_relation.attributes->>'actionId'
+              )
+          )
+    ) THEN
+        RAISE EXCEPTION 'V25 aborted: existing App grants do not match a valid platform-approved action request';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1 FROM fw_node_relation
+        WHERE source_node_type_id=role_type_id
+          AND relation_type='AUTH.GRANTS_ACTION'
+          AND (
+              declared_by_node_id <> platform_node_id
+              OR jsonb_typeof(attributes) IS DISTINCT FROM 'object'
+              OR NULLIF(attributes->>'actionId','') IS NULL
+              OR (attributes ? 'approvedScope'
+                  AND jsonb_typeof(attributes->'approvedScope') IS DISTINCT FROM 'object')
+              OR (attributes ? 'requestRelationId'
+                  AND jsonb_typeof(attributes->'requestRelationId') IS DISTINCT FROM 'string')
+          )
+    ) THEN
+        RAISE EXCEPTION 'V25 aborted: existing HUMAN role grants violate the exact-action grant contract';
+    END IF;
+END $$;
+
+UPDATE fw_node_type
+SET relation_rules = '{
+  "schemaVersion": 2,
+  "outgoing": [
+    {
+      "type": "SYS.APP_SERVICE_IDENTITY",
+      "targetTypes": ["SYS/SERVICE_IDENTITY"],
+      "cardinality": "ONE_TO_ONE",
+      "uniqueness": "GLOBAL",
+      "allowSelf": false,
+      "acyclic": false,
+      "declarerPolicy": "PLATFORM_ONLY"
+    },
+    {
+      "type": "APP.REQUESTS_ACTION",
+      "targetTypes": [],
+      "cardinality": "MANY_TO_MANY",
+      "uniqueness": "GLOBAL",
+      "allowSelf": false,
+      "acyclic": false,
+      "declarerPolicy": "SOURCE_OWNER",
+      "attributesSchema": {
+        "type": "object",
+        "properties": {
+          "actionId": {"type": "string", "minLength": 1},
+          "requestedScope": {
+            "type": "object",
+            "description": "Legacy request metadata only; Auth does not evaluate this field."
+          },
+          "manifestVersion": {"type": "string", "minLength": 1}
+        },
+        "required": ["actionId", "manifestVersion"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "type": "APP.GRANTS_ACTION",
+      "targetTypes": [],
+      "cardinality": "MANY_TO_MANY",
+      "uniqueness": "GLOBAL",
+      "allowSelf": false,
+      "acyclic": false,
+      "declarerPolicy": "PLATFORM_ONLY",
+      "attributesSchema": {
+        "type": "object",
+        "properties": {
+          "actionId": {"type": "string", "minLength": 1},
+          "approvedScope": {
+            "type": "object",
+            "description": "Legacy metadata only; Auth does not evaluate this field."
+          },
+          "requestRelationId": {"type": "string", "minLength": 1}
+        },
+        "required": ["actionId", "requestRelationId"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}'::jsonb,
+revision = revision + 1,
+updated_at = CURRENT_TIMESTAMP
+WHERE id = '00000000-0000-4000-8000-000000000003';
+
+UPDATE fw_node_type
+SET relation_rules = '{
+  "schemaVersion": 2,
+  "outgoing": [
+    {
+      "type": "AUTH.GRANTS_ACTION",
+      "targetTypes": [],
+      "cardinality": "MANY_TO_MANY",
+      "uniqueness": "GLOBAL",
+      "allowSelf": false,
+      "acyclic": false,
+      "declarerPolicy": "PLATFORM_ONLY",
+      "attributesSchema": {
+        "type": "object",
+        "properties": {
+          "actionId": {"type": "string", "minLength": 1},
+          "approvedScope": {
+            "type": "object",
+            "description": "Legacy metadata only; Auth does not evaluate this field."
+          },
+          "requestRelationId": {"type": "string", "minLength": 1}
+        },
+        "required": ["actionId"],
+        "additionalProperties": false
+      }
+    }
+  ]
+}'::jsonb,
+revision = revision + 1,
+updated_at = CURRENT_TIMESTAMP
+WHERE id = '00000000-0000-4000-8000-000000000007';
