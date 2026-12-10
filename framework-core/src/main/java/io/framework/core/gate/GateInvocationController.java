@@ -18,10 +18,12 @@ public class GateInvocationController {
     @PostMapping(value = "/invoke", consumes = MediaType.APPLICATION_JSON_VALUE,
         produces = MediaType.APPLICATION_JSON_VALUE)
     public JsonNode invoke(
-        @RequestHeader(value = "Authorization", required = false) String authorization,
+        @RequestHeader(value = "Authorization", required = false) String serviceAuthorization,
+        @RequestHeader(value = "X-Human-Authorization", required = false) String humanAuthorization,
         @Valid @RequestBody InvocationBody body
     ) {
-        return dispatcher.dispatch(new InvocationRequest(body.action(), body.input(), authorization));
+        return dispatcher.dispatch(new InvocationRequest(
+            body.action(), body.input(), serviceAuthorization, humanAuthorization));
     }
 
     public record InvocationBody(@NotBlank String action, JsonNode input) {}
