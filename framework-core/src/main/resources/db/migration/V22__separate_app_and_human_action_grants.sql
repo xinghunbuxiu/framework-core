@@ -42,6 +42,31 @@ BEGIN
 
     IF EXISTS (
         SELECT 1
+        FROM fw_node_relation grant_relation
+        WHERE grant_relation.source_node_type_id=app_type_id
+          AND grant_relation.relation_type='APP.GRANTS_ACTION'
+          AND (
+              grant_relation.declared_by_node_id <> '00000000-0000-4000-8000-000000000002'::uuid
+              OR jsonb_typeof(grant_relation.attributes) IS DISTINCT FROM 'object'
+              OR NULLIF(grant_relation.attributes->>'actionId', '') IS NULL
+              OR jsonb_typeof(grant_relation.attributes->'approvedScope') IS DISTINCT FROM 'object'
+              OR NULLIF(grant_relation.attributes->>'requestRelationId', '') IS NULL
+              OR NOT EXISTS (
+                  SELECT 1
+                  FROM fw_node_relation request_relation
+                  WHERE request_relation.id::text = grant_relation.attributes->>'requestRelationId'
+                    AND request_relation.source_node_id = grant_relation.source_node_id
+                    AND request_relation.target_node_id = grant_relation.target_node_id
+                    AND request_relation.relation_type = 'APP.REQUESTS_ACTION'
+                    AND request_relation.attributes->>'actionId' = grant_relation.attributes->>'actionId'
+              )
+          )
+    ) THEN
+        RAISE EXCEPTION 'V22 aborted: existing App grants lack a matching platform-approved request';
+    END IF;
+
+    IF EXISTS (
+        SELECT 1
         FROM fw_node_relation
         WHERE source_node_type_id=role_type_id
           AND relation_type <> 'AUTH.GRANTS_ACTION'
