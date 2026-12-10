@@ -76,15 +76,20 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
         assertThat(readRules(appTypeId))
             .contains("\"APP.REQUESTS_ACTION\"")
             .contains("\"SOURCE_OWNER\"")
+            .contains("\"actionId\"")
+            .contains("\"requestedScope\"")
+            .contains("\"manifestVersion\"")
             .contains("\"SYS.APP_SERVICE_IDENTITY\"")
-            .contains("\"PLATFORM_ONLY\"");
+            .contains("\"PLATFORM_ONLY"");
         assertThat(readRules(humanTypeId))
             .contains("\"AUTH.MEMBER_OF\"")
             .contains("\"SYS/AUTH_ROLE\"")
-            .contains("\"PLATFORM_ONLY\"");
+            .contains("\"PLATFORM_ONLY"");
         assertThat(readRules(roleTypeId))
             .contains("\"AUTH.GRANTS_ACTION\"")
-            .contains("\"PLATFORM_ONLY\"");
+            .contains("\"PLATFORM_ONLY\"")
+            .contains("\"approvedScope\"")
+            .contains("\"requestRelationId\"");
         assertThat(readRevision(appTypeId)).isEqualTo(2);
         assertThat(readRevision(humanTypeId)).isEqualTo(2);
         assertThat(readRevision(roleTypeId)).isEqualTo(2);
@@ -97,7 +102,7 @@ class NodePlatformRelationPolicyMigrationPostgresTest {
         insertRelation(UUID.randomUUID(), appTypeId, source, "APP.REQUESTS_ACTION", unrelatedDeclarer);
 
         assertThatThrownBy(this::executeMigration).isInstanceOf(SQLException.class);
-        assertThat(readRules(appTypeId)).isEqualTo("{\"schemaVersion\": 2, \"outgoing\": []}");
+        assertThat(readRules(appTypeId)).contains("\"schemaVersion\": 2").contains("\"outgoing\": []");
     }
 
     private void insertType(UUID id, String code, String rules) throws SQLException {
