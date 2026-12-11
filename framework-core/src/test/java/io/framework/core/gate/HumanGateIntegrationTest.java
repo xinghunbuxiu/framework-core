@@ -910,7 +910,7 @@ class HumanGateIntegrationTest {
         insertAuthorizationRelation(admin.humanIdentityNodeId(), PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID,
             "AUTH.MEMBER_OF", PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, "{}");
         for (String action : List.of("auth.app-action-request.review", "auth.app-action-grant.revoke",
-            "auth.app-action-request.get-review")) {
+            "auth.app-action-request.get-review", "auth.app.suspend", "auth.app.resume")) {
             insertAuthorizationRelation(PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
                 PlatformBootstrap.AUTH_ROLE_TYPE_ID, "AUTH.GRANTS_ACTION", PlatformBootstrap.AUTH_NODE_ID,
                 mapper.writeValueAsString(mapper.createObjectNode().put("actionId", action)), action);
@@ -1003,6 +1003,61 @@ class HumanGateIntegrationTest {
                         """))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
             assertThat(invocation.path("result").asText()).isEqualTo("executed");
+
+            JsonNode suspended = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsString(Map.of(
+                        "action", "auth.app.suspend",
+                        "input", Map.of("appNodeId", app.toString(),
+                            "reason", "Suspension lifecycle integration test")))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            UUID suspensionRelationId = UUID.fromString(suspended.path("suspensionRelationId").asText());
+            Long suspensionRevision = suspended.path("revision").asLong();
+            assertThat(suspended.path("status").asText()).isEqualTo("ACTIVE");
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_node_relation_audit_event
+                WHERE relation_id=? AND actor_kind='HUMAN' AND actor_node_id=?
+                  AND operation='CREATE' AND decision='ALLOW'
+                """, Integer.class, suspensionRelationId, admin.humanIdentityNodeId())).isEqualTo(1);
+
+            mockMvc.perform(post("/gate/invoke")
+                    .header("Authorization", "Bearer " + serviceToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.human.profile","input":{}}
+                        """))
+                .andExpect(status().isForbidden());
+            assertThat(jdbc.queryForObject("""
+                SELECT status FROM fw_auth_client_credential WHERE client_id=?
+                """, String.class, credential.clientId())).isEqualTo("ACTIVE");
+            assertThat(jdbc.queryForObject("""
+                SELECT status FROM fw_node_relation WHERE id=?
+                """, String.class, grantRelationId)).isEqualTo("ACTIVE");
+
+            JsonNode resumed = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsString(Map.of(
+                        "action", "auth.app.resume",
+                        "input", Map.of("suspensionRelationId", suspensionRelationId.toString(),
+                            "expectedRevision", suspensionRevision)))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            assertThat(resumed.path("status").asText()).isEqualTo("REVOKED");
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_node_relation_audit_event
+                WHERE relation_id=? AND actor_kind='HUMAN' AND actor_node_id=?
+                  AND operation='REVOKE' AND decision='ALLOW'
+                """, Integer.class, suspensionRelationId, admin.humanIdentityNodeId())).isEqualTo(1);
+
+            JsonNode resumedInvocation = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                    .header("Authorization", "Bearer " + serviceToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.human.profile","input":{}}
+                        """))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            assertThat(resumedInvocation.path("result").asText()).isEqualTo("executed");
 
             Long grantRevision = jdbc.queryForObject(
                 "SELECT revision FROM fw_node_relation WHERE id=?", Long.class, grantRelationId);

@@ -85,9 +85,16 @@ public class PlatformBootstrap implements ApplicationRunner {
                  "approvedScope":{"type":"object","description":"Legacy metadata only; Auth does not evaluate this field."},
                  "requestRelationId":{"type":"string","minLength":1}},
                  "required":["actionId","requestRelationId"],
-                 "additionalProperties":false}}
+                 "additionalProperties":false}},
+              {"type":"APP.SUSPENDED","targetTypes":["SYS/PLATFORM"],
+               "cardinality":"ONE_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,
+               "acyclic":false,"declarerPolicy":"PLATFORM_ONLY",
+               "attributesSchema":{"type":"object","properties":{
+                 "reason":{"type":"string","minLength":1,"maxLength":1000}},
+                 "required":["reason"],"additionalProperties":false}}
             ]}
             """, "Framework-managed application identity type");
+        assertAppSuspensionRelationRule();
 
         insertSystemType(APP_INSTANCE_TYPE_ID, "APP_INSTANCE", "Application Instance", """
             {"schemaVersion":2,"outgoing":[
@@ -199,6 +206,30 @@ public class PlatformBootstrap implements ApplicationRunner {
         org.jooq.Record row = dsl.fetchOne(sql, bindings);
         if (row == null) throw new IllegalStateException("Bootstrap count query returned no row");
         return row.get(0, Integer.class);
+    }
+
+    private void assertAppSuspensionRelationRule() {
+        int count = queryCount("""
+            SELECT count(*) FROM fw_node_type
+            WHERE id=? AND namespace='SYS' AND code='APP'
+              AND relation_rules->'outgoing' @> '[{
+                "type":"APP.SUSPENDED",
+                "targetTypes":["SYS/PLATFORM"],
+                "cardinality":"ONE_TO_ONE",
+                "uniqueness":"PER_SOURCE",
+                "allowSelf":false,
+                "acyclic":false,
+                "declarerPolicy":"PLATFORM_ONLY",
+                "attributesSchema":{
+                  "type":"object",
+                  "properties":{"reason":{"type":"string","minLength":1,"maxLength":1000}},
+                  "required":["reason"],
+                  "additionalProperties":false
+                }
+              }]'::jsonb
+            """, APP_TYPE_ID);
+        if (count != 1)
+            throw new IllegalStateException("APP NodeType must declare the reserved APP.SUSPENDED relation rule");
     }
 
     private void insertSystemType(UUID id, String code, String name, String relationRules, String description) {

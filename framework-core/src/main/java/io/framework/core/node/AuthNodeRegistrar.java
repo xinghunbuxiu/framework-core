@@ -23,6 +23,8 @@ public class AuthNodeRegistrar {
     private static final String REVIEW = "auth.app-action-request.review";
     private static final String REVOKE = "auth.app-action-grant.revoke";
     private static final String GET_REVIEW = "auth.app-action-request.get-review";
+    private static final String APP_SUSPEND = "auth.app.suspend";
+    private static final String APP_RESUME = "auth.app.resume";
     private static final String AUDIT_READ_HUMAN = "auth.audit.read-human";
     private static final String AUDIT_READ_APP = "auth.audit.read-app";
     private static final String ROLE_CREATE = "auth.role.create";
@@ -37,18 +39,20 @@ public class AuthNodeRegistrar {
     private final NodeAvailability availability;
     private final NodeRelationService relations;
     private final AppAuthorizationService authorization;
+    private final AppLifecycleService appLifecycle;
     private final AuthRoleService roles;
     private final AuthorizationDecisionAuditService audit;
     private final ObjectMapper mapper;
 
     public AuthNodeRegistrar(GateRegistry gate, NodeAvailability availability,
                              NodeRelationService relations, AppAuthorizationService authorization,
-                             AuthRoleService roles, AuthorizationDecisionAuditService audit,
-                             ObjectMapper mapper) {
+                             AppLifecycleService appLifecycle, AuthRoleService roles,
+                             AuthorizationDecisionAuditService audit, ObjectMapper mapper) {
         this.gate = gate;
         this.availability = availability;
         this.relations = relations;
         this.authorization = authorization;
+        this.appLifecycle = appLifecycle;
         this.roles = roles;
         this.audit = audit;
         this.mapper = mapper;
@@ -90,6 +94,22 @@ public class AuthNodeRegistrar {
                 {"type":"object","additionalProperties":false,
                  "required":["requestRelationId"],
                  "properties":{"requestRelationId":{"type":"string","format":"uuid"}}}
+                """),
+            entry(APP_SUSPEND, NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
+                NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["appNodeId","reason"],
+                 "properties":{"appNodeId":{"type":"string","format":"uuid"},
+                               "reason":{"type":"string","minLength":1,"maxLength":1000}}}
+                """),
+            entry(APP_RESUME, NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
+                NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["suspensionRelationId","expectedRevision"],
+                 "properties":{"suspensionRelationId":{"type":"string","format":"uuid"},
+                               "expectedRevision":{"type":"integer","minimum":1}}}
                 """),
             entry(AUDIT_READ_HUMAN, NodeManifest.Requirement.NOT_REQUIRED,
                 NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED, auditReadInputSchema()),
@@ -163,6 +183,10 @@ public class AuthNodeRegistrar {
                 requiredUuid(input, "grantRelationId"), requiredLong(input, "expectedRevision"), context))),
             Map.entry(GET_REVIEW, (NodeHandler) (input, context) -> mapper.valueToTree(authorization.findReview(
                 requiredUuid(input, "requestRelationId"), context))),
+            Map.entry(APP_SUSPEND, (NodeHandler) (input, context) -> mapper.valueToTree(appLifecycle.suspend(
+                requiredUuid(input, "appNodeId"), requiredText(input, "reason"), context))),
+            Map.entry(APP_RESUME, (NodeHandler) (input, context) -> mapper.valueToTree(appLifecycle.resume(
+                requiredUuid(input, "suspensionRelationId"), requiredLong(input, "expectedRevision"), context))),
             Map.entry(AUDIT_READ_HUMAN, (NodeHandler) (input, context) -> mapper.valueToTree(
                 audit.readHuman(auditFilter(input), requiredInt(input, "page"), requiredInt(input, "size"), context))),
             Map.entry(AUDIT_READ_APP, (NodeHandler) (input, context) -> mapper.valueToTree(
@@ -197,7 +221,8 @@ public class AuthNodeRegistrar {
     }
 
     static List<String> administrativeActionIds() {
-        return List.of(REVIEW, REVOKE, GET_REVIEW, ROLE_CREATE, ROLE_ASSIGN, ROLE_GRANT,
+        return List.of(REVIEW, REVOKE, GET_REVIEW, APP_SUSPEND, APP_RESUME,
+            ROLE_CREATE, ROLE_ASSIGN, ROLE_GRANT,
             ROLE_MEMBERSHIP_REVOKE, ROLE_ACTION_REVOKE, ROLE_MEMBERSHIP_GET, ROLE_ACTION_GET);
     }
 

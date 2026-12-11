@@ -1,5 +1,6 @@
 package io.framework.core.auth;
 
+import io.framework.core.node.PlatformBootstrap;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.springframework.http.HttpStatus;
@@ -113,6 +114,20 @@ public class AppPrincipalGuard {
             || !"SYS".equals(app.get("namespace", String.class))
             || !"APP".equals(app.get("code", String.class))) {
             throw denied("APP identity or its Owner/Parent is not active");
+        }
+        if (!dsl.fetch("""
+            SELECT 1
+            FROM fw_node_relation
+            WHERE source_node_id=? AND source_node_type_id=?
+              AND relation_type='APP.SUSPENDED'
+              AND target_node_id=? AND declared_by_node_id=?
+              AND status='ACTIVE'
+              AND valid_from<=CURRENT_TIMESTAMP
+              AND (valid_until IS NULL OR valid_until>CURRENT_TIMESTAMP)
+            FOR SHARE
+            """, appId, PlatformBootstrap.APP_TYPE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "App is suspended");
         }
 
         return new PrincipalSnapshot(appId, instanceId, identityId,

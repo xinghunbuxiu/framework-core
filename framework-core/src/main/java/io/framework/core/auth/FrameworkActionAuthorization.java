@@ -140,11 +140,25 @@ public class FrameworkActionAuthorization {
                   ON target.id=grant_relation.target_node_id
                  AND target.status='ACTIVE'
                 WHERE app.id=? AND app.type_id=? AND app.status='ACTIVE'
+                  AND NOT EXISTS (
+                    SELECT 1
+                    FROM fw_node_relation suspension
+                    WHERE suspension.source_node_id=app.id
+                      AND suspension.source_node_type_id=?
+                      AND suspension.relation_type='APP.SUSPENDED'
+                      AND suspension.target_node_id=?
+                      AND suspension.declared_by_node_id=?
+                      AND suspension.status='ACTIVE'
+                      AND suspension.valid_from<=?::timestamptz
+                      AND (suspension.valid_until IS NULL OR suspension.valid_until>?::timestamptz)
+                  )
             ) AS allowed
             """,
             PlatformBootstrap.APP_TYPE_ID, targetNodeId, PlatformBootstrap.PLATFORM_NODE_ID,
             action, now, now, PlatformBootstrap.APP_TYPE_ID, now, now,
-            appNodeId, PlatformBootstrap.APP_TYPE_ID);
+            appNodeId, PlatformBootstrap.APP_TYPE_ID,
+            PlatformBootstrap.APP_TYPE_ID, PlatformBootstrap.PLATFORM_NODE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID, now, now);
         return Boolean.TRUE.equals(row.get("allowed", Boolean.class));
     }
 

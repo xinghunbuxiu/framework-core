@@ -629,6 +629,47 @@ public class NodeRelationService {
     }
 
     @Transactional
+    NodeRelationDtos.RelationView createPlatformAuthorized(NodeRelationDtos.CreateRequest request,
+                                                            AuthenticatedContext context) {
+        RelationActorResolver.RelationActor actor = actorResolver.resolve(context);
+        if (!"HUMAN".equals(actor.kind()))
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                "A HUMAN principal is required for platform-authorized relation creation");
+        return createInternal(request, false, actor, true);
+    }
+
+    @Transactional
+    NodeRelationDtos.RelationView revokePlatformAuthorized(UUID id, long expectedRevision,
+                                                            String requiredRelationType,
+                                                            UUID requiredSourceTypeId,
+                                                            UUID requiredTargetNodeId,
+                                                            AuthenticatedContext context) {
+        RelationActorResolver.RelationActor actor = actorResolver.resolve(context);
+        if (!"HUMAN".equals(actor.kind()))
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                "A HUMAN principal is required for platform-authorized relation revocation");
+        OffsetDateTime now = now();
+        expireIfDueAndAudit(id, now);
+        var current = relations.findForUpdate(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
+        var source = nodes.findForShare(current.sourceNodeId()).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation source Node not found"));
+        if (!requiredRelationType.equals(current.relationType())
+            || !requiredSourceTypeId.equals(source.typeId())
+            || !requiredTargetNodeId.equals(current.targetNodeId())
+            || !PlatformBootstrap.PLATFORM_NODE_ID.equals(current.declaredByNodeId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Platform relation not found");
+        }
+        if (!"ACTIVE".equals(current.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only active platform relations can be revoked");
+        if (relations.transition(id, "ACTIVE", "REVOKED", expectedRevision, now) == 0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
+        appendActorAudit(id, actor, "REVOKE", now);
+        return relations.find(id).orElseThrow(() ->
+            new IllegalStateException("Revoked NodeRelation disappeared"));
+    }
+
+    @Transactional
     public NodeRelationDtos.PageView list(UUID sourceId, UUID targetId, String relationType,
                                           String status, int page, int size) {
         if (page < 0 || size < 1 || size > 200)
@@ -815,6 +856,24 @@ public class NodeRelationService {
         var before = relations.find(relationId);
         if (relations.expireIfDue(relationId, now) > 0 && before.isPresent())
             appendFrameworkAudit(relationId, before.get().declaredByNodeId(), "EXPIRE", now);
+    }
+
+    private void appendActorAudit(UUID relationId, RelationActorResolver.RelationActor actor,
+                                  String operation, OffsetDateTime now) {
+        ObjectNode context = objectMapper.createObjectNode()
+            .put("origin", "platform-authorized")
+            .put("operation", operation)
+            .put("authorizationBasis", "PLATFORM_ADMINISTRATOR");
+        if (actor.clientId() != null) context.put("clientId", actor.clientId());
+        if (actor.instanceNodeId() != null) context.put("instanceNodeId", actor.instanceNodeId().toString());
+        try {
+            audit.append(new NodeRelationAuditRepository.Event(
+                UUID.randomUUID(), relationId, actor.kind(), actor.actorNodeId(),
+                actor.declarerNodeId(), operation, "ALLOW",
+                objectMapper.writeValueAsString(context), now));
+        } catch (Exception exception) {
+            throw new IllegalStateException("Cannot record platform relation mutation audit event", exception);
+        }
     }
 
     private void appendFrameworkAudit(UUID relationId, UUID declaredByNodeId,
