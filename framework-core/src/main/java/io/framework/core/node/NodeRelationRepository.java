@@ -26,9 +26,9 @@ public class NodeRelationRepository {
     public List<ExpiredRelation> expireDue(OffsetDateTime now) {
         return dsl.fetch("""
             UPDATE fw_node_relation
-            SET status='EXPIRED',revision=revision+1,updated_at=?
+            SET status='EXPIRED',revision=revision+1,updated_at=?::timestamptz
             WHERE status IN ('ACTIVE','SUSPENDED')
-              AND valid_until IS NOT NULL AND valid_until <= ?
+              AND valid_until IS NOT NULL AND valid_until <= ?::timestamptz
             RETURNING id,declared_by_node_id
             """, now, now).map(row -> new ExpiredRelation(
                 row.get("id", UUID.class), row.get("declared_by_node_id", UUID.class)));
@@ -37,9 +37,9 @@ public class NodeRelationRepository {
     public int expireIfDue(UUID relationId, OffsetDateTime now) {
         return dsl.execute("""
             UPDATE fw_node_relation
-            SET status='EXPIRED',revision=revision+1,updated_at=?
+            SET status='EXPIRED',revision=revision+1,updated_at=?::timestamptz
             WHERE id=? AND status IN ('ACTIVE','SUSPENDED')
-              AND valid_until IS NOT NULL AND valid_until <= ?
+              AND valid_until IS NOT NULL AND valid_until <= ?::timestamptz
             """, now, relationId, now);
     }
 
@@ -98,7 +98,7 @@ public class NodeRelationRepository {
             LEFT JOIN fw_node target_node ON target_node.id=r.target_node_id
             LEFT JOIN fw_node_type target_type ON target_type.id=target_node.type_id
             WHERE r.source_node_type_id=? AND r.status IN ('ACTIVE','SUSPENDED')
-              AND (r.valid_until IS NULL OR r.valid_until > ?)
+              AND (r.valid_until IS NULL OR r.valid_until > ?::timestamptz)
             ORDER BY r.relation_type,r.id
             """, sourceNodeTypeId, now).map(row -> new ExistingRelation(
                 row.get("id", UUID.class),
@@ -134,7 +134,7 @@ public class NodeRelationRepository {
             SELECT 1 FROM fw_node_relation
             WHERE source_node_type_id=? AND relation_type=?
               AND status IN ('ACTIVE','SUSPENDED')
-              AND (valid_until IS NULL OR valid_until > ?)
+              AND (valid_until IS NULL OR valid_until > ?::timestamptz)
             GROUP BY """ + groupColumn + """
             HAVING COUNT(*) > 1
             LIMIT 1
@@ -163,10 +163,10 @@ public class NodeRelationRepository {
                           AND jsonb_typeof(r.attributes->'actionId') = 'string'
                     THEN jsonb_build_object('actionId', r.attributes->>'actionId')
                     ELSE '{}'::jsonb END,
-                revision=revision+1,updated_at=?
+                revision=revision+1,updated_at=?::timestamptz
             WHERE r.source_node_type_id=? AND r.relation_type=?
               AND r.status IN ('ACTIVE','SUSPENDED')
-              AND (r.valid_until IS NULL OR r.valid_until > ?)
+              AND (r.valid_until IS NULL OR r.valid_until > ?::timestamptz)
             """, mode, mode, mode, now, sourceNodeTypeId, relationType, now);
     }
 
@@ -188,7 +188,7 @@ public class NodeRelationRepository {
             SELECT 1 FROM fw_node_relation
             WHERE source_node_type_id=? AND relation_type=?
               AND status IN ('ACTIVE','SUSPENDED')
-              AND (valid_until IS NULL OR valid_until > ?)
+              AND (valid_until IS NULL OR valid_until > ?::timestamptz)
             GROUP BY """ + groupColumns + """
             HAVING COUNT(*) > 1
             LIMIT 1
@@ -203,7 +203,7 @@ public class NodeRelationRepository {
                 FROM fw_node_relation
                 WHERE source_node_type_id=? AND relation_type=?
                   AND status IN ('ACTIVE','SUSPENDED')
-                  AND (valid_until IS NULL OR valid_until > ?)
+                  AND (valid_until IS NULL OR valid_until > ?::timestamptz)
             ),
             reach(start_id,node_id) AS (
                 SELECT source_id,target_id FROM edges
@@ -231,7 +231,7 @@ public class NodeRelationRepository {
         return !dsl.fetch("""
             SELECT id FROM fw_node_relation
             WHERE uniqueness_key=?::jsonb AND status IN ('ACTIVE','SUSPENDED')
-              AND (valid_until IS NULL OR valid_until > ?)
+              AND (valid_until IS NULL OR valid_until > ?::timestamptz)
               AND (?::uuid IS NULL OR id<>?)
             """, key, now, excludingId, excludingId).isEmpty();
     }
@@ -251,7 +251,7 @@ public class NodeRelationRepository {
         String sql = """
             SELECT id FROM fw_node_relation
             WHERE source_node_type_id=? AND relation_type=? AND status IN ('ACTIVE','SUSPENDED')
-              AND (valid_until IS NULL OR valid_until > ?)
+              AND (valid_until IS NULL OR valid_until > ?::timestamptz)
               AND """ + endpointConstraint + """
               AND (?::uuid IS NULL OR id<>?)
             """;
@@ -272,8 +272,8 @@ public class NodeRelationRepository {
                 FROM fw_node_relation r
                 JOIN reachable p ON r.source_node_id=p.node_id
                 WHERE r.source_node_type_id=? AND r.relation_type=? AND r.status='ACTIVE'
-                  AND r.valid_from <= ?
-                  AND (r.valid_until IS NULL OR r.valid_until > ?)
+                  AND r.valid_from <= ?::timestamptz
+                  AND (r.valid_until IS NULL OR r.valid_until > ?::timestamptz)
             )
             SELECT node_id FROM reachable WHERE node_id=?
             """, targetId, sourceNodeTypeId, relationType, now, now, sourceId).isEmpty();
@@ -282,14 +282,14 @@ public class NodeRelationRepository {
     public int updateValidity(UUID id, OffsetDateTime validUntil, long expectedRevision, OffsetDateTime now) {
         return dsl.execute("""
             UPDATE fw_node_relation
-            SET valid_until=?::timestamptz,revision=revision+1,updated_at=?
+            SET valid_until=?::timestamptz,revision=revision+1,updated_at=?::timestamptz
             WHERE id=? AND revision=? AND status IN ('ACTIVE','SUSPENDED')
             """, validUntil, now, id, expectedRevision);
     }
 
     public int transition(UUID id, String fromStatus, String toStatus, long expectedRevision, OffsetDateTime now) {
         return dsl.execute("""
-            UPDATE fw_node_relation SET status=?,revision=revision+1,updated_at=?
+            UPDATE fw_node_relation SET status=?,revision=revision+1,updated_at=?::timestamptz
             WHERE id=? AND status=? AND revision=?
             """, toStatus, now, id, fromStatus, expectedRevision);
     }
