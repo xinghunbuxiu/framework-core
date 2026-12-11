@@ -81,6 +81,23 @@ public class NodeRelationRepository {
             """, id).stream().findFirst().map(this::map);
     }
 
+    public boolean hasEffectiveActionGrant(UUID roleNodeId, UUID targetNodeId,
+                                            String actionId, OffsetDateTime now) {
+        Boolean exists = dsl.fetchValue("""
+            SELECT EXISTS (
+                SELECT 1 FROM fw_node_relation
+                WHERE source_node_id=? AND relation_type='AUTH.GRANTS_ACTION'
+                  AND target_node_id=? AND declared_by_node_id=?
+                  AND attributes->>'actionId'=?
+                  AND status='ACTIVE'
+                  AND valid_from<=?::timestamptz
+                  AND (valid_until IS NULL OR valid_until>?::timestamptz)
+            )
+            """, Boolean.class, roleNodeId, targetNodeId, PlatformBootstrap.PLATFORM_NODE_ID,
+            actionId, now, now);
+        return Boolean.TRUE.equals(exists);
+    }
+
     public Optional<NodeRelationDtos.RelationView> findForUpdate(UUID id) {
         return dsl.fetch("""
             SELECT id,source_node_id,relation_type,target_node_id,declared_by_node_id,status,

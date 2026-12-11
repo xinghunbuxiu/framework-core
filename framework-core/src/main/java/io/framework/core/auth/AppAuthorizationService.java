@@ -6,6 +6,8 @@ import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.gate.GateRegistry;
 import io.framework.core.node.AppAuthorizationRelationStore;
 import io.framework.core.node.NodeRelationDtos;
+import io.framework.core.node.NodeRelationService;
+import io.framework.core.node.RelationActorResolver;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,17 +27,50 @@ public class AppAuthorizationService {
     private final AppAuthorizationRelationStore relations;
     private final AppAuthorizationReviewRepository reviews;
     private final GateRegistry gate;
+    private final NodeRelationService nodeRelations;
+    private final RelationActorResolver actorResolver;
     private final Clock clock;
 
     public AppAuthorizationService(PlatformAdministratorGuard administratorGuard,
                                    AppAuthorizationRelationStore relations,
                                    AppAuthorizationReviewRepository reviews,
-                                   GateRegistry gate, Clock clock) {
+                                   GateRegistry gate, NodeRelationService nodeRelations,
+                                   RelationActorResolver actorResolver, Clock clock) {
         this.administratorGuard = administratorGuard;
         this.relations = relations;
         this.reviews = reviews;
         this.gate = gate;
+        this.nodeRelations = nodeRelations;
+        this.actorResolver = actorResolver;
         this.clock = clock;
+    }
+
+    @Transactional
+    public NodeRelationDtos.RelationView submitRequest(String actionId, String manifestVersion,
+                                                        AuthenticatedContext appContext) {
+        RelationActorResolver.RelationActor actor = actorResolver.resolve(appContext);
+        if (!"SERVICE".equals(actor.kind()) || actor.declarerNodeId() == null)
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                "App action requests require one authenticated SERVICE principal");
+        if (actionId == null || actionId.isBlank() || !gate.supportsManifestVersion(manifestVersion))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "A registered action ID and supported Manifest version are required");
+        GateRegistry.RegisteredEntry entry = gate.find(actionId);
+        if (entry == null)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "Requested action is not registered in Gate");
+        NodeManifest.Entry declaration = entry.declaration();
+        if (declaration.exposure() != NodeManifest.Exposure.EXTERNAL
+            || declaration.clientAuthentication() != NodeManifest.Requirement.REQUIRED
+            || declaration.authorization() != NodeManifest.Requirement.REQUIRED)
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "App requests are limited to external actions requiring SERVICE authentication and Framework authorization");
+        var attributes = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()
+            .put("actionId", actionId)
+            .put("manifestVersion", manifestVersion);
+        return nodeRelations.create(new NodeRelationDtos.CreateRequest(
+            actor.declarerNodeId(), "APP.REQUESTS_ACTION", entry.nodeId(),
+            actor.declarerNodeId(), null, null, attributes), appContext);
     }
 
     @Transactional

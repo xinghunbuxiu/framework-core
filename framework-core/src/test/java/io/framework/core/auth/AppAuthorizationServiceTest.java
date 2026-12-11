@@ -7,6 +7,8 @@ import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.gate.GateRegistry;
 import io.framework.core.node.AppAuthorizationRelationStore;
 import io.framework.core.node.NodeRelationDtos;
+import io.framework.core.node.NodeRelationService;
+import io.framework.core.node.RelationActorResolver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -31,6 +33,8 @@ class AppAuthorizationServiceTest {
     @Mock AppAuthorizationRelationStore relations;
     @Mock AppAuthorizationReviewRepository reviews;
     @Mock GateRegistry gate;
+    @Mock NodeRelationService nodeRelations;
+    @Mock RelationActorResolver actorResolver;
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final UUID reviewerId = UUID.randomUUID();
@@ -41,7 +45,7 @@ class AppAuthorizationServiceTest {
 
     private AppAuthorizationService service() {
         return new AppAuthorizationService(administratorGuard, relations, reviews, gate,
-            Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC));
+            nodeRelations, actorResolver, Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC));
     }
 
     private AuthenticatedContext actor() {

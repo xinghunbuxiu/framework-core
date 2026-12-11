@@ -20,6 +20,8 @@ public class PlatformBootstrap implements ApplicationRunner {
     public static final UUID AUTH_ROLE_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000007");
     public static final UUID PLATFORM_ADMINISTRATOR_ROLE_ID =
         UUID.fromString("00000000-0000-4000-8000-000000000008");
+    public static final UUID AUTH_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000009");
+    public static final UUID AUTH_NODE_ID = UUID.fromString("00000000-0000-4000-8000-00000000000a");
 
     private final JdbcTemplate jdbc;
     private final NodeRelationService relations;
@@ -103,6 +105,9 @@ public class PlatformBootstrap implements ApplicationRunner {
                "acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}
             ]}
             """, "Framework-managed human identity type");
+        insertSystemType(AUTH_TYPE_ID, "AUTH", "Framework Authorization", """
+            {"schemaVersion":2,"outgoing":[]}
+            """, "Framework-owned authorization administration Node type");
         insertSystemType(AUTH_ROLE_TYPE_ID, "AUTH_ROLE", "Authorization Role", """
             {"schemaVersion":2,"outgoing":[
               {"type":"AUTH.GRANTS_ACTION","targetTypes":[],
@@ -125,6 +130,23 @@ public class PlatformBootstrap implements ApplicationRunner {
             """, PLATFORM_ADMINISTRATOR_ROLE_ID, AUTH_ROLE_TYPE_ID,
             PLATFORM_NODE_ID, PLATFORM_NODE_ID,
             "Reserved platform role for Framework administration");
+
+        jdbc.update("""
+            INSERT INTO fw_node
+              (id,type_id,name,status,owner_node_id,parent_node_id,description)
+            VALUES (?,?,'Framework Authorization','ACTIVE',?,?,?)
+            ON CONFLICT (id) DO NOTHING
+            """, AUTH_NODE_ID, AUTH_TYPE_ID, PLATFORM_NODE_ID, PLATFORM_NODE_ID,
+            "Framework-owned Auth administration entry Node");
+
+        Integer authNodeCount = jdbc.queryForObject("""
+            SELECT count(*) FROM fw_node
+            WHERE id=? AND type_id=? AND name='Framework Authorization'
+              AND status='ACTIVE' AND owner_node_id=? AND parent_node_id=?
+            """, Integer.class, AUTH_NODE_ID, AUTH_TYPE_ID, PLATFORM_NODE_ID, PLATFORM_NODE_ID);
+        if (authNodeCount == null || authNodeCount != 1) {
+            throw new IllegalStateException("Reserved Framework Authorization Node conflicts with existing identity");
+        }
 
         Integer administratorRoleCount = jdbc.queryForObject("""
             SELECT count(*) FROM fw_node

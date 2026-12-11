@@ -71,6 +71,23 @@ public class NodeRelationService {
     }
 
     @Transactional
+    void ensurePlatformAdministratorActionGrant(String actionId) {
+        if (actionId == null || actionId.isBlank())
+            throw new IllegalArgumentException("Auth administration action ID is required");
+        OffsetDateTime now = now();
+        expireDueAndAudit(now);
+        if (relations.hasEffectiveActionGrant(PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
+            PlatformBootstrap.AUTH_NODE_ID, actionId, now)) return;
+        ObjectNode attributes = objectMapper.createObjectNode().put("actionId", actionId);
+        createPlatformManaged(new NodeRelationDtos.CreateRequest(
+            PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
+            "AUTH.GRANTS_ACTION",
+            PlatformBootstrap.AUTH_NODE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID,
+            null, null, attributes));
+    }
+
+    @Transactional
     NodeRelationDtos.RelationView createPlatformManaged(NodeRelationDtos.CreateRequest request) {
         if (!PlatformBootstrap.PLATFORM_NODE_ID.equals(request.declaredByNodeId()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,

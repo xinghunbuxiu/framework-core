@@ -99,6 +99,9 @@ public class NodeService {
         if (PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID.equals(id))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Reserved platform security Nodes cannot be archived");
+        if (PlatformBootstrap.AUTH_NODE_ID.equals(id))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Framework Authorization Node cannot be archived");
         if ("ARCHIVED".equals(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Node is already archived");
         if (repository.hasActiveDependents(id))
@@ -115,6 +118,9 @@ public class NodeService {
         if (PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID.equals(id))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Reserved platform security Node cannot be " + operation);
+        if (PlatformBootstrap.AUTH_NODE_ID.equals(id))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Framework Authorization Node cannot be " + operation);
     }
 
     @Transactional(readOnly = true)
