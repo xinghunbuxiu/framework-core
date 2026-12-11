@@ -76,8 +76,15 @@ public class NodeRelationService {
             throw new IllegalArgumentException("Auth administration action ID is required");
         OffsetDateTime now = now();
         expireDueAndAudit(now);
-        if (relations.hasEffectiveActionGrant(PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
-            PlatformBootstrap.AUTH_NODE_ID, actionId, now)) return;
+        var existingStatus = relations.findLatestActionGrantStatus(
+            PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, PlatformBootstrap.AUTH_NODE_ID, actionId);
+        if (existingStatus.isPresent()) {
+            if ("ACTIVE".equals(existingStatus.get())
+                && relations.hasEffectiveActionGrant(PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
+                    PlatformBootstrap.AUTH_NODE_ID, actionId, now)) return;
+            throw new IllegalStateException("Reserved Platform Administrator Auth grant is not effective: "
+                + actionId + " (" + existingStatus.get() + ")");
+        }
         ObjectNode attributes = objectMapper.createObjectNode().put("actionId", actionId);
         createPlatformManaged(new NodeRelationDtos.CreateRequest(
             PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
@@ -436,6 +443,7 @@ public class NodeRelationService {
             || current.attributes() == null || !current.attributes().path("actionId").isTextual())
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Only platform-managed HUMAN role action grants can use this transition");
+        assertNotReservedPlatformAuthGrant(current, "revoked");
         if (!"ACTIVE".equals(current.status()) && !"SUSPENDED".equals(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Revoked or expired role action grants are immutable");
@@ -497,6 +505,7 @@ public class NodeRelationService {
         expireIfDueAndAudit(id, now);
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
+        assertNotReservedPlatformAuthGrant(current, "updated");
         if (!"ACTIVE".equals(current.status()) && !"SUSPENDED".equals(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Terminal relations cannot be updated");
         validateValidity(current.validFrom(), request.validUntil(), now);
@@ -512,6 +521,7 @@ public class NodeRelationService {
         relations.expireIfDue(id, now);
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
+        assertNotReservedPlatformAuthGrant(current, "suspended");
         if (!"ACTIVE".equals(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only active relations can be suspended");
         if (relations.transition(id, "ACTIVE", "SUSPENDED", expectedRevision, now) == 0)
@@ -529,6 +539,7 @@ public class NodeRelationService {
         relations.expireIfDue(id, now);
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
+        assertNotReservedPlatformAuthGrant(current, "reactivated");
         if (!"SUSPENDED".equals(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only suspended relations can be reactivated");
         NodePair endpoints = activeEndpoints(current.sourceNodeId(), current.targetNodeId());
@@ -844,4 +855,14 @@ public class NodeRelationService {
                                 String uniqueness, String declarerPolicy, boolean allowSelf, boolean acyclic,
                                 JsonNode attributesSchema) {}
     private record NodePair(NodeDtos.NodeView source, NodeDtos.NodeView target) {}
+    private void assertNotReservedPlatformAuthGrant(NodeRelationDtos.RelationView relation,
+                                                    String operation) {
+        if ("AUTH.GRANTS_ACTION".equals(relation.relationType())
+            && PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID.equals(relation.sourceNodeId())
+            && PlatformBootstrap.AUTH_NODE_ID.equals(relation.targetNodeId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Reserved Platform Administrator Auth grants cannot be " + operation);
+        }
+    }
+
 }

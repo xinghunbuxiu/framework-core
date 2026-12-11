@@ -81,6 +81,20 @@ public class NodeRelationRepository {
             """, id).stream().findFirst().map(this::map);
     }
 
+    public Optional<String> findLatestActionGrantStatus(UUID roleNodeId, UUID targetNodeId,
+                                                         String actionId) {
+        org.jooq.Record row = dsl.fetchOne("""
+            SELECT status
+            FROM fw_node_relation
+            WHERE source_node_id=? AND relation_type='AUTH.GRANTS_ACTION'
+              AND target_node_id=? AND declared_by_node_id=?
+              AND attributes->>'actionId'=?
+            ORDER BY created_at DESC,id DESC
+            LIMIT 1
+            """, roleNodeId, targetNodeId, PlatformBootstrap.PLATFORM_NODE_ID, actionId);
+        return row == null ? Optional.empty() : Optional.of(row.get("status", String.class));
+    }
+
     public boolean hasEffectiveActionGrant(UUID roleNodeId, UUID targetNodeId,
                                             String actionId, OffsetDateTime now) {
         org.jooq.Record row = dsl.fetchOne("""

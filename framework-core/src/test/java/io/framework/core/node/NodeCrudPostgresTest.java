@@ -167,6 +167,36 @@ class NodeCrudPostgresTest {
     }
 
     @Test
+    void reservedPlatformAdministratorAuthGrantsCannotBeRevokedOrSilentlyRecreated() {
+        UUID grantId = jdbc.queryForObject("""
+            SELECT id FROM fw_node_relation
+            WHERE source_node_id=? AND target_node_id=? AND relation_type='AUTH.GRANTS_ACTION'
+              AND attributes->>'actionId'='auth.app-action-request.review'
+              AND status='ACTIVE'
+            """, UUID.class, PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
+            PlatformBootstrap.AUTH_NODE_ID);
+        var human = service.create(new NodeDtos.CreateRequest(
+            PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, rootId, rootId, "Grant mutation actor", null));
+        jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", human.id());
+
+        assertThatThrownBy(() -> nodeRelationService.revokeHumanRoleActionGrant(grantId, 1, human.id()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Reserved Platform Administrator Auth grants cannot be revoked");
+
+        jdbc.update("UPDATE fw_node_relation SET status='REVOKED',revision=revision+1 WHERE id=?", grantId);
+        assertThatThrownBy(() ->
+            nodeRelationService.ensurePlatformAdministratorActionGrant("auth.app-action-request.review"))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("is not effective");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM fw_node_relation
+            WHERE source_node_id=? AND target_node_id=? AND relation_type='AUTH.GRANTS_ACTION'
+              AND attributes->>'actionId'='auth.app-action-request.review'
+            """, Integer.class, PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
+            PlatformBootstrap.AUTH_NODE_ID)).isEqualTo(1);
+    }
+
+    @Test
     void frameworkAuthNodeIsReservedFromOrdinaryLifecycleMutation() {
         var authNode = service.get(PlatformBootstrap.AUTH_NODE_ID);
         assertThat(authNode.typeId()).isEqualTo(PlatformBootstrap.AUTH_TYPE_ID);
