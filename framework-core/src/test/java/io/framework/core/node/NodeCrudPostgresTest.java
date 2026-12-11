@@ -4,6 +4,7 @@ import io.framework.core.FrameworkCoreApplication;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.api.node.NodeManifest;
 import io.framework.core.gate.GateRegistry;
+import io.framework.core.auth.FrameworkActionAuthorization;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -54,6 +55,7 @@ class NodeCrudPostgresTest {
 
     @Autowired NodeService service;
     @Autowired io.framework.core.auth.HumanIdentityService humanIdentityService;
+    @Autowired FrameworkActionAuthorization frameworkActionAuthorization;
     @Autowired NodeAttrService nodeAttrService;
     @Autowired NodeRelationService nodeRelationService;
     @Autowired io.framework.core.auth.AuthRoleService authRoleService;
@@ -813,6 +815,95 @@ class NodeCrudPostgresTest {
         var node = service.create(new NodeDtos.CreateRequest(type.id(), rootId, rootId,
             "Has required attribute", null, objectMapper.readTree("{\"label\":\"present\"}")));
         assertThat(nodeAttrService.get(node.id()).attributes().get("label").asText()).isEqualTo("present");
+    }
+
+    @Test
+    void frameworkAuthorizationHonorsExactValidityBoundariesForHumanAndAppGrants() {
+        Instant base = Instant.parse("2026-12-09T12:00:00Z");
+        OffsetDateTime start = OffsetDateTime.ofInstant(base.plusSeconds(5), ZoneId.of("UTC"));
+        OffsetDateTime end = OffsetDateTime.ofInstant(base.plusSeconds(10), ZoneId.of("UTC"));
+        UUID target = createActiveNode(typeId, "Authorization expiry target");
+
+        UUID human = createActiveNode(PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, "Expiry Human");
+        UUID role = createActiveNode(PlatformBootstrap.AUTH_ROLE_TYPE_ID, "Expiry Human Role");
+        nodeRelationService.createPlatformManaged(new NodeRelationDtos.CreateRequest(
+            human, "AUTH.MEMBER_OF", role, rootId, null, null, objectMapper.createObjectNode()));
+        nodeRelationService.createPlatformManaged(new NodeRelationDtos.CreateRequest(
+            role, "AUTH.GRANTS_ACTION", target, rootId, start, end,
+            objectMapper.createObjectNode().put("actionId", "document.read")));
+
+        UUID app = createActiveNode(PlatformBootstrap.APP_TYPE_ID, "Expiry App");
+        UUID serviceIdentity = createActiveNode(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID, "Expiry Service");
+        var appContext = new AuthenticatedContext("expiry-client", serviceIdentity, null,
+            Map.of("appNodeId", app.toString()));
+        var request = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            app, "APP.REQUESTS_ACTION", target, app, null, null,
+            objectMapper.createObjectNode().put("actionId", "document.read").put("manifestVersion", "1")),
+            appContext);
+        nodeRelationService.createAppActionGrant(new NodeRelationDtos.CreateRequest(
+            app, "APP.GRANTS_ACTION", target, rootId, null, null,
+            objectMapper.createObjectNode().put("actionId", "document.read")
+                .put("requestRelationId", request.id().toString())), human);
+
+        var context = new AuthenticatedContext("expiry-client", serviceIdentity, human,
+            Map.of("appNodeId", app.toString()));
+
+        clock.set(base.plusSeconds(4));
+        assertThatThrownBy(() -> frameworkActionAuthorization.authorize(
+            target, "document.read", context, true, true))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("HUMAN_ACTION_GRANT_MISSING");
+
+        clock.set(base.plusSeconds(5));
+        frameworkActionAuthorization.authorize(target, "document.read", context, true, true);
+
+        clock.set(base.plusSeconds(10));
+        assertThatThrownBy(() -> frameworkActionAuthorization.authorize(
+            target, "document.read", context, true, true))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("HUMAN_ACTION_GRANT_MISSING");
+
+        UUID secondHuman = createActiveNode(PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, "App expiry Human");
+        UUID secondRole = createActiveNode(PlatformBootstrap.AUTH_ROLE_TYPE_ID, "App expiry Human Role");
+        nodeRelationService.createPlatformManaged(new NodeRelationDtos.CreateRequest(
+            secondHuman, "AUTH.MEMBER_OF", secondRole, rootId, null, null,
+            objectMapper.createObjectNode()));
+        nodeRelationService.createPlatformManaged(new NodeRelationDtos.CreateRequest(
+            secondRole, "AUTH.GRANTS_ACTION", target, rootId, null, null,
+            objectMapper.createObjectNode().put("actionId", "document.read")));
+
+        UUID secondApp = createActiveNode(PlatformBootstrap.APP_TYPE_ID, "Time Limited App");
+        UUID secondService = createActiveNode(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID,
+            "Time Limited App Service");
+        var secondAppContext = new AuthenticatedContext("time-limited-client", secondService, null,
+            Map.of("appNodeId", secondApp.toString()));
+        var secondRequest = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
+            secondApp, "APP.REQUESTS_ACTION", target, secondApp, null, null,
+            objectMapper.createObjectNode().put("actionId", "document.read").put("manifestVersion", "1")),
+            secondAppContext);
+        nodeRelationService.createAppActionGrant(new NodeRelationDtos.CreateRequest(
+            secondApp, "APP.GRANTS_ACTION", target, rootId,
+            OffsetDateTime.ofInstant(base.plusSeconds(15), ZoneId.of("UTC")),
+            OffsetDateTime.ofInstant(base.plusSeconds(20), ZoneId.of("UTC")),
+            objectMapper.createObjectNode().put("actionId", "document.read")
+                .put("requestRelationId", secondRequest.id().toString())), secondHuman);
+
+        var secondContext = new AuthenticatedContext("time-limited-client", secondService, secondHuman,
+            Map.of("appNodeId", secondApp.toString()));
+        clock.set(base.plusSeconds(14));
+        assertThatThrownBy(() -> frameworkActionAuthorization.authorize(
+            target, "document.read", secondContext, true, true))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("APP_ACTION_GRANT_MISSING");
+
+        clock.set(base.plusSeconds(15));
+        frameworkActionAuthorization.authorize(target, "document.read", secondContext, true, true);
+
+        clock.set(base.plusSeconds(20));
+        assertThatThrownBy(() -> frameworkActionAuthorization.authorize(
+            target, "document.read", secondContext, true, true))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("APP_ACTION_GRANT_MISSING");
     }
 
     @Test
