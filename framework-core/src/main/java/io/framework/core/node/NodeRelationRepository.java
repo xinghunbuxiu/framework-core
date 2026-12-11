@@ -83,7 +83,7 @@ public class NodeRelationRepository {
 
     public boolean hasEffectiveActionGrant(UUID roleNodeId, UUID targetNodeId,
                                             String actionId, OffsetDateTime now) {
-        Boolean exists = dsl.fetchValue("""
+        org.jooq.Record row = dsl.fetchOne("""
             SELECT EXISTS (
                 SELECT 1 FROM fw_node_relation
                 WHERE source_node_id=? AND relation_type='AUTH.GRANTS_ACTION'
@@ -92,10 +92,10 @@ public class NodeRelationRepository {
                   AND status='ACTIVE'
                   AND valid_from<=?::timestamptz
                   AND (valid_until IS NULL OR valid_until>?::timestamptz)
-            )
-            """, Boolean.class, roleNodeId, targetNodeId, PlatformBootstrap.PLATFORM_NODE_ID,
+            ) AS present
+            """, roleNodeId, targetNodeId, PlatformBootstrap.PLATFORM_NODE_ID,
             actionId, now, now);
-        return Boolean.TRUE.equals(exists);
+        return row.get("present", Boolean.class);
     }
 
     public Optional<NodeRelationDtos.RelationView> findForUpdate(UUID id) {
