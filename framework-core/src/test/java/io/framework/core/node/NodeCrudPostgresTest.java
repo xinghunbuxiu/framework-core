@@ -167,11 +167,17 @@ class NodeCrudPostgresTest {
         AuthenticatedContext actorContext = new AuthenticatedContext(null, null, human.id(), Map.of());
         UUID roleId = authRoleService.createRole("Managed role", "created by platform administrator", actorContext);
         assertThat(service.get(roleId).status()).isEqualTo("ACTIVE");
-        assertThatThrownBy(() -> service.archive(
-            PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
-            service.get(PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID).revision()))
+        var reservedRole = service.get(PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID);
+        assertThatThrownBy(() -> service.archive(reservedRole.id(), reservedRole.revision()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
             .hasMessageContaining("Reserved platform security Nodes cannot be archived");
+        assertThatThrownBy(() -> service.update(reservedRole.id(),
+            new NodeDtos.UpdateRequest("Changed administrator", null, reservedRole.revision())))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Reserved platform security Node cannot be updated");
+        assertThatThrownBy(() -> service.delete(reservedRole.id(), reservedRole.revision()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Reserved platform security Node cannot be deleted");
 
         jdbc.update("""
             UPDATE fw_node_relation SET valid_from=?,valid_until=?

@@ -68,6 +68,7 @@ public class NodeService {
 
     @Transactional
     public NodeDtos.NodeView update(UUID id, NodeDtos.UpdateRequest request) {
+        assertNotReservedForMutation(id, "updated");
         if (repository.update(id, request) == 0) {
             if (repository.find(id).isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found");
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Node revision conflict");
@@ -80,6 +81,7 @@ public class NodeService {
         if (repository.find(id).isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found");
         var current = repository.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
+        assertNotReservedForMutation(id, "deleted");
         if ("ARCHIVED".equals(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Archived Nodes cannot be tombstoned");
         if (repository.hasLiveDependents(id)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Node still has live dependents");
@@ -105,6 +107,14 @@ public class NodeService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Node revision conflict or lifecycle state is not archivable");
         events.publishEvent(new NodeArchivedEvent(id));
         return get(id);
+    }
+
+    private void assertNotReservedForMutation(UUID id, String operation) {
+        if (PlatformBootstrap.PLATFORM_NODE_ID.equals(id))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Platform root Node cannot be " + operation);
+        if (PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID.equals(id))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Reserved platform security Node cannot be " + operation);
     }
 
     @Transactional(readOnly = true)
