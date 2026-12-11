@@ -6,11 +6,13 @@ import io.framework.core.node.PlatformBootstrap;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.jooq.DSLContext;
+import org.jooq.exception.IntegrityConstraintViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.Locale;
 import java.util.UUID;
@@ -22,15 +24,15 @@ public class HumanIdentityService {
 
     private final DSLContext dsl;
     private final NodeService nodes;
-    private final JdbcTemplate jdbc;
     private final PasswordHashing passwords;
+    private final Clock clock;
 
     public HumanIdentityService(DSLContext dsl, NodeService nodes,
-                                JdbcTemplate jdbc, PasswordHashing passwords) {
+                                PasswordHashing passwords, Clock clock) {
         this.dsl = dsl;
         this.nodes = nodes;
-        this.jdbc = jdbc;
         this.passwords = passwords;
+        this.clock = clock;
     }
 
     @Transactional
@@ -42,7 +44,7 @@ public class HumanIdentityService {
             PlatformBootstrap.PLATFORM_NODE_ID,
             PlatformBootstrap.PLATFORM_NODE_ID,
             displayName.trim(), "Framework human identity")).id();
-        int activated = jdbc.update("""
+        int activated = dsl.execute("""
             UPDATE fw_node SET status='ACTIVE',revision=revision+1,updated_at=CURRENT_TIMESTAMP
             WHERE id=? AND type_id=? AND status='PENDING'
             """, identityId, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
@@ -55,7 +57,7 @@ public class HumanIdentityService {
                   (id,human_identity_node_id,credential_type,identifier,normalized_identifier,password_hash)
                 VALUES (?,?,'PASSWORD',?,?,?)
                 """, credentialId, identityId, identifier.trim(), normalized, passwords.hash(password));
-        } catch (org.springframework.dao.DuplicateKeyException e) {
+        } catch (IntegrityConstraintViolationException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "A credential with this identifier already exists");
         }
@@ -76,17 +78,18 @@ public class HumanIdentityService {
             FOR UPDATE OF c,n
             """, normalize(identifier));
         if (row == null) throw unauthorized();
+        OffsetDateTime now = OffsetDateTime.now(clock);
         OffsetDateTime lockedUntil = row.get("locked_until", OffsetDateTime.class);
         if (!"ACTIVE".equals(row.get("status", String.class))
             || !"ACTIVE".equals(row.get("identity_status", String.class))
-            || (lockedUntil != null && lockedUntil.isAfter(OffsetDateTime.now()))) {
+            || (lockedUntil != null && lockedUntil.isAfter(now))) {
             throw unauthorized();
         }
 
         if (!passwords.matches(password, row.get("password_hash", String.class))) {
             int attempts = row.get("failed_attempts", Integer.class) + 1;
             OffsetDateTime lock = attempts >= MAX_FAILED_ATTEMPTS
-                ? OffsetDateTime.now().plusMinutes(LOCK_MINUTES) : null;
+                ? now.plusMinutes(LOCK_MINUTES) : null;
             dsl.execute("""
                 UPDATE fw_auth_human_credential
                 SET failed_attempts=?,locked_until=?,updated_at=CURRENT_TIMESTAMP

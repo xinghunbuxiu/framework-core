@@ -4,7 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.node.NodeManifest;
 import io.framework.core.gate.GateRegistry;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.jooq.DSLContext;
+import org.jooq.Record;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -21,7 +22,7 @@ import java.util.UUID;
  */
 @Service
 public class AuthRolePermissionMigrationService {
-    private final JdbcTemplate jdbc;
+    private final DSLContext dsl;
     private final ObjectMapper objectMapper;
     private final GateRegistry gate;
     private final NodeRelationService relations;
@@ -29,10 +30,10 @@ public class AuthRolePermissionMigrationService {
     private final Clock clock;
 
     public AuthRolePermissionMigrationService(
-        JdbcTemplate jdbc, ObjectMapper objectMapper, GateRegistry gate,
+        DSLContext dsl, ObjectMapper objectMapper, GateRegistry gate,
         NodeRelationService relations, PlatformTransactionManager transactionManager, Clock clock
     ) {
-        this.jdbc = jdbc;
+        this.dsl = dsl;
         this.objectMapper = objectMapper;
         this.gate = gate;
         this.relations = relations;
@@ -42,16 +43,16 @@ public class AuthRolePermissionMigrationService {
 
     public MigrationResult migratePending(int limit) {
         if (limit < 1) throw new IllegalArgumentException("Migration batch limit must be positive");
-        List<LegacyPermission> pending = jdbc.query("""
+        List<LegacyPermission> pending = dsl.fetch("""
             SELECT legacy_id,legacy_record
             FROM fw_auth_legacy_authorization_migration
             WHERE record_type='ROLE_PERMISSION' AND migration_status='PENDING'
             ORDER BY captured_at,legacy_id
             LIMIT ?
-            """, (row, index) -> new LegacyPermission(
-                row.getObject("legacy_id", UUID.class),
-                readRecord(row.getString("legacy_record"))
-            ), limit);
+            """, limit).stream().map(row -> new LegacyPermission(
+                row.get("legacy_id", UUID.class),
+                readRecord(row.get("legacy_record", String.class))
+            )).toList();
 
         int converted = 0;
         int rejected = 0;
@@ -88,12 +89,14 @@ public class AuthRolePermissionMigrationService {
 
         try {
             Boolean committed = transactions.execute(status -> {
-                String migrationStatus = jdbc.queryForObject("""
+                Record statusRow = dsl.fetchOne("""
                     SELECT migration_status
                     FROM fw_auth_legacy_authorization_migration
                     WHERE record_type='ROLE_PERMISSION' AND legacy_id=?
                     FOR UPDATE
-                    """, String.class, legacy.id());
+                    """, legacy.id());
+                String migrationStatus = statusRow == null
+                    ? null : statusRow.get("migration_status", String.class);
                 if (!"PENDING".equals(migrationStatus))
                     throw new MigrationDeferredException("Legacy permission is no longer pending");
                 GateRegistry.RegisteredEntry current = gate.find(actionId);
@@ -117,7 +120,7 @@ public class AuthRolePermissionMigrationService {
                 );
                 if (!relation.id().equals(legacy.id()))
                     throw new IllegalStateException("Imported relation ID differs from legacy permission ID");
-                int changed = jdbc.update("""
+                int changed = dsl.execute("""
                     UPDATE fw_auth_legacy_authorization_migration
                     SET migration_status='CONVERTED',converted_relation_id=?,last_error=NULL,
                         updated_at=CURRENT_TIMESTAMP
@@ -139,7 +142,7 @@ public class AuthRolePermissionMigrationService {
     }
 
     private void defer(UUID id, String reason) {
-        jdbc.update("""
+        dsl.execute("""
             UPDATE fw_auth_legacy_authorization_migration
             SET last_error=?,updated_at=CURRENT_TIMESTAMP
             WHERE record_type='ROLE_PERMISSION' AND legacy_id=? AND migration_status='PENDING'
@@ -147,7 +150,7 @@ public class AuthRolePermissionMigrationService {
     }
 
     private void reject(UUID id, String reason) {
-        jdbc.update("""
+        dsl.execute("""
             UPDATE fw_auth_legacy_authorization_migration
             SET migration_status='REJECTED',last_error=?,updated_at=CURRENT_TIMESTAMP
             WHERE record_type='ROLE_PERMISSION' AND legacy_id=? AND migration_status='PENDING'
