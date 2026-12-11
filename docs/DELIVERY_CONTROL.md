@@ -3,7 +3,7 @@
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
 - Baseline HEAD at control-plan creation: `18ec291ec68ff883d7a0ba30ba5a4ce20742a858`.
-Latest reconciled HEAD: `cdd6b5a77e7a01b46e2621634326c043aeb6af12`.
+Latest code-verified commit: `aab2f3d5d9b01dfa3d5897d5db72b843592b2119`.
 - Last reconciled: 2026-12-11.
 - Production deployment: not authorized by this plan.
 
@@ -50,10 +50,10 @@ Statuses: DONE = code + acceptance tests + CI for the delivered commit; IN PROGR
 | ID | Work item | Status | Acceptance evidence |
 |---|---|---|---|
 | AUD-01 | Add jOOQ audit repository query with HUMAN/App/admin row predicates applied in SQL, stable ordering, bounded pagination, and narrowing filters | DONE | Commit `cdd6b5a`; PostgreSQL isolation/pagination/filter tests; CI run `48815869306`, 225 tests passed |
-| AUD-02 | Add read authorization boundary deriving HUMAN/App identity only from validated AuthenticatedContext and using PlatformAdministratorGuard for full access | IN PROGRESS | Service and unit tests added; pending CI verification |
-| AUD-03 | Register explicit audit-read actions under SYS/AUTH and route through Gate; no generic table/query endpoint | IN PROGRESS | Separate HUMAN and SERVICE actions added; pending CI verification |
-| AUD-04 | Add PostgreSQL end-to-end audit read tests | IN PROGRESS | Gate integration coverage added for cross-HUMAN, cross-App, dual-principal, administrator, and caller-supplied identity rejection; pending CI |
-| AUD-05 | Reconcile implementation ledger and CI evidence for the exact delivery commit | NOT STARTED | Updated status, successful CI run tied to commit |
+| AUD-02 | Add read authorization boundary deriving HUMAN/App identity only from validated AuthenticatedContext and using PlatformAdministratorGuard for full access | DONE | Guarded HUMAN/App scope; unit and Gate PostgreSQL tests; CI run `48817965824` passed 230 tests |
+| AUD-03 | Register explicit audit-read actions under SYS/AUTH and route through Gate; no generic table/query endpoint | DONE | `auth.audit.read-human` and `auth.audit.read-app`; Manifest and Gate integration tests; CI run `48817965824` passed |
+| AUD-04 | Add PostgreSQL end-to-end audit read tests | DONE | Cross-HUMAN, cross-App, dual-principal, administrator full read, and caller-supplied identity rejection verified on PostgreSQL; CI run `48817965824` passed |
+| AUD-05 | Reconcile implementation ledger and CI evidence for the exact delivery commit | DONE | Ledger reconciled; code commit `aab2f3d`; CI run `48817965824`, 230 tests, 0 failures/errors/skips |
 
 ### P1 — Finish authentication and authorization acceptance
 
@@ -107,4 +107,4 @@ The audit reader contract is fixed by ADR-0009:
 
 ## 7. Current next action
 
-Verify the current Auth Service and SYS/AUTH Gate audit-read implementation on CI. Fix any failures before marking AUD-02 through AUD-04 complete. Do not weaken token/context validation or add caller-selectable identity fields.
+Begin P1 with AUTH-01: inspect the current dual-principal Gate tests and fill only the missing end-to-end cases (especially wrong-App/wrong-action boundaries). Do not duplicate already-proven tests or change the accepted identity/grant model.
