@@ -303,7 +303,7 @@ class HumanGateIntegrationTest {
                 .andExpect(status().isUnauthorized());
 
             String response = mockMvc.perform(post("/gate/invoke")
-                    .header("Authorization", "Bearer " + accessToken)
+                    .header("X-Human-Authorization", "Bearer " + accessToken)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""
                         {"action":"test.human.profile","input":{"requestedBy":"human"}}

@@ -382,7 +382,7 @@ public class NodeRelationService {
         return get(relationId, now);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     NodeRelationDtos.RelationView getHumanRoleActionGrant(UUID id) {
         var relation = relations.find(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Role action grant not found"));
