@@ -73,6 +73,7 @@ class HumanGateIntegrationTest {
     private long businessNodeRevision;
     private static final String ACTION = "test.human.profile";
     private static final String OTHER_ACTION = "test.human.other";
+    private static final String ROLE_ACTION = "test.role.protected";
 
     @BeforeEach
     void setUp() {
@@ -585,6 +586,181 @@ class HumanGateIntegrationTest {
     }
 
 
+
+
+    @Test
+    void roleAdministrationActionsRequirePlatformAdministratorAndControlHumanInvocation() throws Exception {
+        var admin = humans.create("Role Administrator", "role-admin@example.com", "a-strong-password-123");
+        var subject = humans.create("Role Subject", "role-subject@example.com", "a-strong-password-123");
+        insertAuthorizationRelation(admin.humanIdentityNodeId(), PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID,
+            "AUTH.MEMBER_OF", PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, "{}");
+
+        for (String action : List.of(
+            "auth.role.create",
+            "auth.role.membership.assign",
+            "auth.role.action.grant",
+            "auth.role.membership.revoke",
+            "auth.role.action.revoke",
+            "auth.role.membership.get",
+            "auth.role.action.get")) {
+            insertAuthorizationRelation(PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
+                PlatformBootstrap.AUTH_ROLE_TYPE_ID, "AUTH.GRANTS_ACTION", PlatformBootstrap.AUTH_NODE_ID,
+                mapper.writeValueAsString(mapper.createObjectNode().put("actionId", action)), action);
+        }
+
+        JsonNode schema = mapper.readTree("{\"type\":\"object\",\"additionalProperties\":false}");
+        JsonNode outputSchema = mapper.readTree("""
+            {"type":"object","additionalProperties":false,
+             "properties":{"allowed":{"type":"boolean"}},"required":["allowed"]}
+            """);
+        NodeManifest.Entry protectedEntry = new NodeManifest.Entry(ROLE_ACTION,
+            NodeManifest.Exposure.EXTERNAL, NodeManifest.Requirement.NOT_REQUIRED,
+            NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.REQUIRED, schema, outputSchema);
+        gateRegistry.register(new NodeManifest("1", businessNodeId, "APP.BUSINESS_PROFILE",
+                List.of(protectedEntry)),
+            Map.of(ROLE_ACTION, (input, context) -> mapper.createObjectNode().put("allowed", true)));
+
+        String adminToken = mapper.readTree(mockMvc.perform(post("/auth/human/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"identifier":"role-admin@example.com","password":"a-strong-password-123"}
+                    """))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+            .path("accessToken").asText();
+        String subjectToken = mapper.readTree(mockMvc.perform(post("/auth/human/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"identifier":"role-subject@example.com","password":"a-strong-password-123"}
+                    """))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+            .path("accessToken").asText();
+
+        try {
+            mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + subjectToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"auth.role.create","input":{"name":"Unauthorized Role"}}
+                        """))
+                .andExpect(status().isForbidden());
+
+            UUID roleId = UUID.fromString(mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"auth.role.create","input":{"name":"Gate Managed Role"}}
+                        """))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).asText());
+
+            JsonNode membership = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsString(Map.of(
+                        "action", "auth.role.membership.assign",
+                        "input", Map.of("humanNodeId", subject.humanIdentityNodeId().toString(),
+                            "roleNodeId", roleId.toString())))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            UUID membershipId = UUID.fromString(membership.path("id").asText());
+            assertThat(membership.path("status").asText()).isEqualTo("ACTIVE");
+
+            JsonNode permission = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsString(Map.of(
+                        "action", "auth.role.action.grant",
+                        "input", Map.of("roleNodeId", roleId.toString(), "action", ROLE_ACTION)))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            UUID permissionId = UUID.fromString(permission.path("id").asText());
+            assertThat(permission.path("action").asText()).isEqualTo(ROLE_ACTION);
+            assertThat(permission.path("status").asText()).isEqualTo("ACTIVE");
+
+            JsonNode membershipRead = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsString(Map.of(
+                        "action", "auth.role.membership.get",
+                        "input", Map.of("membershipId", membershipId.toString())))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            assertThat(membershipRead.path("grantedByHumanNodeId").asText())
+                .isEqualTo(admin.humanIdentityNodeId().toString());
+
+            JsonNode permissionRead = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsString(Map.of(
+                        "action", "auth.role.action.get",
+                        "input", Map.of("permissionId", permissionId.toString())))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            assertThat(permissionRead.path("roleNodeId").asText()).isEqualTo(roleId.toString());
+
+            mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + subjectToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.role.protected","input":{}}
+                        """))
+                .andExpect(status().isOk());
+
+            Long membershipRevision = jdbc.queryForObject(
+                "SELECT revision FROM fw_node_relation WHERE id=?", Long.class, membershipId);
+            mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsString(Map.of(
+                        "action", "auth.role.membership.revoke",
+                        "input", Map.of("membershipId", membershipId.toString(),
+                            "expectedRevision", membershipRevision)))))
+                .andExpect(status().isOk());
+
+            var deniedAfterMembershipRevoke = mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + subjectToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.role.protected","input":{}}
+                        """))
+                .andExpect(status().isForbidden()).andReturn();
+            UUID membershipDenyCorrelation = UUID.fromString(
+                deniedAfterMembershipRevoke.getResponse().getHeader("X-Correlation-ID"));
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_authz_decision_event
+                WHERE correlation_id=? AND target_node_id=? AND action_id=?
+                  AND human_node_id=? AND decision='DENY'
+                  AND reason_code='HUMAN_ACTION_GRANT_MISSING'
+                """, Integer.class, membershipDenyCorrelation, businessNodeId, ROLE_ACTION,
+                subject.humanIdentityNodeId())).isEqualTo(1);
+
+            Long permissionRevision = jdbc.queryForObject(
+                "SELECT revision FROM fw_node_relation WHERE id=?", Long.class, permissionId);
+            mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsString(Map.of(
+                        "action", "auth.role.action.revoke",
+                        "input", Map.of("permissionId", permissionId.toString(),
+                            "expectedRevision", permissionRevision)))))
+                .andExpect(status().isOk());
+
+            JsonNode revokedMembership = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsString(Map.of(
+                        "action", "auth.role.membership.get",
+                        "input", Map.of("membershipId", membershipId.toString())))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            assertThat(revokedMembership.path("status").asText()).isEqualTo("REVOKED");
+
+            JsonNode revokedPermission = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsString(Map.of(
+                        "action", "auth.role.action.get",
+                        "input", Map.of("permissionId", permissionId.toString())))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            assertThat(revokedPermission.path("status").asText()).isEqualTo("REVOKED");
+        } finally {
+            gateRegistry.unregister(businessNodeId);
+        }
+    }
 
     @Test
     void appActionRequestApprovalAndRevocationCompleteThroughAuthGate() throws Exception {
