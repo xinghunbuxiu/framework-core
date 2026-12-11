@@ -63,6 +63,7 @@ class NodeCrudPostgresTest {
     @Autowired PlatformBootstrap platformBootstrap;
     @Autowired com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     @Autowired JdbcTemplate jdbc;
+    @Autowired org.jooq.DSLContext dsl;
     @Autowired TestClock clock;
     UUID rootId;
     UUID typeId;
@@ -220,7 +221,7 @@ class NodeCrudPostgresTest {
         jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", human.id());
 
         var configuredBootstrap = new PlatformBootstrap(
-            jdbc, nodeRelationService, objectMapper, human.id().toString());
+            dsl, nodeRelationService, objectMapper, human.id().toString());
         configuredBootstrap.initialize();
         configuredBootstrap.initialize();
 
