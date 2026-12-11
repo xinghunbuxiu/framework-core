@@ -3,7 +3,7 @@
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
 - Baseline HEAD at control-plan creation: `18ec291ec68ff883d7a0ba30ba5a4ce20742a858`.
-Latest code-verified commit: `550c7cfa609ef6bd35cabf9c2aa55270b3015444`.
+Latest code-verified commit: `36120e9ba2cedadb120b8e3a7ad32c82314757ec`.
 - Last reconciled: 2026-12-11.
 - Production deployment: not authorized by this plan.
 
@@ -35,7 +35,7 @@ Completion means an implemented, tested, CI-verified capability on `main`, not m
 | Relation | Directed Node relationships, cardinality, validity, actor/declarer provenance, mutation evidence | v1 relation contract verified: actor/declarer provenance, relation audit, cardinality/cycle/uniqueness, validity boundaries and transaction-scoped concurrency; CI 240 tests passed |
 | Auth / Identity | HUMAN and SERVICE identities, credentials, sessions, tokens | HUMAN/SERVICE lifecycle, combined-principal validation, logout/revocation and expiry at protected Gate boundary verified |
 | Auth / Roles | AUTH_ROLE Nodes, HUMAN membership, exact action grants | Protected SYS/AUTH role actions and reviewed Platform Administrator/Developer catalog implemented; legacy V13 permission conversion remains a separate migration task |
-| App governance | App identity, App Manifest requests, review, grants, revocation | Request → review → exact grant → revoke is Gate/PostgreSQL verified; App Manifest registration, versioned edits, suspension and governance history remain incomplete |
+| App governance | App identity, App Manifest binding, exact action requests/grants, operational suspension | Request/review/grant/revoke and reversible App suspension are Gate/PostgreSQL verified; canonical Manifest binding awaits a trusted published-version resolver in `ai_business` |
 | Gate / Manifest | Entry registration, action resolution, validation, invocation pipeline | Dispatch and policy projection exist; durable/multi-instance registration and full exposure boundary remain incomplete |
 | Authorization audit | Decision write, correlation, scoped read | ALLOW/DENY write, correlation, scoped HUMAN/App/admin read through Gate and SQL-before-pagination isolation verified |
 | Plugin delivery/runtime | Scan, validate, load, lifecycle, independent packaging/release | Scanner/provider foundations exist; coordinator, lifecycle, isolated deployment and independent release incomplete |
@@ -71,7 +71,7 @@ Statuses: DONE = code + acceptance tests + CI for the delivered commit; IN PROGR
 | REL-01 | Finish actor-aware relation transition APIs and audit semantics | DONE | Service/HUMAN actor resolver, App-as-declarer provenance, spoofed source/declarer denial, platform-only relation denial and relation audit provenance verified in PostgreSQL; CI run `48824162309` passed 233 tests |
 | REL-02 | Verify relation concurrency, cardinality, cycle and validity boundaries on PostgreSQL CI | DONE | PostgreSQL races cover GLOBAL uniqueness and outgoing/incoming ONE_TO_ONE cardinality; acyclic test holds the first transaction open, proves the graph advisory lock is occupied from a second connection, then verifies the reverse edge is denied; CI run `48834037715` passed 240 tests |
 | PLAT-01 | Define and implement reviewed platform role catalog declarations | DONE | Versioned JSON catalog provisions stable Platform Administrator/Developer AUTH_ROLE Nodes; exact identity/version reconciliation, legacy Admin adoption, metadata conflict rejection, reserved Node protection, no implicit grants; CI run `48834037715` passed 240 tests |
-| APP-01 | Complete App Manifest registration/version/edit/suspension lifecycle and governance audit | PARTIAL | Requested capabilities, approval, effective grants and revocation are distinct and tested |
+| APP-01 | Bind App Node to the canonical A2 App Manifest, enforce exact declared permissions, and complete App operational lifecycle | PARTIAL | App suspension/resume is Gate/PostgreSQL verified with HUMAN mutation audit; Manifest binding waits for the `ai_business` durable published-version resolver; Framework will not duplicate the full asset registry |
 
 ### P3 — Complete extensibility and deployment architecture
 
@@ -85,7 +85,7 @@ Statuses: DONE = code + acceptance tests + CI for the delivered commit; IN PROGR
 
 ## 5. Immediate execution target
 
-Continue with APP-01. Inspect the existing APP NodeType, APP.REQUESTS_ACTION/APP.GRANTS_ACTION contracts, AppAuthorizationService, Gate manifests and migrations before changing code. Define the smallest complete App Manifest registration/version/edit/suspension lifecycle. Preserve the accepted boundary: App declarations request exact Framework Node actions; declarations are not grants; approval creates the effective grant; edits or suspension must not silently widen or preserve invalid capabilities. Keep App business RBAC and business-data authorization inside the App.
+Continue APP-01 through the external ownership boundary defined in ADR-0010. The canonical App Manifest schema is in `a2-protocol`; the full asset/version registry is owned by `ai_business`. Its current AssetRegistry is in-memory and it has no production PostgreSQL AssetRepository or exact published-version read API. Do not create a second Manifest registry in Framework. Next, make the runtime registry durable and expose a trusted exact-version read contract; then implement the Framework resolver/binding and replace the current Gate-Manifest-version placeholder. Keep permissions as exact Gate action IDs; declaration is not grant; Platform Administrator approval remains required.
 
 ## 6. Continuity protocol for every new session
 
@@ -99,4 +99,13 @@ Continue with APP-01. Inspect the existing APP NodeType, APP.REQUESTS_ACTION/APP
 
 ## 7. Current next action
 
-Continue P2 with APP-01: complete App Manifest registration, versioned edits, suspension and governance audit. Reuse the existing App request/review/grant/revoke lifecycle; do not duplicate it or turn declarations into grants. Inspect current persistence and Gate contracts before defining the minimal state transitions.
+Continue APP-01 with the canonical registry dependency. Implement the production AssetRepository and exact published-version read API in `ai_business`; then add the Framework-side trusted resolver and bind App Nodes to immutable Manifest versions. The App suspension sub-slice is complete and CI-verified. Do not add a parallel Manifest store or accept caller-supplied permissions as trusted data.
+
+
+## External protocol dependency
+
+- Canonical App Manifest schema: `xinghunbuxiu/a2-protocol`, `protocols/app-manifest/1.0.0/schema.json`.
+- Full App Manifest asset/version lifecycle: `xinghunbuxiu/ai_business`.
+- Current `ai_business` state: in-memory `AssetRegistry`; PostgreSQL schema and `AssetRepository` port exist, but no production PostgreSQL repository or exact published-version read API.
+- Framework must not duplicate the full Manifest registry. It will consume a trusted exact-version result and keep only the authorization binding/projection required for Gate checks.
+- The current App request `manifestVersion` check still conflates the Gate Node Manifest version with the App Manifest semantic version; ADR-0010 records this as an open correction.
