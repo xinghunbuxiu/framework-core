@@ -53,6 +53,7 @@ class NodeCrudPostgresTest {
     }
 
     @Autowired NodeService service;
+    @Autowired io.framework.core.auth.HumanIdentityService humanIdentityService;
     @Autowired NodeAttrService nodeAttrService;
     @Autowired NodeRelationService nodeRelationService;
     @Autowired io.framework.core.auth.AuthRoleService authRoleService;
@@ -186,6 +187,34 @@ class NodeCrudPostgresTest {
               AND attributes->>'actionId'='auth.app-action-request.review'
             """, Integer.class, PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
             PlatformBootstrap.AUTH_NODE_ID)).isEqualTo(1);
+    }
+
+    @Test
+    void oneShotProvisionerCreatesHumanCredentialAndAdministratorMembershipTogether() {
+        String identifier = "initial-admin-" + UUID.randomUUID() + "@example.test";
+        String password = "one-time-test-password-2026";
+
+        InitialPlatformAdministratorProvisioner provisioner =
+            new InitialPlatformAdministratorProvisioner(
+                humanIdentityService, nodeRelationService, objectMapper,
+                "Initial Platform Administrator", identifier, password);
+        provisioner.provisionAfterPlatformBootstrap();
+
+        var principal = humanIdentityService.authenticatePassword(identifier, password);
+        assertThat(principal.humanIdentityNodeId()).isNotNull();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM fw_node_relation
+            WHERE source_node_id=? AND target_node_id=?
+              AND relation_type='AUTH.MEMBER_OF'
+              AND declared_by_node_id=? AND status='ACTIVE'
+            """, Integer.class, principal.humanIdentityNodeId(),
+            PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM fw_auth_human_credential
+            WHERE human_identity_node_id=? AND normalized_identifier=lower(?)
+              AND status='ACTIVE'
+            """, Integer.class, principal.humanIdentityNodeId(), identifier)).isEqualTo(1);
     }
 
     @Test

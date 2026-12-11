@@ -147,7 +147,7 @@ The exact-action evaluator now runs after token authentication and before handle
 
 Dual-principal Manifest entries require both query paths to succeed. The evaluator does not infer a principal from the other principal's token, and does not interpret legacy requestedScope/approvedScope metadata. If no principal is required while Framework authorization is REQUIRED, the request is denied. The target Node remains responsible for business-resource authorization.
 
-Remaining work: dual-principal end-to-end and expiry-boundary PostgreSQL coverage; first-administrator enrollment runbook; correlation IDs and audit retention/export. App authorization intentionally remains deny-by-default until a platform-approved App grant is present.
+Remaining work: dual-principal end-to-end and expiry-boundary PostgreSQL coverage; correlation IDs and audit retention/export. The first-administrator enrollment runbook and one-shot operator provisioning path are documented in `docs/runbooks/FIRST_PLATFORM_ADMINISTRATOR.md`. App authorization intentionally remains deny-by-default until a platform-approved App grant is present.
 
 
 ## Framework Auth Gate Node implementation (2026-12-11)
@@ -168,3 +168,10 @@ The reserved Platform Administrator role receives explicit, platform-declared ex
 The same `SYS/AUTH` Node also exposes the existing AuthRoleService operations through seven exact actions: `auth.role.create`, `auth.role.membership.assign`, `auth.role.action.grant`, `auth.role.membership.revoke`, `auth.role.action.revoke`, `auth.role.membership.get`, and `auth.role.action.get`. Every action requires HUMAN authentication and Framework authorization. The reserved Platform Administrator role receives explicit exact-action grants for all seven. Read operations also require the administrator guard inside AuthRoleService; they are not exposed as unguarded repository lookups.
 
 The role actions delegate to AuthRoleService and AuthRoleRelationStore. They do not expose generic NodeRelation CRUD, do not accept caller-supplied declarer identities, and preserve the separation between HUMAN role grants and App capability grants.
+
+
+## First Platform Administrator provisioning (2026-12-11)
+
+A one-shot, operator-enabled startup provisioner now creates a HUMAN identity and PASSWORD credential through the existing HumanIdentityService, then creates the platform-managed membership in the reserved Platform Administrator role. The three writes participate in one transaction. It is not a public registration endpoint and is disabled unless `FRAMEWORK_INITIAL_ADMINISTRATOR_ENABLED=true`.
+
+The operator must remove the temporary environment variables immediately after the successful startup. The provisioner is intentionally non-idempotent: leaving it enabled causes a duplicate-identifier failure on a later startup rather than selecting or creating another privileged identity. The existing `framework.auth.bootstrap-administrator-human-node-id` remains an enrollment path for an already-created HUMAN Node; it does not create credentials. See `docs/runbooks/FIRST_PLATFORM_ADMINISTRATOR.md` for the exact operation and verification steps.

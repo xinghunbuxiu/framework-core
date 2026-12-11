@@ -13,6 +13,11 @@ spring:
 framework:
   auth:
     service-token-signing-secret: ${FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET:}
+    initial-administrator:
+      enabled: ${FRAMEWORK_INITIAL_ADMINISTRATOR_ENABLED:false}
+      display-name: ${FRAMEWORK_INITIAL_ADMINISTRATOR_DISPLAY_NAME:}
+      identifier: ${FRAMEWORK_INITIAL_ADMINISTRATOR_IDENTIFIER:}
+      password: ${FRAMEWORK_INITIAL_ADMINISTRATOR_PASSWORD:}
   plugin:
     enabled: ${FRAMEWORK_PLUGIN_ENABLED:false}
 server:
