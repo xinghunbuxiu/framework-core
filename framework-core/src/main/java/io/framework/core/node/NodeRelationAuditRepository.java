@@ -19,7 +19,7 @@ public class NodeRelationAuditRepository {
             INSERT INTO fw_node_relation_audit_event
                 (id,relation_id,actor_kind,actor_node_id,declared_by_node_id,
                  operation,decision,decision_context,occurred_at)
-            VALUES (?,?,?,?,?,?,?,?::jsonb,?)
+            VALUES (?,?,?,?,?,?,?,?::jsonb,?::timestamptz)
             """,
             event.id(), event.relationId(), event.actorKind(), event.actorNodeId(),
             event.declaredByNodeId(), event.operation(), event.decision(),
