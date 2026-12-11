@@ -1021,6 +1021,24 @@ class HumanGateIntegrationTest {
                   AND operation='CREATE' AND decision='ALLOW'
                 """, Integer.class, suspensionRelationId, admin.humanIdentityNodeId())).isEqualTo(1);
 
+            UUID secondApp = createActiveNode(PlatformBootstrap.APP_TYPE_ID, "Second Governed App");
+            JsonNode secondSuspended = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsString(Map.of(
+                        "action", "auth.app.suspend",
+                        "input", Map.of("appNodeId", secondApp.toString(),
+                            "reason", "Independent App suspension test")))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            UUID secondSuspensionRelationId = UUID.fromString(
+                secondSuspended.path("suspensionRelationId").asText());
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_node_relation
+                WHERE relation_type='APP.SUSPENDED' AND status='ACTIVE'
+                  AND target_node_id=? AND declared_by_node_id=?
+                """, Integer.class, PlatformBootstrap.PLATFORM_NODE_ID,
+                PlatformBootstrap.PLATFORM_NODE_ID)).isEqualTo(2);
+
             mockMvc.perform(post("/gate/invoke")
                     .header("Authorization", "Bearer " + serviceToken)
                     .contentType(MediaType.APPLICATION_JSON)
@@ -1044,6 +1062,9 @@ class HumanGateIntegrationTest {
                             "expectedRevision", suspensionRevision)))))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
             assertThat(resumed.path("status").asText()).isEqualTo("REVOKED");
+            assertThat(jdbc.queryForObject("""
+                SELECT status FROM fw_node_relation WHERE id=?
+                """, String.class, secondSuspensionRelationId)).isEqualTo("ACTIVE");
             assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM fw_node_relation_audit_event
                 WHERE relation_id=? AND actor_kind='HUMAN' AND actor_node_id=?
