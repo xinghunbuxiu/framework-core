@@ -469,7 +469,8 @@ public class NodeRelationService {
         return get(id, now);
     }
 
-    @Transactional(readOnly = true)
+    // Endpoint FOR SHARE locks keep the relation's Node type/status checks stable during this read.
+    @Transactional
     NodeRelationDtos.RelationView getHumanRoleMembership(UUID id) {
         var relation = relations.find(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Role membership not found"));

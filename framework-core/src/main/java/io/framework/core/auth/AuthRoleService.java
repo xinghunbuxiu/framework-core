@@ -120,7 +120,8 @@ public class AuthRoleService {
         return permission(permissionId);
     }
 
-    @Transactional(readOnly = true)
+    // The relation reader locks endpoint Nodes with SELECT FOR SHARE; this path must not join a read-only transaction.
+    @Transactional
     public Membership getMembership(UUID id, AuthenticatedContext actorContext) {
         administratorGuard.requireHumanAdministrator(actorContext);
         return membership(id);
@@ -147,7 +148,8 @@ public class AuthRoleService {
         }
     }
 
-    @Transactional(readOnly = true)
+    // The relation reader locks endpoint Nodes with SELECT FOR SHARE; this path must not join a read-only transaction.
+    @Transactional
     public Permission getPermission(UUID id, AuthenticatedContext actorContext) {
         administratorGuard.requireHumanAdministrator(actorContext);
         return permission(id);
