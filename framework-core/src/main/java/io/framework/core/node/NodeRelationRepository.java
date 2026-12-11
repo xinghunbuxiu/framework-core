@@ -62,7 +62,7 @@ public class NodeRelationRepository {
             INSERT INTO fw_node_relation
               (id,source_node_id,source_node_type_id,relation_type,target_node_id,declared_by_node_id,status,
                uniqueness_key,attributes,allow_self,valid_from,valid_until,revision,created_at,updated_at)
-            VALUES (?,?,?,?,?,?,?,?::jsonb,?::jsonb,?,?,?::timestamptz, ?,?::timestamptz,?::timestamptz)
+            VALUES (?,?,?,?,?,?,?,?::jsonb,?::jsonb,?,?::timestamptz,?::timestamptz, ?,?::timestamptz,?::timestamptz)
             """, id, request.sourceNodeId(), sourceNodeTypeId, request.relationType(),
             request.targetNodeId(), request.declaredByNodeId(), status, key, attributes,
             allowSelf, validFrom, validUntil, revision, createdAt, updatedAt);

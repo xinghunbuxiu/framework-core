@@ -986,7 +986,8 @@ class NodeCrudPostgresTest {
         var current = nodeTypeService.get(sourceType.id());
         var incompatibleRules = objectMapper.readTree("""
             {"schemaVersion":2,"outgoing":[{"type":"DEPENDS_ON","targetTypes":[],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":true}]}
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":true,
+              "declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var update = new NodeTypeDtos.UpdateRequest(current.name(), current.attributesSchema(),
             incompatibleRules, current.lifecycleRules(), current.parentRules(),
