@@ -68,8 +68,8 @@ Statuses: DONE = code + acceptance tests + CI for the delivered commit; IN PROGR
 
 | ID | Work item | Status | Acceptance evidence |
 |---|---|---|---|
-| REL-01 | Finish actor-aware relation transition APIs and audit semantics | PARTIAL | Every externally reachable mutation derives actor/declarer from trusted context; success and denial behavior explicit |
-| REL-02 | Verify relation concurrency, cardinality, cycle and validity boundaries on PostgreSQL CI | PARTIAL | Deterministic concurrent tests pass on CI; no claims based only on committed-but-unverified tests |
+| REL-01 | Finish actor-aware relation transition APIs and audit semantics | DONE | Service/HUMAN actor resolver, App-as-declarer provenance, spoofed source/declarer denial, platform-only relation denial and relation audit provenance verified in PostgreSQL; CI run `48824162309` passed 233 tests |
+| REL-02 | Verify relation concurrency, cardinality, cycle and validity boundaries on PostgreSQL CI | IN PROGRESS | Sequential invariant tests exist; add deterministic concurrent mutation tests for advisory-lock serialization and cardinality/uniqueness races |
 | PLAT-01 | Define and implement reviewed platform role catalog declarations | NOT STARTED | Platform Administrator/Developer catalog is deterministic, reviewed, and cannot be self-created |
 | APP-01 | Complete App Manifest registration/version/edit/suspension lifecycle and governance audit | PARTIAL | Requested capabilities, approval, effective grants and revocation are distinct and tested |
 
@@ -107,4 +107,4 @@ The audit reader contract is fixed by ADR-0009:
 
 ## 7. Current next action
 
-Begin P2 with REL-01: inspect all externally reachable NodeRelation mutation paths and ensure actor/declarer identity comes from trusted authenticated context or an explicit platform-system authority, never caller-supplied actor IDs. Preserve relation invariants and audit provenance.
+Continue P2 with REL-02: add deterministic PostgreSQL concurrency tests for two competing relation mutations against the same uniqueness/cardinality invariant. Use barriers/latches, verify one accepted mutation and one domain conflict, and retain advisory transaction locks.

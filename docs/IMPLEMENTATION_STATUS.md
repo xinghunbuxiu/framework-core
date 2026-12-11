@@ -242,3 +242,8 @@ The test exposed a transaction contract defect: role read methods joined a read-
 ## Authentication revocation and expiry at Gate (2026-12-11)
 
 The PostgreSQL Gate integration test proves that an already-issued HUMAN access token is rejected after logout and after its session expiry, and an already-issued SERVICE access token is rejected immediately after credential revocation and after credential expiry. These checks execute through protected Gate actions, not only token-service unit tests. CI run `48824162309` passed 233 tests for commit `967e810`.
+
+
+## Relation actor and declarer provenance reconciliation (2026-12-11)
+
+The current relation mutation boundary is verified: `RelationActorResolver` accepts exactly one validated HUMAN or SERVICE principal; SERVICE actor identity is the service identity while the declarer is the App bound into the validated token context. `NodeRelationService.create` requires both source and declared-by Node to match that authenticated declarer. PostgreSQL tests verify App source/declarer spoofing is rejected, HUMAN cannot create platform-only membership relations, and successful App relation creation records SERVICE actor plus App declarer provenance. Platform-managed and SYS relation creation paths are package-private trusted Framework operations; ordinary update/suspend/activate/revoke paths are not exposed as external controller actions. Existing test evidence is covered by CI run `48824162309` (233 tests passed).
