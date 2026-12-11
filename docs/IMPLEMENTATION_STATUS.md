@@ -237,3 +237,8 @@ The App authorization lifecycle is now verified end-to-end through Gate on Postg
 All seven role administration actions are now exercised through the real `SYS/AUTH` Gate: create role, assign membership, grant action, read membership, read permission, revoke membership, and revoke action grant. A non-administrator HUMAN is denied; the Platform Administrator can administer; the assigned HUMAN can invoke the protected action; revoking membership removes that access. CI run `48823193840` passed 232 tests for commit `afbf994`.
 
 The test exposed a transaction contract defect: role read methods joined a read-only transaction while the relation reader used `SELECT ... FOR SHARE` to stabilize Node endpoints. The service and relation read methods now use a transaction that permits those locks; the lock was retained.
+
+
+## Authentication revocation and expiry at Gate (2026-12-11)
+
+The PostgreSQL Gate integration test proves that an already-issued HUMAN access token is rejected after logout and after its session expiry, and an already-issued SERVICE access token is rejected immediately after credential revocation and after credential expiry. These checks execute through protected Gate actions, not only token-service unit tests. CI run `48824162309` passed 233 tests for commit `967e810`.
