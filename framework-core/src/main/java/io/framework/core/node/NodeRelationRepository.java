@@ -49,7 +49,7 @@ public class NodeRelationRepository {
             INSERT INTO fw_node_relation
               (id,source_node_id,source_node_type_id,relation_type,target_node_id,declared_by_node_id,status,
                uniqueness_key,attributes,allow_self,valid_from,valid_until,created_at,updated_at)
-            VALUES (?,?,?,?,?,?,'ACTIVE',?::jsonb,?::jsonb,?,?::timestamptz,?::timestamptz,?,?)
+            VALUES (?,?,?,?,?,?,'ACTIVE',?::jsonb,?::jsonb,?,?::timestamptz,?::timestamptz,?::timestamptz,?::timestamptz)
             """, id, request.sourceNodeId(), sourceNodeTypeId, request.relationType(), request.targetNodeId(),
             request.declaredByNodeId(), key, attributes, allowSelf, validFrom, request.validUntil(), now, now);
     }
@@ -62,7 +62,7 @@ public class NodeRelationRepository {
             INSERT INTO fw_node_relation
               (id,source_node_id,source_node_type_id,relation_type,target_node_id,declared_by_node_id,status,
                uniqueness_key,attributes,allow_self,valid_from,valid_until,revision,created_at,updated_at)
-            VALUES (?,?,?,?,?,?,?,?,?::jsonb,?,?,?, ?,?,?)
+            VALUES (?,?,?,?,?,?,?,?,?::jsonb,?,?,?::timestamptz, ?,?::timestamptz,?::timestamptz)
             """, id, request.sourceNodeId(), sourceNodeTypeId, request.relationType(),
             request.targetNodeId(), request.declaredByNodeId(), status, key, attributes,
             allowSelf, validFrom, validUntil, revision, createdAt, updatedAt);
@@ -135,7 +135,7 @@ public class NodeRelationRepository {
             WHERE source_node_type_id=? AND relation_type=?
               AND status IN ('ACTIVE','SUSPENDED')
               AND (valid_until IS NULL OR valid_until > ?::timestamptz)
-            GROUP BY """ + groupColumn + """
+            GROUP BY """ + " " + groupColumn + """
             HAVING COUNT(*) > 1
             LIMIT 1
             """;
@@ -189,7 +189,7 @@ public class NodeRelationRepository {
             WHERE source_node_type_id=? AND relation_type=?
               AND status IN ('ACTIVE','SUSPENDED')
               AND (valid_until IS NULL OR valid_until > ?::timestamptz)
-            GROUP BY """ + groupColumns + """
+            GROUP BY """ + " " + groupColumns + """
             HAVING COUNT(*) > 1
             LIMIT 1
             """;
@@ -252,7 +252,7 @@ public class NodeRelationRepository {
             SELECT id FROM fw_node_relation
             WHERE source_node_type_id=? AND relation_type=? AND status IN ('ACTIVE','SUSPENDED')
               AND (valid_until IS NULL OR valid_until > ?::timestamptz)
-              AND """ + endpointConstraint + """
+              AND """ + " " + endpointConstraint + """
               AND (?::uuid IS NULL OR id<>?)
             """;
         if ("ONE_TO_ONE".equals(cardinality))
