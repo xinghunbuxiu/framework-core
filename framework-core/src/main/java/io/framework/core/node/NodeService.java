@@ -67,6 +67,24 @@ public class NodeService {
     }
 
     @Transactional
+    public NodeDtos.NodeView activatePending(UUID id, long expectedRevision) {
+        var current = repository.findForUpdate(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
+        if (!"PENDING".equals(current.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only pending Nodes can be activated");
+        if (current.revision() != expectedRevision)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Node revision conflict");
+        var type = types.findForShare(current.typeId()).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NodeType is not active"));
+        if (!"ACTIVE".equals(type.status()))
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NodeType is not active");
+        lockActiveOwnerAndParent(current.ownerNodeId(), current.parentNodeId());
+        if (repository.activatePending(id, expectedRevision) != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Node revision conflict");
+        return get(id);
+    }
+
+    @Transactional
     public NodeDtos.NodeView update(UUID id, NodeDtos.UpdateRequest request) {
         assertNotReservedForMutation(id, "updated");
         if (repository.update(id, request) == 0) {

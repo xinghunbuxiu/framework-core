@@ -39,16 +39,12 @@ public class HumanIdentityService {
     public HumanCredentialDtos.CreatedIdentity create(String displayName, String identifier, String password) {
         validateInput(displayName, identifier, password);
         String normalized = normalize(identifier);
-        UUID identityId = nodes.create(new NodeDtos.CreateRequest(
+        NodeDtos.NodeView pendingIdentity = nodes.create(new NodeDtos.CreateRequest(
             PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID,
             PlatformBootstrap.PLATFORM_NODE_ID,
             PlatformBootstrap.PLATFORM_NODE_ID,
-            displayName.trim(), "Framework human identity")).id();
-        int activated = dsl.execute("""
-            UPDATE fw_node SET status='ACTIVE',revision=revision+1,updated_at=CURRENT_TIMESTAMP
-            WHERE id=? AND type_id=? AND status='PENDING'
-            """, identityId, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
-        if (activated != 1) throw new IllegalStateException("Could not activate HUMAN Identity");
+            displayName.trim(), "Framework human identity"));
+        UUID identityId = nodes.activatePending(pendingIdentity.id(), pendingIdentity.revision()).id();
 
         UUID credentialId = UUID.randomUUID();
         try {

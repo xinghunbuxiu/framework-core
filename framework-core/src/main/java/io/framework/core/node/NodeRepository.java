@@ -85,6 +85,13 @@ public class NodeRepository implements NodeAvailability {
             .fetch(idField).stream().collect(Collectors.toSet());
     }
 
+    public int activatePending(UUID id, long expectedRevision) {
+        return dsl.execute("""
+            UPDATE fw_node SET status='ACTIVE',revision=revision+1,updated_at=CURRENT_TIMESTAMP
+            WHERE id=? AND revision=? AND status='PENDING'
+            """, id, expectedRevision);
+    }
+
     public int update(UUID id, NodeDtos.UpdateRequest r) {
         return dsl.execute("""
             UPDATE fw_node SET name=?,description=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP

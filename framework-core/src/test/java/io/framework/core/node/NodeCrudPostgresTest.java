@@ -198,6 +198,21 @@ class NodeCrudPostgresTest {
     }
 
     @Test
+    void nodeServiceOwnsPendingToActiveLifecycleTransition() {
+        NodeDtos.NodeView pending = service.create(new NodeDtos.CreateRequest(
+            typeId, rootId, rootId, "Pending lifecycle node", null));
+        assertThat(pending.status()).isEqualTo("PENDING");
+
+        NodeDtos.NodeView active = service.activatePending(pending.id(), pending.revision());
+
+        assertThat(active.status()).isEqualTo("ACTIVE");
+        assertThat(active.revision()).isEqualTo(pending.revision() + 1);
+        assertThatThrownBy(() -> service.activatePending(active.id(), active.revision()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Only pending Nodes can be activated");
+    }
+
+    @Test
     void frameworkAuthNodeIsReservedFromOrdinaryLifecycleMutation() {
         var authNode = service.get(PlatformBootstrap.AUTH_NODE_ID);
         assertThat(authNode.typeId()).isEqualTo(PlatformBootstrap.AUTH_TYPE_ID);

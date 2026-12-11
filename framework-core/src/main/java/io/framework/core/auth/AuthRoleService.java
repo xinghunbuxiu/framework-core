@@ -57,13 +57,7 @@ public class AuthRoleService {
             PlatformBootstrap.PLATFORM_NODE_ID,
             PlatformBootstrap.PLATFORM_NODE_ID,
             name.trim(), description));
-        int activated = dsl.execute("""
-            UPDATE fw_node
-            SET status='ACTIVE', revision=revision+1, updated_at=CURRENT_TIMESTAMP
-            WHERE id=? AND type_id=? AND status='PENDING'
-            """, role.id(), PlatformBootstrap.AUTH_ROLE_TYPE_ID);
-        if (activated != 1) throw new IllegalStateException("Could not activate authorization role Node");
-        return role.id();
+        return nodes.activatePending(role.id(), role.revision()).id();
     }
 
     @Transactional
