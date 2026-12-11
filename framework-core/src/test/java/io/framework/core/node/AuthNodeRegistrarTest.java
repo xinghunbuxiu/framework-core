@@ -1,7 +1,10 @@
 package io.framework.core.node;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import io.framework.api.node.NodeManifest;
+import io.framework.api.node.NodeHandler;
+import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.auth.AppAuthorizationService;
 import io.framework.core.auth.AuthRoleService;
 import io.framework.core.gate.GateRegistry;
@@ -13,6 +16,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import java.time.OffsetDateTime;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.*;
 
@@ -51,6 +59,38 @@ class AuthNodeRegistrarTest {
         }
         AuthNodeRegistrar.administrativeActionIds().forEach(action ->
             verify(relations).ensurePlatformAdministratorActionGrant(action));
+    }
+
+    @Test
+    void roleHandlersDelegateUsingTheAuthenticatedHumanContext() {
+        when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(true);
+        ObjectMapper mapper = new ObjectMapper();
+        AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
+            authorization, roles, mapper);
+        registrar.register();
+
+        ArgumentCaptor<Map> handlersCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(gate).register(any(NodeManifest.class), handlersCaptor.capture());
+        @SuppressWarnings("unchecked")
+        Map<String, NodeHandler> handlers = (Map<String, NodeHandler>) handlersCaptor.getValue();
+
+        UUID humanId = UUID.randomUUID();
+        UUID roleId = UUID.randomUUID();
+        AuthenticatedContext context = new AuthenticatedContext(null, null, humanId, Map.of());
+        when(roles.createRole("Support", "Support operators", context)).thenReturn(roleId);
+        JsonNode created = handlers.get("auth.role.create").handle(
+            mapper.createObjectNode().put("name", "Support").put("description", "Support operators"), context);
+        assertThat(created.asText()).isEqualTo(roleId.toString());
+        verify(roles).createRole("Support", "Support operators", context);
+
+        UUID membershipId = UUID.randomUUID();
+        when(roles.getMembership(membershipId, context)).thenReturn(new AuthRoleService.Membership(
+            membershipId, humanId, roleId, "ACTIVE", 1,
+            OffsetDateTime.parse("2026-01-01T00:00:00Z"), null, humanId, null));
+        JsonNode membership = handlers.get("auth.role.membership.get").handle(
+            mapper.createObjectNode().put("membershipId", membershipId.toString()), context);
+        assertThat(membership.path("id").asText()).isEqualTo(membershipId.toString());
+        verify(roles).getMembership(membershipId, context);
     }
 
     @Test
