@@ -51,7 +51,7 @@ CREATE TABLE fw_auth_role_permission (
         CHECK ((status = 'ACTIVE' AND revoked_at IS NULL)
             OR (status IN ('REVOKED', 'EXPIRED') AND revoked_at IS NOT NULL)),
     CONSTRAINT ck_fw_auth_role_permission_action
-        CHECK (action ~ '^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_-]*)+$')
+        CHECK (action ~ '^[a-z][a-z0-9]*(\.[a-z][a-z0-9_-]*)+$')
 );
 
 CREATE UNIQUE INDEX uq_fw_auth_role_permission_live
