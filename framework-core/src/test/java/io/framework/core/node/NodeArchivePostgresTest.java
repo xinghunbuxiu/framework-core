@@ -110,6 +110,13 @@ class NodeArchivePostgresTest {
         assertThatThrownBy(() -> nodes.archive(ROOT_ID, root.revision()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
             .hasMessageContaining("Platform root Node cannot be archived");
+        assertThatThrownBy(() -> nodes.update(ROOT_ID,
+            new NodeDtos.UpdateRequest("Changed root", null, root.revision())))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Platform root Node cannot be updated");
+        assertThatThrownBy(() -> nodes.delete(ROOT_ID, root.revision()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Platform root Node cannot be deleted");
     }
 
     private NodeDtos.NodeView createNode(String name, UUID parentId) {
