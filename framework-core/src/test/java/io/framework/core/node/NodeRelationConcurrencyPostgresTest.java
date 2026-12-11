@@ -150,10 +150,41 @@ class NodeRelationConcurrencyPostgresTest {
         UUID graphType = createType("GRAPH", rules);
         UUID nodeA = activeNode(graphType, "Graph A");
         UUID nodeB = activeNode(graphType, "Graph B");
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch firstCreated = new CountDownLatch(1);
+        CountDownLatch releaseFirst = new CountDownLatch(1);
+        CountDownLatch secondEntered = new CountDownLatch(1);
+        try {
+            Future<NodeRelationDtos.RelationView> first = executor.submit(() ->
+                raceWriter.createAndHold(request(nodeA, "LINK", nodeB), firstCreated, releaseFirst));
+            if (!firstCreated.await(10, TimeUnit.SECONDS))
+                throw new IllegalStateException("First graph mutation did not reach its held transaction");
 
-        assertOneAcceptedOneConflict(race(
-            request(nodeA, "LINK", nodeB),
-            request(nodeB, "LINK", nodeA)));
+            Boolean graphLockAvailable = jdbc.queryForObject("""
+                SELECT pg_try_advisory_xact_lock(hashtextextended(?, 0))
+                """, Boolean.class, "node-relation:graph:" + graphType + ":LINK");
+            assertThat(graphLockAvailable).isFalse();
+
+            Future<Outcome> second = executor.submit(() -> {
+                try {
+                    var relation = raceWriter.createAndSignalStart(
+                        request(nodeB, "LINK", nodeA), secondEntered);
+                    return new Outcome(true, 200, relation.id());
+                } catch (ResponseStatusException exception) {
+                    return new Outcome(false, exception.getStatusCode().value(), null);
+                }
+            });
+            if (!secondEntered.await(10, TimeUnit.SECONDS))
+                throw new IllegalStateException("Second graph mutation did not enter its transaction");
+
+            releaseFirst.countDown();
+            var firstRelation = first.get(10, TimeUnit.SECONDS);
+            Outcome firstOutcome = new Outcome(true, 200, firstRelation.id());
+            assertOneAcceptedOneConflict(List.of(firstOutcome, second.get(10, TimeUnit.SECONDS)));
+        } finally {
+            releaseFirst.countDown();
+            executor.shutdownNow();
+        }
 
         assertThat(jdbc.queryForObject("""
             SELECT COUNT(*) FROM fw_node_relation
