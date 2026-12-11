@@ -3,7 +3,7 @@
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
 - Baseline HEAD at control-plan creation: `18ec291ec68ff883d7a0ba30ba5a4ce20742a858`.
-Latest code-verified commit: `cd7adbcf38b60b567c271f1e0791c29f422cdf7f`.
+Latest code-verified commit: `afbf9940de28e95c8fdba39871f18787fc560637`.
 - Last reconciled: 2026-12-11.
 - Production deployment: not authorized by this plan.
 
@@ -61,8 +61,8 @@ Statuses: DONE = code + acceptance tests + CI for the delivered commit; IN PROGR
 |---|---|---|---|
 | AUTH-01 | Complete the combined HUMAN + SERVICE Gate acceptance matrix | DONE | Dual-principal Gate tests now prove missing principals/grants, independent exact grants, revocation, wrong-App and wrong-action denial; CI run `48819594157`, 230 tests passed |
 | AUTH-02 | Reconcile App request → review → grant → revoke lifecycle through real Gate actions | DONE | PostgreSQL Gate test covers submit, pre-approval deny, administrator approval, grant, successful invocation, revoke, post-revoke deny, rejected request and persisted review; CI run `48821563541`, 231 tests passed |
-| AUTH-03 | Verify all role administration actions and administrator protection | IN PROGRESS | Services and Gate actions exist; next verify role create/assign/grant/read/revoke end-to-end with administrator and non-administrator principals |
-| AUTH-04 | Verify token/session/credential revocation and expiry at protected invocation boundary | PARTIAL | End-to-end rejection tests, not only isolated service tests |
+| AUTH-03 | Verify all role administration actions and administrator protection | DONE | PostgreSQL Gate test covers create/assign/grant/read/revoke; Platform Administrator succeeds, ordinary HUMAN is denied; role invocation loses access after membership revoke; CI run `48823193840`, 232 tests passed |
+| AUTH-04 | Verify token/session/credential revocation and expiry at protected invocation boundary | IN PROGRESS | Token lifecycle service tests exist; add protected Gate invocation tests for immediate revocation and expiry |
 
 ### P2 — Complete platform relationship and governance contracts
 
@@ -107,4 +107,4 @@ The audit reader contract is fixed by ADR-0009:
 
 ## 7. Current next action
 
-Continue P1 with AUTH-03: verify role administration actions through SYS/AUTH Gate, including ordinary HUMAN denial and Platform Administrator authorization. Reuse existing Node-backed role model; do not introduce a separate role subsystem.
+Continue P1 with AUTH-04: prove HUMAN session and SERVICE credential/token revocation and expiry are enforced at the protected Gate invocation boundary. Reuse existing token validation path; do not add parallel revocation state.

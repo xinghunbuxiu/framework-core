@@ -230,3 +230,10 @@ The PostgreSQL-backed Gate integration test now also proves that an App B SERVIC
 ## App action request/review/grant/revoke Gate lifecycle (2026-12-11)
 
 The App authorization lifecycle is now verified end-to-end through Gate on PostgreSQL: App SERVICE submits an action request; an authenticated Platform Administrator reviews it; approval creates the exact App action grant; invocation is denied before approval and allowed after approval; revocation immediately denies invocation; rejection creates no grant and records a terminal relation audit event; the review remains queryable. The relation audit operation column now uses the constrained generic `REVOKE` operation while the decision context preserves semantic causes such as `REJECT_REQUEST` and `CLOSE_AFTER_GRANT_REVOCATION`. Integration test cleanup deletes review rows before referenced relation rows. CI run `48821563541` passed 231 tests for commit `cd7adbc`.
+
+
+## Role administration Gate acceptance (2026-12-11)
+
+All seven role administration actions are now exercised through the real `SYS/AUTH` Gate: create role, assign membership, grant action, read membership, read permission, revoke membership, and revoke action grant. A non-administrator HUMAN is denied; the Platform Administrator can administer; the assigned HUMAN can invoke the protected action; revoking membership removes that access. CI run `48823193840` passed 232 tests for commit `afbf994`.
+
+The test exposed a transaction contract defect: role read methods joined a read-only transaction while the relation reader used `SELECT ... FOR SHARE` to stabilize Node endpoints. The service and relation read methods now use a transaction that permits those locks; the lock was retained.
