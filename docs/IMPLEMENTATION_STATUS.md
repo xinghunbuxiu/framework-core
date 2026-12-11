@@ -225,3 +225,8 @@ The audit read vertical slice is implemented and CI-verified on commit `aab2f3d`
 ## Dual-principal exact-scope acceptance (2026-12-11)
 
 The PostgreSQL-backed Gate integration test now also proves that an App B SERVICE token cannot use App A's approved grant even when App B has requested the same target/action, and that App A's grant for one action does not authorize another action on the same target Node. The test verifies the corresponding correlated DENY audit reasons. CI run `48819594157` passed 230 tests for commit `a22f3a6`.
+
+
+## App action request/review/grant/revoke Gate lifecycle (2026-12-11)
+
+The App authorization lifecycle is now verified end-to-end through Gate on PostgreSQL: App SERVICE submits an action request; an authenticated Platform Administrator reviews it; approval creates the exact App action grant; invocation is denied before approval and allowed after approval; revocation immediately denies invocation; rejection creates no grant and records a terminal relation audit event; the review remains queryable. The relation audit operation column now uses the constrained generic `REVOKE` operation while the decision context preserves semantic causes such as `REJECT_REQUEST` and `CLOSE_AFTER_GRANT_REVOCATION`. Integration test cleanup deletes review rows before referenced relation rows. CI run `48821563541` passed 231 tests for commit `cd7adbc`.
