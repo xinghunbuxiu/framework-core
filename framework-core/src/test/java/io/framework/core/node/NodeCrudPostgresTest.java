@@ -275,7 +275,7 @@ class NodeCrudPostgresTest {
         var human = service.create(new NodeDtos.CreateRequest(
             PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, rootId, rootId, "Grant administrator", null));
         jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", human.id());
-        new PlatformBootstrap(jdbc, nodeRelationService, objectMapper, human.id().toString()).initialize();
+        new PlatformBootstrap(dsl, nodeRelationService, objectMapper, human.id().toString()).initialize();
         AuthenticatedContext actorContext = new AuthenticatedContext(null, null, human.id(), Map.of());
 
         UUID roleId = authRoleService.createRole("Document reviewer", "review permissions", actorContext);
@@ -338,7 +338,7 @@ class NodeCrudPostgresTest {
         var grantor = service.create(new NodeDtos.CreateRequest(
             PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, rootId, rootId, "Staged migration grantor", null));
         jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", grantor.id());
-        new PlatformBootstrap(jdbc, nodeRelationService, objectMapper, grantor.id().toString()).initialize();
+        new PlatformBootstrap(dsl, nodeRelationService, objectMapper, grantor.id().toString()).initialize();
         UUID roleId = authRoleService.createRole(
             "Staged migration role", "legacy grant", new AuthenticatedContext(null, null, grantor.id(), Map.of()));
         var target = service.create(new NodeDtos.CreateRequest(
@@ -402,7 +402,7 @@ class NodeCrudPostgresTest {
         var grantor = service.create(new NodeDtos.CreateRequest(
             PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, rootId, rootId, "Legacy grantor", null));
         jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", grantor.id());
-        new PlatformBootstrap(jdbc, nodeRelationService, objectMapper, grantor.id().toString()).initialize();
+        new PlatformBootstrap(dsl, nodeRelationService, objectMapper, grantor.id().toString()).initialize();
 
         UUID roleId = authRoleService.createRole(
             "Legacy permission role", "Imported from V13", new AuthenticatedContext(null, null, grantor.id(), Map.of()));
