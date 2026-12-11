@@ -16,11 +16,6 @@ public class AuthorizationDecisionAuditRepository {
     }
 
     public void append(UUID targetNodeId, String actionId, AuthenticatedContext context,
-                       String decision, String reasonCode, OffsetDateTime evaluatedAt) {
-        append(targetNodeId, actionId, context, decision, reasonCode, evaluatedAt, null);
-    }
-
-    public void append(UUID targetNodeId, String actionId, AuthenticatedContext context,
                        String decision, String reasonCode, OffsetDateTime evaluatedAt,
                        UUID correlationId) {
         UUID appNodeId = appNodeId(context);

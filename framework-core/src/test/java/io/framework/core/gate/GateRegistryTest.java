@@ -78,7 +78,7 @@ class GateRegistryTest {
         assertThat(authCalls).hasValue(1);
 
         assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("demo.echo",
-            mapper.readTree("{\"unexpected\":true}"), "Bearer token", null)))
+            mapper.readTree("{\"unexpected\":true}"), "Bearer token", null, UUID.randomUUID())))
             .isInstanceOf(GateDispatcher.ContractViolationException.class);
         assertThat(authCalls).hasValue(1);
     }

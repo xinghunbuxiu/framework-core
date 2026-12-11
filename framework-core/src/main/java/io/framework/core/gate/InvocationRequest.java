@@ -12,8 +12,7 @@ public record InvocationRequest(
     String humanAccessToken,
     UUID correlationId
 ) {
-    public InvocationRequest(String action, JsonNode input, String serviceAccessToken,
-                             String humanAccessToken) {
-        this(action, input, serviceAccessToken, humanAccessToken, null);
+    public InvocationRequest {
+        java.util.Objects.requireNonNull(correlationId, "correlationId is required");
     }
 }
