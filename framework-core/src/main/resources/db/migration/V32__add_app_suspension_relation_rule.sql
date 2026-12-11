@@ -6,7 +6,7 @@ SET relation_rules = jsonb_set(
             jsonb_build_object(
                 'type', 'APP.SUSPENDED',
                 'targetTypes', jsonb_build_array('SYS/PLATFORM'),
-                'cardinality', 'ONE_TO_ONE',
+                'cardinality', 'MANY_TO_ONE',
                 'uniqueness', 'PER_SOURCE',
                 'allowSelf', false,
                 'acyclic', false,
@@ -52,7 +52,7 @@ BEGIN
           AND relation_rules->'outgoing' @> '[{
             "type":"APP.SUSPENDED",
             "targetTypes":["SYS/PLATFORM"],
-            "cardinality":"ONE_TO_ONE",
+            "cardinality":"MANY_TO_ONE",
             "uniqueness":"PER_SOURCE",
             "allowSelf":false,
             "acyclic":false,

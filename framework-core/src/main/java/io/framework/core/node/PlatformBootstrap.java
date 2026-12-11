@@ -87,7 +87,7 @@ public class PlatformBootstrap implements ApplicationRunner {
                  "required":["actionId","requestRelationId"],
                  "additionalProperties":false}},
               {"type":"APP.SUSPENDED","targetTypes":["SYS/PLATFORM"],
-               "cardinality":"ONE_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,
+               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,
                "acyclic":false,"declarerPolicy":"PLATFORM_ONLY",
                "attributesSchema":{"type":"object","properties":{
                  "reason":{"type":"string","minLength":1,"maxLength":1000}},
@@ -215,7 +215,7 @@ public class PlatformBootstrap implements ApplicationRunner {
               AND relation_rules->'outgoing' @> '[{
                 "type":"APP.SUSPENDED",
                 "targetTypes":["SYS/PLATFORM"],
-                "cardinality":"ONE_TO_ONE",
+                "cardinality":"MANY_TO_ONE",
                 "uniqueness":"PER_SOURCE",
                 "allowSelf":false,
                 "acyclic":false,
