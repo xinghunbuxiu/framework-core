@@ -3,7 +3,7 @@
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
 - Baseline HEAD at control-plan creation: `18ec291ec68ff883d7a0ba30ba5a4ce20742a858`.
-Latest code-verified commit: `aab2f3d5d9b01dfa3d5897d5db72b843592b2119`.
+Latest code-verified commit: `a22f3a6ee77b54ee955c1117c009912eabc94374`.
 - Last reconciled: 2026-12-11.
 - Production deployment: not authorized by this plan.
 
@@ -59,8 +59,8 @@ Statuses: DONE = code + acceptance tests + CI for the delivered commit; IN PROGR
 
 | ID | Work item | Status | Acceptance evidence |
 |---|---|---|---|
-| AUTH-01 | Complete the combined HUMAN + SERVICE Gate acceptance matrix | PARTIAL | Both principals required independently; missing token/grant, revoked grant, wrong App, wrong action and successful dispatch covered end-to-end |
-| AUTH-02 | Reconcile App request → review → grant → revoke lifecycle through real Gate actions | PARTIAL | PostgreSQL lifecycle tests; App identity and request provenance cannot be caller-selected |
+| AUTH-01 | Complete the combined HUMAN + SERVICE Gate acceptance matrix | DONE | Dual-principal Gate tests now prove missing principals/grants, independent exact grants, revocation, wrong-App and wrong-action denial; CI run `48819594157`, 230 tests passed |
+| AUTH-02 | Reconcile App request → review → grant → revoke lifecycle through real Gate actions | IN PROGRESS | Service and Gate handlers exist; next add one PostgreSQL end-to-end lifecycle test through SYS/AUTH actions |
 | AUTH-03 | Verify all role administration actions and administrator protection | PARTIAL | Create/assign/grant/read/revoke actions tested through Gate; ordinary HUMAN denied |
 | AUTH-04 | Verify token/session/credential revocation and expiry at protected invocation boundary | PARTIAL | End-to-end rejection tests, not only isolated service tests |
 
@@ -107,4 +107,4 @@ The audit reader contract is fixed by ADR-0009:
 
 ## 7. Current next action
 
-Begin P1 with AUTH-01: inspect the current dual-principal Gate tests and fill only the missing end-to-end cases (especially wrong-App/wrong-action boundaries). Do not duplicate already-proven tests or change the accepted identity/grant model.
+Continue P1 with AUTH-02: prove App request submission, administrator review, grant activation, invocation, and revocation through real SYS/AUTH Gate actions. Reuse existing services and exact-action contracts; do not add a second lifecycle implementation.
