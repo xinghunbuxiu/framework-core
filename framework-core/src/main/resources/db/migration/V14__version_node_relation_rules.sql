@@ -125,9 +125,9 @@ BEGIN
 
         SELECT count(*) INTO invalid_count
         FROM (
-            SELECT rule->>'type' AS relation_type
-            FROM jsonb_array_elements(node_type_row.relation_rules->'outgoing') rule
-            GROUP BY rule->>'type'
+            SELECT entry_rule.value->>'type' AS relation_type
+            FROM jsonb_array_elements(node_type_row.relation_rules->'outgoing') AS entry_rule(value)
+            GROUP BY entry_rule.value->>'type'
             HAVING count(*) > 1
         ) duplicate_types;
         IF invalid_count > 0 THEN
