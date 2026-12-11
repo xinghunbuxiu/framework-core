@@ -33,6 +33,10 @@ public class NodeRepository implements NodeAvailability {
             .where(field(name("id")).eq(id).and(field(name("status")).eq("ACTIVE"))));
     }
 
+    public boolean identityExists(UUID id) {
+        return dsl.fetchExists("SELECT 1 FROM fw_node WHERE id=?", id);
+    }
+
     public Optional<NodeDtos.NodeView> findForUpdate(UUID id) {
         return dsl.fetch("""
             SELECT id,type_id,name,status,owner_node_id,parent_node_id,description,revision,created_at,updated_at,

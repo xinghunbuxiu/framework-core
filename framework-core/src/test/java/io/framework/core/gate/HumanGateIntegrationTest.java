@@ -87,6 +87,7 @@ class HumanGateIntegrationTest {
         jdbc.update("DELETE FROM fw_app_action_request_review");
         jdbc.update("DELETE FROM fw_node_relation_audit_event");
         jdbc.update("DELETE FROM fw_node_relation");
+        jdbc.update("DELETE FROM fw_platform_role_catalog_entry");
         jdbc.update("DELETE FROM fw_node_attr WHERE node_id NOT IN (?,?)",
             PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID);
         jdbc.update("DELETE FROM fw_node WHERE id NOT IN (?,?)",

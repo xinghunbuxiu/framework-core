@@ -163,3 +163,20 @@ V24 converts the membership dimension of V13. It refreshes missing ledger snapsh
 ## Node lifecycle ownership correction (2026-12-11)
 
 Node creation always produces a PENDING Node. Activation is a Node lifecycle transition owned by NodeService, not a direct status update in identity- or role-specific services. `NodeService.activatePending(id, expectedRevision)` locks the Node, requires PENDING state and the exact revision, revalidates the active NodeType and active owner/parent Nodes, then performs the revisioned transition to ACTIVE. HumanIdentityService and AuthRoleService use this operation instead of updating `fw_node.status` themselves. The transition remains an internal service operation; no generic public activation endpoint is added.
+
+
+## Reviewed platform role catalog (2026-12-12)
+
+The built-in Framework role catalog is a reviewed release artifact at `framework-core/src/main/resources/platform-role-catalog.json`. Catalog schema version 1 declares exactly two Framework-owned AUTH_ROLE Nodes: Platform Administrator and Developer, each with a stable Node ID and an independent catalog version. The declaration contains identity and descriptive metadata only; it contains no permission list, action grant, membership, or implied authorization.
+
+Bootstrap reconciliation follows these rules:
+
+1. Reconciliation acquires one PostgreSQL transaction-scoped advisory lock, so concurrent Framework instances cannot race catalog creation.
+2. A missing catalog Node is created through the NodeService PENDING → ACTIVE lifecycle using its declared stable Node ID.
+3. An existing Node at a reserved ID is accepted only when its NodeType, name, description, owner, parent, and ACTIVE state exactly match the reviewed declaration. Conflicting identity or metadata fails startup; it is never overwritten. The exact pre-catalog Platform Administrator Node may be adopted without changing its existing grant relations.
+4. `fw_platform_role_catalog_entry` records the role key, stable Node ID, and catalog version. Key/Node remapping, stale registered entries, or version drift fails startup and requires an explicit reviewed migration.
+5. Catalog-managed role Nodes cannot be updated, deleted, or archived through ordinary Node lifecycle APIs.
+6. Reconciliation never creates, changes, or removes `AUTH.MEMBER_OF` or `AUTH.GRANTS_ACTION` relations. Platform Administrator's administrative grants remain a separate, explicit Auth registration responsibility. Developer currently has no grants; its existence conveys no permission.
+7. App business roles remain App-owned and are not entries in the Framework platform catalog.
+
+This registry is declaration provenance, not a second role or permission store. The shared Node and relation models remain authoritative for role identity, membership, grants, and lifecycle evidence.

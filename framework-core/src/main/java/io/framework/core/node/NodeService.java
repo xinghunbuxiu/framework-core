@@ -16,19 +16,33 @@ public class NodeService {
     private final NodeSchemaValidator schemaValidator;
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher events;
+    private final PlatformRoleCatalogRepository platformRoleCatalog;
 
     public NodeService(NodeRepository repository, NodeTypeRepository types,
                        NodeSchemaValidator schemaValidator, ObjectMapper objectMapper,
-                       ApplicationEventPublisher events) {
+                       ApplicationEventPublisher events, PlatformRoleCatalogRepository platformRoleCatalog) {
         this.repository = repository;
         this.types = types;
         this.schemaValidator = schemaValidator;
         this.objectMapper = objectMapper;
         this.events = events;
+        this.platformRoleCatalog = platformRoleCatalog;
     }
 
     @Transactional
     public NodeDtos.NodeView create(NodeDtos.CreateRequest request) {
+        return createWithIdentity(UUID.randomUUID(), request);
+    }
+
+    @Transactional
+    NodeDtos.NodeView createPlatformManaged(UUID id, NodeDtos.CreateRequest request) {
+        if (id == null) throw new IllegalArgumentException("Platform-managed Node identity is required");
+        if (repository.identityExists(id))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Platform-managed Node identity already exists");
+        return createWithIdentity(id, request);
+    }
+
+    private NodeDtos.NodeView createWithIdentity(UUID id, NodeDtos.CreateRequest request) {
         var type = types.findForShare(request.typeId()).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NodeType is not active"));
         if (!"ACTIVE".equals(type.status()))
@@ -42,7 +56,6 @@ public class NodeService {
         String attributes;
         try { attributes = objectMapper.writeValueAsString(initialAttributes); }
         catch (Exception e) { throw new IllegalArgumentException("Cannot serialize Node attributes", e); }
-        UUID id = UUID.randomUUID();
         repository.insert(id, request, attributes);
         return repository.find(id).orElseThrow();
     }
@@ -110,6 +123,7 @@ public class NodeService {
 
     @Transactional
     public NodeDtos.NodeView archive(UUID id, long expectedRevision) {
+        assertNotReservedForMutation(id, "archived");
         var current = repository.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
         if (PlatformBootstrap.PLATFORM_NODE_ID.equals(id))
@@ -136,6 +150,9 @@ public class NodeService {
         if (PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID.equals(id))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Reserved platform security Node cannot be " + operation);
+        if (platformRoleCatalog.containsNode(id))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Catalog-managed platform role Node cannot be " + operation);
         if (PlatformBootstrap.AUTH_NODE_ID.equals(id))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Framework Authorization Node cannot be " + operation);

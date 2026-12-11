@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "roles": [
+    {
+      "key": "platform-administrator",
+      "nodeId": "00000000-0000-4000-8000-000000000008",
+      "catalogVersion": 1,
+      "name": "Platform Administrator",
+      "description": "Reserved platform role for Framework administration"
+    },
+    {
+      "key": "platform-developer",
+      "nodeId": "00000000-0000-4000-8000-00000000000b",
+      "catalogVersion": 1,
+      "name": "Developer",
+      "description": "Reserved platform role for Framework development"
+    }
+  ]
+}

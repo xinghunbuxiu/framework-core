@@ -26,15 +26,17 @@ public class PlatformBootstrap implements ApplicationRunner {
     private final DSLContext dsl;
     private final NodeRelationService relations;
     private final ObjectMapper objectMapper;
+    private final PlatformRoleCatalogRegistrar roleCatalog;
     private final String bootstrapAdministratorHumanNodeId;
 
     public PlatformBootstrap(DSLContext dsl, NodeRelationService relations,
-                             ObjectMapper objectMapper,
+                             ObjectMapper objectMapper, PlatformRoleCatalogRegistrar roleCatalog,
                              @Value("${framework.auth.bootstrap-administrator-human-node-id:}")
                              String bootstrapAdministratorHumanNodeId) {
         this.dsl = dsl;
         this.relations = relations;
         this.objectMapper = objectMapper;
+        this.roleCatalog = roleCatalog;
         this.bootstrapAdministratorHumanNodeId = bootstrapAdministratorHumanNodeId;
     }
 
@@ -125,15 +127,6 @@ public class PlatformBootstrap implements ApplicationRunner {
         dsl.execute("""
             INSERT INTO fw_node
               (id,type_id,name,status,owner_node_id,parent_node_id,description)
-            VALUES (?,?,'Platform Administrator','ACTIVE',?,?,?)
-            ON CONFLICT (id) DO NOTHING
-            """, PLATFORM_ADMINISTRATOR_ROLE_ID, AUTH_ROLE_TYPE_ID,
-            PLATFORM_NODE_ID, PLATFORM_NODE_ID,
-            "Reserved platform role for Framework administration");
-
-        dsl.execute("""
-            INSERT INTO fw_node
-              (id,type_id,name,status,owner_node_id,parent_node_id,description)
             VALUES (?,?,'Framework Authorization','ACTIVE',?,?,?)
             ON CONFLICT (id) DO NOTHING
             """, AUTH_NODE_ID, AUTH_TYPE_ID, PLATFORM_NODE_ID, PLATFORM_NODE_ID,
@@ -148,16 +141,7 @@ public class PlatformBootstrap implements ApplicationRunner {
             throw new IllegalStateException("Reserved Framework Authorization Node conflicts with existing identity");
         }
 
-        int administratorRoleCount = queryCount("""
-            SELECT count(*) FROM fw_node
-            WHERE id=? AND type_id=? AND name='Platform Administrator'
-              AND status='ACTIVE' AND owner_node_id=? AND parent_node_id=?
-            """, PLATFORM_ADMINISTRATOR_ROLE_ID, AUTH_ROLE_TYPE_ID,
-            PLATFORM_NODE_ID, PLATFORM_NODE_ID);
-        if (administratorRoleCount != 1) {
-            throw new IllegalStateException("Reserved Platform Administrator role conflicts with existing Node");
-        }
-
+        roleCatalog.reconcile();
         enrollInitialAdministratorIfConfigured();
 
         int typeCount = queryCount("""

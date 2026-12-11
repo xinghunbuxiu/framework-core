@@ -64,6 +64,8 @@ class NodeCrudPostgresTest {
     @Autowired NodeRelationExpiryScheduler relationExpiryScheduler;
     @Autowired NodeTypeService nodeTypeService;
     @Autowired PlatformBootstrap platformBootstrap;
+    @Autowired PlatformRoleCatalogRegistrar platformRoleCatalogRegistrar;
+    @Autowired PlatformRoleCatalogRepository platformRoleCatalogRepository;
     @Autowired com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired org.jooq.DSLContext dsl;
@@ -79,6 +81,7 @@ class NodeCrudPostgresTest {
         jdbc.update("DELETE FROM fw_auth_legacy_authorization_migration");
         jdbc.update("DELETE FROM fw_node_relation_audit_event");
         jdbc.update("DELETE FROM fw_node_relation");
+        jdbc.update("DELETE FROM fw_platform_role_catalog_entry");
         jdbc.update("DELETE FROM fw_node_attr WHERE node_id <> ?", rootId);
         jdbc.update("DELETE FROM fw_node WHERE id <> ?", rootId);
         jdbc.update("DELETE FROM fw_node_type WHERE id <> ?", PLATFORM_TYPE);
@@ -252,13 +255,100 @@ class NodeCrudPostgresTest {
     }
 
     @Test
+    void reviewedPlatformRoleCatalogCreatesStableReservedNodesWithoutImplicitGrants() {
+        UUID developerId = platformRoleCatalogRepository.findByKey("platform-developer")
+            .orElseThrow().roleNodeId();
+        var administrator = service.get(PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID);
+        var developer = service.get(developerId);
+
+        assertThat(administrator.name()).isEqualTo("Platform Administrator");
+        assertThat(developer.name()).isEqualTo("Developer");
+        assertThat(developer.typeId()).isEqualTo(PlatformBootstrap.AUTH_ROLE_TYPE_ID);
+        assertThat(developer.status()).isEqualTo("ACTIVE");
+        assertThat(platformRoleCatalogRepository.findByKey("platform-administrator")).isPresent();
+        assertThat(platformRoleCatalogRepository.findByKey("platform-developer")).isPresent();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM fw_node_relation
+            WHERE source_node_id=? AND relation_type='AUTH.GRANTS_ACTION'
+            """, Integer.class, developerId)).isZero();
+
+        int administratorGrantCount = jdbc.queryForObject("""
+            SELECT count(*) FROM fw_node_relation
+            WHERE source_node_id=? AND relation_type='AUTH.GRANTS_ACTION'
+            """, Integer.class, PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID);
+
+        platformBootstrap.initialize();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM fw_node WHERE id=?", Integer.class,
+            developerId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM fw_node_relation
+            WHERE source_node_id=? AND relation_type='AUTH.GRANTS_ACTION'
+            """, Integer.class, PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID))
+            .isEqualTo(administratorGrantCount);
+
+        assertThatThrownBy(() -> service.update(developerId,
+            new NodeDtos.UpdateRequest("Renamed Developer", null, developer.revision())))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Catalog-managed platform role Node");
+        assertThatThrownBy(() -> service.archive(developerId, developer.revision()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Catalog-managed platform role Node");
+        assertThatThrownBy(() -> service.delete(developerId, developer.revision()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Catalog-managed platform role Node");
+    }
+
+
+    @Test
+    void platformRoleCatalogAdoptsOnlyExactLegacyAdministratorAndPreservesItsGrants() {
+        int grantsBefore = jdbc.queryForObject("""
+            SELECT count(*) FROM fw_node_relation
+            WHERE source_node_id=? AND relation_type='AUTH.GRANTS_ACTION'
+            """, Integer.class, PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID);
+        jdbc.update("DELETE FROM fw_platform_role_catalog_entry WHERE role_key='platform-administrator'");
+
+        platformBootstrap.initialize();
+
+        assertThat(platformRoleCatalogRepository.findByKey("platform-administrator")).isPresent();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM fw_node_relation
+            WHERE source_node_id=? AND relation_type='AUTH.GRANTS_ACTION'
+            """, Integer.class, PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID))
+            .isEqualTo(grantsBefore);
+    }
+
+    @Test
+    void platformRoleCatalogRejectsPersistedVersionDrift() {
+        jdbc.update("""
+            UPDATE fw_platform_role_catalog_entry SET catalog_version=2
+            WHERE role_key='platform-developer'
+            """);
+        assertThatThrownBy(platformBootstrap::initialize)
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("catalog version differs");
+    }
+
+
+    @Test
+    void platformRoleCatalogRejectsNodeMetadataDriftWithoutOverwritingIt() {
+        UUID developerId = UUID.fromString("00000000-0000-4000-8000-00000000000b");
+        jdbc.update("UPDATE fw_node SET name='Modified outside catalog' WHERE id=?", developerId);
+
+        assertThatThrownBy(platformBootstrap::initialize)
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("conflicts with its reviewed catalog declaration");
+        assertThat(jdbc.queryForObject("SELECT name FROM fw_node WHERE id=?", String.class, developerId))
+            .isEqualTo("Modified outside catalog");
+    }
+
+    @Test
     void configuredBootstrapAdministratorIsEnrolledOnceAndCanCreateRoles() {
         var human = service.create(new NodeDtos.CreateRequest(
             PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, rootId, rootId, "Initial administrator", null));
         jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", human.id());
 
         var configuredBootstrap = new PlatformBootstrap(
-            dsl, nodeRelationService, objectMapper, human.id().toString());
+            dsl, nodeRelationService, objectMapper, platformRoleCatalogRegistrar, human.id().toString());
         configuredBootstrap.initialize();
         configuredBootstrap.initialize();
 
