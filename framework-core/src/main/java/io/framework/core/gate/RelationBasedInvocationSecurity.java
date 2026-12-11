@@ -84,7 +84,7 @@ public class RelationBasedInvocationSecurity implements InvocationSecurity {
 
         if (policy.authorization() == NodeManifest.Requirement.REQUIRED) {
             actionAuthorization.authorize(policy.nodeId(), entry.action(), authenticated,
-                serviceRequired, humanRequired);
+                serviceRequired, humanRequired, request.correlationId());
         }
         return authenticated;
     }

@@ -17,19 +17,25 @@ public class AuthorizationDecisionAuditRepository {
 
     public void append(UUID targetNodeId, String actionId, AuthenticatedContext context,
                        String decision, String reasonCode, OffsetDateTime evaluatedAt) {
+        append(targetNodeId, actionId, context, decision, reasonCode, evaluatedAt, null);
+    }
+
+    public void append(UUID targetNodeId, String actionId, AuthenticatedContext context,
+                       String decision, String reasonCode, OffsetDateTime evaluatedAt,
+                       UUID correlationId) {
         UUID appNodeId = appNodeId(context);
         dsl.execute("""
             INSERT INTO fw_authz_decision_event
                 (id,target_node_id,action_id,service_identity_node_id,app_node_id,
-                 human_node_id,client_id,decision,reason_code,evaluated_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?::timestamptz)
+                 human_node_id,client_id,decision,reason_code,evaluated_at,correlation_id)
+            VALUES (?,?,?,?,?,?,?,?,?,?::timestamptz,?)
             """,
             UUID.randomUUID(), targetNodeId, actionId,
             context == null ? null : context.serviceNodeId(),
             appNodeId,
             context == null ? null : context.humanNodeId(),
             context == null ? null : context.clientId(),
-            decision, reasonCode, evaluatedAt);
+            decision, reasonCode, evaluatedAt, correlationId);
     }
 
     private UUID appNodeId(AuthenticatedContext context) {

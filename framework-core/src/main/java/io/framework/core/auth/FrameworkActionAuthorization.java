@@ -30,6 +30,11 @@ public class FrameworkActionAuthorization {
 
     public void authorize(UUID targetNodeId, String action, AuthenticatedContext context,
                           boolean serviceRequired, boolean humanRequired) {
+        authorize(targetNodeId, action, context, serviceRequired, humanRequired, null);
+    }
+
+    public void authorize(UUID targetNodeId, String action, AuthenticatedContext context,
+                          boolean serviceRequired, boolean humanRequired, UUID correlationId) {
         OffsetDateTime now = OffsetDateTime.now(clock);
         if (context == null) {
             deny(targetNodeId, action, null, "AUTHENTICATED_CONTEXT_MISSING", now);
@@ -43,12 +48,12 @@ public class FrameworkActionAuthorization {
         if (serviceRequired && !hasAppGrant(context, targetNodeId, action, now)) {
             deny(targetNodeId, action, context, "APP_ACTION_GRANT_MISSING", now);
         }
-        audit.append(targetNodeId, action, context, "ALLOW", "ACTION_GRANTS_MATCHED", now);
+        audit.append(targetNodeId, action, context, "ALLOW", "ACTION_GRANTS_MATCHED", now, correlationId);
     }
 
     private void deny(UUID targetNodeId, String action, AuthenticatedContext context,
-                      String reasonCode, OffsetDateTime evaluatedAt) {
-        audit.append(targetNodeId, action, context, "DENY", reasonCode, evaluatedAt);
+                      String reasonCode, OffsetDateTime evaluatedAt, UUID correlationId) {
+        audit.append(targetNodeId, action, context, "DENY", reasonCode, evaluatedAt, correlationId);
         throw new ResponseStatusException(HttpStatus.FORBIDDEN,
             "Framework authorization denied: " + reasonCode);
     }

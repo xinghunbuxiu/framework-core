@@ -6,6 +6,8 @@ import io.framework.api.security.AuthenticatedContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import java.util.UUID;
+import jakarta.servlet.http.HttpServletResponse;
+import static org.mockito.Mockito.mock;
 import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,8 +34,15 @@ class GateInvocationControllerTest {
                 UUID.randomUUID(), Map.of("appNodeId", UUID.randomUUID().toString()));
         }, ignored -> true);
         var controller = new GateInvocationController(dispatcher);
+        var response = mock(HttpServletResponse.class);
         var result = controller.invoke("Bearer service-token", "Bearer human-token",
-            new GateInvocationController.InvocationBody("demo.echo", mapper.createObjectNode().put("value", 1)));
+            new GateInvocationController.InvocationBody("demo.echo", mapper.createObjectNode().put("value", 1)),
+            response);
+        var invocation = new InvocationRequest("demo.echo", mapper.createObjectNode(),
+            "Bearer service-token", "Bearer human-token", UUID.randomUUID());
+        assertThat(invocation.correlationId()).isNotNull();
+        org.mockito.Mockito.verify(response).setHeader(org.mockito.ArgumentMatchers.eq("X-Correlation-ID"),
+            org.mockito.ArgumentMatchers.matches("[0-9a-f-]{36}"));
         assertThat(result.get("serviceSeen").asBoolean()).isTrue();
         assertThat(result.get("humanSeen").asBoolean()).isTrue();
     }
