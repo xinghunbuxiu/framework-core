@@ -425,7 +425,7 @@ class HumanGateIntegrationTest {
                 mapper.writeValueAsString(mapper.createObjectNode()
                     .put("actionId", ACTION).put("requestRelationId", requestId.toString())));
 
-            String response = mockMvc.perform(post("/gate/invoke")
+            var successfulInvocation = mockMvc.perform(post("/gate/invoke")
                     .header("Authorization", "Bearer " + serviceToken)
                     .header("X-Human-Authorization", "Bearer " + humanToken)
                     .contentType(MediaType.APPLICATION_JSON)
@@ -433,7 +433,14 @@ class HumanGateIntegrationTest {
                         {"action":"test.human.profile","input":{"message":"dual identity"}}
                         """))
                 .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
+                .andReturn();
+            String response = successfulInvocation.getResponse().getContentAsString();
+            UUID correlationId = UUID.fromString(
+                successfulInvocation.getResponse().getHeader("X-Correlation-ID"));
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_authz_decision_event
+                WHERE correlation_id=? AND target_node_id=? AND action_id=? AND decision='ALLOW'
+                """, Integer.class, correlationId, businessNodeId, ACTION)).isEqualTo(1);
             JsonNode output = mapper.readTree(response);
             assertThat(output.path("humanIdentity").asText())
                 .isEqualTo(human.humanIdentityNodeId().toString());
