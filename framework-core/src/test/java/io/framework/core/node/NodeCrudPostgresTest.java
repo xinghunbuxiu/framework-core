@@ -769,7 +769,13 @@ class NodeCrudPostgresTest {
                  "approvedScope":{"type":"object","description":"Legacy metadata only; Auth does not evaluate this field."},
                  "requestRelationId":{"type":"string","minLength":1}},
                  "required":["actionId","requestRelationId"],
-                 "additionalProperties":false}}
+                 "additionalProperties":false}},
+              {"type":"APP.SUSPENDED","targetTypes":["SYS/PLATFORM"],
+               "cardinality":"MANY_TO_ONE","uniqueness":"PER_SOURCE","allowSelf":false,
+               "acyclic":false,"declarerPolicy":"PLATFORM_ONLY",
+               "attributesSchema":{"type":"object","properties":{
+                 "reason":{"type":"string","minLength":1,"maxLength":1000}},
+                 "required":["reason"],"additionalProperties":false}}
             ]}
             """);
         assertSystemType(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "APP_INSTANCE", """
