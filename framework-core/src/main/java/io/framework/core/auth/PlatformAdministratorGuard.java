@@ -23,10 +23,17 @@ public class PlatformAdministratorGuard {
     }
 
     public UUID requireHumanAdministrator(AuthenticatedContext context) {
-        if (context == null || context.humanNodeId() == null
-            || context.serviceNodeId() != null || context.clientId() != null)
+        if (!isSingleHumanContext(context))
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                 "A single HUMAN-authenticated Framework context is required for platform administration");
+        if (!isHumanAdministrator(context))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Platform Administrator membership is required");
+        return context.humanNodeId();
+    }
+
+    public boolean isHumanAdministrator(AuthenticatedContext context) {
+        if (!isSingleHumanContext(context)) return false;
         UUID humanNodeId = context.humanNodeId();
         OffsetDateTime now = OffsetDateTime.now(clock);
         org.jooq.Record row = dsl.fetchOne("""
@@ -50,9 +57,11 @@ public class PlatformAdministratorGuard {
             PlatformBootstrap.PLATFORM_NODE_ID, now, now,
             PlatformBootstrap.AUTH_ROLE_TYPE_ID, humanNodeId, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
         Integer allowed = row.get(0, Integer.class);
-        if (allowed != 1)
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                "Platform Administrator membership is required");
-        return humanNodeId;
+        return allowed != null && allowed == 1;
+    }
+
+    private boolean isSingleHumanContext(AuthenticatedContext context) {
+        return context != null && context.humanNodeId() != null
+            && context.serviceNodeId() == null && context.clientId() == null;
     }
 }

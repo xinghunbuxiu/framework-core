@@ -30,6 +30,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -62,6 +63,7 @@ class HumanGateIntegrationTest {
     @Autowired ServiceCredentialService serviceCredentials;
     @Autowired NodeRelationService nodeRelations;
     @Autowired FrameworkActionAuthorization actionAuthorization;
+    @Autowired io.framework.core.auth.AuthorizationDecisionAuditRepository audits;
     @Autowired GateRegistry gateRegistry;
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper mapper;
@@ -497,6 +499,162 @@ class HumanGateIntegrationTest {
         } finally {
             gateRegistry.unregister(businessNodeId);
         }
+    }
+
+
+    @Test
+    void auditReadGateScopesHumanAppAndAdministratorReadersIndependently() throws Exception {
+        var humanA = humans.create("Audit Human A", "audit-human-a@example.com", "a-strong-password-123");
+        var humanB = humans.create("Audit Human B", "audit-human-b@example.com", "a-strong-password-123");
+        var admin = humans.create("Audit Administrator", "audit-admin@example.com", "a-strong-password-123");
+        insertAuthorizationRelation(admin.humanIdentityNodeId(), PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID,
+            "AUTH.MEMBER_OF", PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, "{}");
+
+        UUID appA = createActiveNode(PlatformBootstrap.APP_TYPE_ID, "Audit App A");
+        UUID instanceA = createActiveNode(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "Audit Instance A");
+        UUID serviceA = createActiveNode(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID, "Audit Service A");
+        NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
+            appA, "SYS.APP_SERVICE_IDENTITY", serviceA,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
+        NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
+            instanceA, "SYS.INSTANCE_OF_APP", appA,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
+        NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
+            instanceA, "SYS.INSTANCE_USES_IDENTITY", serviceA,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
+
+        UUID appB = createActiveNode(PlatformBootstrap.APP_TYPE_ID, "Audit App B");
+        UUID instanceB = createActiveNode(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "Audit Instance B");
+        UUID serviceB = createActiveNode(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID, "Audit Service B");
+        NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
+            appB, "SYS.APP_SERVICE_IDENTITY", serviceB,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
+        NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
+            instanceB, "SYS.INSTANCE_OF_APP", appB,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
+        NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
+            instanceB, "SYS.INSTANCE_USES_IDENTITY", serviceB,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
+
+        var credentialA = serviceCredentials.create(instanceA, serviceA, null);
+        var credentialB = serviceCredentials.create(instanceB, serviceB, null);
+        String serviceTokenA = mapper.readTree(mockMvc.perform(post("/auth/service/token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(Map.of(
+                    "clientId", credentialA.clientId(), "clientSecret", credentialA.clientSecret()))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+            .path("accessToken").asText();
+        String serviceTokenB = mapper.readTree(mockMvc.perform(post("/auth/service/token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(Map.of(
+                    "clientId", credentialB.clientId(), "clientSecret", credentialB.clientSecret()))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+            .path("accessToken").asText();
+
+        String humanTokenA = mapper.readTree(mockMvc.perform(post("/auth/human/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"identifier":"audit-human-a@example.com","password":"a-strong-password-123"}
+                    """))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+            .path("accessToken").asText();
+        String humanTokenB = mapper.readTree(mockMvc.perform(post("/auth/human/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"identifier":"audit-human-b@example.com","password":"a-strong-password-123"}
+                    """))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+            .path("accessToken").asText();
+        String adminToken = mapper.readTree(mockMvc.perform(post("/auth/human/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"identifier":"audit-admin@example.com","password":"a-strong-password-123"}
+                    """))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+            .path("accessToken").asText();
+
+        var dualContext = new AuthenticatedContext(credentialA.clientId(), serviceA,
+            humanA.humanIdentityNodeId(), Map.of("appNodeId", appA.toString()));
+        var humanAContext = new AuthenticatedContext(null, null, humanA.humanIdentityNodeId(), Map.of());
+        var humanBContext = new AuthenticatedContext(null, null, humanB.humanIdentityNodeId(), Map.of());
+        var appBContext = new AuthenticatedContext(credentialB.clientId(), serviceB, null,
+            Map.of("appNodeId", appB.toString()));
+        OffsetDateTime evaluatedAt = OffsetDateTime.parse("2026-12-11T03:00:00Z");
+        audits.append(businessNodeId, ACTION, dualContext, "ALLOW", "TEST_ALLOW",
+            evaluatedAt, UUID.randomUUID());
+        audits.append(businessNodeId, ACTION, humanAContext, "DENY", "TEST_DENY",
+            evaluatedAt.plusMinutes(1), UUID.randomUUID());
+        audits.append(businessNodeId, ACTION, humanBContext, "ALLOW", "TEST_ALLOW",
+            evaluatedAt.plusMinutes(2), UUID.randomUUID());
+        audits.append(businessNodeId, ACTION, appBContext, "ALLOW", "TEST_ALLOW",
+            evaluatedAt.plusMinutes(3), UUID.randomUUID());
+
+        JsonNode humanAResult = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                .header("X-Human-Authorization", "Bearer " + humanTokenA)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"action":"auth.audit.read-human","input":{"page":0,"size":20}}
+                    """))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(humanAResult.path("total").asInt()).isEqualTo(2);
+        assertThat(humanAResult.path("items")).hasSize(2);
+        assertThat(humanAResult.path("items").findValuesAsText("humanNodeId"))
+            .containsOnly(humanA.humanIdentityNodeId().toString());
+
+        JsonNode humanBResult = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                .header("X-Human-Authorization", "Bearer " + humanTokenB)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"action":"auth.audit.read-human","input":{"page":0,"size":20}}
+                    """))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(humanBResult.path("total").asInt()).isEqualTo(1);
+
+        JsonNode appAResult = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                .header("Authorization", "Bearer " + serviceTokenA)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"action":"auth.audit.read-app","input":{"page":0,"size":20}}
+                    """))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(appAResult.path("total").asInt()).isEqualTo(1);
+        assertThat(appAResult.path("items").get(0).path("appNodeId").asText()).isEqualTo(appA.toString());
+
+        JsonNode appBResult = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                .header("Authorization", "Bearer " + serviceTokenB)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"action":"auth.audit.read-app","input":{"page":0,"size":20}}
+                    """))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(appBResult.path("total").asInt()).isEqualTo(1);
+
+        JsonNode adminResult = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                .header("X-Human-Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"action":"auth.audit.read-human","input":{"page":0,"size":20}}
+                    """))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(adminResult.path("total").asInt()).isEqualTo(4);
+
+        mockMvc.perform(post("/gate/invoke")
+                .header("X-Human-Authorization", "Bearer " + humanTokenA)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"action":"auth.audit.read-human",
+                     "input":{"page":0,"size":20,"humanNodeId":"00000000-0000-4000-8000-000000000002"}}
+                    """))
+            .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/gate/invoke")
+                .header("Authorization", "Bearer " + serviceTokenA)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"action":"auth.audit.read-app",
+                     "input":{"page":0,"size":20,"appNodeId":"00000000-0000-4000-8000-000000000002"}}
+                    """))
+            .andExpect(status().isBadRequest());
     }
 
     private UUID createActiveNode(UUID typeId, String name) {

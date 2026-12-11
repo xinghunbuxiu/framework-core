@@ -3,6 +3,7 @@
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
 - Baseline HEAD at control-plan creation: `18ec291ec68ff883d7a0ba30ba5a4ce20742a858`.
+Latest reconciled HEAD: `cdd6b5a77e7a01b46e2621634326c043aeb6af12`.
 - Last reconciled: 2026-12-11.
 - Production deployment: not authorized by this plan.
 
@@ -48,10 +49,10 @@ Statuses: DONE = code + acceptance tests + CI for the delivered commit; IN PROGR
 
 | ID | Work item | Status | Acceptance evidence |
 |---|---|---|---|
-| AUD-01 | Add jOOQ audit repository query with HUMAN/App/admin row predicates applied in SQL, stable ordering, bounded pagination, and narrowing filters | NOT STARTED | PostgreSQL tests prove predicates execute before pagination; no unscoped SERVICE query |
-| AUD-02 | Add read authorization boundary deriving HUMAN/App identity only from validated AuthenticatedContext and using PlatformAdministratorGuard for full access | NOT STARTED | Tests for ordinary HUMAN, App SERVICE, administrator, malformed/missing SERVICE App identity, and unauthenticated callers |
-| AUD-03 | Register explicit audit-read actions under SYS/AUTH and route through Gate; no generic table/query endpoint | NOT STARTED | Manifest/registry tests and Gate authorization tests |
-| AUD-04 | Add PostgreSQL end-to-end audit read tests | NOT STARTED | Cross-HUMAN isolation, cross-App isolation, dual-principal event visibility, admin full read, empty result, pagination and filters |
+| AUD-01 | Add jOOQ audit repository query with HUMAN/App/admin row predicates applied in SQL, stable ordering, bounded pagination, and narrowing filters | DONE | Commit `cdd6b5a`; PostgreSQL isolation/pagination/filter tests; CI run `48815869306`, 225 tests passed |
+| AUD-02 | Add read authorization boundary deriving HUMAN/App identity only from validated AuthenticatedContext and using PlatformAdministratorGuard for full access | IN PROGRESS | Service and unit tests added; pending CI verification |
+| AUD-03 | Register explicit audit-read actions under SYS/AUTH and route through Gate; no generic table/query endpoint | IN PROGRESS | Separate HUMAN and SERVICE actions added; pending CI verification |
+| AUD-04 | Add PostgreSQL end-to-end audit read tests | IN PROGRESS | Gate integration coverage added for cross-HUMAN, cross-App, dual-principal, administrator, and caller-supplied identity rejection; pending CI |
 | AUD-05 | Reconcile implementation ledger and CI evidence for the exact delivery commit | NOT STARTED | Updated status, successful CI run tied to commit |
 
 ### P1 — Finish authentication and authorization acceptance
@@ -106,4 +107,4 @@ The audit reader contract is fixed by ADR-0009:
 
 ## 7. Current next action
 
-Inspect the existing AuthNodeRegistrar action registration and Gate context construction, then implement AUD-01 scoped audit repository querying and its repository-level PostgreSQL tests. Do not modify production audit writes or weaken token/context validation to make the query pass.
+Verify the current Auth Service and SYS/AUTH Gate audit-read implementation on CI. Fix any failures before marking AUD-02 through AUD-04 complete. Do not weaken token/context validation or add caller-selectable identity fields.

@@ -213,3 +213,10 @@ The current delivery sequence and cross-module task ownership are maintained in 
 The latest implementation includes the reserved `SYS/AUTH` Gate Node with App action-request submit/review/revoke/read-review actions and seven exact role administration actions. It also includes the one-shot first Platform Administrator provisioner, dual HUMAN+SERVICE authorization evaluation, and correlated ALLOW/DENY decision events. These implementations do not mean the App Manifest registration lifecycle, full combined-principal acceptance matrix, or audit read API is complete.
 
 Authorization-decision audit read access is NOT STARTED as an application feature: there is no scoped repository query, reader authorization service, Gate action, or PostgreSQL read-isolation test. ADR-0009 is the accepted contract for that work.
+
+
+## Authorization decision audit read implementation (2026-12-11)
+
+The scoped repository query is implemented in `AuthorizationDecisionAuditRepository`: HUMAN and App predicates are part of the SQL condition before count/pagination; Platform Administrator has a separate full-query method intended to be called only after the Auth guard; ordering is `evaluated_at DESC, id DESC`; page size is capped at 100; filters only narrow the selected scope. PostgreSQL tests prove HUMAN/App isolation, dual-principal event visibility, filtering, and scope-before-pagination. CI run `48815869306` passed 225 tests for commit `cdd6b5a`.
+
+The Auth Service and two `SYS/AUTH` Gate read actions have now been added in the following unverified working commit: HUMAN readers are scoped to themselves unless `PlatformAdministratorGuard` verifies platform membership; SERVICE readers derive App Node ID from the validated token context. The Gate input contract does not accept HUMAN or App identity selectors. This vertical slice remains incomplete until the exact commit passes CI and its PostgreSQL Gate integration tests.

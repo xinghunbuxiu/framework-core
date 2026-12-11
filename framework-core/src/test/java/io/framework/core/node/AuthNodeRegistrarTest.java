@@ -7,6 +7,7 @@ import io.framework.api.node.NodeHandler;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.auth.AppAuthorizationService;
 import io.framework.core.auth.AuthRoleService;
+import io.framework.core.auth.AuthorizationDecisionAuditService;
 import io.framework.core.gate.GateRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,12 +32,13 @@ class AuthNodeRegistrarTest {
     @Mock NodeRelationService relations;
     @Mock AppAuthorizationService authorization;
     @Mock AuthRoleService roles;
+    @Mock AuthorizationDecisionAuditService audit;
 
     @Test
     void registersAuthActionsWithSeparateServiceAndHumanSecurityRequirements() {
         when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(true);
         AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
-            authorization, roles, new ObjectMapper());
+            authorization, roles, audit, new ObjectMapper());
 
         registrar.register();
 
@@ -44,7 +46,7 @@ class AuthNodeRegistrarTest {
         verify(gate).register(manifest.capture(), anyMap());
         assertThat(manifest.getValue().nodeId()).isEqualTo(PlatformBootstrap.AUTH_NODE_ID);
         assertThat(manifest.getValue().nodeType()).isEqualTo("SYS/AUTH");
-        assertThat(manifest.getValue().entries()).hasSize(11);
+        assertThat(manifest.getValue().entries()).hasSize(13);
 
         NodeManifest.Entry submit = entry(manifest.getValue(), "auth.app-action-request.submit");
         assertThat(submit.clientAuthentication()).isEqualTo(NodeManifest.Requirement.REQUIRED);
@@ -57,6 +59,15 @@ class AuthNodeRegistrarTest {
             assertThat(admin.humanAuthentication()).isEqualTo(NodeManifest.Requirement.REQUIRED);
             assertThat(admin.authorization()).isEqualTo(NodeManifest.Requirement.REQUIRED);
         }
+        NodeManifest.Entry humanAudit = entry(manifest.getValue(), "auth.audit.read-human");
+        assertThat(humanAudit.clientAuthentication()).isEqualTo(NodeManifest.Requirement.NOT_REQUIRED);
+        assertThat(humanAudit.humanAuthentication()).isEqualTo(NodeManifest.Requirement.REQUIRED);
+        assertThat(humanAudit.authorization()).isEqualTo(NodeManifest.Requirement.NOT_REQUIRED);
+
+        NodeManifest.Entry appAudit = entry(manifest.getValue(), "auth.audit.read-app");
+        assertThat(appAudit.clientAuthentication()).isEqualTo(NodeManifest.Requirement.REQUIRED);
+        assertThat(appAudit.humanAuthentication()).isEqualTo(NodeManifest.Requirement.NOT_REQUIRED);
+        assertThat(appAudit.authorization()).isEqualTo(NodeManifest.Requirement.NOT_REQUIRED);
         AuthNodeRegistrar.administrativeActionIds().forEach(action ->
             verify(relations).ensurePlatformAdministratorActionGrant(action));
     }
@@ -66,7 +77,7 @@ class AuthNodeRegistrarTest {
         when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(true);
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
-            authorization, roles, mapper);
+            authorization, roles, audit, mapper);
         registrar.register();
 
         ArgumentCaptor<Map> handlersCaptor = ArgumentCaptor.forClass(Map.class);
@@ -97,7 +108,7 @@ class AuthNodeRegistrarTest {
     void refusesToRegisterWhenReservedAuthNodeIsNotActive() {
         when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(false);
         AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
-            authorization, roles, new ObjectMapper());
+            authorization, roles, audit, new ObjectMapper());
 
         assertThatThrownBy(registrar::register)
             .isInstanceOf(IllegalStateException.class)

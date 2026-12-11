@@ -6,6 +6,8 @@ import io.framework.api.node.NodeHandler;
 import io.framework.api.node.NodeManifest;
 import io.framework.core.auth.AppAuthorizationService;
 import io.framework.core.auth.AuthRoleService;
+import io.framework.core.auth.AuthorizationDecisionAuditRepository;
+import io.framework.core.auth.AuthorizationDecisionAuditService;
 import io.framework.core.gate.GateRegistry;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -21,6 +23,8 @@ public class AuthNodeRegistrar {
     private static final String REVIEW = "auth.app-action-request.review";
     private static final String REVOKE = "auth.app-action-grant.revoke";
     private static final String GET_REVIEW = "auth.app-action-request.get-review";
+    private static final String AUDIT_READ_HUMAN = "auth.audit.read-human";
+    private static final String AUDIT_READ_APP = "auth.audit.read-app";
     private static final String ROLE_CREATE = "auth.role.create";
     private static final String ROLE_ASSIGN = "auth.role.membership.assign";
     private static final String ROLE_GRANT = "auth.role.action.grant";
@@ -34,16 +38,19 @@ public class AuthNodeRegistrar {
     private final NodeRelationService relations;
     private final AppAuthorizationService authorization;
     private final AuthRoleService roles;
+    private final AuthorizationDecisionAuditService audit;
     private final ObjectMapper mapper;
 
     public AuthNodeRegistrar(GateRegistry gate, NodeAvailability availability,
                              NodeRelationService relations, AppAuthorizationService authorization,
-                             AuthRoleService roles, ObjectMapper mapper) {
+                             AuthRoleService roles, AuthorizationDecisionAuditService audit,
+                             ObjectMapper mapper) {
         this.gate = gate;
         this.availability = availability;
         this.relations = relations;
         this.authorization = authorization;
         this.roles = roles;
+        this.audit = audit;
         this.mapper = mapper;
     }
 
@@ -84,6 +91,10 @@ public class AuthNodeRegistrar {
                  "required":["requestRelationId"],
                  "properties":{"requestRelationId":{"type":"string","format":"uuid"}}}
                 """),
+            entry(AUDIT_READ_HUMAN, NodeManifest.Requirement.NOT_REQUIRED,
+                NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED, auditReadInputSchema()),
+            entry(AUDIT_READ_APP, NodeManifest.Requirement.REQUIRED,
+                NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.NOT_REQUIRED, auditReadInputSchema()),
             entry(ROLE_CREATE, NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
                 NodeManifest.Requirement.REQUIRED,
                 """
@@ -152,6 +163,10 @@ public class AuthNodeRegistrar {
                 requiredUuid(input, "grantRelationId"), requiredLong(input, "expectedRevision"), context))),
             Map.entry(GET_REVIEW, (NodeHandler) (input, context) -> mapper.valueToTree(authorization.findReview(
                 requiredUuid(input, "requestRelationId"), context))),
+            Map.entry(AUDIT_READ_HUMAN, (NodeHandler) (input, context) -> mapper.valueToTree(
+                audit.readHuman(auditFilter(input), requiredInt(input, "page"), requiredInt(input, "size"), context))),
+            Map.entry(AUDIT_READ_APP, (NodeHandler) (input, context) -> mapper.valueToTree(
+                audit.readApp(auditFilter(input), requiredInt(input, "page"), requiredInt(input, "size"), context))),
             Map.entry(ROLE_CREATE, (NodeHandler) (input, context) -> mapper.valueToTree(roles.createRole(
                 requiredText(input, "name"), optionalText(input, "description"), context))),
             Map.entry(ROLE_ASSIGN, (NodeHandler) (input, context) -> mapper.valueToTree(roles.assignRole(
@@ -226,6 +241,57 @@ public class AuthNodeRegistrar {
     private java.time.OffsetDateTime optionalTimestamp(JsonNode input, String field) {
         String value = optionalText(input, field);
         return value == null ? null : java.time.OffsetDateTime.parse(value);
+    }
+
+    private String auditReadInputSchema() {
+        return """
+            {"type":"object","additionalProperties":false,
+             "required":["page","size"],
+             "properties":{
+               "page":{"type":"integer","minimum":0},
+               "size":{"type":"integer","minimum":1,"maximum":100},
+               "targetNodeId":{"type":"string","format":"uuid"},
+               "actionId":{"type":"string","minLength":1},
+               "decision":{"type":"string","enum":["ALLOW","DENY"]},
+               "reasonCode":{"type":"string","minLength":1},
+               "evaluatedFrom":{"type":"string","format":"date-time"},
+               "evaluatedUntil":{"type":"string","format":"date-time"},
+               "correlationId":{"type":"string","format":"uuid"}
+             }}
+            """;
+    }
+
+    private AuthorizationDecisionAuditRepository.AuditFilter auditFilter(JsonNode input) {
+        return new AuthorizationDecisionAuditRepository.AuditFilter(
+            optionalUuid(input, "targetNodeId"),
+            optionalText(input, "actionId"),
+            optionalText(input, "decision"),
+            optionalText(input, "reasonCode"),
+            optionalTimestamp(input, "evaluatedFrom"),
+            optionalTimestamp(input, "evaluatedUntil"),
+            optionalUuid(input, "correlationId"));
+    }
+
+    private UUID optionalUuid(JsonNode input, String field) {
+        JsonNode value = input.get(field);
+        if (value == null || value.isNull()) return null;
+        if (!value.isTextual()) throw new IllegalArgumentException(field + " must be a UUID");
+        try { return UUID.fromString(value.asText()); }
+        catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException(field + " must be a UUID", exception);
+        }
+    }
+
+    private int requiredInt(JsonNode input, String field) {
+        JsonNode value = input.get(field);
+        if (value == null || !value.isIntegralNumber() || !value.canConvertToInt())
+            throw new IllegalArgumentException(field + " must be an integer");
+        int result = value.intValue();
+        if (result < 0 || ("size".equals(field) && result == 0))
+            throw new IllegalArgumentException(field + " is outside its permitted range");
+        if ("size".equals(field) && result > AuthorizationDecisionAuditRepository.MAX_PAGE_SIZE)
+            throw new IllegalArgumentException(field + " exceeds the maximum page size");
+        return result;
     }
 
     private long requiredLong(JsonNode input, String field) {
