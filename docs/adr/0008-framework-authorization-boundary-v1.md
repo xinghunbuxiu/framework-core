@@ -147,7 +147,7 @@ The exact-action evaluator now runs after token authentication and before handle
 
 Dual-principal Manifest entries require both query paths to succeed. The evaluator does not infer a principal from the other principal's token, and does not interpret legacy requestedScope/approvedScope metadata. If no principal is required while Framework authorization is REQUIRED, the request is denied. The target Node remains responsible for business-resource authorization.
 
-Remaining work: dual-principal end-to-end and expiry-boundary PostgreSQL coverage; correlation IDs and audit retention/export. The first-administrator enrollment runbook and one-shot operator provisioning path are documented in `docs/runbooks/FIRST_PLATFORM_ADMINISTRATOR.md`. App authorization intentionally remains deny-by-default until a platform-approved App grant is present.
+Remaining work: expiry-boundary PostgreSQL coverage; correlation IDs and audit retention/export. The first-administrator enrollment runbook and one-shot operator provisioning path are documented in `docs/runbooks/FIRST_PLATFORM_ADMINISTRATOR.md`. App authorization intentionally remains deny-by-default until a platform-approved App grant is present.
 
 
 ## Framework Auth Gate Node implementation (2026-12-11)
@@ -175,3 +175,8 @@ The role actions delegate to AuthRoleService and AuthRoleRelationStore. They do 
 A one-shot, operator-enabled startup provisioner now creates a HUMAN identity and PASSWORD credential through the existing HumanIdentityService, then creates the platform-managed membership in the reserved Platform Administrator role. The three writes participate in one transaction. It is not a public registration endpoint and is disabled unless `FRAMEWORK_INITIAL_ADMINISTRATOR_ENABLED=true`.
 
 The operator must remove the temporary environment variables immediately after the successful startup. The provisioner is intentionally non-idempotent: leaving it enabled causes a duplicate-identifier failure on a later startup rather than selecting or creating another privileged identity. The existing `framework.auth.bootstrap-administrator-human-node-id` remains an enrollment path for an already-created HUMAN Node; it does not create credentials. See `docs/runbooks/FIRST_PLATFORM_ADMINISTRATOR.md` for the exact operation and verification steps.
+
+
+## Dual-principal Gate integration coverage (2026-12-11)
+
+The PostgreSQL-backed `HumanGateIntegrationTest` exercises the real HUMAN and SERVICE login endpoints and `POST /gate/invoke` with a Manifest requiring both principals and Framework authorization. It proves that valid tokens without either principal's exact grant are denied, both grants together allow dispatch, either missing token is rejected, and revoking the App grant denies the same invocation. The companion HUMAN authorization test proves that revoking the HUMAN role grant also denies invocation. Expiry-boundary cases remain separate follow-up coverage.

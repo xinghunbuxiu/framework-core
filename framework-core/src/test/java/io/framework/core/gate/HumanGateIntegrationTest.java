@@ -335,9 +335,6 @@ class HumanGateIntegrationTest {
             """, role.id(), PlatformBootstrap.AUTH_ROLE_TYPE_ID);
         insertAuthorizationRelation(human.humanIdentityNodeId(), PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID,
             "AUTH.MEMBER_OF", role.id(), "{}");
-        insertAuthorizationRelation(role.id(), PlatformBootstrap.AUTH_ROLE_TYPE_ID,
-            "AUTH.GRANTS_ACTION", businessNodeId,
-            mapper.writeValueAsString(mapper.createObjectNode().put("actionId", ACTION)));
 
         var app = createActiveNode(PlatformBootstrap.APP_TYPE_ID, "Dual Principal App");
         var instance = createActiveNode(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "Dual Principal Instance");
@@ -377,10 +374,6 @@ class HumanGateIntegrationTest {
         insertAppRelation(requestId, app, "APP.REQUESTS_ACTION", businessNodeId, app,
             mapper.writeValueAsString(mapper.createObjectNode()
                 .put("actionId", ACTION).put("manifestVersion", "1")));
-        insertAppRelation(UUID.randomUUID(), app, "APP.GRANTS_ACTION", businessNodeId,
-            PlatformBootstrap.PLATFORM_NODE_ID,
-            mapper.writeValueAsString(mapper.createObjectNode()
-                .put("actionId", ACTION).put("requestRelationId", requestId.toString())));
 
         JsonNode schema = mapper.readTree("""
             {"type":"object","additionalProperties":false,
@@ -402,6 +395,36 @@ class HumanGateIntegrationTest {
                 .put("appIdentity", String.valueOf(context.attributes().get("appNodeId")))));
 
         try {
+            // Both tokens are valid, but the HUMAN role has not granted this action.
+            mockMvc.perform(post("/gate/invoke")
+                    .header("Authorization", "Bearer " + serviceToken)
+                    .header("X-Human-Authorization", "Bearer " + humanToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.human.profile","input":{"message":"missing human grant"}}
+                        """))
+                .andExpect(status().isForbidden());
+
+            insertAuthorizationRelation(role.id(), PlatformBootstrap.AUTH_ROLE_TYPE_ID,
+                "AUTH.GRANTS_ACTION", businessNodeId,
+                mapper.writeValueAsString(mapper.createObjectNode().put("actionId", ACTION)));
+
+            // HUMAN authorization is effective, but the App has no approved capability grant.
+            mockMvc.perform(post("/gate/invoke")
+                    .header("Authorization", "Bearer " + serviceToken)
+                    .header("X-Human-Authorization", "Bearer " + humanToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.human.profile","input":{"message":"missing app grant"}}
+                        """))
+                .andExpect(status().isForbidden());
+
+            UUID appGrantId = UUID.randomUUID();
+            insertAppRelation(appGrantId, app, "APP.GRANTS_ACTION", businessNodeId,
+                PlatformBootstrap.PLATFORM_NODE_ID,
+                mapper.writeValueAsString(mapper.createObjectNode()
+                    .put("actionId", ACTION).put("requestRelationId", requestId.toString())));
+
             String response = mockMvc.perform(post("/gate/invoke")
                     .header("Authorization", "Bearer " + serviceToken)
                     .header("X-Human-Authorization", "Bearer " + humanToken)
@@ -435,15 +458,14 @@ class HumanGateIntegrationTest {
 
             jdbc.update("""
                 UPDATE fw_node_relation SET status='REVOKED',revision=revision+1,updated_at=CURRENT_TIMESTAMP
-                WHERE source_node_id=? AND relation_type='AUTH.GRANTS_ACTION'
-                  AND target_node_id=? AND attributes->>'actionId'=?
-                """, role.id(), businessNodeId, ACTION);
+                WHERE id=?
+                """, appGrantId);
             mockMvc.perform(post("/gate/invoke")
                     .header("Authorization", "Bearer " + serviceToken)
                     .header("X-Human-Authorization", "Bearer " + humanToken)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""
-                        {"action":"test.human.profile","input":{"message":"revoked human grant"}}
+                        {"action":"test.human.profile","input":{"message":"revoked app grant"}}
                         """))
                 .andExpect(status().isForbidden());
         } finally {
