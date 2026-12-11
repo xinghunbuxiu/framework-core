@@ -31,6 +31,7 @@ class AuthNodeRegistrarTest {
     @Mock NodeAvailability availability;
     @Mock NodeRelationService relations;
     @Mock AppAuthorizationService authorization;
+    @Mock AppLifecycleService appLifecycle;
     @Mock AuthRoleService roles;
     @Mock AuthorizationDecisionAuditService audit;
 
@@ -38,7 +39,7 @@ class AuthNodeRegistrarTest {
     void registersAuthActionsWithSeparateServiceAndHumanSecurityRequirements() {
         when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(true);
         AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
-            authorization, roles, audit, new ObjectMapper());
+            authorization, appLifecycle, roles, audit, new ObjectMapper());
 
         registrar.register();
 
@@ -46,7 +47,7 @@ class AuthNodeRegistrarTest {
         verify(gate).register(manifest.capture(), anyMap());
         assertThat(manifest.getValue().nodeId()).isEqualTo(PlatformBootstrap.AUTH_NODE_ID);
         assertThat(manifest.getValue().nodeType()).isEqualTo("SYS/AUTH");
-        assertThat(manifest.getValue().entries()).hasSize(13);
+        assertThat(manifest.getValue().entries()).hasSize(15);
 
         NodeManifest.Entry submit = entry(manifest.getValue(), "auth.app-action-request.submit");
         assertThat(submit.clientAuthentication()).isEqualTo(NodeManifest.Requirement.REQUIRED);
@@ -77,7 +78,7 @@ class AuthNodeRegistrarTest {
         when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(true);
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
-            authorization, roles, audit, mapper);
+            authorization, appLifecycle, roles, audit, mapper);
         registrar.register();
 
         ArgumentCaptor<Map> handlersCaptor = ArgumentCaptor.forClass(Map.class);
@@ -108,7 +109,7 @@ class AuthNodeRegistrarTest {
     void refusesToRegisterWhenReservedAuthNodeIsNotActive() {
         when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(false);
         AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
-            authorization, roles, audit, new ObjectMapper());
+            authorization, appLifecycle, roles, audit, new ObjectMapper());
 
         assertThatThrownBy(registrar::register)
             .isInstanceOf(IllegalStateException.class)
