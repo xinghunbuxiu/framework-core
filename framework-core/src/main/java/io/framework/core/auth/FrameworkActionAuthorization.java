@@ -37,16 +37,16 @@ public class FrameworkActionAuthorization {
                           boolean serviceRequired, boolean humanRequired, UUID correlationId) {
         OffsetDateTime now = OffsetDateTime.now(clock);
         if (context == null) {
-            deny(targetNodeId, action, null, "AUTHENTICATED_CONTEXT_MISSING", now);
+            deny(targetNodeId, action, null, "AUTHENTICATED_CONTEXT_MISSING", now, correlationId);
         }
         if (!serviceRequired && !humanRequired) {
-            deny(targetNodeId, action, context, "NO_REQUIRED_PRINCIPAL", now);
+            deny(targetNodeId, action, context, "NO_REQUIRED_PRINCIPAL", now, correlationId);
         }
         if (humanRequired && !hasHumanGrant(context.humanNodeId(), targetNodeId, action, now)) {
-            deny(targetNodeId, action, context, "HUMAN_ACTION_GRANT_MISSING", now);
+            deny(targetNodeId, action, context, "HUMAN_ACTION_GRANT_MISSING", now, correlationId);
         }
         if (serviceRequired && !hasAppGrant(context, targetNodeId, action, now)) {
-            deny(targetNodeId, action, context, "APP_ACTION_GRANT_MISSING", now);
+            deny(targetNodeId, action, context, "APP_ACTION_GRANT_MISSING", now, correlationId);
         }
         audit.append(targetNodeId, action, context, "ALLOW", "ACTION_GRANTS_MATCHED", now, correlationId);
     }
