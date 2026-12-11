@@ -74,12 +74,15 @@ class HumanGateIntegrationTest {
     private static final String ACTION = "test.human.profile";
     private static final String OTHER_ACTION = "test.human.other";
     private static final String ROLE_ACTION = "test.role.protected";
+    private static final String HUMAN_AUTH_ACTION = "test.auth.human-session";
+    private static final String SERVICE_AUTH_ACTION = "test.auth.service-credential";
 
     @BeforeEach
     void setUp() {
         jdbc.update("DELETE FROM fw_auth_human_refresh_token");
         jdbc.update("DELETE FROM fw_auth_human_session");
         jdbc.update("DELETE FROM fw_auth_human_credential");
+        jdbc.update("DELETE FROM fw_auth_client_credential");
         jdbc.update("DELETE FROM fw_authz_decision_event");
         jdbc.update("DELETE FROM fw_app_action_request_review");
         jdbc.update("DELETE FROM fw_node_relation_audit_event");
@@ -587,6 +590,143 @@ class HumanGateIntegrationTest {
 
 
 
+
+
+    @Test
+    void revokedAndExpiredHumanSessionsAndServiceCredentialsFailAtGateInvocation() throws Exception {
+        var human = humans.create("Session Boundary Human", "session-boundary@example.com",
+            "a-strong-password-123");
+        JsonNode firstHumanLogin = mapper.readTree(mockMvc.perform(post("/auth/human/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"identifier":"session-boundary@example.com","password":"a-strong-password-123"}
+                    """))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String firstHumanToken = firstHumanLogin.path("accessToken").asText();
+
+        UUID app = createActiveNode(PlatformBootstrap.APP_TYPE_ID, "Session Boundary App");
+        UUID instance = createActiveNode(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "Session Boundary Instance");
+        UUID serviceIdentity = createActiveNode(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID,
+            "Session Boundary Service Identity");
+        NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
+            app, "SYS.APP_SERVICE_IDENTITY", serviceIdentity,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
+        NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
+            instance, "SYS.INSTANCE_OF_APP", app,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
+        NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
+            instance, "SYS.INSTANCE_USES_IDENTITY", serviceIdentity,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
+
+        var credential = serviceCredentials.create(instance, serviceIdentity, null);
+        String firstServiceToken = mapper.readTree(mockMvc.perform(post("/auth/service/token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(Map.of(
+                    "clientId", credential.clientId(), "clientSecret", credential.clientSecret()))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+            .path("accessToken").asText();
+
+        JsonNode inputSchema = mapper.readTree("{\"type\":\"object\",\"additionalProperties\":false}");
+        JsonNode outputSchema = mapper.readTree("""
+            {"type":"object","additionalProperties":false,
+             "properties":{"ok":{"type":"boolean"}},"required":["ok"]}
+            """);
+        NodeManifest.Entry humanEntry = new NodeManifest.Entry(HUMAN_AUTH_ACTION,
+            NodeManifest.Exposure.EXTERNAL, NodeManifest.Requirement.NOT_REQUIRED,
+            NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
+            inputSchema, outputSchema);
+        NodeManifest.Entry serviceEntry = new NodeManifest.Entry(SERVICE_AUTH_ACTION,
+            NodeManifest.Exposure.EXTERNAL, NodeManifest.Requirement.REQUIRED,
+            NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
+            inputSchema, outputSchema);
+        gateRegistry.register(new NodeManifest("1", businessNodeId, "APP.BUSINESS_PROFILE",
+                List.of(humanEntry, serviceEntry)),
+            Map.of(
+                HUMAN_AUTH_ACTION, (input, context) -> mapper.createObjectNode().put("ok", true),
+                SERVICE_AUTH_ACTION, (input, context) -> mapper.createObjectNode().put("ok", true)));
+
+        try {
+            mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + firstHumanToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.auth.human-session","input":{}}
+                        """))
+                .andExpect(status().isOk());
+            mockMvc.perform(post("/gate/invoke")
+                    .header("Authorization", "Bearer " + firstServiceToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.auth.service-credential","input":{}}
+                        """))
+                .andExpect(status().isOk());
+
+            mockMvc.perform(post("/auth/human/logout")
+                    .header("Authorization", "Bearer " + firstHumanToken))
+                .andExpect(status().isOk());
+            mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + firstHumanToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.auth.human-session","input":{}}
+                        """))
+                .andExpect(status().isUnauthorized());
+
+            JsonNode expiringHumanLogin = mapper.readTree(mockMvc.perform(post("/auth/human/login")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"identifier":"session-boundary@example.com","password":"a-strong-password-123"}
+                        """))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            String expiringHumanToken = expiringHumanLogin.path("accessToken").asText();
+            UUID expiringSessionId = UUID.fromString(expiringHumanLogin.path("sessionId").asText());
+            jdbc.update("""
+                UPDATE fw_auth_human_session
+                SET expires_at=CURRENT_TIMESTAMP - INTERVAL '1 second'
+                WHERE id=?
+                """, expiringSessionId);
+            mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + expiringHumanToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.auth.human-session","input":{}}
+                        """))
+                .andExpect(status().isUnauthorized());
+
+            serviceCredentials.revoke(credential.id(), credential.revision());
+            mockMvc.perform(post("/gate/invoke")
+                    .header("Authorization", "Bearer " + firstServiceToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.auth.service-credential","input":{}}
+                        """))
+                .andExpect(status().isUnauthorized());
+
+            var expiringCredential = serviceCredentials.create(instance, serviceIdentity,
+                OffsetDateTime.now().plusHours(1));
+            String expiringServiceToken = mapper.readTree(mockMvc.perform(post("/auth/service/token")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsString(Map.of(
+                        "clientId", expiringCredential.clientId(),
+                        "clientSecret", expiringCredential.clientSecret()))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+                .path("accessToken").asText();
+            jdbc.update("""
+                UPDATE fw_auth_client_credential
+                SET expires_at=CURRENT_TIMESTAMP - INTERVAL '1 second'
+                WHERE id=?
+                """, expiringCredential.id());
+            mockMvc.perform(post("/gate/invoke")
+                    .header("Authorization", "Bearer " + expiringServiceToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.auth.service-credential","input":{}}
+                        """))
+                .andExpect(status().isUnauthorized());
+        } finally {
+            gateRegistry.unregister(businessNodeId);
+        }
+    }
 
     @Test
     void roleAdministrationActionsRequirePlatformAdministratorAndControlHumanInvocation() throws Exception {
