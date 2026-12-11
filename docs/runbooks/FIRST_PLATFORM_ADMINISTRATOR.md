@@ -62,6 +62,8 @@ A successful response contains a HUMAN access token and refresh token. Never inc
 Then verify the database state using a read-only database session. Bind the identifier as a parameter; do not paste the password:
 
 ```sql
+\\set identifier 'the-configured-login-identifier'
+
 SELECT n.id, n.status, c.status AS credential_status,
        r.status AS administrator_membership_status
 FROM fw_auth_human_credential c
@@ -71,7 +73,7 @@ JOIN fw_node_relation r
  AND r.target_node_id = '00000000-0000-4000-8000-000000000008'
  AND r.relation_type = 'AUTH.MEMBER_OF'
  AND r.declared_by_node_id = '00000000-0000-4000-8000-000000000002'
-WHERE c.normalized_identifier = lower(trim(:identifier));
+WHERE c.normalized_identifier = lower(trim(:'identifier'));
 ```
 
 Expected result: exactly one row, with the HUMAN Node, credential, and membership all `ACTIVE`.
