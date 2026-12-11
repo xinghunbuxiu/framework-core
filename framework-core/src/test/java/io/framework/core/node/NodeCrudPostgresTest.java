@@ -547,7 +547,16 @@ class NodeCrudPostgresTest {
                  "actionId":{"type":"string","minLength":1},
                  "requestedScope":{"type":"object"},
                  "manifestVersion":{"type":"string","minLength":1}},
-                 "required":["actionId","requestedScope","manifestVersion"],
+                 "required":["actionId","manifestVersion"],
+                 "additionalProperties":false}},
+              {"type":"APP.GRANTS_ACTION","targetTypes":[],"cardinality":"MANY_TO_MANY",
+               "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,
+               "declarerPolicy":"PLATFORM_ONLY",
+               "attributesSchema":{"type":"object","properties":{
+                 "actionId":{"type":"string","minLength":1},
+                 "approvedScope":{"type":"object","description":"Legacy metadata only; Auth does not evaluate this field."},
+                 "requestRelationId":{"type":"string","minLength":1}},
+                 "required":["actionId","requestRelationId"],
                  "additionalProperties":false}}
             ]}
             """);
