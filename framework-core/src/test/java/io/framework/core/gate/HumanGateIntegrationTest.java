@@ -591,8 +591,12 @@ class HumanGateIntegrationTest {
             "a-strong-password-123");
         insertAuthorizationRelation(admin.humanIdentityNodeId(), PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID,
             "AUTH.MEMBER_OF", PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, "{}");
-        List.of("auth.app-action-request.review", "auth.app-action-grant.revoke",
-            "auth.app-action-request.get-review").forEach(nodeRelations::ensurePlatformAdministratorActionGrant);
+        for (String action : List.of("auth.app-action-request.review", "auth.app-action-grant.revoke",
+            "auth.app-action-request.get-review")) {
+            insertAuthorizationRelation(PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
+                PlatformBootstrap.AUTH_ROLE_TYPE_ID, "AUTH.GRANTS_ACTION", PlatformBootstrap.AUTH_NODE_ID,
+                mapper.writeValueAsString(mapper.createObjectNode().put("actionId", action)), action);
+        }
 
         UUID app = createActiveNode(PlatformBootstrap.APP_TYPE_ID, "Governed App");
         UUID instance = createActiveNode(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "Governed App Instance");
