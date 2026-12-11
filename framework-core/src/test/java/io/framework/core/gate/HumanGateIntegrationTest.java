@@ -72,6 +72,7 @@ class HumanGateIntegrationTest {
     private UUID businessNodeId;
     private long businessNodeRevision;
     private static final String ACTION = "test.human.profile";
+    private static final String OTHER_ACTION = "test.human.other";
 
     @BeforeEach
     void setUp() {
@@ -259,12 +260,19 @@ class HumanGateIntegrationTest {
     private void insertAuthorizationRelation(UUID sourceNodeId, UUID sourceNodeTypeId,
                                              String relationType, UUID targetNodeId,
                                              String attributes) {
+        insertAuthorizationRelation(sourceNodeId, sourceNodeTypeId, relationType,
+            targetNodeId, attributes, ACTION);
+    }
+
+    private void insertAuthorizationRelation(UUID sourceNodeId, UUID sourceNodeTypeId,
+                                             String relationType, UUID targetNodeId,
+                                             String attributes, String actionId) {
         String uniquenessKey = """
             {"mode":"GLOBAL","sourceNodeTypeId":"%s","relationType":"%s",
              "sourceNodeId":"%s","targetNodeId":"%s"%s}
             """.formatted(sourceNodeTypeId, relationType, sourceNodeId, targetNodeId,
                 "AUTH.GRANTS_ACTION".equals(relationType)
-                    ? ",\"actionId\":\"" + ACTION + "\"" : "");
+                    ? ",\"actionId\":\"" + actionId + "\"" : "");
         jdbc.update("""
             INSERT INTO fw_node_relation
               (id,source_node_id,source_node_type_id,relation_type,target_node_id,
@@ -375,6 +383,29 @@ class HumanGateIntegrationTest {
         String serviceToken = serviceLogin.path("accessToken").asText();
         assertThat(serviceToken).isNotBlank();
 
+        var secondApp = createActiveNode(PlatformBootstrap.APP_TYPE_ID, "Second Dual Principal App");
+        var secondInstance = createActiveNode(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "Second Dual Principal Instance");
+        var secondServiceIdentity = createActiveNode(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID,
+            "Second Dual Principal Service Identity");
+        NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
+            secondApp, "SYS.APP_SERVICE_IDENTITY", secondServiceIdentity,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
+        NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
+            secondInstance, "SYS.INSTANCE_OF_APP", secondApp,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
+        NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
+            secondInstance, "SYS.INSTANCE_USES_IDENTITY", secondServiceIdentity,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
+        var secondCredential = serviceCredentials.create(secondInstance, secondServiceIdentity, null);
+        JsonNode secondServiceLogin = mapper.readTree(mockMvc.perform(post("/auth/service/token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(Map.of(
+                    "clientId", secondCredential.clientId(), "clientSecret", secondCredential.clientSecret()))))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        String secondServiceToken = secondServiceLogin.path("accessToken").asText();
+        assertThat(secondServiceToken).isNotBlank();
+
         JsonNode humanLogin = mapper.readTree(mockMvc.perform(post("/auth/human/login")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
@@ -387,6 +418,11 @@ class HumanGateIntegrationTest {
 
         UUID requestId = UUID.randomUUID();
         insertAppRelation(requestId, app, "APP.REQUESTS_ACTION", businessNodeId, app,
+            mapper.writeValueAsString(mapper.createObjectNode()
+                .put("actionId", ACTION).put("manifestVersion", "1")));
+
+        UUID secondRequestId = UUID.randomUUID();
+        insertAppRelation(secondRequestId, secondApp, "APP.REQUESTS_ACTION", businessNodeId, secondApp,
             mapper.writeValueAsString(mapper.createObjectNode()
                 .put("actionId", ACTION).put("manifestVersion", "1")));
 
@@ -403,11 +439,20 @@ class HumanGateIntegrationTest {
         NodeManifest.Entry entry = new NodeManifest.Entry(ACTION, NodeManifest.Exposure.EXTERNAL,
             NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.REQUIRED,
             NodeManifest.Requirement.REQUIRED, schema, outputSchema);
-        gateRegistry.register(new NodeManifest("1", businessNodeId, "APP.BUSINESS_PROFILE", List.of(entry)),
-            Map.of(ACTION, (input, context) -> mapper.createObjectNode()
-                .put("humanIdentity", context.humanNodeId().toString())
-                .put("serviceIdentity", context.serviceNodeId().toString())
-                .put("appIdentity", String.valueOf(context.attributes().get("appNodeId")))));
+        NodeManifest.Entry otherEntry = new NodeManifest.Entry(OTHER_ACTION, NodeManifest.Exposure.EXTERNAL,
+            NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.REQUIRED,
+            NodeManifest.Requirement.REQUIRED, schema, outputSchema);
+        gateRegistry.register(new NodeManifest("1", businessNodeId, "APP.BUSINESS_PROFILE",
+                List.of(entry, otherEntry)),
+            Map.of(
+                ACTION, (input, context) -> mapper.createObjectNode()
+                    .put("humanIdentity", context.humanNodeId().toString())
+                    .put("serviceIdentity", context.serviceNodeId().toString())
+                    .put("appIdentity", String.valueOf(context.attributes().get("appNodeId"))),
+                OTHER_ACTION, (input, context) -> mapper.createObjectNode()
+                    .put("humanIdentity", context.humanNodeId().toString())
+                    .put("serviceIdentity", context.serviceNodeId().toString())
+                    .put("appIdentity", String.valueOf(context.attributes().get("appNodeId")))));
 
         try {
             // Both tokens are valid, but the HUMAN role has not granted this action.
@@ -465,6 +510,43 @@ class HumanGateIntegrationTest {
                 .isEqualTo(human.humanIdentityNodeId().toString());
             assertThat(output.path("serviceIdentity").asText()).isEqualTo(serviceIdentity.toString());
             assertThat(output.path("appIdentity").asText()).isEqualTo(app.toString());
+
+            // The second App has requested the same action, but the first App's approved grant
+            // must not authorize the second App's SERVICE principal.
+            var wrongAppGrant = mockMvc.perform(post("/gate/invoke")
+                    .header("Authorization", "Bearer " + secondServiceToken)
+                    .header("X-Human-Authorization", "Bearer " + humanToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.human.profile","input":{"message":"cross-app grant attempt"}}
+                        """))
+                .andExpect(status().isForbidden())
+                .andReturn();
+            assertDeniedDecisionAudit(wrongAppGrant, "APP_ACTION_GRANT_MISSING",
+                human.humanIdentityNodeId(), secondApp);
+
+            // The HUMAN role grants this second action, but App A requested and received
+            // only the original action. Its original App grant must not carry over.
+            insertAuthorizationRelation(role.id(), PlatformBootstrap.AUTH_ROLE_TYPE_ID,
+                "AUTH.GRANTS_ACTION", businessNodeId,
+                mapper.writeValueAsString(mapper.createObjectNode().put("actionId", OTHER_ACTION)),
+                OTHER_ACTION);
+            var wrongActionGrant = mockMvc.perform(post("/gate/invoke")
+                    .header("Authorization", "Bearer " + serviceToken)
+                    .header("X-Human-Authorization", "Bearer " + humanToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.human.other","input":{"message":"cross-action grant attempt"}}
+                        """))
+                .andExpect(status().isForbidden())
+                .andReturn();
+            UUID wrongActionCorrelation = UUID.fromString(
+                wrongActionGrant.getResponse().getHeader("X-Correlation-ID"));
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_authz_decision_event
+                WHERE correlation_id=? AND target_node_id=? AND action_id=?
+                  AND decision='DENY' AND reason_code='APP_ACTION_GRANT_MISSING'
+                """, Integer.class, wrongActionCorrelation, businessNodeId, OTHER_ACTION)).isEqualTo(1);
 
             mockMvc.perform(post("/gate/invoke")
                     .header("Authorization", "Bearer " + serviceToken)
