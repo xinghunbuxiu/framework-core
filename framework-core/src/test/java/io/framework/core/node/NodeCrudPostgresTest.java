@@ -585,7 +585,7 @@ class NodeCrudPostgresTest {
                  "actionId":{"type":"string","minLength":1},
                  "approvedScope":{"type":"object"},
                  "requestRelationId":{"type":"string","minLength":1}},
-                 "required":["actionId","approvedScope","requestRelationId"],
+                 "required":["actionId"],
                  "additionalProperties":false}}
             ]}
             """);
@@ -1248,7 +1248,8 @@ class NodeCrudPostgresTest {
     void concurrentOpposingEdgesSerializeOnAcyclicGraphDomain() throws Exception {
         var rules = objectMapper.readTree("""
             {"schemaVersion":2,"outgoing":[{"type":"DEPENDS_ON","targetTypes":[],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":true}]}
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,"acyclic":true,
+              "declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "CONCURRENT_ACYCLIC", "Concurrent acyclic", rootId,
