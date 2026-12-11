@@ -64,7 +64,7 @@ class AuthNodeRegistrarTest {
     @Test
     void roleHandlersDelegateUsingTheAuthenticatedHumanContext() {
         when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(true);
-        ObjectMapper mapper = new ObjectMapper();
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
             authorization, roles, mapper);
         registrar.register();
