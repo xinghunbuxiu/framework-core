@@ -80,6 +80,7 @@ class HumanGateIntegrationTest {
         jdbc.update("DELETE FROM fw_auth_human_session");
         jdbc.update("DELETE FROM fw_auth_human_credential");
         jdbc.update("DELETE FROM fw_authz_decision_event");
+        jdbc.update("DELETE FROM fw_app_action_request_review");
         jdbc.update("DELETE FROM fw_node_relation_audit_event");
         jdbc.update("DELETE FROM fw_node_relation");
         jdbc.update("DELETE FROM fw_node_attr WHERE node_id NOT IN (?,?)",
@@ -722,6 +723,31 @@ class HumanGateIntegrationTest {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
             assertThat(persistedReview.path("decision").asText()).isEqualTo("APPROVED");
             assertThat(persistedReview.path("grantRelationId").asText()).isEqualTo(grantRelationId.toString());
+
+            JsonNode secondSubmitted = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                    .header("Authorization", "Bearer " + serviceToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"auth.app-action-request.submit",
+                         "input":{"actionId":"test.human.profile","manifestVersion":"1"}}
+                        """))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            UUID rejectedRequestId = UUID.fromString(secondSubmitted.path("id").asText());
+            JsonNode rejectedReview = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsString(Map.of(
+                        "action", "auth.app-action-request.review",
+                        "input", Map.of("requestRelationId", rejectedRequestId.toString(),
+                            "decision", "REJECTED", "reason", "Rejected for integration test")))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            assertThat(rejectedReview.path("decision").asText()).isEqualTo("REJECTED");
+            assertThat(rejectedReview.path("grantRelationId").isNull()).isTrue();
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_node_relation_audit_event
+                WHERE relation_id=? AND operation='REVOKE' AND decision='ALLOW'
+                  AND decision_context->>'operation'='REJECT_REQUEST'
+                """, Integer.class, rejectedRequestId)).isEqualTo(1);
         } finally {
             gateRegistry.unregister(businessNodeId);
         }

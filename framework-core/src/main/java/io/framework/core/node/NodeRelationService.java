@@ -238,7 +238,7 @@ public class NodeRelationService {
         try {
             audit.append(new NodeRelationAuditRepository.Event(
                 UUID.randomUUID(), requestId, "HUMAN", actorHumanNodeId,
-                PlatformBootstrap.PLATFORM_NODE_ID, "REJECT_REQUEST", "ALLOW",
+                PlatformBootstrap.PLATFORM_NODE_ID, "REVOKE", "ALLOW",
                 writeAttributes(context), now));
         } catch (RuntimeException exception) {
             throw new IllegalStateException("Cannot record App request rejection audit", exception);
@@ -301,15 +301,19 @@ public class NodeRelationService {
             .put("authorizationBasis", "PLATFORM_ADMINISTRATOR_MEMBERSHIP")
             .put("actionId", grant.attributes().path("actionId").asText())
             .put("requestRelationId", requestId.toString());
+        ObjectNode grantAuditContext = context.deepCopy()
+            .put("operation", "REVOKE_APP_ACTION_GRANT");
+        ObjectNode requestAuditContext = context.deepCopy()
+            .put("operation", "CLOSE_AFTER_GRANT_REVOCATION");
         try {
             audit.append(new NodeRelationAuditRepository.Event(
                 UUID.randomUUID(), grantId, "HUMAN", actorHumanNodeId,
                 PlatformBootstrap.PLATFORM_NODE_ID, "REVOKE", "ALLOW",
-                writeAttributes(context), now));
+                writeAttributes(grantAuditContext), now));
             audit.append(new NodeRelationAuditRepository.Event(
                 UUID.randomUUID(), requestId, "HUMAN", actorHumanNodeId,
-                PlatformBootstrap.PLATFORM_NODE_ID, "CLOSE_AFTER_GRANT_REVOCATION", "ALLOW",
-                writeAttributes(context), now));
+                PlatformBootstrap.PLATFORM_NODE_ID, "REVOKE", "ALLOW",
+                writeAttributes(requestAuditContext), now));
         } catch (RuntimeException exception) {
             throw new IllegalStateException("Cannot record App action grant revocation audit", exception);
         }
