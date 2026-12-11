@@ -203,6 +203,19 @@ class HumanGateIntegrationTest {
             """, Integer.class, businessNodeId, ACTION, app.id())).isEqualTo(2);
     }
 
+    private void assertDeniedDecisionAudit(org.springframework.test.web.servlet.MvcResult result,
+                                           String reasonCode, UUID humanNodeId, UUID appNodeId) {
+        UUID correlationId = UUID.fromString(
+            result.getResponse().getHeader("X-Correlation-ID"));
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_authz_decision_event
+            WHERE correlation_id=? AND target_node_id=? AND action_id=?
+              AND human_node_id=? AND app_node_id=?
+              AND decision='DENY' AND reason_code=?
+            """, Integer.class, correlationId, businessNodeId, ACTION,
+            humanNodeId, appNodeId, reasonCode)).isEqualTo(1);
+    }
+
     private void assertAuditCounts(int total, int allowed, int denied) {
         assertThat(jdbc.queryForObject("""
             SELECT COUNT(*) FROM fw_authz_decision_event
@@ -396,28 +409,32 @@ class HumanGateIntegrationTest {
 
         try {
             // Both tokens are valid, but the HUMAN role has not granted this action.
-            mockMvc.perform(post("/gate/invoke")
+            var missingHumanGrant = mockMvc.perform(post("/gate/invoke")
                     .header("Authorization", "Bearer " + serviceToken)
                     .header("X-Human-Authorization", "Bearer " + humanToken)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""
                         {"action":"test.human.profile","input":{"message":"missing human grant"}}
                         """))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andReturn();
+            assertDeniedDecisionAudit(missingHumanGrant, "HUMAN_ACTION_GRANT_MISSING", human.humanIdentityNodeId(), app);
 
             insertAuthorizationRelation(role.id(), PlatformBootstrap.AUTH_ROLE_TYPE_ID,
                 "AUTH.GRANTS_ACTION", businessNodeId,
                 mapper.writeValueAsString(mapper.createObjectNode().put("actionId", ACTION)));
 
             // HUMAN authorization is effective, but the App has no approved capability grant.
-            mockMvc.perform(post("/gate/invoke")
+            var missingAppGrant = mockMvc.perform(post("/gate/invoke")
                     .header("Authorization", "Bearer " + serviceToken)
                     .header("X-Human-Authorization", "Bearer " + humanToken)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""
                         {"action":"test.human.profile","input":{"message":"missing app grant"}}
                         """))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andReturn();
+            assertDeniedDecisionAudit(missingAppGrant, "APP_ACTION_GRANT_MISSING", human.humanIdentityNodeId(), app);
 
             UUID appGrantId = UUID.randomUUID();
             insertAppRelation(appGrantId, app, "APP.GRANTS_ACTION", businessNodeId,
@@ -467,14 +484,16 @@ class HumanGateIntegrationTest {
                 UPDATE fw_node_relation SET status='REVOKED',revision=revision+1,updated_at=CURRENT_TIMESTAMP
                 WHERE id=?
                 """, appGrantId);
-            mockMvc.perform(post("/gate/invoke")
+            var revokedAppGrant = mockMvc.perform(post("/gate/invoke")
                     .header("Authorization", "Bearer " + serviceToken)
                     .header("X-Human-Authorization", "Bearer " + humanToken)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""
                         {"action":"test.human.profile","input":{"message":"revoked app grant"}}
                         """))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andReturn();
+            assertDeniedDecisionAudit(revokedAppGrant, "APP_ACTION_GRANT_MISSING", human.humanIdentityNodeId(), app);
         } finally {
             gateRegistry.unregister(businessNodeId);
         }
