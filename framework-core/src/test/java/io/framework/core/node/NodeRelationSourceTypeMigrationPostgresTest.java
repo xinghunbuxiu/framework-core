@@ -43,6 +43,7 @@ class NodeRelationSourceTypeMigrationPostgresTest {
                     id UUID PRIMARY KEY,
                     source_node_id UUID NOT NULL,
                     relation_type VARCHAR(120) NOT NULL,
+                    target_node_id UUID NOT NULL,
                     status VARCHAR(24) NOT NULL
                 )
                 """);
@@ -98,11 +99,12 @@ class NodeRelationSourceTypeMigrationPostgresTest {
     private void insertRelation(UUID relationId, UUID sourceId) throws SQLException {
         try (Connection connection = connection();
              var statement = connection.prepareStatement("""
-                 INSERT INTO fw_node_relation(id,source_node_id,relation_type,status)
-                 VALUES (?,?,'RELATES','ACTIVE')
+                 INSERT INTO fw_node_relation(id,source_node_id,relation_type,target_node_id,status)
+                 VALUES (?,?,'RELATES',?,'ACTIVE')
                  """)) {
             statement.setObject(1, relationId);
             statement.setObject(2, sourceId);
+            statement.setObject(3, sourceId);
             statement.executeUpdate();
         }
     }

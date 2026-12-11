@@ -34,6 +34,9 @@ class NodeRelationUniquenessKeyMigrationPostgresTest {
                 CREATE TABLE fw_node_relation (
                     id UUID PRIMARY KEY,
                     source_node_type_id UUID NOT NULL,
+                    relation_type VARCHAR(120) NOT NULL,
+                    source_node_id UUID NOT NULL,
+                    target_node_id UUID NOT NULL,
                     uniqueness_key JSONB NOT NULL,
                     attributes JSONB NOT NULL DEFAULT '{}'::jsonb,
                     status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
@@ -130,13 +133,14 @@ class NodeRelationUniquenessKeyMigrationPostgresTest {
                                       String attributes) throws SQLException {
         try (Connection connection = connection();
              var statement = connection.prepareStatement("""
-                 INSERT INTO fw_node_relation(id,source_node_type_id,uniqueness_key,attributes)
-                 VALUES (?,?,?::jsonb,?::jsonb)
+                 INSERT INTO fw_node_relation(id,source_node_type_id,relation_type,source_node_id,target_node_id,uniqueness_key,attributes)
+                 VALUES (?,?,?,'11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',?::jsonb,?::jsonb)
                  """)) {
             statement.setObject(1, relationId);
             statement.setObject(2, sourceNodeTypeId);
-            statement.setString(3, key);
-            statement.setString(4, attributes);
+            statement.setString(3, key.contains("AUTH.GRANTS_ACTION") ? "AUTH.GRANTS_ACTION" : "USES");
+            statement.setString(4, key);
+            statement.setString(5, attributes);
             statement.executeUpdate();
         }
     }
@@ -159,8 +163,8 @@ class NodeRelationUniquenessKeyMigrationPostgresTest {
     private void insert(UUID relationId, UUID sourceNodeTypeId, String key) throws SQLException {
         try (Connection connection = connection();
              var statement = connection.prepareStatement("""
-                 INSERT INTO fw_node_relation(id,source_node_type_id,uniqueness_key)
-                 VALUES (?,?,?::jsonb)
+                 INSERT INTO fw_node_relation(id,source_node_type_id,relation_type,source_node_id,target_node_id,uniqueness_key)
+                 VALUES (?,?,'USES','11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222',?::jsonb)
                  """)) {
             statement.setObject(1, relationId);
             statement.setObject(2, sourceNodeTypeId);
