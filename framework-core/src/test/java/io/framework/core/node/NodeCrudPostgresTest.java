@@ -834,8 +834,9 @@ class NodeCrudPostgresTest {
 
         UUID app = createActiveNode(PlatformBootstrap.APP_TYPE_ID, "Expiry App");
         UUID serviceIdentity = createActiveNode(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID, "Expiry Service");
+        UUID appInstance = createActiveNode(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "Expiry App Instance");
         var appContext = new AuthenticatedContext("expiry-client", serviceIdentity, null,
-            Map.of("appNodeId", app.toString()));
+            Map.of("appNodeId", app.toString(), "instanceNodeId", appInstance.toString()));
         var request = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
             app, "APP.REQUESTS_ACTION", target, app, null, null,
             objectMapper.createObjectNode().put("actionId", "document.read").put("manifestVersion", "1")),
@@ -875,8 +876,10 @@ class NodeCrudPostgresTest {
         UUID secondApp = createActiveNode(PlatformBootstrap.APP_TYPE_ID, "Time Limited App");
         UUID secondService = createActiveNode(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID,
             "Time Limited App Service");
+        UUID secondInstance = createActiveNode(PlatformBootstrap.APP_INSTANCE_TYPE_ID,
+            "Time Limited App Instance");
         var secondAppContext = new AuthenticatedContext("time-limited-client", secondService, null,
-            Map.of("appNodeId", secondApp.toString()));
+            Map.of("appNodeId", secondApp.toString(), "instanceNodeId", secondInstance.toString()));
         var secondRequest = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
             secondApp, "APP.REQUESTS_ACTION", target, secondApp, null, null,
             objectMapper.createObjectNode().put("actionId", "document.read").put("manifestVersion", "1")),
