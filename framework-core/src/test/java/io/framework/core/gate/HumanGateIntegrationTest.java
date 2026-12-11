@@ -584,6 +584,145 @@ class HumanGateIntegrationTest {
     }
 
 
+
+    @Test
+    void appActionRequestApprovalAndRevocationCompleteThroughAuthGate() throws Exception {
+        var admin = humans.create("App Review Administrator", "app-review-admin@example.com",
+            "a-strong-password-123");
+        insertAuthorizationRelation(admin.humanIdentityNodeId(), PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID,
+            "AUTH.MEMBER_OF", PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, "{}");
+        List.of("auth.app-action-request.review", "auth.app-action-grant.revoke",
+            "auth.app-action-request.get-review").forEach(nodeRelations::ensurePlatformAdministratorActionGrant);
+
+        UUID app = createActiveNode(PlatformBootstrap.APP_TYPE_ID, "Governed App");
+        UUID instance = createActiveNode(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "Governed App Instance");
+        UUID serviceIdentity = createActiveNode(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID,
+            "Governed App Service Identity");
+        NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
+            app, "SYS.APP_SERVICE_IDENTITY", serviceIdentity,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
+        NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
+            instance, "SYS.INSTANCE_OF_APP", app,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
+        NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
+            instance, "SYS.INSTANCE_USES_IDENTITY", serviceIdentity,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
+
+        var credential = serviceCredentials.create(instance, serviceIdentity, null);
+        String serviceToken = mapper.readTree(mockMvc.perform(post("/auth/service/token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(Map.of(
+                    "clientId", credential.clientId(), "clientSecret", credential.clientSecret()))))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+            .path("accessToken").asText();
+        String adminToken = mapper.readTree(mockMvc.perform(post("/auth/human/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                    {"identifier":"app-review-admin@example.com","password":"a-strong-password-123"}
+                    """))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString())
+            .path("accessToken").asText();
+
+        JsonNode schema = mapper.readTree("{\"type\":\"object\",\"additionalProperties\":false}");
+        JsonNode outputSchema = mapper.readTree("""
+            {"type":"object","additionalProperties":false,
+             "properties":{"result":{"type":"string"}},"required":["result"]}
+            """);
+        NodeManifest.Entry protectedEntry = new NodeManifest.Entry(ACTION, NodeManifest.Exposure.EXTERNAL,
+            NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
+            NodeManifest.Requirement.REQUIRED, schema, outputSchema);
+        gateRegistry.register(new NodeManifest("1", businessNodeId, "APP.BUSINESS_PROFILE",
+                List.of(protectedEntry)),
+            Map.of(ACTION, (input, context) -> mapper.createObjectNode().put("result", "executed")));
+
+        try {
+            JsonNode submitted = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                    .header("Authorization", "Bearer " + serviceToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"auth.app-action-request.submit",
+                         "input":{"actionId":"test.human.profile","manifestVersion":"1"}}
+                        """))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            UUID requestRelationId = UUID.fromString(submitted.path("id").asText());
+
+            var beforeApproval = mockMvc.perform(post("/gate/invoke")
+                    .header("Authorization", "Bearer " + serviceToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.human.profile","input":{}}
+                        """))
+                .andExpect(status().isForbidden()).andReturn();
+            UUID beforeApprovalCorrelation = UUID.fromString(
+                beforeApproval.getResponse().getHeader("X-Correlation-ID"));
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_authz_decision_event
+                WHERE correlation_id=? AND target_node_id=? AND action_id=?
+                  AND app_node_id=? AND decision='DENY'
+                  AND reason_code='APP_ACTION_GRANT_MISSING'
+                """, Integer.class, beforeApprovalCorrelation, businessNodeId, ACTION, app)).isEqualTo(1);
+
+            JsonNode review = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsString(Map.of(
+                        "action", "auth.app-action-request.review",
+                        "input", Map.of("requestRelationId", requestRelationId.toString(),
+                            "decision", "APPROVED", "reason", "Approved for integration test")))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            UUID grantRelationId = UUID.fromString(review.path("grantRelationId").asText());
+            assertThat(review.path("decision").asText()).isEqualTo("APPROVED");
+
+            JsonNode invocation = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                    .header("Authorization", "Bearer " + serviceToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.human.profile","input":{}}
+                        """))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            assertThat(invocation.path("result").asText()).isEqualTo("executed");
+
+            Long grantRevision = jdbc.queryForObject(
+                "SELECT revision FROM fw_node_relation WHERE id=?", Long.class, grantRelationId);
+            mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsString(Map.of(
+                        "action", "auth.app-action-grant.revoke",
+                        "input", Map.of("grantRelationId", grantRelationId.toString(),
+                            "expectedRevision", grantRevision)))))
+                .andExpect(status().isOk());
+
+            var afterRevocation = mockMvc.perform(post("/gate/invoke")
+                    .header("Authorization", "Bearer " + serviceToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                        {"action":"test.human.profile","input":{}}
+                        """))
+                .andExpect(status().isForbidden()).andReturn();
+            UUID afterRevocationCorrelation = UUID.fromString(
+                afterRevocation.getResponse().getHeader("X-Correlation-ID"));
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_authz_decision_event
+                WHERE correlation_id=? AND target_node_id=? AND action_id=?
+                  AND app_node_id=? AND decision='DENY'
+                  AND reason_code='APP_ACTION_GRANT_MISSING'
+                """, Integer.class, afterRevocationCorrelation, businessNodeId, ACTION, app)).isEqualTo(1);
+
+            JsonNode persistedReview = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                    .header("X-Human-Authorization", "Bearer " + adminToken)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(mapper.writeValueAsString(Map.of(
+                        "action", "auth.app-action-request.get-review",
+                        "input", Map.of("requestRelationId", requestRelationId.toString())))))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+            assertThat(persistedReview.path("decision").asText()).isEqualTo("APPROVED");
+            assertThat(persistedReview.path("grantRelationId").asText()).isEqualTo(grantRelationId.toString());
+        } finally {
+            gateRegistry.unregister(businessNodeId);
+        }
+    }
+
     @Test
     void auditReadGateScopesHumanAppAndAdministratorReadersIndependently() throws Exception {
         var humanA = humans.create("Audit Human A", "audit-human-a@example.com", "a-strong-password-123");
