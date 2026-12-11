@@ -149,6 +149,16 @@ Dual-principal Manifest entries require both query paths to succeed. The evaluat
 
 Remaining work: audit retention/export. The first-administrator enrollment runbook and one-shot operator provisioning path are documented in `docs/runbooks/FIRST_PLATFORM_ADMINISTRATOR.md`. App authorization intentionally remains deny-by-default until a platform-approved App grant is present.
 
+### Authorization audit retention and export boundary
+
+The Framework currently has no automatic retention expiry, purge scheduler, or application-level delete operation for `fw_authz_decision_event`. No retention duration is assumed. Authorization decisions must not be deleted merely to control table growth; any future retention period requires an explicit operational/legal policy, ownership, and approved disposal process before implementation.
+
+The current repository also has no supported application query/export interface for authorization decision events. The table and indexes support direct database inspection, but that is not a user-facing audit export contract. Do not add a generic audit API or background export job without a concrete operator workflow and an authorization model for who may inspect which principals/actions.
+
+The event table is append-only by application convention: the evaluator only inserts events and there is no application update/delete path. This is not database-enforced immutability and does not protect against a database owner or privileged operator. No claim of tamper-proof/WORM storage is made. A future integrity requirement must define the threat model and operational control (for example, independently controlled archival storage) before adding hash chains or external replication.
+
+Correlation is available for requests that reach Gate invocation and produce an evaluator decision. Authentication failures before evaluation and requests rejected before the controller method are outside this event stream. Relation mutation audit remains a separate record type and must not be conflated with authorization decision audit.
+
 
 ## Framework Auth Gate Node implementation (2026-12-11)
 
@@ -194,3 +204,10 @@ CI on commit `adbbbef` completed successfully: 222 tests, zero failures/errors/s
 The HTTP Gate controller generates a server-side UUID for each invocation that reaches the controller and returns it in the `X-Correlation-ID` response header. The value is carried in the internal `InvocationRequest`, passed by `RelationBasedInvocationSecurity` to `FrameworkActionAuthorization`, and persisted as `correlation_id` on the corresponding `fw_authz_decision_event` row by V30. Client-supplied correlation headers are not trusted or reused.
 
 The PostgreSQL-backed dual-principal Gate integration test verifies that the response header contains a UUID and that the ALLOW authorization event for the same target Node/action stores that exact UUID. Gate controller unit coverage verifies propagation into the invocation envelope. The correlation ID is for request-to-audit traceability; it is not an identity credential or authorization input. Requests rejected before the controller method is entered, and authentication failures that occur before the authorization evaluator, are not represented as authorization-decision events in this version.
+
+
+## Authorization decision denial correlation coverage (2026-12-11)
+
+The PostgreSQL-backed dual-principal Gate integration test now verifies denied decision events for three distinct cases: missing HUMAN role action grant, missing App action grant, and revoked App action grant. Each assertion obtains the server-generated `X-Correlation-ID` from that denied HTTP response and verifies exactly one matching DENY event for the same target Node/action, HUMAN identity, App identity, and expected reason code. This complements the existing ALLOW correlation assertion. The application does not trust a caller-provided correlation ID.
+
+The audit stream remains deliberately limited to authorization decisions made by the evaluator. It is not a complete authentication/security event log. Retention and export are still policy and operations work, not implemented product capabilities.
