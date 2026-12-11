@@ -2,7 +2,7 @@ package io.framework.core.auth;
 
 import org.jooq.DSLContext;
 import org.jooq.Record;
-import org.jooq.exception.IntegrityConstraintViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
 
 import java.time.OffsetDateTime;
@@ -26,7 +26,7 @@ public class AppAuthorizationReviewRepository {
                      decision_reason,grant_relation_id,reviewed_at)
                 VALUES (?,?,?,?,?,?::timestamptz)
                 """, requestRelationId, decision, reviewerHumanNodeId, reason, grantRelationId, reviewedAt);
-        } catch (IntegrityConstraintViolationException exception) {
+        } catch (DuplicateKeyException exception) {
             throw new AppAuthorizationConflictException(
                 "App action request has already received a review decision", exception);
         }

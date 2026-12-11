@@ -7,7 +7,7 @@ import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.springframework.http.HttpStatus;
 import org.jooq.DSLContext;
-import org.jooq.exception.IntegrityConstraintViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -57,7 +57,7 @@ public class HumanIdentityService {
                   (id,human_identity_node_id,credential_type,identifier,normalized_identifier,password_hash)
                 VALUES (?,?,'PASSWORD',?,?,?)
                 """, credentialId, identityId, identifier.trim(), normalized, passwords.hash(password));
-        } catch (IntegrityConstraintViolationException e) {
+        } catch (DuplicateKeyException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "A credential with this identifier already exists");
         }
