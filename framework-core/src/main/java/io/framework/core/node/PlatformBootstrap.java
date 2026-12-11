@@ -3,7 +3,7 @@ package io.framework.core.node;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.jooq.DSLContext;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,16 +23,16 @@ public class PlatformBootstrap implements ApplicationRunner {
     public static final UUID AUTH_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000009");
     public static final UUID AUTH_NODE_ID = UUID.fromString("00000000-0000-4000-8000-00000000000a");
 
-    private final JdbcTemplate jdbc;
+    private final DSLContext dsl;
     private final NodeRelationService relations;
     private final ObjectMapper objectMapper;
     private final String bootstrapAdministratorHumanNodeId;
 
-    public PlatformBootstrap(JdbcTemplate jdbc, NodeRelationService relations,
+    public PlatformBootstrap(DSLContext dsl, NodeRelationService relations,
                              ObjectMapper objectMapper,
                              @Value("${framework.auth.bootstrap-administrator-human-node-id:}")
                              String bootstrapAdministratorHumanNodeId) {
-        this.jdbc = jdbc;
+        this.dsl = dsl;
         this.relations = relations;
         this.objectMapper = objectMapper;
         this.bootstrapAdministratorHumanNodeId = bootstrapAdministratorHumanNodeId;
@@ -44,7 +44,7 @@ public class PlatformBootstrap implements ApplicationRunner {
 
     @Transactional
     public void initialize() {
-        jdbc.update("""
+        dsl.execute("""
             INSERT INTO fw_node_type
               (id,namespace,code,name,registered_by_node_id,status,attributes_schema,
                relation_rules,lifecycle_rules,parent_rules,description)
@@ -54,7 +54,7 @@ public class PlatformBootstrap implements ApplicationRunner {
             ON CONFLICT (id) DO NOTHING
             """, PLATFORM_TYPE_ID, PLATFORM_NODE_ID);
 
-        jdbc.update("""
+        dsl.execute("""
             INSERT INTO fw_node
               (id,type_id,name,status,owner_node_id,parent_node_id,description)
             VALUES (?,?,'Platform Root','ACTIVE',?,NULL,'Framework platform root node')
@@ -122,7 +122,7 @@ public class PlatformBootstrap implements ApplicationRunner {
             ]}
             """, "Framework-managed authorization role type");
 
-        jdbc.update("""
+        dsl.execute("""
             INSERT INTO fw_node
               (id,type_id,name,status,owner_node_id,parent_node_id,description)
             VALUES (?,?,'Platform Administrator','ACTIVE',?,?,?)
@@ -131,7 +131,7 @@ public class PlatformBootstrap implements ApplicationRunner {
             PLATFORM_NODE_ID, PLATFORM_NODE_ID,
             "Reserved platform role for Framework administration");
 
-        jdbc.update("""
+        dsl.execute("""
             INSERT INTO fw_node
               (id,type_id,name,status,owner_node_id,parent_node_id,description)
             VALUES (?,?,'Framework Authorization','ACTIVE',?,?,?)
@@ -139,37 +139,37 @@ public class PlatformBootstrap implements ApplicationRunner {
             """, AUTH_NODE_ID, AUTH_TYPE_ID, PLATFORM_NODE_ID, PLATFORM_NODE_ID,
             "Framework-owned Auth administration entry Node");
 
-        Integer authNodeCount = jdbc.queryForObject("""
+        int authNodeCount = queryCount("""
             SELECT count(*) FROM fw_node
             WHERE id=? AND type_id=? AND name='Framework Authorization'
               AND status='ACTIVE' AND owner_node_id=? AND parent_node_id=?
-            """, Integer.class, AUTH_NODE_ID, AUTH_TYPE_ID, PLATFORM_NODE_ID, PLATFORM_NODE_ID);
-        if (authNodeCount == null || authNodeCount != 1) {
+            """, AUTH_NODE_ID, AUTH_TYPE_ID, PLATFORM_NODE_ID, PLATFORM_NODE_ID);
+        if (authNodeCount != 1) {
             throw new IllegalStateException("Reserved Framework Authorization Node conflicts with existing identity");
         }
 
-        Integer administratorRoleCount = jdbc.queryForObject("""
+        int administratorRoleCount = queryCount("""
             SELECT count(*) FROM fw_node
             WHERE id=? AND type_id=? AND name='Platform Administrator'
               AND status='ACTIVE' AND owner_node_id=? AND parent_node_id=?
-            """, Integer.class, PLATFORM_ADMINISTRATOR_ROLE_ID, AUTH_ROLE_TYPE_ID,
+            """, PLATFORM_ADMINISTRATOR_ROLE_ID, AUTH_ROLE_TYPE_ID,
             PLATFORM_NODE_ID, PLATFORM_NODE_ID);
-        if (administratorRoleCount == null || administratorRoleCount != 1) {
+        if (administratorRoleCount != 1) {
             throw new IllegalStateException("Reserved Platform Administrator role conflicts with existing Node");
         }
 
         enrollInitialAdministratorIfConfigured();
 
-        Integer typeCount = jdbc.queryForObject("""
+        int typeCount = queryCount("""
             SELECT count(*) FROM fw_node_type
             WHERE id=? AND namespace='SYS' AND code='PLATFORM' AND status='ACTIVE'
-            """, Integer.class, PLATFORM_TYPE_ID);
-        Integer nodeCount = jdbc.queryForObject("""
+            """, PLATFORM_TYPE_ID);
+        int nodeCount = queryCount("""
             SELECT count(*) FROM fw_node
             WHERE id=? AND type_id=? AND status='ACTIVE'
               AND owner_node_id=? AND parent_node_id IS NULL
-            """, Integer.class, PLATFORM_NODE_ID, PLATFORM_TYPE_ID, PLATFORM_NODE_ID);
-        if (typeCount == null || typeCount != 1 || nodeCount == null || nodeCount != 1) {
+            """, PLATFORM_NODE_ID, PLATFORM_TYPE_ID, PLATFORM_NODE_ID);
+        if (typeCount != 1 || nodeCount != 1) {
             throw new IllegalStateException("Existing platform root records conflict with reserved platform identity");
         }
     }
@@ -188,19 +188,19 @@ public class PlatformBootstrap implements ApplicationRunner {
             throw new IllegalStateException(
                 "framework.auth.bootstrap-administrator-human-node-id must be a UUID", exception);
         }
-        Integer humanCount = jdbc.queryForObject("""
+        int humanCount = queryCount("""
             SELECT count(*) FROM fw_node
             WHERE id=? AND type_id=? AND status='ACTIVE'
-            """, Integer.class, humanNodeId, HUMAN_IDENTITY_TYPE_ID);
-        if (humanCount == null || humanCount != 1)
+            """, humanNodeId, HUMAN_IDENTITY_TYPE_ID);
+        if (humanCount != 1)
             throw new IllegalStateException("Configured bootstrap administrator must be an active HUMAN Node");
 
-        Integer existingHistory = jdbc.queryForObject("""
+        int existingHistory = queryCount("""
             SELECT count(*) FROM fw_node_relation
             WHERE source_node_id=? AND target_node_id=?
               AND relation_type='AUTH.MEMBER_OF'
-            """, Integer.class, humanNodeId, PLATFORM_ADMINISTRATOR_ROLE_ID);
-        if (existingHistory != null && existingHistory > 0) return;
+            """, humanNodeId, PLATFORM_ADMINISTRATOR_ROLE_ID);
+        if (existingHistory > 0) return;
 
         try {
             relations.createHumanRoleMembership(new NodeRelationDtos.CreateRequest(
@@ -211,8 +211,14 @@ public class PlatformBootstrap implements ApplicationRunner {
         }
     }
 
+    private int queryCount(String sql, Object... bindings) {
+        org.jooq.Record row = dsl.fetchOne(sql, bindings);
+        if (row == null) throw new IllegalStateException("Bootstrap count query returned no row");
+        return row.get(0, Integer.class);
+    }
+
     private void insertSystemType(UUID id, String code, String name, String relationRules, String description) {
-        jdbc.update("""
+        dsl.execute("""
             INSERT INTO fw_node_type
               (id,namespace,code,name,registered_by_node_id,status,attributes_schema,
                relation_rules,lifecycle_rules,parent_rules,description)
@@ -221,12 +227,12 @@ public class PlatformBootstrap implements ApplicationRunner {
                     ?::jsonb,'{}'::jsonb,'{}'::jsonb,?)
             ON CONFLICT (id) DO NOTHING
             """, id, code, name, PLATFORM_NODE_ID, relationRules, description);
-        Integer count = jdbc.queryForObject("""
+        int count = queryCount("""
             SELECT count(*) FROM fw_node_type
             WHERE id=? AND namespace='SYS' AND code=? AND status='ACTIVE'
               AND registered_by_node_id=?
-            """, Integer.class, id, code, PLATFORM_NODE_ID);
-        if (count == null || count != 1) {
+            """, id, code, PLATFORM_NODE_ID);
+        if (count != 1) {
             throw new IllegalStateException("Existing system NodeType conflicts with reserved identity: SYS/" + code);
         }
     }
