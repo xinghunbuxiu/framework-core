@@ -6,6 +6,7 @@ import io.framework.core.FrameworkCoreApplication;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -27,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers
 @SpringBootTest(classes = FrameworkCoreApplication.class)
+@Import(NodeRelationRaceWriter.class)
 class NodeRelationConcurrencyPostgresTest {
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
@@ -46,7 +48,7 @@ class NodeRelationConcurrencyPostgresTest {
     @Autowired PlatformBootstrap bootstrap;
     @Autowired NodeTypeService nodeTypes;
     @Autowired NodeService nodes;
-    @Autowired NodeRelationService relations;
+    @Autowired NodeRelationRaceWriter raceWriter;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper mapper;
 
@@ -73,8 +75,15 @@ class NodeRelationConcurrencyPostgresTest {
 
     @Test
     void globalUniquenessIsSerializedAcrossConcurrentCreates() throws Exception {
-        UUID sourceType = createType("MANY_SOURCE", emptyRules());
         UUID targetType = createType("MANY_TARGET", emptyRules());
+        JsonNode rules = mapper.readTree("""
+            {"schemaVersion":2,"outgoing":[
+              {"type":"USES","targetTypes":["APP.concurrent/MANY_TARGET"],
+               "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL",
+               "allowSelf":false,"acyclic":false,"declarerPolicy":"PLATFORM_ONLY"}
+            ]}
+            """);
+        UUID sourceType = createType("MANY_SOURCE", rules);
         UUID source = activeNode(sourceType, "Concurrent source");
         UUID target = activeNode(targetType, "Concurrent target");
 
@@ -199,7 +208,7 @@ class NodeRelationConcurrencyPostgresTest {
         if (!start.await(10, TimeUnit.SECONDS))
             throw new IllegalStateException("Concurrent relation start barrier timed out");
         try {
-            var created = relations.createPlatformManaged(request);
+            var created = raceWriter.create(request);
             return new Outcome(true, 200, created.id());
         } catch (ResponseStatusException exception) {
             return new Outcome(false, exception.getStatusCode().value(), null);
