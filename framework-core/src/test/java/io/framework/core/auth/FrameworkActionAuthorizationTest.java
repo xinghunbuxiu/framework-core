@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.isNull;
 
 @ExtendWith(MockitoExtension.class)
 class FrameworkActionAuthorizationTest {
@@ -40,7 +41,7 @@ class FrameworkActionAuthorizationTest {
 
         verify(dsl).fetchOne(anyString(), any(Object[].class));
         verify(audit).append(any(), eq("profile.read"), any(), eq("ALLOW"),
-            eq("ACTION_GRANTS_MATCHED"), any());
+            eq("ACTION_GRANTS_MATCHED"), any(), isNull());
     }
 
     @Test
@@ -70,7 +71,7 @@ class FrameworkActionAuthorizationTest {
 
         verify(dsl).fetchOne(anyString(), any(Object[].class));
         verify(audit).append(any(), eq("profile.read"), eq(context), eq("DENY"),
-            eq("HUMAN_ACTION_GRANT_MISSING"), any());
+            eq("HUMAN_ACTION_GRANT_MISSING"), any(), isNull());
     }
 
     @Test
@@ -87,7 +88,7 @@ class FrameworkActionAuthorizationTest {
 
         verify(dsl, times(2)).fetchOne(anyString(), any(Object[].class));
         verify(audit).append(any(), eq("profile.read"), eq(context), eq("DENY"),
-            eq("APP_ACTION_GRANT_MISSING"), any());
+            eq("APP_ACTION_GRANT_MISSING"), any(), isNull());
     }
 
     @Test
@@ -98,7 +99,7 @@ class FrameworkActionAuthorizationTest {
 
         verify(dsl, never()).fetchOne(anyString(), any(Object[].class));
         verify(audit).append(any(), eq("profile.read"), any(), eq("DENY"),
-            eq("NO_REQUIRED_PRINCIPAL"), any());
+            eq("NO_REQUIRED_PRINCIPAL"), any(), isNull());
     }
 
     @Test
@@ -120,7 +121,7 @@ class FrameworkActionAuthorizationTest {
         when(dsl.fetchOne(anyString(), any(Object[].class))).thenReturn(humanGrantRow);
         when(humanGrantRow.get("allowed", Boolean.class)).thenReturn(true);
         doThrow(new org.springframework.dao.DataAccessResourceFailureException("audit unavailable"))
-            .when(audit).append(any(), anyString(), any(), anyString(), anyString(), any());
+            .when(audit).append(any(), anyString(), any(), anyString(), anyString(), any(), isNull());
 
         var context = new AuthenticatedContext(null, null, UUID.randomUUID(), Map.of());
 
