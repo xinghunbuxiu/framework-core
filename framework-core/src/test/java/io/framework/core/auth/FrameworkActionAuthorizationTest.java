@@ -55,7 +55,7 @@ class FrameworkActionAuthorizationTest {
 
         verify(dsl).fetchOne(anyString(), any(Object[].class));
         verify(audit).append(any(), eq("profile.read"), eq(context), eq("ALLOW"),
-            eq("ACTION_GRANTS_MATCHED"), any());
+            eq("ACTION_GRANTS_MATCHED"), any(), isNull());
     }
 
     @Test
@@ -113,7 +113,7 @@ class FrameworkActionAuthorizationTest {
 
         verify(dsl, never()).fetchOne(anyString(), any(Object[].class));
         verify(audit).append(any(), eq("profile.read"), eq(context), eq("DENY"),
-            eq("APP_ACTION_GRANT_MISSING"), any());
+            eq("APP_ACTION_GRANT_MISSING"), any(), isNull());
     }
 
     @Test
