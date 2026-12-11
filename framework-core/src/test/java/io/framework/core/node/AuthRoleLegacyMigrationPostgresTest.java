@@ -225,22 +225,25 @@ class AuthRoleLegacyMigrationPostgresTest {
         assertRelation(revokedMembership, humanRevoked, roleRevoked, humanType, "REVOKED", 8, null);
         assertRelation(expiredMembership, humanExpired, roleExpired, humanType, "EXPIRED", 12, past.plusHours(1));
 
-        try (Connection connection = connection(); var statement = connection.createStatement();
-             var result = statement.executeQuery("""
+        try (Connection connection = connection();
+             var statement = connection.prepareStatement("""
                  SELECT
                    (SELECT count(*) FROM fw_node_relation_audit_event
                     WHERE operation='CREATE' AND actor_kind='HUMAN'
-                      AND actor_node_id='""" + grantor + """'::uuid
+                      AND actor_node_id=?::uuid
                       AND decision_context->>'origin'='legacy-authorization-migration'),
                    (SELECT count(*) FROM fw_auth_legacy_authorization_migration
                     WHERE record_type='ROLE_MEMBERSHIP' AND migration_status='CONVERTED'),
                    (SELECT count(*) FROM fw_auth_legacy_authorization_migration
                     WHERE record_type='ROLE_PERMISSION' AND migration_status='PENDING')
                  """)) {
+            statement.setObject(1, grantor);
+            try (var result = statement.executeQuery()) {
             assertThat(result.next()).isTrue();
             assertThat(result.getInt(1)).isEqualTo(3);
             assertThat(result.getInt(2)).isEqualTo(3);
             assertThat(result.getInt(3)).isEqualTo(1);
+            }
         }
     }
 
