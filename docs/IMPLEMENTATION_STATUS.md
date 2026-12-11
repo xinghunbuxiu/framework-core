@@ -1,6 +1,6 @@
 # Implementation Status
 
-Last reconciled: 2026-12-10
+Last reconciled: 2026-12-11
 Repository: xinghunbuxiu/framework-core
 Branch: main
 
@@ -204,3 +204,12 @@ The Platform Administrator check was extracted into `PlatformAdministratorGuard`
 `fw_authz_decision_event` records one event for each completed Framework action authorization decision: ALLOW or DENY, target Node, stable action ID, SERVICE identity Node, App Node, HUMAN Node, client ID, stable reason code and evaluation timestamp. The evaluator writes the event before Gate dispatch; if the audit write fails, the request does not proceed. The table is separate from relation-mutation audit because invocation decisions are not relation lifecycle operations.
 
 This is application-level append-only behavior, not a tamper-proof audit system: no database trigger prevents privileged database operators from modifying rows. V1 does not store bearer tokens, token IDs, request bodies, or arbitrary caller attributes. Authentication failures occurring before the authorization evaluator (for example, invalid tokens) are not represented in this table. Correlation/request IDs and retention/export policy remain future work.
+
+
+## Delivery-control reconciliation (2026-12-11)
+
+The current delivery sequence and cross-module task ownership are maintained in `docs/DELIVERY_CONTROL.md`. This control document does not replace the detailed capability evidence in this ledger.
+
+The latest implementation includes the reserved `SYS/AUTH` Gate Node with App action-request submit/review/revoke/read-review actions and seven exact role administration actions. It also includes the one-shot first Platform Administrator provisioner, dual HUMAN+SERVICE authorization evaluation, and correlated ALLOW/DENY decision events. These implementations do not mean the App Manifest registration lifecycle, full combined-principal acceptance matrix, or audit read API is complete.
+
+Authorization-decision audit read access is NOT STARTED as an application feature: there is no scoped repository query, reader authorization service, Gate action, or PostgreSQL read-isolation test. ADR-0009 is the accepted contract for that work.
