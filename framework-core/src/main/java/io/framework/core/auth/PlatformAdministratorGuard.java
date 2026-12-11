@@ -39,8 +39,8 @@ public class PlatformAdministratorGuard {
              AND membership.declared_by_node_id=?
              AND membership.relation_type='AUTH.MEMBER_OF'
              AND membership.status='ACTIVE'
-             AND membership.valid_from<=?
-             AND (membership.valid_until IS NULL OR membership.valid_until>?)
+             AND membership.valid_from<=?::timestamptz
+             AND (membership.valid_until IS NULL OR membership.valid_until>?::timestamptz)
             JOIN fw_node role
               ON role.id=membership.target_node_id
              AND role.type_id=? AND role.status='ACTIVE'
