@@ -13,6 +13,7 @@ import io.framework.core.node.PlatformBootstrap;
 import io.framework.core.node.NodeDtos;
 import io.framework.core.node.NodeService;
 import io.framework.core.node.NodeRelationService;
+import io.framework.core.node.NodeRelationTestFixtures;
 import io.framework.core.node.NodeTypeDtos;
 import io.framework.core.node.NodeTypeService;
 import org.junit.jupiter.api.BeforeEach;
@@ -331,13 +332,13 @@ class HumanGateIntegrationTest {
         var instance = createActiveNode(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "Dual Principal Instance");
         var serviceIdentity = createActiveNode(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID,
             "Dual Principal Service Identity");
-        nodeRelations.createSystem(new io.framework.core.node.NodeRelationDtos.CreateRequest(
+        NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
             app, "SYS.APP_SERVICE_IDENTITY", serviceIdentity,
             PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
-        nodeRelations.createSystem(new io.framework.core.node.NodeRelationDtos.CreateRequest(
+        NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
             instance, "SYS.INSTANCE_OF_APP", app,
             PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
-        nodeRelations.createSystem(new io.framework.core.node.NodeRelationDtos.CreateRequest(
+        NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
             instance, "SYS.INSTANCE_USES_IDENTITY", serviceIdentity,
             PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
 
