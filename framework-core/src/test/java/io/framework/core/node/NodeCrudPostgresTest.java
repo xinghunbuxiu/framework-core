@@ -545,7 +545,7 @@ class NodeCrudPostgresTest {
                "declarerPolicy":"SOURCE_OWNER",
                "attributesSchema":{"type":"object","properties":{
                  "actionId":{"type":"string","minLength":1},
-                 "requestedScope":{"type":"object"},
+                 "requestedScope":{"type":"object","description":"Legacy request metadata only; Auth does not evaluate this field."},
                  "manifestVersion":{"type":"string","minLength":1}},
                  "required":["actionId","manifestVersion"],
                  "additionalProperties":false}},
