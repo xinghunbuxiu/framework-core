@@ -147,7 +147,7 @@ The exact-action evaluator now runs after token authentication and before handle
 
 Dual-principal Manifest entries require both query paths to succeed. The evaluator does not infer a principal from the other principal's token, and does not interpret legacy requestedScope/approvedScope metadata. If no principal is required while Framework authorization is REQUIRED, the request is denied. The target Node remains responsible for business-resource authorization.
 
-Remaining work: protected Gate entries for App request submission and administrator review; dual-principal end-to-end and expiry-boundary PostgreSQL coverage; protected role-management Gate entry and first-administrator runbook; correlation IDs and audit retention/export; CI verification. App authorization intentionally remains deny-by-default until a platform-approved App grant is present.
+Remaining work: dual-principal end-to-end and expiry-boundary PostgreSQL coverage; first-administrator enrollment runbook; correlation IDs and audit retention/export. App authorization intentionally remains deny-by-default until a platform-approved App grant is present.
 
 
 ## Framework Auth Gate Node implementation (2026-12-11)
@@ -160,7 +160,7 @@ The Auth Manifest exposes four narrow actions:
 - `auth.app-action-grant.revoke`: HUMAN required and Framework authorization required.
 - `auth.app-action-request.get-review`: HUMAN required and Framework authorization required.
 
-The reserved Platform Administrator role receives explicit, platform-declared exact-action grants for the three administrative actions. The Gate evaluator authorizes the action before the handler runs; the handler additionally checks effective membership in the reserved administrator role. The grants are provisioned idempotently after Gate registration. No generic relation endpoint is restored, and the existing AppAuthorizationService remains the single review lifecycle implementation.
+The reserved Platform Administrator role receives explicit, platform-declared exact-action grants for the three administrative actions. The Gate evaluator authorizes the action before the handler runs; the handler additionally checks effective membership in the reserved administrator role. The grants are provisioned idempotently after Gate registration. Reserved administrator grants cannot be updated, suspended, or revoked through ordinary relation lifecycle operations; existing non-active grant history causes startup to fail rather than silently restoring the privilege. No generic relation endpoint is restored, and the existing AppAuthorizationService remains the single review lifecycle implementation.
 
 
 ## Auth role administration Gate entries (2026-12-11)

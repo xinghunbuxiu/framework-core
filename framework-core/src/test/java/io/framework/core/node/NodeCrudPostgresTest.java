@@ -167,9 +167,9 @@ class NodeCrudPostgresTest {
               AND status='ACTIVE'
             """, UUID.class, PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
             PlatformBootstrap.AUTH_NODE_ID);
-        var human = service.create(new NodeDtos.CreateRequest(
+        var pendingHuman = service.create(new NodeDtos.CreateRequest(
             PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, rootId, rootId, "Grant mutation actor", null));
-        jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", human.id());
+        var human = service.activatePending(pendingHuman.id(), pendingHuman.revision());
 
         assertThatThrownBy(() -> nodeRelationService.revokeHumanRoleActionGrant(grantId, 1, human.id()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
