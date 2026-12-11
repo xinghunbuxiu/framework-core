@@ -147,7 +147,7 @@ The exact-action evaluator now runs after token authentication and before handle
 
 Dual-principal Manifest entries require both query paths to succeed. The evaluator does not infer a principal from the other principal's token, and does not interpret legacy requestedScope/approvedScope metadata. If no principal is required while Framework authorization is REQUIRED, the request is denied. The target Node remains responsible for business-resource authorization.
 
-Remaining work: correlation IDs and audit retention/export. The first-administrator enrollment runbook and one-shot operator provisioning path are documented in `docs/runbooks/FIRST_PLATFORM_ADMINISTRATOR.md`. App authorization intentionally remains deny-by-default until a platform-approved App grant is present.
+Remaining work: audit retention/export. The first-administrator enrollment runbook and one-shot operator provisioning path are documented in `docs/runbooks/FIRST_PLATFORM_ADMINISTRATOR.md`. App authorization intentionally remains deny-by-default until a platform-approved App grant is present.
 
 
 ## Framework Auth Gate Node implementation (2026-12-11)
@@ -187,3 +187,10 @@ The PostgreSQL-backed `HumanGateIntegrationTest` exercises the real HUMAN and SE
 `NodeCrudPostgresTest.frameworkAuthorizationHonorsExactValidityBoundariesForHumanAndAppGrants` exercises the production `FrameworkActionAuthorization` evaluator against PostgreSQL with the injected Framework clock. It independently proves for HUMAN role grants and App grants that an invocation is denied before `validFrom`, allowed exactly at `validFrom`, and denied exactly at `validUntil`. The test supplies a complete authenticated SERVICE context, including App and App Instance identity; no production validation was weakened to accommodate the test.
 
 CI on commit `adbbbef` completed successfully: 222 tests, zero failures/errors/skips, Maven BUILD SUCCESS.
+
+
+## Gate invocation correlation ID (2026-12-11)
+
+The HTTP Gate controller generates a server-side UUID for each invocation that reaches the controller and returns it in the `X-Correlation-ID` response header. The value is carried in the internal `InvocationRequest`, passed by `RelationBasedInvocationSecurity` to `FrameworkActionAuthorization`, and persisted as `correlation_id` on the corresponding `fw_authz_decision_event` row by V30. Client-supplied correlation headers are not trusted or reused.
+
+The PostgreSQL-backed dual-principal Gate integration test verifies that the response header contains a UUID and that the ALLOW authorization event for the same target Node/action stores that exact UUID. Gate controller unit coverage verifies propagation into the invocation envelope. The correlation ID is for request-to-audit traceability; it is not an identity credential or authorization input. Requests rejected before the controller method is entered, and authentication failures that occur before the authorization evaluator, are not represented as authorization-decision events in this version.
