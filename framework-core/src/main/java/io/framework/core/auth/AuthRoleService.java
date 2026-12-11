@@ -8,7 +8,7 @@ import io.framework.core.node.NodeService;
 import io.framework.core.node.AuthRoleRelationStore;
 import io.framework.core.node.NodeRelationDtos;
 import io.framework.core.node.PlatformBootstrap;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.jooq.DSLContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,17 +29,17 @@ public class AuthRoleService {
     private static final Pattern ACTION_PATTERN =
         Pattern.compile("[a-z][a-z0-9]*(\\.[a-z][a-z0-9_-]*)+");
 
-    private final JdbcTemplate jdbc;
+    private final DSLContext dsl;
     private final NodeService nodes;
     private final GateRegistry gate;
     private final AuthRoleRelationStore roleRelations;
     private final Clock clock;
     private final PlatformAdministratorGuard administratorGuard;
 
-    public AuthRoleService(JdbcTemplate jdbc, NodeService nodes, GateRegistry gate,
+    public AuthRoleService(DSLContext dsl, NodeService nodes, GateRegistry gate,
                            AuthRoleRelationStore roleRelations, Clock clock,
                            PlatformAdministratorGuard administratorGuard) {
-        this.jdbc = jdbc;
+        this.dsl = dsl;
         this.nodes = nodes;
         this.gate = gate;
         this.roleRelations = roleRelations;
@@ -57,7 +57,7 @@ public class AuthRoleService {
             PlatformBootstrap.PLATFORM_NODE_ID,
             PlatformBootstrap.PLATFORM_NODE_ID,
             name.trim(), description));
-        int activated = jdbc.update("""
+        int activated = dsl.execute("""
             UPDATE fw_node
             SET status='ACTIVE', revision=revision+1, updated_at=CURRENT_TIMESTAMP
             WHERE id=? AND type_id=? AND status='PENDING'
@@ -171,20 +171,24 @@ public class AuthRoleService {
     }
 
     private void requireActiveHuman(UUID nodeId) {
-        Integer count = jdbc.queryForObject("""
-            SELECT count(*) FROM fw_node
-            WHERE id=? AND type_id=? AND status='ACTIVE'
-            """, Integer.class, nodeId, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
-        if (count == null || count != 1)
+        org.jooq.Record row = dsl.fetchOne("""
+            SELECT EXISTS (
+                SELECT 1 FROM fw_node
+                WHERE id=? AND type_id=? AND status='ACTIVE'
+            ) AS present
+            """, nodeId, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
+        if (!Boolean.TRUE.equals(row.get("present", Boolean.class)))
             throw new IllegalArgumentException("Active HUMAN identity is required: " + nodeId);
     }
 
     private void requireActiveRole(UUID nodeId) {
-        Integer count = jdbc.queryForObject("""
-            SELECT count(*) FROM fw_node
-            WHERE id=? AND type_id=? AND status='ACTIVE'
-            """, Integer.class, nodeId, PlatformBootstrap.AUTH_ROLE_TYPE_ID);
-        if (count == null || count != 1)
+        org.jooq.Record row = dsl.fetchOne("""
+            SELECT EXISTS (
+                SELECT 1 FROM fw_node
+                WHERE id=? AND type_id=? AND status='ACTIVE'
+            ) AS present
+            """, nodeId, PlatformBootstrap.AUTH_ROLE_TYPE_ID);
+        if (!Boolean.TRUE.equals(row.get("present", Boolean.class)))
             throw new IllegalArgumentException("Active authorization role is required: " + nodeId);
     }
 
