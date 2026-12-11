@@ -112,7 +112,8 @@ class NodeRelationRulesMigrationPostgresTest {
         insert(id, original);
 
         assertThatThrownBy(this::executeMigration).isInstanceOf(SQLException.class);
-        assertThat(readRules(id)).isEqualTo(compactJson(original));
+        assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(readRules(id)))
+            .isEqualTo(new com.fasterxml.jackson.databind.ObjectMapper().readTree(original));
         assertThat(readRevision(id)).isEqualTo(1L);
     }
 

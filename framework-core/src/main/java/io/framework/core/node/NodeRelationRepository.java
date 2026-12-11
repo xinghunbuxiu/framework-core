@@ -135,10 +135,7 @@ public class NodeRelationRepository {
             WHERE source_node_type_id=? AND relation_type=?
               AND status IN ('ACTIVE','SUSPENDED')
               AND (valid_until IS NULL OR valid_until > ?::timestamptz)
-            GROUP BY """ + " " + groupColumn + """
-            HAVING COUNT(*) > 1
-            LIMIT 1
-            """;
+            """ + " GROUP BY " + groupColumn + " HAVING COUNT(*) > 1 LIMIT 1";
         return !dsl.fetch(sql, sourceNodeTypeId, relationType, now).isEmpty();
     }
 
@@ -189,10 +186,7 @@ public class NodeRelationRepository {
             WHERE source_node_type_id=? AND relation_type=?
               AND status IN ('ACTIVE','SUSPENDED')
               AND (valid_until IS NULL OR valid_until > ?::timestamptz)
-            GROUP BY """ + " " + groupColumns + """
-            HAVING COUNT(*) > 1
-            LIMIT 1
-            """;
+            """ + " GROUP BY " + groupColumns + " HAVING COUNT(*) > 1 LIMIT 1";
         return !dsl.fetch(sql, sourceNodeTypeId, relationType, now).isEmpty();
     }
 

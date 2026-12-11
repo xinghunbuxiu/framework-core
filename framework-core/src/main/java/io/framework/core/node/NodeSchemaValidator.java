@@ -20,10 +20,37 @@ public class NodeSchemaValidator {
         if (schema == null || !schema.isObject())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "attributesSchema must be a JSON object");
         try {
+            validateSchemaTypes(schema);
             factory.getSchema(schema);
         } catch (RuntimeException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid JSON Schema: " + e.getMessage());
         }
+    }
+
+    private void validateSchemaTypes(JsonNode schema) {
+        if (schema.isObject()) {
+            JsonNode type = schema.get("type");
+            if (type != null) {
+                if (type.isTextual()) {
+                    requireKnownType(type.asText());
+                } else if (type.isArray() && !type.isEmpty()) {
+                    for (JsonNode value : type) {
+                        if (!value.isTextual()) throw new IllegalArgumentException("JSON Schema type entries must be strings");
+                        requireKnownType(value.asText());
+                    }
+                } else {
+                    throw new IllegalArgumentException("JSON Schema type must be a string or non-empty array of strings");
+                }
+            }
+            schema.elements().forEachRemaining(this::validateSchemaTypes);
+        } else if (schema.isArray()) {
+            schema.elements().forEachRemaining(this::validateSchemaTypes);
+        }
+    }
+
+    private void requireKnownType(String type) {
+        if (!Set.of("array", "boolean", "integer", "null", "number", "object", "string").contains(type))
+            throw new IllegalArgumentException("Unsupported JSON Schema type: " + type);
     }
 
     public void validate(JsonNode schema, JsonNode attributes) {

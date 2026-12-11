@@ -92,8 +92,9 @@ public class NodeService {
     public NodeDtos.NodeView archive(UUID id, long expectedRevision) {
         var current = repository.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
-        if (PlatformBootstrap.PLATFORM_NODE_ID.equals(id)
-            || PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID.equals(id))
+        if (PlatformBootstrap.PLATFORM_NODE_ID.equals(id))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Platform root Node cannot be archived");
+        if (PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID.equals(id))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Reserved platform security Nodes cannot be archived");
         if ("ARCHIVED".equals(current.status()))

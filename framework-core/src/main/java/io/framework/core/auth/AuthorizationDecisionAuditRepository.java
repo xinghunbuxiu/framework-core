@@ -22,7 +22,7 @@ public class AuthorizationDecisionAuditRepository {
             INSERT INTO fw_authz_decision_event
                 (id,target_node_id,action_id,service_identity_node_id,app_node_id,
                  human_node_id,client_id,decision,reason_code,evaluated_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?)
+            VALUES (?,?,?,?,?,?,?,?,?,?::timestamptz)
             """,
             UUID.randomUUID(), targetNodeId, actionId,
             context == null ? null : context.serviceNodeId(),

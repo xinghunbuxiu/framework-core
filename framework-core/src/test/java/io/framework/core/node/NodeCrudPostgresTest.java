@@ -174,9 +174,9 @@ class NodeCrudPostgresTest {
             .hasMessageContaining("Reserved platform security Nodes cannot be archived");
 
         jdbc.update("""
-            UPDATE fw_node_relation SET valid_until=?
+            UPDATE fw_node_relation SET valid_from=?,valid_until=?
             WHERE source_node_id=? AND target_node_id=? AND relation_type='AUTH.MEMBER_OF'
-            """, OffsetDateTime.now(clock).minusSeconds(1),
+            """, OffsetDateTime.now(clock).minusDays(1), OffsetDateTime.now(clock).minusSeconds(1),
             human.id(), PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID);
         assertThatThrownBy(() -> authRoleService.createRole(
             "Expired admin role", "must be denied", actorContext))
@@ -1309,7 +1309,8 @@ class NodeCrudPostgresTest {
     void acyclicRelationRuleRejectsCyclesAndExpiredKeyCanBeReused() throws Exception {
         var rules = objectMapper.readTree("""
             {"schemaVersion":2,"outgoing":[{"type":"DEPENDS_ON","targetTypes":["APP.demo/ACYCLIC"],
-              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","acyclic":true}]}
+              "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL","allowSelf":false,
+              "acyclic":true,"declarerPolicy":"PLATFORM_ONLY"}]}
             """);
         var sourceType = nodeTypeService.create(new NodeTypeDtos.CreateRequest(
             "APP.demo", "ACYCLIC", "Acyclic", rootId, null, rules, null, null, null));
