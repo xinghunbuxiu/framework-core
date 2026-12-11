@@ -138,6 +138,23 @@ class NodeCrudPostgresTest {
     }
 
     @Test
+    void frameworkAuthNodeIsReservedFromOrdinaryLifecycleMutation() {
+        var authNode = service.get(PlatformBootstrap.AUTH_NODE_ID);
+        assertThat(authNode.typeId()).isEqualTo(PlatformBootstrap.AUTH_TYPE_ID);
+        assertThat(authNode.status()).isEqualTo("ACTIVE");
+        assertThatThrownBy(() -> service.update(authNode.id(),
+            new NodeDtos.UpdateRequest("Changed Auth Node", null, authNode.revision())))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Framework Authorization Node cannot be updated");
+        assertThatThrownBy(() -> service.delete(authNode.id(), authNode.revision()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Framework Authorization Node cannot be deleted");
+        assertThatThrownBy(() -> service.archive(authNode.id(), authNode.revision()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Framework Authorization Node cannot be archived");
+    }
+
+    @Test
     void configuredBootstrapAdministratorIsEnrolledOnceAndCanCreateRoles() {
         var human = service.create(new NodeDtos.CreateRequest(
             PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, rootId, rootId, "Initial administrator", null));

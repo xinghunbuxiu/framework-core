@@ -76,6 +76,38 @@ class AppAuthorizationServiceTest {
     }
 
     @Test
+    void appRequestUsesAuthenticatedAppIdentityAndExactRegisteredTarget() {
+        UUID serviceIdentityId = UUID.randomUUID();
+        UUID instanceId = UUID.randomUUID();
+        AuthenticatedContext appContext = new AuthenticatedContext("client-1", serviceIdentityId,
+            null, Map.of("appNodeId", appId.toString(), "instanceNodeId", instanceId.toString()));
+        when(actorResolver.resolve(appContext)).thenReturn(new io.framework.core.node.RelationActorResolver.RelationActor(
+            "SERVICE", serviceIdentityId, appId, "client-1", instanceId));
+        when(gate.supportsManifestVersion("1")).thenReturn(true);
+        var declaration = new NodeManifest.Entry("documents.read", NodeManifest.Exposure.EXTERNAL,
+            NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
+            NodeManifest.Requirement.REQUIRED, mapper.createObjectNode(), mapper.createObjectNode());
+        when(gate.find("documents.read")).thenReturn(
+            new GateRegistry.RegisteredEntry(targetId, "DOCUMENTS", declaration, (NodeHandler) null));
+        var created = new NodeRelationDtos.RelationView(requestId, appId, "APP.REQUESTS_ACTION",
+            targetId, appId, "ACTIVE", true, mapper.createObjectNode(), mapper.createObjectNode(),
+            null, null, 1, null, null);
+        when(nodeRelations.create(any(NodeRelationDtos.CreateRequest.class), eq(appContext))).thenReturn(created);
+
+        var result = service().submitRequest("documents.read", "1", appContext);
+
+        assertThat(result).isSameAs(created);
+        var request = org.mockito.ArgumentCaptor.forClass(NodeRelationDtos.CreateRequest.class);
+        verify(nodeRelations).create(request.capture(), eq(appContext));
+        assertThat(request.getValue().sourceNodeId()).isEqualTo(appId);
+        assertThat(request.getValue().declaredByNodeId()).isEqualTo(appId);
+        assertThat(request.getValue().targetNodeId()).isEqualTo(targetId);
+        assertThat(request.getValue().relationType()).isEqualTo("APP.REQUESTS_ACTION");
+        assertThat(request.getValue().attributes().path("actionId").asText()).isEqualTo("documents.read");
+        assertThat(request.getValue().attributes().path("manifestVersion").asText()).isEqualTo("1");
+    }
+
+    @Test
     void approvalCreatesGrantAndDecisionInSameServiceTransaction() {
         arrangeValidRequest();
         when(relations.approve(eq(requestId), any(), eq(actor()))).thenReturn(
