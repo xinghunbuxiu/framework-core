@@ -62,7 +62,7 @@ public class NodeRelationRepository {
             INSERT INTO fw_node_relation
               (id,source_node_id,source_node_type_id,relation_type,target_node_id,declared_by_node_id,status,
                uniqueness_key,attributes,allow_self,valid_from,valid_until,revision,created_at,updated_at)
-            VALUES (?,?,?,?,?,?,?,?,?::jsonb,?,?,?::timestamptz, ?,?::timestamptz,?::timestamptz)
+            VALUES (?,?,?,?,?,?,?,?::jsonb,?::jsonb,?,?,?::timestamptz, ?,?::timestamptz,?::timestamptz)
             """, id, request.sourceNodeId(), sourceNodeTypeId, request.relationType(),
             request.targetNodeId(), request.declaredByNodeId(), status, key, attributes,
             allowSelf, validFrom, validUntil, revision, createdAt, updatedAt);
@@ -174,13 +174,14 @@ public class NodeRelationRepository {
             || "APP.REQUESTS_ACTION".equals(relationType))
             ? "CASE WHEN jsonb_typeof(attributes->'actionId') = 'string' "
                 + "THEN attributes->>'actionId' END"
-            : "NULL";
+            : null;
         String groupColumns = switch (mode) {
-            case "GLOBAL" -> "source_node_id,target_node_id," + actionIdentity;
-            case "PER_SOURCE" -> "source_node_id," + actionIdentity;
-            case "PER_DECLARER" -> "source_node_id,target_node_id,declared_by_node_id," + actionIdentity;
+            case "GLOBAL" -> "source_node_id,target_node_id";
+            case "PER_SOURCE" -> "source_node_id";
+            case "PER_DECLARER" -> "source_node_id,target_node_id,declared_by_node_id";
             default -> throw new IllegalArgumentException("Unsupported relation uniqueness: " + mode);
         };
+        if (actionIdentity != null) groupColumns += "," + actionIdentity;
         String sql = """
             SELECT 1 FROM fw_node_relation
             WHERE source_node_type_id=? AND relation_type=?

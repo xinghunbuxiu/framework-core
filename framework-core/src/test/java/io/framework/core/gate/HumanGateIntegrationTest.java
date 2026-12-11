@@ -73,10 +73,20 @@ class HumanGateIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        bootstrap.initialize();
         jdbc.update("DELETE FROM fw_auth_human_refresh_token");
         jdbc.update("DELETE FROM fw_auth_human_session");
         jdbc.update("DELETE FROM fw_auth_human_credential");
+        jdbc.update("DELETE FROM fw_node_relation_audit_event");
+        jdbc.update("DELETE FROM fw_node_relation");
+        jdbc.update("DELETE FROM fw_node_attr WHERE node_id NOT IN (?,?)",
+            PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID);
+        jdbc.update("DELETE FROM fw_node WHERE id NOT IN (?,?)",
+            PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID);
+        jdbc.update("DELETE FROM fw_node_type WHERE id NOT IN (?,?,?,?,?,?)",
+            PlatformBootstrap.PLATFORM_TYPE_ID, PlatformBootstrap.APP_TYPE_ID,
+            PlatformBootstrap.APP_INSTANCE_TYPE_ID, PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID,
+            PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, PlatformBootstrap.AUTH_ROLE_TYPE_ID);
+        bootstrap.initialize();
         var type = nodeTypes.create(new NodeTypeDtos.CreateRequest("APP.test", "BUSINESS_PROFILE",
             "Business Profile", PlatformBootstrap.PLATFORM_NODE_ID, null, null, null, null, null));
         var businessNode = nodes.create(new NodeDtos.CreateRequest(type.id(),
