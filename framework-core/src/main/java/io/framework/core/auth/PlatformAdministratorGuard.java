@@ -3,7 +3,7 @@ package io.framework.core.auth;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.node.PlatformBootstrap;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
+import org.jooq.DSLContext;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -14,11 +14,11 @@ import java.util.UUID;
 /** Enforces the human platform-administrator boundary for privileged Auth operations. */
 @Component
 public class PlatformAdministratorGuard {
-    private final JdbcTemplate jdbc;
+    private final DSLContext dsl;
     private final Clock clock;
 
-    public PlatformAdministratorGuard(JdbcTemplate jdbc, Clock clock) {
-        this.jdbc = jdbc;
+    public PlatformAdministratorGuard(DSLContext dsl, Clock clock) {
+        this.dsl = dsl;
         this.clock = clock;
     }
 
@@ -29,7 +29,7 @@ public class PlatformAdministratorGuard {
                 "A single HUMAN-authenticated Framework context is required for platform administration");
         UUID humanNodeId = context.humanNodeId();
         OffsetDateTime now = OffsetDateTime.now(clock);
-        Integer allowed = jdbc.queryForObject("""
+        org.jooq.Record row = dsl.fetchOne("""
             SELECT count(*)
             FROM fw_node human
             JOIN fw_node_relation membership
@@ -45,11 +45,12 @@ public class PlatformAdministratorGuard {
               ON role.id=membership.target_node_id
              AND role.type_id=? AND role.status='ACTIVE'
             WHERE human.id=? AND human.type_id=? AND human.status='ACTIVE'
-            """, Integer.class, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID,
+            """, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID,
             PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
             PlatformBootstrap.PLATFORM_NODE_ID, now, now,
             PlatformBootstrap.AUTH_ROLE_TYPE_ID, humanNodeId, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
-        if (allowed == null || allowed != 1)
+        Integer allowed = row.get(0, Integer.class);
+        if (allowed != 1)
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Platform Administrator membership is required");
         return humanNodeId;
