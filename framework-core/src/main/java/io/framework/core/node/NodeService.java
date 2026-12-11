@@ -123,7 +123,6 @@ public class NodeService {
 
     @Transactional
     public NodeDtos.NodeView archive(UUID id, long expectedRevision) {
-        assertNotReservedForMutation(id, "archived");
         var current = repository.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
         if (PlatformBootstrap.PLATFORM_NODE_ID.equals(id))
@@ -134,6 +133,9 @@ public class NodeService {
         if (PlatformBootstrap.AUTH_NODE_ID.equals(id))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Framework Authorization Node cannot be archived");
+        if (platformRoleCatalog.containsNode(id))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Catalog-managed platform role Node cannot be archived");
         if ("ARCHIVED".equals(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Node is already archived");
         if (repository.hasActiveDependents(id))
