@@ -3,7 +3,7 @@
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
 - Baseline HEAD at control-plan creation: `18ec291ec68ff883d7a0ba30ba5a4ce20742a858`.
-Latest code-verified commit: `a1bd28e347bd995c327041a227f4c31e35927f4e`.
+Latest code-verified commit: `550c7cfa609ef6bd35cabf9c2aa55270b3015444`.
 - Last reconciled: 2026-12-11.
 - Production deployment: not authorized by this plan.
 
@@ -32,12 +32,12 @@ Completion means an implemented, tested, CI-verified capability on `main`, not m
 | Module | Owns | Current delivery position |
 |---|---|---|
 | Node / NodeType / Attributes | Node identity, type contracts, lifecycle, attributes | Core CRUD and archive lifecycle implemented; continue only on evidenced gaps |
-| Relation | Directed Node relationships, cardinality, validity, actor/declarer provenance, mutation evidence | Substantial implementation; actor-aware transition API and remaining verified concurrency/CI evidence need reconciliation |
-| Auth / Identity | HUMAN and SERVICE identities, credentials, sessions, tokens | Main credential and token lifecycles implemented; end-to-end combined-principal acceptance still incomplete |
-| Auth / Roles | AUTH_ROLE Nodes, HUMAN membership, exact action grants | Relation-backed services and protected SYS/AUTH actions exist; platform role catalog and remaining governance need completion |
-| App governance | App identity, App Manifest requests, review, grants, revocation | Request/review services and SYS/AUTH actions exist; full App Manifest registration/governance lifecycle remains incomplete |
+| Relation | Directed Node relationships, cardinality, validity, actor/declarer provenance, mutation evidence | v1 relation contract verified: actor/declarer provenance, relation audit, cardinality/cycle/uniqueness, validity boundaries and transaction-scoped concurrency; CI 240 tests passed |
+| Auth / Identity | HUMAN and SERVICE identities, credentials, sessions, tokens | HUMAN/SERVICE lifecycle, combined-principal validation, logout/revocation and expiry at protected Gate boundary verified |
+| Auth / Roles | AUTH_ROLE Nodes, HUMAN membership, exact action grants | Protected SYS/AUTH role actions and reviewed Platform Administrator/Developer catalog implemented; legacy V13 permission conversion remains a separate migration task |
+| App governance | App identity, App Manifest requests, review, grants, revocation | Request → review → exact grant → revoke is Gate/PostgreSQL verified; App Manifest registration, versioned edits, suspension and governance history remain incomplete |
 | Gate / Manifest | Entry registration, action resolution, validation, invocation pipeline | Dispatch and policy projection exist; durable/multi-instance registration and full exposure boundary remain incomplete |
-| Authorization audit | Decision write, correlation, scoped read | Write and correlation implemented; scoped read API not implemented |
+| Authorization audit | Decision write, correlation, scoped read | ALLOW/DENY write, correlation, scoped HUMAN/App/admin read through Gate and SQL-before-pagination isolation verified |
 | Plugin delivery/runtime | Scan, validate, load, lifecycle, independent packaging/release | Scanner/provider foundations exist; coordinator, lifecycle, isolated deployment and independent release incomplete |
 | Engineering/release | ADRs, migration evidence, task ledger, CI and artifact provenance | ADRs and implementation ledger exist; this delivery-control file closes continuity gap |
 
@@ -69,8 +69,8 @@ Statuses: DONE = code + acceptance tests + CI for the delivered commit; IN PROGR
 | ID | Work item | Status | Acceptance evidence |
 |---|---|---|---|
 | REL-01 | Finish actor-aware relation transition APIs and audit semantics | DONE | Service/HUMAN actor resolver, App-as-declarer provenance, spoofed source/declarer denial, platform-only relation denial and relation audit provenance verified in PostgreSQL; CI run `48824162309` passed 233 tests |
-| REL-02 | Verify relation concurrency, cardinality, cycle and validity boundaries on PostgreSQL CI | DONE | Barrier-synchronized PostgreSQL races cover global duplicate uniqueness, shared outgoing/incoming ONE_TO_ONE endpoints, and opposing edges in an acyclic graph; one accepted write and one 409 conflict per race; CI run `48826996875` passed 236 tests |
-| PLAT-01 | Define and implement reviewed platform role catalog declarations | NOT STARTED | Platform Administrator/Developer catalog is deterministic, reviewed, and cannot be self-created |
+| REL-02 | Verify relation concurrency, cardinality, cycle and validity boundaries on PostgreSQL CI | DONE | PostgreSQL races cover GLOBAL uniqueness and outgoing/incoming ONE_TO_ONE cardinality; acyclic test holds the first transaction open, proves the graph advisory lock is occupied from a second connection, then verifies the reverse edge is denied; CI run `48834037715` passed 240 tests |
+| PLAT-01 | Define and implement reviewed platform role catalog declarations | DONE | Versioned JSON catalog provisions stable Platform Administrator/Developer AUTH_ROLE Nodes; exact identity/version reconciliation, legacy Admin adoption, metadata conflict rejection, reserved Node protection, no implicit grants; CI run `48834037715` passed 240 tests |
 | APP-01 | Complete App Manifest registration/version/edit/suspension lifecycle and governance audit | PARTIAL | Requested capabilities, approval, effective grants and revocation are distinct and tested |
 
 ### P3 — Complete extensibility and deployment architecture
@@ -85,15 +85,7 @@ Statuses: DONE = code + acceptance tests + CI for the delivered commit; IN PROGR
 
 ## 5. Immediate execution target
 
-Work on P0 in order. Start with AUD-01, but inspect the current SQL schema, authenticated context contract, existing jOOQ conventions, and test fixtures before editing. Keep persistence queries in the repository and authorization policy in the Auth boundary. Do not add request parameters that select a HUMAN or App identity.
-
-The audit reader contract is fixed by ADR-0009:
-- Platform Administrator HUMAN: all decision events, only after `PlatformAdministratorGuard`.
-- Ordinary HUMAN: rows where `human_node_id` equals the validated HUMAN Node ID.
-- SERVICE/App: rows where `app_node_id` equals the App Node ID from the validated SERVICE context.
-- One dual-principal event may independently match both owners.
-- SQL row scope precedes pagination; ordering is `evaluated_at DESC, id DESC`; page size is bounded.
-- Filters narrow an already-authorized scope and never establish authority.
+Continue with APP-01. Inspect the existing APP NodeType, APP.REQUESTS_ACTION/APP.GRANTS_ACTION contracts, AppAuthorizationService, Gate manifests and migrations before changing code. Define the smallest complete App Manifest registration/version/edit/suspension lifecycle. Preserve the accepted boundary: App declarations request exact Framework Node actions; declarations are not grants; approval creates the effective grant; edits or suspension must not silently widen or preserve invalid capabilities. Keep App business RBAC and business-data authorization inside the App.
 
 ## 6. Continuity protocol for every new session
 
@@ -107,4 +99,4 @@ The audit reader contract is fixed by ADR-0009:
 
 ## 7. Current next action
 
-Continue P2 with PLAT-01: inspect the reserved Platform Administrator role and current bootstrap declarations; define the smallest reviewed platform role catalog contract for Platform Administrator and Developer. Do not invent Developer permissions or allow arbitrary self-registration. Implement only after the catalog source, stable identity, and reconciliation behavior are explicit.
+Continue P2 with APP-01: complete App Manifest registration, versioned edits, suspension and governance audit. Reuse the existing App request/review/grant/revoke lifecycle; do not duplicate it or turn declarations into grants. Inspect current persistence and Gate contracts before defining the minimal state transitions.
