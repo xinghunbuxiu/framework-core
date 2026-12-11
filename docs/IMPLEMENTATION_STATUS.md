@@ -247,3 +247,8 @@ The PostgreSQL Gate integration test proves that an already-issued HUMAN access 
 ## Relation actor and declarer provenance reconciliation (2026-12-11)
 
 The current relation mutation boundary is verified: `RelationActorResolver` accepts exactly one validated HUMAN or SERVICE principal; SERVICE actor identity is the service identity while the declarer is the App bound into the validated token context. `NodeRelationService.create` requires both source and declared-by Node to match that authenticated declarer. PostgreSQL tests verify App source/declarer spoofing is rejected, HUMAN cannot create platform-only membership relations, and successful App relation creation records SERVICE actor plus App declarer provenance. Platform-managed and SYS relation creation paths are package-private trusted Framework operations; ordinary update/suspend/activate/revoke paths are not exposed as external controller actions. Existing test evidence is covered by CI run `48824162309` (233 tests passed).
+
+
+## Relation concurrency acceptance (2026-12-11)
+
+The PostgreSQL concurrency suite now executes three barrier-synchronized competing-write scenarios through the production relation service inside independent transactions: (1) identical GLOBAL uniqueness identity, (2) two writes sharing a ONE_TO_ONE outgoing source and then a shared incoming target, and (3) opposing edges in an acyclic relation graph. Each race asserts exactly one committed relation and one HTTP 409 domain conflict; persisted row counts and the successful mutation audit are checked. The tests exercise the transaction-scoped PostgreSQL advisory locks, not mocks. CI run `48826996875` for commit `a1bd28e` passed 236 tests, zero failures/errors/skips.

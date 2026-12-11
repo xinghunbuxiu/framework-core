@@ -3,7 +3,7 @@
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
 - Baseline HEAD at control-plan creation: `18ec291ec68ff883d7a0ba30ba5a4ce20742a858`.
-Latest code-verified commit: `967e8105fea82de785eb26959aa18d880686a420`.
+Latest code-verified commit: `a1bd28e347bd995c327041a227f4c31e35927f4e`.
 - Last reconciled: 2026-12-11.
 - Production deployment: not authorized by this plan.
 
@@ -69,7 +69,7 @@ Statuses: DONE = code + acceptance tests + CI for the delivered commit; IN PROGR
 | ID | Work item | Status | Acceptance evidence |
 |---|---|---|---|
 | REL-01 | Finish actor-aware relation transition APIs and audit semantics | DONE | Service/HUMAN actor resolver, App-as-declarer provenance, spoofed source/declarer denial, platform-only relation denial and relation audit provenance verified in PostgreSQL; CI run `48824162309` passed 233 tests |
-| REL-02 | Verify relation concurrency, cardinality, cycle and validity boundaries on PostgreSQL CI | IN PROGRESS | Sequential invariant tests exist; add deterministic concurrent mutation tests for advisory-lock serialization and cardinality/uniqueness races |
+| REL-02 | Verify relation concurrency, cardinality, cycle and validity boundaries on PostgreSQL CI | DONE | Barrier-synchronized PostgreSQL races cover global duplicate uniqueness, shared outgoing/incoming ONE_TO_ONE endpoints, and opposing edges in an acyclic graph; one accepted write and one 409 conflict per race; CI run `48826996875` passed 236 tests |
 | PLAT-01 | Define and implement reviewed platform role catalog declarations | NOT STARTED | Platform Administrator/Developer catalog is deterministic, reviewed, and cannot be self-created |
 | APP-01 | Complete App Manifest registration/version/edit/suspension lifecycle and governance audit | PARTIAL | Requested capabilities, approval, effective grants and revocation are distinct and tested |
 
@@ -107,4 +107,4 @@ The audit reader contract is fixed by ADR-0009:
 
 ## 7. Current next action
 
-Continue P2 with REL-02: add deterministic PostgreSQL concurrency tests for two competing relation mutations against the same uniqueness/cardinality invariant. Use barriers/latches, verify one accepted mutation and one domain conflict, and retain advisory transaction locks.
+Continue P2 with PLAT-01: inspect the reserved Platform Administrator role and current bootstrap declarations; define the smallest reviewed platform role catalog contract for Platform Administrator and Developer. Do not invent Developer permissions or allow arbitrary self-registration. Implement only after the catalog source, stable identity, and reconciliation behavior are explicit.
