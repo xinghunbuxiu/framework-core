@@ -42,9 +42,9 @@ public class PlatformRoleCatalogRepository {
     }
 
     public boolean containsNode(UUID nodeId) {
-        return dsl.fetchExists("""
+        return !dsl.fetch("""
             SELECT 1 FROM fw_platform_role_catalog_entry WHERE role_node_id=?
-            """, nodeId);
+            """, nodeId).isEmpty();
     }
 
     public void insert(String roleKey, UUID roleNodeId, int catalogVersion) {

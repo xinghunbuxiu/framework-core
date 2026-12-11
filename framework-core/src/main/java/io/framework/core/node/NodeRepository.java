@@ -34,7 +34,7 @@ public class NodeRepository implements NodeAvailability {
     }
 
     public boolean identityExists(UUID id) {
-        return dsl.fetchExists("SELECT 1 FROM fw_node WHERE id=?", id);
+        return !dsl.fetch("SELECT 1 FROM fw_node WHERE id=?", id).isEmpty();
     }
 
     public Optional<NodeDtos.NodeView> findForUpdate(UUID id) {
