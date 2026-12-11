@@ -73,7 +73,7 @@ class GateRegistryTest {
         };
         GateDispatcher dispatcher = new GateDispatcher(registry, security, ignored -> true);
         var output = dispatcher.dispatch(new InvocationRequest("demo.echo",
-            mapper.readTree("{\"message\":\"hello\"}"), "Bearer token", null));
+            mapper.readTree("{\"message\":\"hello\"}"), "Bearer token", null, UUID.randomUUID()));
         assertThat(output.get("message").asText()).isEqualTo("hello");
         assertThat(authCalls).hasValue(1);
 
@@ -97,9 +97,9 @@ class GateRegistryTest {
             authCalls.incrementAndGet();
             return new AuthenticatedContext("client", null, null, Map.of());
         }, ignored -> true);
-        assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("missing.entry", mapper.readTree("{}"), null, null)))
+        assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("missing.entry", mapper.readTree("{}"), null, null, UUID.randomUUID())))
             .isInstanceOf(GateDispatcher.UnknownEntryException.class);
-        assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("demo.internal", mapper.readTree("{}"), null, null)))
+        assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("demo.internal", mapper.readTree("{}"), null, null, UUID.randomUUID())))
             .isInstanceOf(GateDispatcher.EntryNotExposedException.class);
         assertThat(authCalls).hasValue(0);
     }
@@ -142,7 +142,7 @@ class GateRegistryTest {
         }, ignored -> false);
 
         assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest(
-            "demo.archived", mapper.readTree("{}"), null, null)))
+            "demo.archived", mapper.readTree("{}"), null, null, UUID.randomUUID())))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
             .hasMessageContaining("Target Node is not active");
         assertThat(authCalls).hasValue(0);
@@ -181,7 +181,7 @@ class GateRegistryTest {
             ignored -> true);
 
         assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest(
-            "demo.failure", mapper.readTree("{}"), null, null)))
+            "demo.failure", mapper.readTree("{}"), null, null, UUID.randomUUID())))
             .isInstanceOf(IllegalStateException.class)
             .hasMessage("handler failure");
 
