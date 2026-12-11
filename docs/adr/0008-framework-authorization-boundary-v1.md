@@ -120,7 +120,7 @@ The migration service resolves each action through the current GateRegistry Regi
 4. Define the dual-principal invocation credential envelope for actions requiring both App/Service and HUMAN authentication.
 5. Implement Auth invocation evaluation using effective HUMAN membership, role grants, App grants, active Nodes, and current Gate registration. (Exact relation-backed evaluator implemented.)
 6. Wire the evaluator into Gate's existing invocation security boundary; keep all checks fail-closed. (Implemented through RelationBasedInvocationSecurity.)
-7. Add PostgreSQL integration tests for App-only, HUMAN-required, dual-principal, missing/expired/revoked grant, exact target Node/action matching, archive/unregister, and administrative grant controls. (HUMAN membership/grant and App request/grant linkage with revocation are covered; dual-principal end-to-end, expiry boundaries, archive/unregister and administration coverage remain.)
+7. Add PostgreSQL integration tests for App-only, HUMAN-required, dual-principal, missing/expired/revoked grant, exact target Node/action matching, archive/unregister, and administrative grant controls. (HUMAN membership/grant and App request/grant linkage with revocation are covered; dual-principal end-to-end and exact validity-boundary PostgreSQL coverage are complete. Archive/unregister and administration coverage remain.)
 8. Record every completed authorization decision before dispatch; audit persistence failure must deny invocation. (V27 event table and evaluator integration implemented; PostgreSQL assertions cover ALLOW/DENY counts and reason codes.)
 9. Only after this baseline works, evaluate whether a concrete Framework-owned resource requires a separate scoped authorization design.
 
@@ -147,7 +147,7 @@ The exact-action evaluator now runs after token authentication and before handle
 
 Dual-principal Manifest entries require both query paths to succeed. The evaluator does not infer a principal from the other principal's token, and does not interpret legacy requestedScope/approvedScope metadata. If no principal is required while Framework authorization is REQUIRED, the request is denied. The target Node remains responsible for business-resource authorization.
 
-Remaining work: expiry-boundary PostgreSQL coverage; correlation IDs and audit retention/export. The first-administrator enrollment runbook and one-shot operator provisioning path are documented in `docs/runbooks/FIRST_PLATFORM_ADMINISTRATOR.md`. App authorization intentionally remains deny-by-default until a platform-approved App grant is present.
+Remaining work: correlation IDs and audit retention/export. The first-administrator enrollment runbook and one-shot operator provisioning path are documented in `docs/runbooks/FIRST_PLATFORM_ADMINISTRATOR.md`. App authorization intentionally remains deny-by-default until a platform-approved App grant is present.
 
 
 ## Framework Auth Gate Node implementation (2026-12-11)
@@ -180,3 +180,10 @@ The operator must remove the temporary environment variables immediately after t
 ## Dual-principal Gate integration coverage (2026-12-11)
 
 The PostgreSQL-backed `HumanGateIntegrationTest` exercises the real HUMAN and SERVICE login endpoints and `POST /gate/invoke` with a Manifest requiring both principals and Framework authorization. It proves that valid tokens without either principal's exact grant are denied, both grants together allow dispatch, either missing token is rejected, and revoking the App grant denies the same invocation. The companion HUMAN authorization test proves that revoking the HUMAN role grant also denies invocation. Expiry-boundary cases remain separate follow-up coverage.
+
+
+## Authorization validity-boundary PostgreSQL coverage (2026-12-11)
+
+`NodeCrudPostgresTest.frameworkAuthorizationHonorsExactValidityBoundariesForHumanAndAppGrants` exercises the production `FrameworkActionAuthorization` evaluator against PostgreSQL with the injected Framework clock. It independently proves for HUMAN role grants and App grants that an invocation is denied before `validFrom`, allowed exactly at `validFrom`, and denied exactly at `validUntil`. The test supplies a complete authenticated SERVICE context, including App and App Instance identity; no production validation was weakened to accommodate the test.
+
+CI on commit `adbbbef` completed successfully: 222 tests, zero failures/errors/skips, Maven BUILD SUCCESS.
