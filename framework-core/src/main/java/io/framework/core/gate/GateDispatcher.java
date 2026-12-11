@@ -11,6 +11,7 @@ import io.framework.core.node.NodeAvailability;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -67,6 +68,7 @@ public class GateDispatcher {
     public static class EntryNotExposedException extends RuntimeException {
         public EntryNotExposedException(String action) { super("Entry is not externally exposed: " + action); }
     }
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
     public static class ContractViolationException extends RuntimeException {
         public ContractViolationException(String message) { super(message); }
     }
