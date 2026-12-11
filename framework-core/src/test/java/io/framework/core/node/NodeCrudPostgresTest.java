@@ -80,9 +80,8 @@ class NodeCrudPostgresTest {
         jdbc.update("DELETE FROM fw_node WHERE id <> ?", rootId);
         jdbc.update("DELETE FROM fw_node_type WHERE id <> ?", PLATFORM_TYPE);
         platformBootstrap.initialize();
-        nodeRelationService.ensurePlatformAdministratorActionGrant("auth.app-action-request.review");
-        nodeRelationService.ensurePlatformAdministratorActionGrant("auth.app-action-grant.revoke");
-        nodeRelationService.ensurePlatformAdministratorActionGrant("auth.app-action-request.get-review");
+        AuthNodeRegistrar.administrativeActionIds().forEach(
+            nodeRelationService::ensurePlatformAdministratorActionGrant);
         typeId = UUID.randomUUID();
         jdbc.update("""
             INSERT INTO fw_node_type(id,namespace,code,name,registered_by_node_id)
@@ -143,12 +142,9 @@ class NodeCrudPostgresTest {
 
     @Test
     void authGateActionsAreRegisteredAndExplicitlyGrantedToPlatformAdministrator() {
-        for (String action : new String[] {
-            "auth.app-action-request.submit",
-            "auth.app-action-request.review",
-            "auth.app-action-grant.revoke",
-            "auth.app-action-request.get-review"
-        }) {
+        for (String action : java.util.stream.Stream.concat(
+            java.util.stream.Stream.of("auth.app-action-request.submit"),
+            AuthNodeRegistrar.administrativeActionIds().stream()).toList()) {
             var entry = gateRegistry.find(action);
             assertThat(entry).isNotNull();
             assertThat(entry.nodeId()).isEqualTo(PlatformBootstrap.AUTH_NODE_ID);
@@ -157,14 +153,9 @@ class NodeCrudPostgresTest {
             SELECT count(*) FROM fw_node_relation
             WHERE source_node_id=? AND target_node_id=? AND relation_type='AUTH.GRANTS_ACTION'
               AND declared_by_node_id=? AND status='ACTIVE'
-              AND attributes->>'actionId' IN (
-                'auth.app-action-request.review',
-                'auth.app-action-grant.revoke',
-                'auth.app-action-request.get-review'
-              )
             """, Integer.class, PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
             PlatformBootstrap.AUTH_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID);
-        assertThat(grants).isEqualTo(3);
+        assertThat(grants).isEqualTo(AuthNodeRegistrar.administrativeActionIds().size());
     }
 
     @Test

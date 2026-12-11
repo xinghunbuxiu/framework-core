@@ -161,3 +161,10 @@ The Auth Manifest exposes four narrow actions:
 - `auth.app-action-request.get-review`: HUMAN required and Framework authorization required.
 
 The reserved Platform Administrator role receives explicit, platform-declared exact-action grants for the three administrative actions. The Gate evaluator authorizes the action before the handler runs; the handler additionally checks effective membership in the reserved administrator role. The grants are provisioned idempotently after Gate registration. No generic relation endpoint is restored, and the existing AppAuthorizationService remains the single review lifecycle implementation.
+
+
+## Auth role administration Gate entries (2026-12-11)
+
+The same `SYS/AUTH` Node also exposes the existing AuthRoleService operations through seven exact actions: `auth.role.create`, `auth.role.membership.assign`, `auth.role.action.grant`, `auth.role.membership.revoke`, `auth.role.action.revoke`, `auth.role.membership.get`, and `auth.role.action.get`. Every action requires HUMAN authentication and Framework authorization. The reserved Platform Administrator role receives explicit exact-action grants for all seven. Read operations also require the administrator guard inside AuthRoleService; they are not exposed as unguarded repository lookups.
+
+The role actions delegate to AuthRoleService and AuthRoleRelationStore. They do not expose generic NodeRelation CRUD, do not accept caller-supplied declarer identities, and preserve the separation between HUMAN role grants and App capability grants.

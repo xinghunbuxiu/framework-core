@@ -121,7 +121,12 @@ public class AuthRoleService {
     }
 
     @Transactional(readOnly = true)
-    public Membership membership(UUID id) {
+    public Membership getMembership(UUID id, AuthenticatedContext actorContext) {
+        administratorGuard.requireHumanAdministrator(actorContext);
+        return membership(id);
+    }
+
+    private Membership membership(UUID id) {
         try {
             NodeRelationDtos.RelationView relation = roleRelations.findMembership(id);
             return new Membership(
@@ -143,7 +148,12 @@ public class AuthRoleService {
     }
 
     @Transactional(readOnly = true)
-    public Permission permission(UUID id) {
+    public Permission getPermission(UUID id, AuthenticatedContext actorContext) {
+        administratorGuard.requireHumanAdministrator(actorContext);
+        return permission(id);
+    }
+
+    private Permission permission(UUID id) {
         try {
             NodeRelationDtos.RelationView relation = roleRelations.findActionGrant(id);
             return new Permission(

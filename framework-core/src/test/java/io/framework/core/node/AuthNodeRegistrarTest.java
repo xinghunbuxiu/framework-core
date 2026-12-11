@@ -3,6 +3,7 @@ package io.framework.core.node;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.node.NodeManifest;
 import io.framework.core.auth.AppAuthorizationService;
+import io.framework.core.auth.AuthRoleService;
 import io.framework.core.gate.GateRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -21,12 +22,13 @@ class AuthNodeRegistrarTest {
     @Mock NodeAvailability availability;
     @Mock NodeRelationService relations;
     @Mock AppAuthorizationService authorization;
+    @Mock AuthRoleService roles;
 
     @Test
     void registersAuthActionsWithSeparateServiceAndHumanSecurityRequirements() {
         when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(true);
         AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
-            authorization, new ObjectMapper());
+            authorization, roles, new ObjectMapper());
 
         registrar.register();
 
@@ -34,26 +36,21 @@ class AuthNodeRegistrarTest {
         verify(gate).register(manifest.capture(), anyMap());
         assertThat(manifest.getValue().nodeId()).isEqualTo(PlatformBootstrap.AUTH_NODE_ID);
         assertThat(manifest.getValue().nodeType()).isEqualTo("SYS/AUTH");
-        assertThat(manifest.getValue().entries()).hasSize(4);
+        assertThat(manifest.getValue().entries()).hasSize(11);
 
         NodeManifest.Entry submit = entry(manifest.getValue(), "auth.app-action-request.submit");
         assertThat(submit.clientAuthentication()).isEqualTo(NodeManifest.Requirement.REQUIRED);
         assertThat(submit.humanAuthentication()).isEqualTo(NodeManifest.Requirement.NOT_REQUIRED);
         assertThat(submit.authorization()).isEqualTo(NodeManifest.Requirement.NOT_REQUIRED);
 
-        for (String action : new String[] {
-            "auth.app-action-request.review",
-            "auth.app-action-grant.revoke",
-            "auth.app-action-request.get-review"
-        }) {
+        for (String action : AuthNodeRegistrar.administrativeActionIds()) {
             NodeManifest.Entry admin = entry(manifest.getValue(), action);
             assertThat(admin.clientAuthentication()).isEqualTo(NodeManifest.Requirement.NOT_REQUIRED);
             assertThat(admin.humanAuthentication()).isEqualTo(NodeManifest.Requirement.REQUIRED);
             assertThat(admin.authorization()).isEqualTo(NodeManifest.Requirement.REQUIRED);
         }
-        verify(relations).ensurePlatformAdministratorActionGrant("auth.app-action-request.review");
-        verify(relations).ensurePlatformAdministratorActionGrant("auth.app-action-grant.revoke");
-        verify(relations).ensurePlatformAdministratorActionGrant("auth.app-action-request.get-review");
+        AuthNodeRegistrar.administrativeActionIds().forEach(action ->
+            verify(relations).ensurePlatformAdministratorActionGrant(action));
     }
 
     @Test

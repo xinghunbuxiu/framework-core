@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.node.NodeHandler;
 import io.framework.api.node.NodeManifest;
 import io.framework.core.auth.AppAuthorizationService;
+import io.framework.core.auth.AuthRoleService;
 import io.framework.core.gate.GateRegistry;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -20,20 +21,29 @@ public class AuthNodeRegistrar {
     private static final String REVIEW = "auth.app-action-request.review";
     private static final String REVOKE = "auth.app-action-grant.revoke";
     private static final String GET_REVIEW = "auth.app-action-request.get-review";
+    private static final String ROLE_CREATE = "auth.role.create";
+    private static final String ROLE_ASSIGN = "auth.role.membership.assign";
+    private static final String ROLE_GRANT = "auth.role.action.grant";
+    private static final String ROLE_MEMBERSHIP_REVOKE = "auth.role.membership.revoke";
+    private static final String ROLE_ACTION_REVOKE = "auth.role.action.revoke";
+    private static final String ROLE_MEMBERSHIP_GET = "auth.role.membership.get";
+    private static final String ROLE_ACTION_GET = "auth.role.action.get";
 
     private final GateRegistry gate;
     private final NodeAvailability availability;
     private final NodeRelationService relations;
     private final AppAuthorizationService authorization;
+    private final AuthRoleService roles;
     private final ObjectMapper mapper;
 
     public AuthNodeRegistrar(GateRegistry gate, NodeAvailability availability,
                              NodeRelationService relations, AppAuthorizationService authorization,
-                             ObjectMapper mapper) {
+                             AuthRoleService roles, ObjectMapper mapper) {
         this.gate = gate;
         this.availability = availability;
         this.relations = relations;
         this.authorization = authorization;
+        this.roles = roles;
         this.mapper = mapper;
     }
 
@@ -73,36 +83,120 @@ public class AuthNodeRegistrar {
                 {"type":"object","additionalProperties":false,
                  "required":["requestRelationId"],
                  "properties":{"requestRelationId":{"type":"string","format":"uuid"}}}
+                """),
+            entry(ROLE_CREATE, NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
+                NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["name"],
+                 "properties":{"name":{"type":"string","minLength":1,"maxLength":200},
+                               "description":{"type":"string"}}}
+                """, "{\"type\":\"string\",\"format\":\"uuid\"}"),
+            entry(ROLE_ASSIGN, NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
+                NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["humanNodeId","roleNodeId"],
+                 "properties":{"humanNodeId":{"type":"string","format":"uuid"},
+                               "roleNodeId":{"type":"string","format":"uuid"},
+                               "validUntil":{"type":"string","format":"date-time"}}}
+                """),
+            entry(ROLE_GRANT, NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
+                NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["roleNodeId","action"],
+                 "properties":{"roleNodeId":{"type":"string","format":"uuid"},
+                               "action":{"type":"string","minLength":1},
+                               "validUntil":{"type":"string","format":"date-time"}}}
+                """),
+            entry(ROLE_MEMBERSHIP_REVOKE, NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
+                NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["membershipId","expectedRevision"],
+                 "properties":{"membershipId":{"type":"string","format":"uuid"},
+                               "expectedRevision":{"type":"integer","minimum":1}}}
+                """),
+            entry(ROLE_ACTION_REVOKE, NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
+                NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["permissionId","expectedRevision"],
+                 "properties":{"permissionId":{"type":"string","format":"uuid"},
+                               "expectedRevision":{"type":"integer","minimum":1}}}
+                """),
+            entry(ROLE_MEMBERSHIP_GET, NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
+                NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["membershipId"],
+                 "properties":{"membershipId":{"type":"string","format":"uuid"}}}
+                """),
+            entry(ROLE_ACTION_GET, NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
+                NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["permissionId"],
+                 "properties":{"permissionId":{"type":"string","format":"uuid"}}}
                 """)
         );
-        Map<String, NodeHandler> handlers = Map.of(
-            SUBMIT, (input, context) -> mapper.valueToTree(authorization.submitRequest(
-                requiredText(input, "actionId"), requiredText(input, "manifestVersion"), context)),
-            REVIEW, (input, context) -> mapper.valueToTree(authorization.review(
+        Map<String, NodeHandler> handlers = Map.ofEntries(
+            Map.entry(SUBMIT, (NodeHandler) (input, context) -> mapper.valueToTree(authorization.submitRequest(
+                requiredText(input, "actionId"), requiredText(input, "manifestVersion"), context))),
+            Map.entry(REVIEW, (NodeHandler) (input, context) -> mapper.valueToTree(authorization.review(
                 requiredUuid(input, "requestRelationId"),
                 AppAuthorizationService.Decision.valueOf(requiredText(input, "decision")),
-                optionalText(input, "reason"), context)),
-            REVOKE, (input, context) -> mapper.valueToTree(authorization.revokeGrant(
-                requiredUuid(input, "grantRelationId"), requiredLong(input, "expectedRevision"), context)),
-            GET_REVIEW, (input, context) -> mapper.valueToTree(authorization.findReview(
-                requiredUuid(input, "requestRelationId"), context))
+                optionalText(input, "reason"), context))),
+            Map.entry(REVOKE, (NodeHandler) (input, context) -> mapper.valueToTree(authorization.revokeGrant(
+                requiredUuid(input, "grantRelationId"), requiredLong(input, "expectedRevision"), context))),
+            Map.entry(GET_REVIEW, (NodeHandler) (input, context) -> mapper.valueToTree(authorization.findReview(
+                requiredUuid(input, "requestRelationId"), context))),
+            Map.entry(ROLE_CREATE, (NodeHandler) (input, context) -> mapper.valueToTree(roles.createRole(
+                requiredText(input, "name"), optionalText(input, "description"), context))),
+            Map.entry(ROLE_ASSIGN, (NodeHandler) (input, context) -> mapper.valueToTree(roles.assignRole(
+                requiredUuid(input, "humanNodeId"), requiredUuid(input, "roleNodeId"), context,
+                optionalTimestamp(input, "validUntil")))),
+            Map.entry(ROLE_GRANT, (NodeHandler) (input, context) -> mapper.valueToTree(roles.grantAction(
+                requiredUuid(input, "roleNodeId"), requiredText(input, "action"), context,
+                optionalTimestamp(input, "validUntil")))),
+            Map.entry(ROLE_MEMBERSHIP_REVOKE, (NodeHandler) (input, context) -> mapper.valueToTree(
+                roles.revokeMembership(requiredUuid(input, "membershipId"),
+                    requiredLong(input, "expectedRevision"), context))),
+            Map.entry(ROLE_ACTION_REVOKE, (NodeHandler) (input, context) -> mapper.valueToTree(
+                roles.revokeAction(requiredUuid(input, "permissionId"),
+                    requiredLong(input, "expectedRevision"), context))),
+            Map.entry(ROLE_MEMBERSHIP_GET, (NodeHandler) (input, context) -> mapper.valueToTree(
+                roles.getMembership(requiredUuid(input, "membershipId"), context))),
+            Map.entry(ROLE_ACTION_GET, (NodeHandler) (input, context) -> mapper.valueToTree(
+                roles.getPermission(requiredUuid(input, "permissionId"), context)))
         );
         gate.register(new NodeManifest("1", PlatformBootstrap.AUTH_NODE_ID, "SYS/AUTH", entries), handlers);
         try {
-            relations.ensurePlatformAdministratorActionGrant(REVIEW);
-            relations.ensurePlatformAdministratorActionGrant(REVOKE);
-            relations.ensurePlatformAdministratorActionGrant(GET_REVIEW);
+            for (String action : administrativeActionIds())
+                relations.ensurePlatformAdministratorActionGrant(action);
         } catch (RuntimeException exception) {
             gate.unregister(PlatformBootstrap.AUTH_NODE_ID);
             throw new IllegalStateException("Could not provision reserved Auth administration grants", exception);
         }
     }
 
+    static List<String> administrativeActionIds() {
+        return List.of(REVIEW, REVOKE, GET_REVIEW, ROLE_CREATE, ROLE_ASSIGN, ROLE_GRANT,
+            ROLE_MEMBERSHIP_REVOKE, ROLE_ACTION_REVOKE, ROLE_MEMBERSHIP_GET, ROLE_ACTION_GET);
+    }
+
     private NodeManifest.Entry entry(String action, NodeManifest.Requirement client,
                                      NodeManifest.Requirement human, NodeManifest.Requirement authorization,
                                      String inputSchema) {
+        return entry(action, client, human, authorization, inputSchema, "{\"type\":\"object\"}");
+    }
+
+    private NodeManifest.Entry entry(String action, NodeManifest.Requirement client,
+                                     NodeManifest.Requirement human, NodeManifest.Requirement authorization,
+                                     String inputSchema, String outputSchema) {
         return new NodeManifest.Entry(action, NodeManifest.Exposure.EXTERNAL,
-            client, human, authorization, schema(inputSchema), schema("{\"type\":\"object\"}"));
+            client, human, authorization, schema(inputSchema), schema(outputSchema));
     }
 
     private JsonNode schema(String value) {
@@ -127,6 +221,11 @@ public class AuthNodeRegistrar {
         catch (IllegalArgumentException exception) {
             throw new IllegalArgumentException(field + " must be a UUID", exception);
         }
+    }
+
+    private java.time.OffsetDateTime optionalTimestamp(JsonNode input, String field) {
+        String value = optionalText(input, field);
+        return value == null ? null : java.time.OffsetDateTime.parse(value);
     }
 
     private long requiredLong(JsonNode input, String field) {
