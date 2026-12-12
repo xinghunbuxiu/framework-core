@@ -69,7 +69,7 @@ class FrameworkMcpProtocolIntegrationTest {
             .arguments(Map.of("value", "hello"))
             .call();
         assertThat(result.structuredContent()).isInstanceOf(Map.class);
-        assertThat((Map<?, ?>) result.structuredContent()).containsEntry("ok", true);
+        assertThat(((Map<?, ?>) result.structuredContent()).get("ok")).isEqualTo(true);
 
         verify(gate, atLeast(3)).catalog("Bearer service-token");
         verify(gate).invoke(eq(action), argThat(input -> "hello".equals(input.path("value").asText())),
