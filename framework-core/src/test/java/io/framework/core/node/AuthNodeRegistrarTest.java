@@ -8,6 +8,8 @@ import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.auth.AppAuthorizationService;
 import io.framework.core.auth.AuthRoleService;
 import io.framework.core.auth.AuthorizationDecisionAuditService;
+import io.framework.core.auth.PlatformAdministratorGuard;
+import io.framework.core.auth.ServiceCredentialService;
 import io.framework.core.gate.GateRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -34,12 +36,14 @@ class AuthNodeRegistrarTest {
     @Mock AppLifecycleService appLifecycle;
     @Mock AuthRoleService roles;
     @Mock AuthorizationDecisionAuditService audit;
+    @Mock ServiceCredentialService serviceCredentials;
+    @Mock PlatformAdministratorGuard administrators;
 
     @Test
     void registersAuthActionsWithSeparateServiceAndHumanSecurityRequirements() {
         when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(true);
         AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
-            authorization, appLifecycle, roles, audit, new ObjectMapper());
+            authorization, appLifecycle, roles, audit, serviceCredentials, administrators, new ObjectMapper());
 
         registrar.register();
 
@@ -47,7 +51,7 @@ class AuthNodeRegistrarTest {
         verify(gate).register(manifest.capture(), anyMap());
         assertThat(manifest.getValue().nodeId()).isEqualTo(PlatformBootstrap.AUTH_NODE_ID);
         assertThat(manifest.getValue().nodeType()).isEqualTo("SYS/AUTH");
-        assertThat(manifest.getValue().entries()).hasSize(15);
+        assertThat(manifest.getValue().entries()).hasSize(21);
 
         NodeManifest.Entry submit = entry(manifest.getValue(), "auth.app-action-request.submit");
         assertThat(submit.clientAuthentication()).isEqualTo(NodeManifest.Requirement.REQUIRED);
@@ -78,7 +82,7 @@ class AuthNodeRegistrarTest {
         when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(true);
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
-            authorization, appLifecycle, roles, audit, mapper);
+            authorization, appLifecycle, roles, audit, serviceCredentials, administrators, mapper);
         registrar.register();
 
         ArgumentCaptor<Map> handlersCaptor = ArgumentCaptor.forClass(Map.class);
