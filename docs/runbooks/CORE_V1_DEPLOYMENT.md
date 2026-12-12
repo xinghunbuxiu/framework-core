@@ -1,0 +1,84 @@
+# Core v1 deployment runbook
+
+## Supported v1 topology
+
+Deploy one active Framework Core instance. Do not run multiple active Core replicas or enable horizontal scale-out while plugin lifecycle is process-local. Use PostgreSQL 16 as the durable database. If plugins are enabled, keep the configured artifact-store directory on persistent storage across restarts and upgrades.
+
+The normal production profile does not enable the test fixture. Do not set SPRING_PROFILES_ACTIVE=framework-test-fixture or FRAMEWORK_TEST_FIXTURE_ENABLED=true in production.
+
+## 1. Build Framework Core
+
+From the repository root:
+
+~~~bash
+mvn -pl framework-core -am package
+~~~
+
+Deploy framework-core/target/framework-core-0.1.0-SNAPSHOT.jar.
+
+Required environment:
+
+- DATABASE_URL: PostgreSQL JDBC URL.
+- DATABASE_USERNAME and DATABASE_PASSWORD.
+- FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET: high-entropy secret of at least 32 bytes; keep it stable across restarts and never commit it.
+- SERVER_PORT: optional; defaults to 8080.
+- FRAMEWORK_CORS_ALLOWED_ORIGINS: comma-separated exact browser origins when a browser client is used. Do not use wildcard origins.
+
+Flyway applies the repository migrations at startup. Back up the database before upgrades. The application must fail startup if required database or signing configuration is invalid.
+
+## 2. Provision the first Platform Administrator
+
+Follow [FIRST_PLATFORM_ADMINISTRATOR.md](FIRST_PLATFORM_ADMINISTRATOR.md).
+
+Use the one-time FRAMEWORK_INITIAL_ADMINISTRATOR_* settings only for initial provisioning. After the first Platform Administrator is established, disable the one-time provisioning switch and remove the bootstrap password/identifier from the runtime environment.
+
+## 3. Build and deploy MCP separately
+
+~~~bash
+mvn -pl framework-mcp -am package
+java -jar framework-mcp/target/framework-mcp-0.1.0-SNAPSHOT.jar
+~~~
+
+Set:
+
+- FRAMEWORK_CORE_BASE_URL: the deployed Core base URL.
+- FRAMEWORK_MCP_ALLOWED_ORIGINS: exact browser console origin(s).
+- FRAMEWORK_MCP_ALLOWED_HOSTS: exact public MCP hostname(s), including an explicit port wildcard only when required.
+
+Expose /mcp only behind TLS. The MCP adapter must be able to reach Core over the configured private or trusted network path. It requires a Framework SERVICE bearer token and does not implement OAuth 2.1 discovery.
+
+## 4. Deploy the static integration console
+
+Create a separate Cloudflare Pages project:
+
+- Root directory: framework-test-console
+- Build command: empty
+- Build output directory: .
+- Production branch: main
+
+Set the exact Pages origin in FRAMEWORK_CORS_ALLOWED_ORIGINS on Core and FRAMEWORK_MCP_ALLOWED_ORIGINS on MCP. Set the exact MCP public hostname in FRAMEWORK_MCP_ALLOWED_HOSTS. Never use wildcard origins.
+
+The page requires an explicit test-environment confirmation before sending any network request. Credentials are held in page memory only.
+
+## 5. Enable the echo fixture only on a test deployment
+
+Follow [../FRAMEWORK_TEST_ENVIRONMENT.md](../FRAMEWORK_TEST_ENVIRONMENT.md). Build the plugin with sh scripts/build-test-plugin.sh, place its JAR and checksum sidecar in the configured fixture directory, and enable the explicit test profile only on an isolated test instance.
+
+Use the console to verify:
+1. Gate Catalog lists framework.test.echo.
+2. REST POST /gate/invoke returns the expected echo.
+3. MCP server/discover, tools/list and tools/call expose and invoke the same action.
+4. Invalid input is rejected and correlation IDs match the audit evidence.
+
+Do not enable this fixture on production.
+
+## 6. Backup, restart and upgrade
+
+- Back up PostgreSQL before every upgrade.
+- If plugin runtime is enabled, back up the persistent plugin artifact-store directory together with the database; installation records reference immutable artifacts by digest.
+- Keep the SERVICE token signing secret unchanged across restarts.
+- Deploy one Core instance and one MCP adapter version at a time.
+- After restart, verify Core startup/migrations, authenticated Gate Catalog access and MCP discovery/call in the test environment before switching traffic.
+- Restore database and artifact-store backups together if plugin installation state must be recovered.
+
+No production deployment is performed by the assistant. The operator controls infrastructure, secrets, DNS, TLS, database backup and the final live acceptance.

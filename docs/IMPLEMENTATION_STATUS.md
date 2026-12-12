@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: `496193a693807c49b472655d86085a2bb24cdc46`
+- Reconciled against code: `7021bd7b2f02e435f640157df8ddad880fe6b6f8`
 - Reconciled on: 2026-12-12
 - Latest documentation decision: ADR-0012 (MCP adapter and integration test console)
 - Production deployment: not authorized
@@ -68,8 +68,9 @@ Status meanings:
 | Content-addressed artifact persistence | PARTIAL | Immutable SHA-256 artifact storage and verification exist, but the production adapter is local-filesystem based |
 | Plugin installation lifecycle | DONE (single instance) | Durable installation state, Node provisioning, provider start, atomic Gate publication, disable/uninstall and local drain |
 | Plugin startup recovery | DONE (single instance) | Active installations recover from verified stored artifacts; recovery fails startup rather than exposing a partial active set |
-| Cross-instance plugin lifecycle | NOT STARTED | Durable ordered lifecycle propagation, per-instance participation, distributed invocation leases, liveness/fencing and two-instance tests are absent |
-| Independently versioned plugin release | NOT STARTED | No independent plugin artifact build/release pipeline or release provenance |
+| Cross-instance plugin lifecycle | OUT OF V1 SCOPE | v1 supports one active Core instance; ADR-0013 requires distributed artifact/lifecycle/drain acceptance before horizontal scale-out |
+| Independent plugin artifact example | DONE | framework-test-plugin is a separate Maven JAR depending only on framework-api; the package script creates its SHA-256 sidecar |
+| General plugin release automation | PARTIAL | Production plugin release provenance and automated independent release pipeline remain |
 | Selective Core + Plugin deployment | NOT STARTED | No reproducible deployment assembly and dependency-resolution acceptance suite |
 | Third-party/untrusted plugin execution | OUT OF V1 SCOPE | In-process classloaders are not a security sandbox. v1 is first-party/trusted only; arbitrary third-party code requires a separate process boundary and protocol. |
 
@@ -80,16 +81,17 @@ Status meanings:
 | REST Gate invocation | DONE | `POST /gate/invoke` is the canonical protected invocation boundary; optional UUID `X-Correlation-ID` is validated and propagated into the authorization audit record |
 | Authenticated external Gate action catalog | DONE | `GET /gate/catalog` validates a SERVICE token and returns stable-sorted active EXTERNAL action IDs and schemas only; response is `no-store`; INTERNAL actions and inactive Nodes are excluded |
 | Direct Core management HTTP boundary | DONE | Direct Node/NodeType/Node-attribute management controllers are removed. The only supported management path is the protected Gate action set; unauthenticated direct-route regression tests return 404. |
-| MCP Streamable HTTP adapter | DONE | Separate `framework-mcp` Spring Boot module uses Java MCP SDK 2.2.1 (`mcp-core` + Jackson 2), stateless Streamable HTTP `2026-07-28`, dynamic build version, `server/discover`, `tools/list`, `tools/call`, explicit origin/host validation, SERVICE validation through Gate catalog, independent optional HUMAN forwarding, and Gate-only invocation. It has no session state and does not claim OAuth 2.1 discovery. |
-| Static integration test console | PARTIAL | Static `framework-test-console` is implemented for Cloudflare Pages; it tests REST Gate catalog/invocation and MCP discovery/list/call, holds tokens in page memory only, and displays correlation IDs. Deployment and live browser smoke test remain. |
-| Dedicated test Node/plugin | NOT STARTED | A harmless test action is required for repeatable positive/negative Gate and MCP integration checks; it must not be registered in production by default |
+| MCP Streamable HTTP adapter | DONE | Separate framework-mcp Spring Boot module uses Java MCP SDK 2.2.1, stateless Streamable HTTP 2026-07-28, server/discover, tools/list, tools/call, explicit origin/host validation, SERVICE validation through Gate catalog, independent optional HUMAN forwarding, and Gate-only invocation. It has no session state and does not claim OAuth 2.1 discovery. |
+| MCP protocol/security acceptance | DONE | SDK-client tests cover discovery/list/call, Gate 403 mapping to MCP tool error, invalid input rejected before Gate dispatch, correlation and principal forwarding; invalid Host/SERVICE token filter tests pass |
+| Static integration test console | PARTIAL | Static framework-test-console supports REST/MCP calls, keeps credentials in page memory, displays correlation IDs, and requires explicit test-environment confirmation. Cloudflare Pages deployment and live browser smoke test remain. |
+| Dedicated test Node/plugin | DONE | framework-test-plugin is a separate API-only Maven artifact. The framework-test-fixture profile creates its NodeType and installs the harmless framework.test.echo action at startup; disabled in the default/production profile. |
 | CORS origin policy for test console | DONE | Core CORS uses an explicit configured HTTP(S) origin allowlist with wildcard origins rejected; MCP requires explicit origins and allowed hosts, validates Host/Origin before calling Core, and exposes correlation IDs. Core preflight allow/deny integration tests pass. |
 
 ## 6. Verification baseline
 
-- Code commit `496193a693807c49b472655d86085a2bb24cdc46`: CI run `48951655695` succeeded with 258 tests and zero failures/errors/skips (254 Core tests + 4 MCP tests). This includes Core CORS preflight allow/deny, MCP SDK-client discovery/list/call, SERVICE-token and host rejection, Gate header forwarding, App Manifest version/hash enforcement, and existing PostgreSQL integration coverage.
-- Previous code baseline `224c009d7f73573bcedd009147f272e2b4ddc95c` passed 257 tests and is superseded.
-- ADR-0011 records why current Gate/plugin runtime is single-process only.
+- Code commit `7021bd7b2f02e435f640157df8ddad880fe6b6f8`: CI run `48956365003` succeeded with 267 tests and zero failures/errors/skips (257 Core tests + 10 MCP tests). This includes PostgreSQL migration/concurrency coverage, Core CORS preflight allow/deny, MCP SDK-client discovery/list/call, Gate denial mapping, invalid-input schema rejection, SERVICE-token and Host rejection, independent principal forwarding, and App Manifest version/hash enforcement. The independent framework-test-plugin module also packages in the same Maven reactor.
+- Previous code baseline `496193a693807c49b472655d86085a2bb24cdc46` passed 258 tests and is superseded.
+- ADR-0011 records the distributed consistency contract; ADR-0013 freezes the supported v1 topology as single-instance and defers scale-out.
 - ADR-0012 records the MCP and test-console integration boundary.
 
 A successful build does not complete a row unless the stated acceptance behavior is tested. An ADR or interface definition alone is not implementation evidence.

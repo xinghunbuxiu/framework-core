@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
-- Latest code-verified baseline: `496193a693807c49b472655d86085a2bb24cdc46` (CI `48951655695`: 258 tests, zero failures/errors/skips; 254 Core tests + 4 MCP tests).
+- Latest code-verified baseline: `7021bd7b2f02e435f640157df8ddad880fe6b6f8` (CI `48956365003`: 267 tests, zero failures/errors/skips; 257 Core tests + 10 MCP tests; the independent test-plugin module also packages successfully).
 - Latest documentation decision: ADR-0012, MCP adapter and integration test console.
 - Reconciled: 2026-12-12.
 - Production deployment: not authorized.
@@ -15,12 +15,14 @@ Deliver a stable Framework foundation for independently developed first-party an
 
 The target Node/App owns its business workflow, business RBAC, and business-data authorization (organization/store/tenant/record ownership). Framework exact-action grants do not replace those checks.
 
-Core v1 closeout also requires:
-- a trusted App Manifest version-binding contract, without making Framework depend on a particular App repository;
-- independently deployable MCP protocol adapter that invokes only through Gate;
-- a separate static integration test console and a non-production test action;
-- independently versioned plugin delivery and a reproducible Core + selected-plugin deployment;
-- an explicit and tested runtime topology. Multi-instance support is not claimed until distributed lifecycle/drain tests pass.
+Core v1 closeout requires:
+- stable Node/NodeType/Relation, Gate, HUMAN/SERVICE Auth, Framework authorization and audit contracts;
+- a trusted App Manifest resolver port; the production adapter remains with the owning App and App actions fail closed until it is configured;
+- an independently deployable MCP adapter that invokes only through Gate;
+- a separate static integration console and an opt-in harmless test plugin for isolated test environments;
+- an explicit supported deployment topology: one active Core instance in v1.
+
+Multi-instance plugin lifecycle, general plugin release automation, selective deployment assembly, third-party plugin sandboxing, MCP OAuth 2.1 discovery, and general audit retention/export are post-v1 capabilities, not reasons to delay the single-instance Core handoff.
 
 Future business capabilities are not part of this closeout merely because Framework can host them. Organization/store business workflows, billing, messaging, file management, workflow engines, search, and other product capabilities should be implemented later as Nodes/Plugins/Apps through the frozen contracts, not pulled into Core speculatively.
 
@@ -65,7 +67,7 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 |---|---|---|---|
 | BASE-01 | Reconcile architecture baseline, implementation ledger and delivery board against actual code | DONE | No stale contradictory status; every DONE row links to code/tests/CI; one source of truth for next action |
 | SEC-01 | Remove unauthenticated direct Node/NodeType/Node-attribute management routes and expose management only through Platform-Administrator-protected Gate actions | DONE | No unauthenticated mutation or private-data read route remains; management actions require a validated single HUMAN + Platform Administrator; all operations pass Gate schema/authz/audit; negative HTTP/Gate tests prove bypass is closed |
-| BASE-02 | Freeze Core v1 module ownership, public contracts, dependencies and explicit exclusions | NOT STARTED | Reviewed dependency map and v1 acceptance matrix; no unresolved ownership overlap |
+| BASE-02 | Freeze Core v1 module ownership, public contracts, supported topology and explicit exclusions | DONE | ADR-0013 fixes the single-instance v1 topology, ownership boundaries and post-v1 exclusions; external App Manifest adapter remains an explicit fail-closed integration point |
 
 ### P1 — Close App authorization and Gate integration contracts
 
@@ -80,25 +82,25 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 | ID | Work item | Status | Acceptance |
 |---|---|---|---|
 | MCP-01 | Implement independent `framework-mcp` Streamable HTTP adapter | DONE | MCP `2026-07-28` stateless Streamable HTTP; optional `server/discover`, `tools/list`, `tools/call`; no initialize handshake/session; validate protocol/routing headers; SERVICE and optional HUMAN credentials forwarded independently; all calls invoke `/gate/invoke`; no duplicate authorization; do not claim OAuth 2.1 discovery without a real AS flow |
-| MCP-02 | Add MCP protocol and security acceptance tests | PARTIAL | SDK-client integration proves server/discover, tools/list and tools/call; filter tests reject invalid host and SERVICE token; GateClient test proves independent principal forwarding. Explicit MCP-level denied-action and invalid-input schema cases remain. |
-| TEST-01 | Build static `framework-test-console` for Cloudflare Pages | PARTIAL | Static page, memory-only credentials, REST/MCP calls, protocol metadata, request correlation display, explicit Core/MCP CORS allowlists and no browser credential persistence are implemented and CI-verified. Cloudflare Pages deployment and live browser smoke test remain. |
-| TEST-02 | Add a harmless test Node/plugin and environment setup guide | NOT STARTED | Positive/negative integration path works in a test deployment; fixture is never registered in production by default; explicit CORS origin allowlist |
+| MCP-02 | Add MCP protocol and security acceptance tests | DONE | SDK-client tests cover server/discover, tools/list, tools/call, Gate denial mapped to MCP tool error, invalid input rejected before Gate dispatch, correlation and independent principals; filter tests reject invalid Host and SERVICE token |
+| TEST-01 | Build static `framework-test-console` for Cloudflare Pages | PARTIAL | Static REST/MCP console, memory-only credentials, correlation display, explicit CORS/Origin/Host allowlists and mandatory test-environment confirmation are implemented; user deployment and live browser smoke test remain |
+| TEST-02 | Add a harmless test Node/plugin and environment setup guide | DONE | Separate framework-test-plugin builds against framework-api only; the explicit framework-test-fixture profile creates its NodeType and installs the echo action; default production profile does not register it |
 
-### P3 — Complete plugin and deployment guarantees
+### P3 — Post-v1 scale-out and release automation (not a v1 deployment blocker)
 
 | ID | Work item | Status | Acceptance |
 |---|---|---|---|
-| PLUG-01 | Complete multi-instance plugin lifecycle consistent with ADR-0011 | PARTIAL | Shared immutable artifact storage with SHA-256 verification; durable ordered lifecycle changes; per-instance participation and distributed invocation leases; explicit liveness/fencing; two-instance PostgreSQL tests |
-| PLUG-02 | Establish independently versioned and released plugin artifacts | NOT STARTED | Plugin builds against `framework-api` only; independent version/release provenance; no dependency on Core implementation packages |
+| PLUG-01 | Complete multi-instance plugin lifecycle consistent with ADR-0011 | OUT OF V1 SCOPE | v1 is explicitly single-instance; shared artifact storage, per-instance participation, distributed leases, liveness/fencing and two-instance tests are required before horizontal scale-out |
+| PLUG-02 | Establish general independently versioned plugin release automation | PARTIAL | The test fixture is a separate versioned Maven artifact depending only on framework-api; production plugin release provenance and automated release pipeline remain |
 | REL-01 | Reproducible selective deployment of Core + chosen plugins | NOT STARTED | Minimal deployment resolves declared plugin dependencies and starts/recoveries deterministically; missing/incompatible artifacts fail closed |
 
 ### P4 — Final acceptance and v1 freeze
 
 | ID | Work item | Status | Acceptance |
 |---|---|---|---|
-| QA-01 | Run complete security, migration, concurrency, recovery and protocol acceptance suite | NOT STARTED | Full CI passes on exact final commit; no skipped required tests; negative paths included |
-| QA-02 | Verify install/deploy/first-admin/backup/restart/upgrade runbooks | NOT STARTED | Clean environment can be deployed and operated using documented steps |
-| QA-03 | Freeze Core v1 and hand off deployment package | NOT STARTED | All v1 rows DONE; known limitations explicit; user receives exact commit, CI evidence and deployment instructions |
+| QA-01 | Run complete security, migration, concurrency, recovery and protocol acceptance suite | DONE | Exact code commit 7021bd7 passed full CI run 48956365003: 267 tests, zero failures/errors/skips, including PostgreSQL integration and MCP negative paths |
+| QA-02 | Verify install/deploy/first-admin/backup/restart/upgrade runbooks | PARTIAL | Core/MCP deployment, first-admin and isolated test-environment instructions are documented; clean external deployment and live restart/upgrade verification await user deployment |
+| QA-03 | Freeze Core v1 and hand off deployment package | PARTIAL | v1 scope and deployment boundary are frozen; code and runbooks are ready for handoff; live deployment smoke test remains with the user |
 
 ## 5. Multi-instance safety contract
 
@@ -133,4 +135,4 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-BASE-01, SEC-01 and GATE-01 are complete. The App Manifest resolver contract and version/hash enforcement are implemented; its production adapter remains an external App integration. MCP-01 is implemented and MCP protocol tests are partially complete. The static test console and explicit Core/MCP CORS boundaries are implemented; deployment and live browser smoke testing remain. Latest exact code commit `496193a` passed CI run `48951655695` with 258 tests and no failures, errors or skips. The 17 Core registry management actions run through Gate with Platform Administrator enforcement; `/gate/catalog` exposes only active EXTERNAL actions. Next: begin PLUG-01 at step 1 by reviewing the existing artifact-store port and local adapter, then implement shared immutable artifact storage. Do not duplicate the external App Manifest registry in Framework. No new business modules until Core v1 is frozen.
+BASE-01, BASE-02, SEC-01, GATE-01/02, MCP-01/02 and TEST-02 are complete. The App Manifest resolver contract and exact version/hash enforcement are implemented; the production resolver adapter remains external and App actions fail closed until configured. The test console is ready for Cloudflare Pages, and framework.test.echo is available only in the explicit test-fixture profile. Exact code commit 7021bd7b2f02e435f640157df8ddad880fe6b6f8 passed CI run 48956365003 with 267 tests and zero failures/errors/skips. v1 supports one active Core instance; multi-instance plugin lifecycle is deferred. Next: hand off the deployment package for the user to deploy and smoke-test through REST and MCP. After that verification, begin the next business module through the frozen Gate/API contracts. Do not duplicate the external App Manifest registry in Framework.

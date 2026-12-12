@@ -27,6 +27,9 @@ Technology baseline:
 - Maven modules `framework-api` and `framework-core`;
 - `framework-api` is plain Java SPI/contracts with no Spring, persistence, or database dependency;
 - `framework-core` is the runnable platform application and owns Spring integration, PostgreSQL persistence, Flyway migrations, and jOOQ;
+- `framework-mcp` is a separately deployable protocol adapter;
+- `framework-test-plugin` is an opt-in diagnostic plugin artifact depending only on `framework-api`;
+- `framework-test-console` is a static developer tool, not part of the production runtime;
 - PostgreSQL 16 and Testcontainers for integration/concurrency tests.
 
 No MyBatis/MyBatis-Plus, JdbcTemplate production logic, database triggers/functions, or generic DB helper layer.
@@ -145,9 +148,11 @@ Disable/uninstall first removes new-call visibility, drains admitted calls, then
 
 v1 supports trusted first-party plugins only. SHA-256 verifies artifact integrity; it does not authenticate a publisher. In-process classloaders are not a security sandbox. Arbitrary third-party executable plugins require a separate process boundary and protocol.
 
-The current artifact store and invocation leases are process-local. ADR-0011 defines the required shared immutable artifact store, durable lifecycle propagation, per-instance participation, distributed invocation leases, liveness/fencing and two-instance acceptance. Multi-instance plugin lifecycle is unsupported until those tests pass.
+The current artifact store and invocation leases are process-local. ADR-0011 defines the future shared immutable artifact store, durable lifecycle propagation, per-instance participation, distributed invocation leases, liveness/fencing and two-instance acceptance. ADR-0013 explicitly limits v1 to one active Core instance; do not horizontally scale while dynamic plugin lifecycle is enabled.
 
-Plugins must be independently versioned/released against the public API artifact. Core + selected-plugin deployment must be reproducible and must fail closed on missing or incompatible dependencies.
+framework-test-plugin demonstrates a separately packaged first-party artifact that depends only on framework-api; its echo action is installed only when the explicit framework-test-fixture profile and enablement property are supplied. General release automation and selective deployment assembly remain post-v1 work.
+
+Plugins must be trusted first-party artifacts in v1. The SHA-256 sidecar verifies integrity, not publisher identity; arbitrary third-party plugin execution is not supported.
 
 ## 9. MCP and developer integration
 
@@ -155,7 +160,7 @@ MCP is a separate protocol adapter, not a Node, Plugin, business feature, or aut
 
 The independently deployable `framework-mcp` adapter implements the stateless MCP Streamable HTTP protocol version `2026-07-28`. It has no protocol handshake or session ID; it supports optional `server/discover`, `tools/list`, and `tools/call`, validates per-request protocol metadata and required routing headers, and returns deterministic, cache-hinted tool lists. It maps tools to active EXTERNAL Gate actions, forwards SERVICE credentials and optional separate HUMAN credentials, then invokes only the existing Gate endpoint. It never calls handlers, repositories, or plugin providers directly. Tool discovery does not grant permission; Gate authorizes every call. V1 Framework bearer authentication is not claimed to be MCP OAuth 2.1 authorization discovery; standards-based OAuth metadata/issuer/audience/scopes require a separately implemented and tested Auth integration.
 
-The static `framework-test-console` is a separate developer tool, not part of production Core runtime. It can be hosted on Cloudflare Pages and tests REST and MCP connectivity, authentication, action discovery, invocation, negative authorization, correlation and audit visibility. Browser credentials remain in memory only. Framework CORS uses an explicit origin allowlist. A harmless test Node/plugin is enabled only in a test environment.
+The static framework-test-console is a separate developer tool, not part of production Core runtime. It can be hosted on Cloudflare Pages and tests REST and MCP connectivity, authentication, action discovery, invocation, negative authorization, correlation and audit visibility. Browser credentials remain in memory only, and the page requires an explicit test-environment confirmation before making requests. Framework CORS uses an explicit origin allowlist. The harmless framework.test.echo plugin is installed only in the opt-in test-fixture profile.
 
 These contracts are recorded in ADR-0012. The separate Java 17 `framework-mcp` module uses MCP Java SDK 2.2.1 (`mcp-core` + `mcp-json-jackson2`) and its Servlet transport; SDK-client integration tests verify discovery, tool listing and invocation. The static `framework-test-console` and explicit CORS allowlists are also implemented. Cloudflare Pages deployment and live browser smoke testing remain.
 

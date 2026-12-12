@@ -32,4 +32,4 @@ The service exposes /mcp on the configured Spring Boot server port. Deploy it se
 
 ## Verification
 
-The Maven test suite includes an SDK-client protocol integration test for discovery, tools/list and tools/call; a GateClient forwarding test; and filter tests for invalid Host and invalid SERVICE token. The full repository CI is the release gate.
+The Maven test suite includes SDK-client integration tests for discovery, tools/list, tools/call, Gate-denial mapping, and invalid-input schema rejection before Gate dispatch; a GateClient forwarding test; and filter tests for invalid Host and invalid SERVICE token. The full repository CI is the release gate.
