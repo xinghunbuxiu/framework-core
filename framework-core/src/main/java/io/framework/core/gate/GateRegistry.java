@@ -93,6 +93,13 @@ public class GateRegistry {
         return runtime.findEntry(action);
     }
 
+    public java.util.List<RegisteredEntry> externalEntries() {
+        return runtime.entries().stream()
+            .filter(entry -> entry.declaration().exposure() == NodeManifest.Exposure.EXTERNAL)
+            .sorted(java.util.Comparator.comparing(entry -> entry.declaration().action()))
+            .toList();
+    }
+
     public boolean supportsManifestVersion(String version) {
         return MANIFEST_VERSION.equals(version);
     }
