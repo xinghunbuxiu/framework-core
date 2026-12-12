@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
-- Latest code-verified baseline: `7021bd7b2f02e435f640157df8ddad880fe6b6f8` (CI `48956365003`: 267 tests, zero failures/errors/skips; 257 Core tests + 10 MCP tests). CI workflow commit `26d2214` also passed run `48957049879`, adding JavaScript/shell syntax checks and a real test-plugin JAR + SHA-256 sidecar build.
+- Latest code-verified baseline: `6ee3bda58baf46e6a0d77b5a4570a96604852e1b` (CI `49000047511`: 268 tests, zero failures/errors/skips; 258 Core tests + 10 MCP tests). CI validates console JavaScript/shell syntax and builds the test-plugin JAR + SHA-256 sidecar.
 - Latest documentation decision: ADR-0012, MCP adapter and integration test console.
 - Reconciled: 2026-12-12.
 - Production deployment: not authorized.
@@ -47,7 +47,7 @@ Completion means implementation + acceptance tests + CI on `main`, not an ADR, D
 |---|---|---|
 | Node / NodeType / Attributes | Node identity, type contracts, validation, attributes and archive lifecycle | Core CRUD and archive behavior implemented |
 | Relation | Directed Node relationships, cardinality, validity, actor/declarer provenance and mutation audit | v1 contract and PostgreSQL concurrency tests verified |
-| Auth / Identity | HUMAN and SERVICE credentials, sessions, tokens and lifecycle | HUMAN/SERVICE lifecycle and dual-principal validation verified |
+| Auth / Identity | HUMAN and SERVICE credentials, sessions, tokens and lifecycle | HUMAN/SERVICE lifecycle, dual-principal validation and Platform-Administrator-only SERVICE credential lifecycle Gate actions verified |
 | Auth / Roles | AUTH_ROLE Nodes, HUMAN membership and exact action grants | Relation-backed grants, protected actions and platform role catalog implemented |
 | App governance | App request/review/grant/revoke, suspension and trusted App Manifest binding | Request lifecycle and suspension implemented; trusted App Manifest binding remains partial |
 | Gate | Action registration, schema validation, invocation, authenticated action catalog and external/internal boundary | Protected Core administration actions and active EXTERNAL action catalog implemented; distributed consistency remains partial |
@@ -55,7 +55,7 @@ Completion means implementation + acceptance tests + CI on `main`, not an ADR, D
 | Plugin runtime | Package scan, provider loading, install/recovery/disable/uninstall | Single-process lifecycle implemented; distributed lifecycle remains incomplete |
 | Plugin release | Independent plugin artifact build/release and selective deployment | Not started |
 | MCP adapter | Agent protocol transport mapping to Gate | Separate `framework-mcp` module implemented with MCP Java SDK 2.2.1; stateless Streamable HTTP, Gate-only invocation, independent SERVICE/HUMAN forwarding and origin/host validation tested |
-| Test console | Separate static REST/MCP integration client | Static `framework-test-console` and explicit Core/MCP CORS allowlists implemented; deployment and live smoke test remain |
+| Test console | Separate static REST/MCP integration client | Cloudflare Pages production deployment successful; HUMAN login/refresh/logout, SERVICE credential provisioning/token issuance, REST/MCP calls and memory-only credential handling implemented; live browser smoke against deployed Core/MCP remains |
 
 ## 4. Ordered closeout board
 
@@ -83,7 +83,7 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 |---|---|---|---|
 | MCP-01 | Implement independent `framework-mcp` Streamable HTTP adapter | DONE | MCP `2026-07-28` stateless Streamable HTTP; optional `server/discover`, `tools/list`, `tools/call`; no initialize handshake/session; validate protocol/routing headers; SERVICE and optional HUMAN credentials forwarded independently; all calls invoke `/gate/invoke`; no duplicate authorization; do not claim OAuth 2.1 discovery without a real AS flow |
 | MCP-02 | Add MCP protocol and security acceptance tests | DONE | SDK-client tests cover server/discover, tools/list, tools/call, Gate denial mapped to MCP tool error, invalid input rejected before Gate dispatch, correlation and independent principals; filter tests reject invalid Host and SERVICE token |
-| TEST-01 | Build static `framework-test-console` for Cloudflare Pages | PARTIAL | Static REST/MCP console, memory-only credentials, correlation display, explicit CORS/Origin/Host allowlists and mandatory test-environment confirmation are implemented; user deployment and live browser smoke test remain |
+| TEST-01 | Build static `framework-test-console` for Cloudflare Pages | PARTIAL | Production Pages deployment is successful at `https://framework-test-console.pages.dev`; HUMAN login and SERVICE credential/token workflows are implemented; live browser smoke against the user's isolated Core/MCP deployment remains |
 | TEST-02 | Add a harmless test Node/plugin and environment setup guide | PARTIAL | Separate framework-test-plugin builds against framework-api only; the explicit framework-test-fixture profile creates its NodeType and installs the echo action; default production profile does not register it. Startup installation and REST/MCP echo remain to be verified in the user's isolated test deployment |
 
 ### P3 — Post-v1 scale-out and release automation (not a v1 deployment blocker)
@@ -98,7 +98,7 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 
 | ID | Work item | Status | Acceptance |
 |---|---|---|---|
-| QA-01 | Run complete security, migration, concurrency, recovery and protocol acceptance suite | DONE | Exact code commit 7021bd7 passed full CI run 48956365003: 267 tests, zero failures/errors/skips, including PostgreSQL integration and MCP negative paths |
+| QA-01 | Run complete security, migration, concurrency, recovery and protocol acceptance suite | DONE | Exact code commit `6ee3bda58baf46e6a0d77b5a4570a96604852e1b` passed CI run `49000047511`: 268 tests, zero failures/errors/skips, including HUMAN-admin SERVICE credential provisioning, Client Credentials issuance, Gate catalog validation, immediate revocation, PostgreSQL integration and MCP negative paths |
 | QA-02 | Verify install/deploy/first-admin/backup/restart/upgrade runbooks | PARTIAL | Core/MCP deployment, first-admin and isolated test-environment instructions are documented; clean external deployment and live restart/upgrade verification await user deployment |
 | QA-03 | Freeze Core v1 and hand off deployment package | PARTIAL | v1 scope and deployment boundary are frozen; code and runbooks are ready for handoff; live deployment smoke test remains with the user |
 
@@ -121,7 +121,7 @@ Framework must not depend on `ai_business` or another specific App repository. T
 
 ## 7. MCP and test-console boundary
 
-ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business feature or authorization authority. MCP tools advertise only active EXTERNAL Gate actions; discovery does not grant access. Every tool call passes through the existing Gate pipeline. The static test console is independently hosted and never required by production Core runtime. Use Cloudflare Pages by default; GitHub Pages is only an alternate static host. Do not publish either endpoint without user authorization.
+ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business feature or authorization authority. MCP tools advertise only active EXTERNAL Gate actions; discovery does not grant access. Every tool call passes through the existing Gate pipeline. The static test console is independently hosted and never required by production Core runtime. The user explicitly authorized and the assistant deployed the console to Cloudflare Pages at `https://framework-test-console.pages.dev`; this does not authorize production Core/MCP deployment.
 
 ## 8. Continuity and delivery protocol
 
@@ -135,4 +135,4 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-BASE-01, BASE-02, SEC-01, GATE-01/02 and MCP-01/02 are complete. TEST-02 implementation and packaging are complete; live fixture startup acceptance remains pending. The App Manifest resolver contract and exact version/hash enforcement are implemented; the production resolver adapter remains external and App actions fail closed until configured. The test console is ready for Cloudflare Pages, and framework.test.echo is available only in the explicit test-fixture profile. Exact code commit 7021bd7b2f02e435f640157df8ddad880fe6b6f8 passed CI run 48956365003 with 267 tests and zero failures/errors/skips. v1 supports one active Core instance; multi-instance plugin lifecycle is deferred. Next: hand off the deployment package for the user to deploy and smoke-test through REST and MCP. After that verification, begin the next business module through the frozen Gate/API contracts. Do not duplicate the external App Manifest registry in Framework.
+BASE-01, BASE-02, SEC-01, GATE-01/02 and MCP-01/02 are complete. SERVICE credential lifecycle is now exposed through HUMAN Platform-Administrator-protected Auth Gate actions; the test console can log in as HUMAN, create a SERVICE credential, exchange Client Credentials for a SERVICE token, refresh/logout HUMAN sessions, and exercise REST/MCP. Cloudflare Pages deployment is successful at https://framework-test-console.pages.dev. CI run 49000047511 passed 268 tests with zero failures/errors/skips. Remaining acceptance: deploy Core and MCP to an isolated test environment, provision the first Platform Administrator, ensure the APP / APP Instance / SERVICE Identity relation chain exists, and perform browser login, token issuance, Gate echo and MCP echo. TEST-02 live fixture startup and echo acceptance remain pending. The production App Manifest resolver adapter remains external; App actions fail closed until configured. v1 supports one active Core instance; multi-instance plugin lifecycle is deferred. After live REST/MCP acceptance, begin the next business module through the frozen Gate/API contracts. Do not duplicate the external App Manifest registry in Framework.
