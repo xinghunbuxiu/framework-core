@@ -78,8 +78,8 @@ Status meanings:
 |---|---|---|
 | REST Gate invocation | DONE | `POST /gate/invoke` is the canonical protected invocation boundary |
 | External Gate action catalog | NOT STARTED | No authenticated, read-only catalog of active EXTERNAL actions and input schemas |
-| MCP Streamable HTTP adapter | NOT STARTED | ADR-0012 defines a separate `framework-mcp` adapter. It must forward credentials and invoke the existing Gate; it must not implement authorization or call handlers directly. |
-| Static integration test console | NOT STARTED | ADR-0012 defines a separate static `framework-test-console`, hosted independently (Cloudflare Pages by default), with memory-only credentials and REST/MCP protocol checks |
+| MCP Streamable HTTP adapter | NOT STARTED | ADR-0012 defines a separate `framework-mcp` adapter for stateless MCP `2026-07-28` Streamable HTTP. It must forward credentials and invoke the existing Gate; it must not implement authorization or call handlers directly. OAuth 2.1 discovery is not implemented or claimed. |
+| Static integration test console | NOT STARTED | ADR-0012 defines a separate static `framework-test-console`, hosted independently (Cloudflare Pages by default), with memory-only credentials and current stateless REST/MCP protocol checks |
 | Dedicated test Node/plugin | NOT STARTED | A harmless test action is required for repeatable positive/negative Gate and MCP integration checks; it must not be registered in production by default |
 | CORS origin policy for test console | NOT STARTED | Must be explicit and allowlisted; wildcard credentialed CORS is forbidden |
 
