@@ -1,3 +1,6 @@
+spring:
+  application:
+    name: framework-mcp
 framework:
   mcp:
     framework-base-url: ${FRAMEWORK_CORE_BASE_URL}

@@ -10,6 +10,7 @@ import io.modelcontextprotocol.modern.server.feature.ToolsFeature;
 import io.modelcontextprotocol.server.transport.DefaultServerTransportSecurityValidator;
 import io.modelcontextprotocol.server.transport.ServerHttpHeaderValidator;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.boot.info.BuildProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.web.servlet.ServletRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -34,9 +35,9 @@ public class McpServerConfiguration {
     }
 
     @Bean
-    McpServer mcpServer(FrameworkToolsRepository tools) {
+    McpServer mcpServer(FrameworkToolsRepository tools, BuildProperties buildProperties) {
         return McpServer.builder()
-            .serverInfo(Implementation.builder("framework-mcp", "0.1.0").build())
+            .serverInfo(Implementation.builder("framework-mcp", buildProperties.getVersion()).build())
             .feature(ToolsFeature.ofSync(tools))
             .build();
     }
