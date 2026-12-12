@@ -1,0 +1,48 @@
+package io.framework.mcp.gate;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestClient;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+
+@Component
+public class GateClient {
+    private final RestClient client;
+
+    public GateClient(RestClient.Builder builder, io.framework.mcp.config.McpProperties properties) {
+        this.client = builder.baseUrl(properties.frameworkBaseUrl()).build();
+    }
+
+    public ActionCatalog catalog(String serviceAuthorization) {
+        ActionCatalog catalog = client.get()
+            .uri("/gate/catalog")
+            .header("Authorization", serviceAuthorization)
+            .retrieve()
+            .body(ActionCatalog.class);
+        if (catalog == null || catalog.schemaVersion() != 1 || catalog.actions() == null)
+            throw new IllegalStateException("Framework returned an unsupported or empty Gate action catalog");
+        return catalog;
+    }
+
+    public JsonNode invoke(ActionCatalog.ActionDescriptor action, JsonNode input,
+                           String serviceAuthorization, String humanAuthorization,
+                           String correlationId) {
+        RestClient.RequestBodySpec request = client.post()
+            .uri("/gate/invoke")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("X-Correlation-ID", correlationId);
+        if (action.requiresService() && serviceAuthorization != null)
+            request.header("Authorization", serviceAuthorization);
+        if (action.requiresHuman() && humanAuthorization != null)
+            request.header("X-Human-Authorization", humanAuthorization);
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("action", action.action());
+        body.put("input", Objects.requireNonNull(input, "input"));
+        return request.body(body).retrieve().body(JsonNode.class);
+    }
+}

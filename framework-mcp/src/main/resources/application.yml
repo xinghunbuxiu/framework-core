@@ -1,0 +1,6 @@
+framework:
+  mcp:
+    framework-base-url: ${FRAMEWORK_CORE_BASE_URL}
+    security:
+      allowed-origins: ${FRAMEWORK_MCP_ALLOWED_ORIGINS}
+      allowed-hosts: ${FRAMEWORK_MCP_ALLOWED_HOSTS}
