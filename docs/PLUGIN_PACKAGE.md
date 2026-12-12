@@ -1,23 +1,25 @@
-# Plugin Package Contract
+# Plugin Package and Runtime Contract
 
-Status: implemented metadata contract and scanner; runtime integration pending
-Date: 2026-12-08
+- Reconciled: 2026-12-12
+- Scope: trusted first-party plugins built against `framework-api`
 
-## Artifact layout
+## 1. Artifact layout
 
-A plugin is a single shaded Maven JAR. The installed artifact has one adjacent checksum file:
+A plugin is a single shaded Maven JAR with an adjacent checksum file:
 
-- plugin.jar
-- plugin.jar.sha256
+- `plugin.jar`
+- `plugin.jar.sha256`
 
-The JAR must contain:
-- META-INF/framework/plugin.json
-- META-INF/services/io.framework.api.plugin.FrameworkPluginProvider
-- provider implementation and its packaged dependencies
+The JAR contains:
+- `META-INF/framework/plugin.json`;
+- exactly one `META-INF/services/io.framework.api.plugin.FrameworkPluginProvider` declaration;
+- provider implementation and its packaged dependencies.
 
-The checksum sidecar contains exactly 64 hexadecimal SHA-256 characters and a trailing newline. Missing or mismatched checksums reject the entire scan.
+The checksum sidecar contains the lowercase SHA-256 digest of the JAR. The scanner rejects missing or mismatched checksums. The runtime stores the verified JAR under its SHA-256 content address and verifies the stored bytes before recovery/loading.
 
-## Manifest example
+## 2. Manifest contract
+
+Example:
 
 ```json
 {
@@ -25,7 +27,7 @@ The checksum sidecar contains exactly 64 hexadecimal SHA-256 characters and a tr
   "pluginId": "io.example.image",
   "pluginVersion": "1.0.0",
   "frameworkApi": {
-    "minimumInclusive": "0.1.0-SNAPSHOT",
+    "minimumInclusive": "0.1.0",
     "maximumExclusive": "1.0.0"
   },
   "dependencies": [],
@@ -49,24 +51,43 @@ The checksum sidecar contains exactly 64 hexadecimal SHA-256 characters and a tr
 }
 ```
 
-The manifest does not contain a Node UUID. contributionKey is stable within the plugin; the runtime will resolve or provision the actual Node identity when the runtime coordinator is implemented.
+The manifest does not contain a runtime Node UUID. `contributionKey` is stable within the plugin; the runtime provisions or resolves the Node identity from the durable plugin-to-Node binding.
 
-## Scanner contract
+## 3. Scanner and runtime responsibilities
 
-The scanner accepts an explicit plugin directory and the running framework-api version. It:
-1. scans JAR files in deterministic filename order;
-2. verifies the adjacent SHA-256 sidecar;
-3. validates plugin.json using the schema shipped in framework-api;
+The scanner accepts an explicit plugin directory and the running `framework-api` version. It:
+1. scans JARs in deterministic filename order;
+2. verifies adjacent SHA-256 sidecars;
+3. validates `plugin.json` against the schema shipped in `framework-api`;
 4. validates plugin/API/dependency version ranges;
-5. validates exactly one ServiceLoader provider declaration without loading that class;
-6. rejects duplicate plugin IDs, contribution keys, and global Action identifiers;
+5. validates exactly one provider declaration without loading provider classes;
+6. rejects duplicate plugin IDs, contribution keys and global action identifiers;
 7. rejects missing dependencies and dependency cycles;
 8. returns an immutable dependency-ordered result.
 
-The scan is all-or-nothing: an invalid artifact rejects the scan result rather than exposing a partial plugin set. An empty directory is a valid empty desired state.
+The scanner itself does not instantiate provider classes, create Nodes, write database state, register Gate/Auth entries, or execute plugin code.
 
-The scanner does not instantiate provider classes, create Nodes, write database state, register Gate/Auth entries, or execute plugin code. Installation-triggered rescan and runtime activation are separate responsibilities not yet implemented.
+The current `PluginRuntimeCoordinator` consumes scan results and implements the single-instance lifecycle:
+- persist verified artifacts by SHA-256 content address;
+- register durable installation state and provision stable Node identities;
+- load/start providers outside database transactions;
+- activate contributed Nodes and atomically publish the full Gate/Auth contribution batch;
+- recover ACTIVE installations from durable artifact references at startup;
+- disable/uninstall by closing local admission, draining local in-flight calls, stopping providers and updating lifecycle state;
+- retain pending cleanup when a provider cannot be safely stopped.
 
-## Trust boundary
+Recovery is opt-in. Set `FRAMEWORK_PLUGIN_ENABLED=true` and configure the private staging root, persistent artifact-store root, exact `framework-api` version, and a host-provided `PluginContextFactory`. If recovery is enabled and an active plugin cannot be recovered, startup fails rather than exposing a partial active plugin set.
 
-Version 1 accepts only internally maintained first-party plugins. SHA-256 sidecars detect accidental or malicious artifact modification only when the expected digest is obtained from a trusted installation channel; they do not prove publisher identity. Signature verification and signing-key lifecycle must be completed before any external publisher or arbitrary uploaded JAR is trusted.
+Plugin service access is enforced by Core against the plugin Manifest, active platform grant, and exact service contract version. Host context cannot bypass those checks.
+
+## 4. Current deployment limitations
+
+- The production artifact-store implementation currently uses a local filesystem root. It is immutable and SHA-256 verified, but it is not a shared multi-instance store.
+- Gate handlers, classloaders, providers, and invocation leases are process-local. Cross-instance lifecycle propagation and distributed drain are not implemented. Do not run multiple active Framework instances with dynamic plugin lifecycle until ADR-0011 acceptance tests pass.
+- Independent plugin build/release pipelines and reproducible selective Core + Plugin deployment are not implemented.
+- v1 accepts trusted first-party plugins only. SHA-256 proves content integrity against a trusted digest; it does not authenticate the publisher. In-process classloaders are not a security sandbox.
+- No public arbitrary-JAR upload surface is implied by the scanner or coordinator.
+
+## 5. Trust boundary
+
+Do not install arbitrary third-party artifacts. A future third-party plugin ecosystem requires publisher identity/signature verification, signing-key lifecycle, permission review, isolation beyond an in-process classloader, and a separate security decision. Those are not v1 capabilities.
