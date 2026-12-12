@@ -260,7 +260,100 @@ byId("mcpTool").addEventListener("change", () => {
   byId("mcpInput").value = "{}";
 });
 
-byId("loadCatalog").addEventListener("click", loadCatalog);
+
+async function authPost(path, payload, authorization = "") {
+  requireTestEnvironment();
+  const correlation = correlationId();
+  const headers = { "Content-Type": "application/json", "Accept": "application/json",
+    "X-Correlation-ID": correlation };
+  if (authorization) headers.Authorization = authorization;
+  const response = await fetch(coreUrl(path), {
+    method: "POST", headers, body: payload === null ? undefined : JSON.stringify(payload),
+    credentials: "omit", cache: "no-store"
+  });
+  const body = await readBody(response);
+  logEntry("POST", path, response.status, correlation);
+  if (!response.ok) throw new Error("HTTP " + response.status + ": " + JSON.stringify(body));
+  return body;
+}
+
+function showAuthResult(message, details = {}) {
+  show("authOutput", { message, ...details });
+}
+
+async function humanLogin() {
+  try {
+    const identifier = byId("humanIdentifier").value.trim();
+    const password = byId("humanPassword").value;
+    if (!identifier || !password) throw new Error("请输入 HUMAN 账号标识和密码");
+    const result = await authPost("/auth/human/login", { identifier, password });
+    byId("humanToken").value = result.accessToken || "";
+    byId("humanRefreshToken").value = result.refreshToken || "";
+    byId("humanPassword").value = "";
+    showAuthResult("HUMAN 登录成功，Access Token 已放入连接配置。", {
+      tokenType: result.tokenType, expiresIn: result.expiresIn,
+      sessionId: result.sessionId
+    });
+    setStatus("HUMAN 登录成功", true);
+  } catch (error) {
+    byId("humanPassword").value = "";
+    showAuthResult("HUMAN 登录失败：" + error.message);
+    setStatus("HUMAN 登录失败");
+  }
+}
+
+async function humanRefresh() {
+  try {
+    const refreshToken = byId("humanRefreshToken").value.trim();
+    if (!refreshToken) throw new Error("没有 Refresh Token，请先登录");
+    const result = await authPost("/auth/human/refresh", { refreshToken });
+    byId("humanToken").value = result.accessToken || "";
+    byId("humanRefreshToken").value = result.refreshToken || "";
+    showAuthResult("HUMAN Token 刷新成功；旧 Refresh Token 已轮换。", {
+      tokenType: result.tokenType, expiresIn: result.expiresIn,
+      sessionId: result.sessionId
+    });
+    setStatus("HUMAN Token 已刷新", true);
+  } catch (error) {
+    showAuthResult("HUMAN Token 刷新失败：" + error.message);
+    setStatus("HUMAN Token 刷新失败");
+  }
+}
+
+async function humanLogout() {
+  try {
+    const token = humanToken();
+    if (!token) throw new Error("当前没有 HUMAN Access Token");
+    await authPost("/auth/human/logout", null, token);
+    byId("humanToken").value = "";
+    byId("humanRefreshToken").value = "";
+    showAuthResult("HUMAN 会话已撤销，Access Token 与 Refresh Token 已清空。");
+    setStatus("HUMAN 已退出", true);
+  } catch (error) {
+    showAuthResult("HUMAN 退出失败：" + error.message);
+    setStatus("HUMAN 退出失败");
+  }
+}
+
+async function serviceIssue() {
+  try {
+    const clientId = byId("serviceClientId").value.trim();
+    const clientSecret = byId("serviceClientSecret").value;
+    if (!clientId || !clientSecret) throw new Error("请输入 Client ID 和 Client Secret");
+    const result = await authPost("/auth/service/token", { clientId, clientSecret });
+    byId("serviceToken").value = result.accessToken || "";
+    byId("serviceClientSecret").value = "";
+    showAuthResult("SERVICE 凭证认证成功，Access Token 已签发并放入连接配置。", {
+      tokenType: result.tokenType, expiresIn: result.expiresIn
+    });
+    setStatus("SERVICE Token 已签发", true);
+  } catch (error) {
+    byId("serviceClientSecret").value = "";
+    showAuthResult("SERVICE Token 签发失败：" + error.message);
+    setStatus("SERVICE Token 签发失败");
+  }
+}
+\nbyId("humanLogin").addEventListener("click", humanLogin);\nbyId("humanRefresh").addEventListener("click", humanRefresh);\nbyId("humanLogout").addEventListener("click", humanLogout);\nbyId("serviceIssue").addEventListener("click", serviceIssue);\nbyId("loadCatalog").addEventListener("click", loadCatalog);
 byId("invokeRest").addEventListener("click", invokeRest);
 byId("discoverMcp").addEventListener("click", discoverMcp);
 byId("listTools").addEventListener("click", listTools);
