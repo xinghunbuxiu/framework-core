@@ -40,4 +40,4 @@ The dedicated `framework.test.echo` action is available only when the Framework 
 
 The console sends credentials only to the two endpoint URLs explicitly entered by the operator. It does not log token values, store credentials, or call third-party analytics services.
 
-Cloudflare Pages watches the repository's `main` branch; the project root directory scopes the deployment to this console. No separate path filter is configured.
+Cloudflare Pages watches the repository's `main` branch; the project root directory scopes the deployment to this console. A repository path filter is configured for files under `framework-test-console/`.
