@@ -374,7 +374,8 @@ async function createServiceCredential() {
     setStatus("SERVICE 凭证创建失败");
   }
 }
-\nasync function serviceIssue() {
+
+async function serviceIssue() {
   try {
     const clientId = byId("serviceClientId").value.trim();
     const clientSecret = byId("serviceClientSecret").value;
@@ -396,7 +397,8 @@ async function createServiceCredential() {
 byId("humanLogin").addEventListener("click", humanLogin);
 byId("humanRefresh").addEventListener("click", humanRefresh);
 byId("humanLogout").addEventListener("click", humanLogout);
-byId("serviceCredentialCreate").addEventListener("click", createServiceCredential);\nbyId("serviceIssue").addEventListener("click", serviceIssue);
+byId("serviceCredentialCreate").addEventListener("click", createServiceCredential);
+byId("serviceIssue").addEventListener("click", serviceIssue);
 byId("loadCatalog").addEventListener("click", loadCatalog);
 byId("invokeRest").addEventListener("click", invokeRest);
 byId("discoverMcp").addEventListener("click", discoverMcp);
