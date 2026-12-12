@@ -47,8 +47,8 @@ class GateActionCatalogControllerTest {
         assertThat(catalog.schemaVersion()).isEqualTo(1);
         assertThat(catalog.actions()).hasSize(1);
         assertThat(catalog.actions().get(0).action()).isEqualTo("sample.service-read");
-        assertThat(catalog.actions().getFirst().requiresService()).isTrue();
-        assertThat(catalog.actions().getFirst().requiresHuman()).isFalse();
+        assertThat(catalog.actions().get(0).requiresService()).isTrue();
+        assertThat(catalog.actions().get(0).requiresHuman()).isFalse();
     }
 
     @Test
