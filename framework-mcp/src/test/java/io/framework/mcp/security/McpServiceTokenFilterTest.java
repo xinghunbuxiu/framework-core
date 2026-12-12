@@ -17,7 +17,6 @@ import static org.mockito.Mockito.*;
 
 class McpServiceTokenFilterTest {
     private final GateClient gate = mock(GateClient.class);
-    private final varNotUsed placeholder = null;
 
     @Test
     void rejectsInvalidHostBeforeCallingFramework() throws Exception {
@@ -64,6 +63,4 @@ class McpServiceTokenFilterTest {
         request.setServletPath("/mcp");
         return request;
     }
-
-    private static final class varNotUsed {}
 }
