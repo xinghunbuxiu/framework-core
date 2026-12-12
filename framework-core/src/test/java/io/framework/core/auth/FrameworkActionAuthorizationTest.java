@@ -13,7 +13,9 @@ import java.time.Clock;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import org.mockito.ArgumentCaptor;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -58,7 +60,14 @@ class FrameworkActionAuthorizationTest {
 
         authorization().authorize(UUID.randomUUID(), "profile.read", context, true, false);
 
-        verify(dsl).fetchOne(anyString(), any(Object[].class));
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object[]> parameters = ArgumentCaptor.forClass(Object[].class);
+        verify(dsl).fetchOne(sql.capture(), parameters.capture());
+        assertThat(sql.getValue())
+            .contains("request_relation.attributes->>'manifestVersion'=?")
+            .contains("request_relation.attributes->>'manifestHash'=?");
+        assertThat(java.util.Arrays.asList(parameters.getValue()))
+            .contains("1", "a".repeat(64));
         verify(audit).append(any(), eq("profile.read"), eq(context), eq("ALLOW"),
             eq("ACTION_GRANTS_MATCHED"), any(), isNull());
     }
