@@ -88,8 +88,12 @@ class FrameworkActionAuthorizationTest {
         when(dsl.fetchOne(anyString(), any(Object[].class))).thenReturn(humanGrantRow, appGrantRow);
         when(humanGrantRow.get("allowed", Boolean.class)).thenReturn(true);
         when(appGrantRow.get("allowed", Boolean.class)).thenReturn(false);
+        UUID appNodeId = UUID.randomUUID();
         var context = new AuthenticatedContext("client", UUID.randomUUID(), UUID.randomUUID(),
-            Map.of("appNodeId", UUID.randomUUID().toString()));
+            Map.of("appNodeId", appNodeId.toString()));
+        when(manifests.requireCurrentDeclaration(appNodeId, "profile.read")).thenReturn(
+            new io.framework.api.app.AppManifestSnapshot(appNodeId, "1",
+                java.util.Set.of("profile.read"), "a".repeat(64)));
 
         assertThatThrownBy(() -> authorization().authorize(UUID.randomUUID(),
             "profile.read", context, true, true))
