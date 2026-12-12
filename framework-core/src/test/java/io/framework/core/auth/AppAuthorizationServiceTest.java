@@ -86,7 +86,9 @@ class AppAuthorizationServiceTest {
             null, Map.of("appNodeId", appId.toString(), "instanceNodeId", instanceId.toString()));
         when(actorResolver.resolve(appContext)).thenReturn(new io.framework.core.node.RelationActorResolver.RelationActor(
             "SERVICE", serviceIdentityId, appId, "client-1", instanceId));
-        when(gate.supportsManifestVersion("1")).thenReturn(true);
+        when(manifestAuthorization.requireCurrentDeclaration(appId, "1", "documents.read"))
+            .thenReturn(new io.framework.api.app.AppManifestSnapshot(appId, "1",
+                java.util.Set.of("documents.read"), "a".repeat(64)));
         var declaration = new NodeManifest.Entry("documents.read", NodeManifest.Exposure.EXTERNAL,
             NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
             NodeManifest.Requirement.REQUIRED, mapper.createObjectNode(), mapper.createObjectNode());
