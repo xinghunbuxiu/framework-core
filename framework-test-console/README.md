@@ -39,3 +39,5 @@ The dedicated `framework.test.echo` action is available only when the Framework 
 5. Compare correlation IDs with Framework audit records where the caller is authorized to read them.
 
 The console sends credentials only to the two endpoint URLs explicitly entered by the operator. It does not log token values, store credentials, or call third-party analytics services.
+
+Cloudflare Pages watches the repository's `main` branch; the project root directory scopes the deployment to this console. No separate path filter is configured.
