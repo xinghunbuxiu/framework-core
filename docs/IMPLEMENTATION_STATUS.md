@@ -24,6 +24,7 @@ Status meanings:
 | NodeType registry and validation | DONE | Versioned NodeType schemas, relation-rule validation, compatibility checks against live relations |
 | Node attributes | DONE | JSON Schema validation and versioned writes |
 | Node archival lifecycle | DONE | Archive metadata, revision protection, read-only behavior, dependent checks, Gate unregister and active-state guard; restore is intentionally outside v1 |
+| Protected Node/NodeType/Node-attribute administration | PARTIAL | Service/domain logic exists, but `NodeController`, `NodeTypeController`, and `NodeAttrController` expose direct HTTP routes without a verified Auth/Gate guard. This is a deployment blocker; replace with Platform-Administrator-protected Gate actions and remove the direct routes. |
 | Relation model | DONE | Directed relations, source-NodeType-scoped uniqueness/cardinality, directional cardinality, cycle rules, validity boundaries, actor/declarer provenance, relation mutation audit |
 | Relation concurrency | DONE | PostgreSQL tests cover uniqueness, outgoing/incoming ONE_TO_ONE cardinality and reverse-edge acyclic races using transaction-scoped advisory locks |
 
@@ -77,6 +78,7 @@ Status meanings:
 | Capability | Status | Verified implementation / remaining boundary |
 |---|---|---|
 | REST Gate invocation | DONE | `POST /gate/invoke` is the canonical protected invocation boundary |
+| Direct Core management HTTP boundary | PARTIAL | `/api/core/nodes`, `/api/core/node-types`, and `/api/core/nodes/{id}/attributes` currently bypass Gate/Auth; they must be removed or replaced before deployment. No Spring Security filter or method-level authorization was found. |
 | External Gate action catalog | NOT STARTED | No authenticated, read-only catalog of active EXTERNAL actions and input schemas |
 | MCP Streamable HTTP adapter | NOT STARTED | ADR-0012 defines a separate `framework-mcp` adapter for stateless MCP `2026-07-28` Streamable HTTP. It must forward credentials and invoke the existing Gate; it must not implement authorization or call handlers directly. OAuth 2.1 discovery is not implemented or claimed. |
 | Static integration test console | NOT STARTED | ADR-0012 defines a separate static `framework-test-console`, hosted independently (Cloudflare Pages by default), with memory-only credentials and current stateless REST/MCP protocol checks |
