@@ -82,12 +82,14 @@ public class McpServiceTokenFilter extends OncePerRequestFilter {
 
         request.setAttribute(CATALOG_ATTRIBUTE, catalog);
         request.setAttribute(CORRELATION_ATTRIBUTE, correlationId.toString());
+        response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Correlation-ID", correlationId.toString());
         chain.doFilter(request, response);
     }
 
     private void writeError(HttpServletResponse response, int status, String message) throws IOException {
         response.setStatus(status);
+        response.setHeader("Cache-Control", "no-store");
         response.setContentType("application/json");
         mapper.writeValue(response.getWriter(), Map.of("status", status, "error", message));
     }

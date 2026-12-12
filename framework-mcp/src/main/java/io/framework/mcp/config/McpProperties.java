@@ -22,6 +22,11 @@ public record McpProperties(
         public Security {
             allowedOrigins = List.copyOf(allowedOrigins);
             allowedHosts = List.copyOf(allowedHosts);
+            if (allowedOrigins.stream().anyMatch(origin -> origin.isBlank() || origin.contains("*")))
+                throw new IllegalArgumentException("MCP allowed origins must be explicit origins; wildcard origins are forbidden");
+            if (allowedHosts.stream().anyMatch(host -> host.isBlank()
+                || (host.contains("*") && !host.endsWith(":*"))))
+                throw new IllegalArgumentException("MCP allowed hosts must be explicit hosts or an explicit wildcard port");
         }
     }
 }
