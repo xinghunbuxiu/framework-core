@@ -2,112 +2,134 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
-- Baseline HEAD at control-plan creation: `18ec291ec68ff883d7a0ba30ba5a4ce20742a858`.
-Latest code-verified commit: `36120e9ba2cedadb120b8e3a7ad32c82314757ec`.
-- Last reconciled: 2026-12-11.
-- Production deployment: not authorized by this plan.
+- Latest code-verified baseline: `36120e9ba2cedadb120b8e3a7ad32c82314757ec`.
+- Latest documentation decision: ADR-0012, MCP adapter and integration test console.
+- Reconciled: 2026-12-12.
+- Production deployment: not authorized.
 
-This file is the continuity and execution control point. Detailed design remains in `ARCHITECTURE_BASELINE.md`, accepted decisions remain in `adr/`, and capability evidence remains in `IMPLEMENTATION_STATUS.md`. Do not create overlapping status documents.
+This is the single execution and continuity control point. Architecture contracts live in `ARCHITECTURE_BASELINE.md`, accepted decisions in `adr/`, and code/test evidence in `IMPLEMENTATION_STATUS.md`. Do not create another overlapping status document.
 
-## 1. Product goal
+## 1. Product goal and v1 boundary
 
-Deliver a stable, independently extensible Framework Core for external and first-party Apps. Framework owns Node identity/lifecycle, Manifest capability declarations, Gate routing, Framework authentication, Framework-level authorization, platform governance, and security evidence. Apps own their business workflows, business RBAC, and business-data authorization.
+Deliver a stable Framework foundation for independently developed first-party and external Apps. Core owns Node identity/lifecycle, NodeType contracts, Relations, Gate routing, HUMAN/SERVICE authentication, Framework-level authorization, platform governance, and security evidence.
 
-Completion means an implemented, tested, CI-verified capability on `main`, not merely an ADR, DTO, table, stub, or successful compile.
+The target Node/App owns its business workflow, business RBAC, and business-data authorization (organization/store/tenant/record ownership). Framework exact-action grants do not replace those checks.
+
+Core v1 closeout also requires:
+- a trusted App Manifest version-binding contract, without making Framework depend on a particular App repository;
+- independently deployable MCP protocol adapter that invokes only through Gate;
+- a separate static integration test console and a non-production test action;
+- independently versioned plugin delivery and a reproducible Core + selected-plugin deployment;
+- an explicit and tested runtime topology. Multi-instance support is not claimed until distributed lifecycle/drain tests pass.
+
+Future business capabilities are not part of this closeout merely because Framework can host them. Organization/store business workflows, billing, messaging, file management, workflow engines, search, and other product capabilities should be implemented later as Nodes/Plugins/Apps through the frozen contracts, not pulled into Core speculatively.
+
+Completion means implementation + acceptance tests + CI on `main`, not an ADR, DTO, table, stub, successful compile, or documentation-only commit.
 
 ## 2. Non-negotiable engineering rules
 
-1. No compatibility layers, speculative fallbacks, silent defaults, or legacy architecture unless a concrete accepted requirement proves they are necessary.
-2. Use Java 17, Spring Boot 3.3.5, PostgreSQL 16, Flyway, and jOOQ. Do not add another persistence framework, DB triggers/functions, or generic DB helper layer.
-3. `framework-api` remains plain Java SPI/contracts; `framework-core` owns runtime, persistence, and Spring integration.
+1. No compatibility layers, speculative fallbacks, silent defaults, or legacy architecture without a concrete accepted requirement.
+2. Java 17, Spring Boot 3.3.5, PostgreSQL 16, Flyway and jOOQ. No second persistence framework, DB triggers/functions, or generic DB helper layer.
+3. `framework-api` remains plain Java SPI/contracts; `framework-core` owns Core runtime, persistence and Spring integration.
 4. Gate resolves registered actions; Auth validates trusted principals and Framework grants; target Nodes enforce their own business-data rules.
-5. App Manifest declaration is a request, not a grant. HUMAN role grants and App grants remain independent checks.
+5. Manifest declaration is a request, not a grant. App grants and HUMAN role grants remain independent checks.
 6. Caller-supplied IDs, role names, tenant IDs, or permission flags are never identity or authorization proof.
-7. One active line of work on `main`. Finish a coherent unit, test it, commit it, verify CI, then start the next. Never create branches unless the user explicitly changes this rule.
-8. Do not deploy production without explicit user authorization.
-9. Stop for user input only when a real product decision, security boundary, destructive operation, or unavailable external authorization blocks safe progress.
+7. One coherent unit at a time on `main`: implement, test, commit, verify exact CI, then continue. Never create branches.
+8. Do not deploy production or publish a public test endpoint without explicit user authorization.
+9. Do not cross into another product repository to fill a Framework contract. Define the Framework-side port; implement the adapter with the owning App when that App exists.
+10. Reopen accepted architecture only when code/test evidence proves a real contradiction.
 
-## 3. Module map and boundaries
+## 3. Module map
 
-| Module | Owns | Current delivery position |
+| Area | Owns | Current position |
 |---|---|---|
-| Node / NodeType / Attributes | Node identity, type contracts, lifecycle, attributes | Core CRUD and archive lifecycle implemented; continue only on evidenced gaps |
-| Relation | Directed Node relationships, cardinality, validity, actor/declarer provenance, mutation evidence | v1 relation contract verified: actor/declarer provenance, relation audit, cardinality/cycle/uniqueness, validity boundaries and transaction-scoped concurrency; CI 240 tests passed |
-| Auth / Identity | HUMAN and SERVICE identities, credentials, sessions, tokens | HUMAN/SERVICE lifecycle, combined-principal validation, logout/revocation and expiry at protected Gate boundary verified |
-| Auth / Roles | AUTH_ROLE Nodes, HUMAN membership, exact action grants | Protected SYS/AUTH role actions and reviewed Platform Administrator/Developer catalog implemented; legacy V13 permission conversion remains a separate migration task |
-| App governance | App identity, App Manifest binding, exact action requests/grants, operational suspension | Request/review/grant/revoke and reversible App suspension are Gate/PostgreSQL verified; canonical Manifest binding awaits a trusted published-version resolver in `ai_business` |
-| Gate / Manifest | Entry registration, action resolution, validation, invocation pipeline | In-process atomic Gate/Auth publication is implemented; external INTERNAL exposure rejection is implemented and tested; multi-instance runtime consistency remains incomplete |
-| Authorization audit | Decision write, correlation, scoped read | ALLOW/DENY write, correlation, scoped HUMAN/App/admin read through Gate and SQL-before-pagination isolation verified |
-| Plugin delivery/runtime | Scan, validate, load, lifecycle, independent packaging/release | Single-process coordinator, durable installation state, startup recovery and local drain are implemented; shared artifact storage and cross-instance lifecycle/drain are not implemented |
-| Engineering/release | ADRs, migration evidence, task ledger, CI and artifact provenance | ADRs and implementation ledger exist; this delivery-control file closes continuity gap |
+| Node / NodeType / Attributes | Node identity, type contracts, validation, attributes and archive lifecycle | Core CRUD and archive behavior implemented |
+| Relation | Directed Node relationships, cardinality, validity, actor/declarer provenance and mutation audit | v1 contract and PostgreSQL concurrency tests verified |
+| Auth / Identity | HUMAN and SERVICE credentials, sessions, tokens and lifecycle | HUMAN/SERVICE lifecycle and dual-principal validation verified |
+| Auth / Roles | AUTH_ROLE Nodes, HUMAN membership and exact action grants | Relation-backed grants, protected actions and platform role catalog implemented |
+| App governance | App request/review/grant/revoke, suspension and trusted App Manifest binding | Request lifecycle and suspension implemented; trusted App Manifest binding remains partial |
+| Gate | Action registration, schema validation, invocation and external/internal boundary | In-process atomic publication and local invocation drain implemented; distributed consistency remains partial |
+| Audit | Authorization decision and relation mutation evidence | Current scoped ALLOW/DENY reads and relation mutation audit implemented; general retention/export policy not implemented |
+| Plugin runtime | Package scan, provider loading, install/recovery/disable/uninstall | Single-process lifecycle implemented; distributed lifecycle remains incomplete |
+| Plugin release | Independent plugin artifact build/release and selective deployment | Not started |
+| MCP adapter | Agent protocol transport mapping to Gate | Defined by ADR-0012; not implemented |
+| Test console | Separate static REST/MCP integration client | Defined by ADR-0012; not implemented |
 
-## 4. Ordered delivery board
+## 4. Ordered closeout board
 
-Statuses: DONE = code + acceptance tests + CI for the delivered commit; IN PROGRESS = actively being implemented; PARTIAL = meaningful implementation exists but acceptance is incomplete; NOT STARTED = no production implementation.
+Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIAL = implementation exists but acceptance is incomplete; BLOCKED = a concrete external contract/authorization is unavailable; NOT STARTED = no implementation.
 
-### P0 — Close the current authorization/audit vertical slice
+### P0 — Reconcile and freeze the Core contract
 
-| ID | Work item | Status | Acceptance evidence |
+| ID | Work item | Status | Acceptance |
 |---|---|---|---|
-| AUD-01 | Add jOOQ audit repository query with HUMAN/App/admin row predicates applied in SQL, stable ordering, bounded pagination, and narrowing filters | DONE | Commit `cdd6b5a`; PostgreSQL isolation/pagination/filter tests; CI run `48815869306`, 225 tests passed |
-| AUD-02 | Add read authorization boundary deriving HUMAN/App identity only from validated AuthenticatedContext and using PlatformAdministratorGuard for full access | DONE | Guarded HUMAN/App scope; unit and Gate PostgreSQL tests; CI run `48817965824` passed 230 tests |
-| AUD-03 | Register explicit audit-read actions under SYS/AUTH and route through Gate; no generic table/query endpoint | DONE | `auth.audit.read-human` and `auth.audit.read-app`; Manifest and Gate integration tests; CI run `48817965824` passed |
-| AUD-04 | Add PostgreSQL end-to-end audit read tests | DONE | Cross-HUMAN, cross-App, dual-principal, administrator full read, and caller-supplied identity rejection verified on PostgreSQL; CI run `48817965824` passed |
-| AUD-05 | Reconcile implementation ledger and CI evidence for the exact delivery commit | DONE | Ledger reconciled; code commit `aab2f3d`; CI run `48817965824`, 230 tests, 0 failures/errors/skips |
+| BASE-01 | Reconcile architecture baseline, implementation ledger and delivery board against actual code | IN PROGRESS | No stale contradictory status; every DONE row links to code/tests/CI; one source of truth for next action |
+| BASE-02 | Freeze Core v1 module ownership, public contracts, dependencies and explicit exclusions | NOT STARTED | Reviewed dependency map and v1 acceptance matrix; no unresolved ownership overlap |
 
-### P1 — Finish authentication and authorization acceptance
+### P1 — Close App authorization and Gate integration contracts
 
-| ID | Work item | Status | Acceptance evidence |
+| ID | Work item | Status | Acceptance |
 |---|---|---|---|
-| AUTH-01 | Complete the combined HUMAN + SERVICE Gate acceptance matrix | DONE | Dual-principal Gate tests now prove missing principals/grants, independent exact grants, revocation, wrong-App and wrong-action denial; CI run `48819594157`, 230 tests passed |
-| AUTH-02 | Reconcile App request → review → grant → revoke lifecycle through real Gate actions | DONE | PostgreSQL Gate test covers submit, pre-approval deny, administrator approval, grant, successful invocation, revoke, post-revoke deny, rejected request and persisted review; CI run `48821563541`, 231 tests passed |
-| AUTH-03 | Verify all role administration actions and administrator protection | DONE | PostgreSQL Gate test covers create/assign/grant/read/revoke; Platform Administrator succeeds, ordinary HUMAN is denied; role invocation loses access after membership revoke; CI run `48823193840`, 232 tests passed |
-| AUTH-04 | Verify token/session/credential revocation and expiry at protected invocation boundary | DONE | PostgreSQL Gate test proves HUMAN logout and session expiry, SERVICE credential revocation and expiry all reject previously issued access tokens; CI run `48824162309`, 233 tests passed |
+| APP-01 | Replace placeholder App Manifest version check with a trusted resolver contract | PARTIAL | Framework validates App identity + exact published Manifest version + declared action through an explicit port; no caller-supplied version is trusted; fixture integration tests prove mismatch/revocation denial |
+| GATE-01 | Provide authenticated read-only catalog of active EXTERNAL Gate actions | NOT STARTED | Only EXTERNAL actions and public schemas are returned to a validated SERVICE principal; INTERNAL actions and provider internals are never exposed |
+| GATE-02 | Preserve existing external/internal invocation boundary | DONE | Gate rejects INTERNAL actions before authentication; regression tests remain green |
 
-### P2 — Complete platform relationship and governance contracts
+### P2 — Agent and developer integration path
 
-| ID | Work item | Status | Acceptance evidence |
+| ID | Work item | Status | Acceptance |
 |---|---|---|---|
-| REL-01 | Finish actor-aware relation transition APIs and audit semantics | DONE | Service/HUMAN actor resolver, App-as-declarer provenance, spoofed source/declarer denial, platform-only relation denial and relation audit provenance verified in PostgreSQL; CI run `48824162309` passed 233 tests |
-| REL-02 | Verify relation concurrency, cardinality, cycle and validity boundaries on PostgreSQL CI | DONE | PostgreSQL races cover GLOBAL uniqueness and outgoing/incoming ONE_TO_ONE cardinality; acyclic test holds the first transaction open, proves the graph advisory lock is occupied from a second connection, then verifies the reverse edge is denied; CI run `48834037715` passed 240 tests |
-| PLAT-01 | Define and implement reviewed platform role catalog declarations | DONE | Versioned JSON catalog provisions stable Platform Administrator/Developer AUTH_ROLE Nodes; exact identity/version reconciliation, legacy Admin adoption, metadata conflict rejection, reserved Node protection, no implicit grants; CI run `48834037715` passed 240 tests |
-| APP-01 | Bind App Node to the canonical A2 App Manifest, enforce exact declared permissions, and complete App operational lifecycle | PARTIAL | App suspension/resume is Gate/PostgreSQL verified with HUMAN mutation audit; Manifest binding waits for the `ai_business` durable published-version resolver; Framework will not duplicate the full asset registry |
+| MCP-01 | Implement independent `framework-mcp` Streamable HTTP adapter | NOT STARTED | MCP initialize, protocol negotiation, tools/list and tools/call; tools map only to Gate actions; all calls invoke `/gate/invoke`; SERVICE and optional HUMAN credentials are forwarded independently; no duplicate authorization |
+| MCP-02 | Add MCP protocol and security acceptance tests | NOT STARTED | Valid invocation, missing/expired/revoked token, missing grant, INTERNAL action exclusion, schema error, correlation propagation and audit evidence |
+| TEST-01 | Build static `framework-test-console` for Cloudflare Pages | NOT STARTED | REST + MCP endpoint configuration; SERVICE auth, optional HUMAN login, catalog, invocation, negative tests and correlation display; no persistent browser credential storage |
+| TEST-02 | Add a harmless test Node/plugin and environment setup guide | NOT STARTED | Positive/negative integration path works in a test deployment; fixture is never registered in production by default; explicit CORS origin allowlist |
 
-### P3 — Complete extensibility and deployment architecture
+### P3 — Complete plugin and deployment guarantees
 
-| ID | Work item | Status | Acceptance evidence |
+| ID | Work item | Status | Acceptance |
 |---|---|---|---|
-| GATE-01 | Complete durable registration and multi-instance consistency | PARTIAL | ADR-0011 identifies missing shared immutable artifacts, durable lifecycle propagation, per-instance participation and distributed invocation leases; two-instance PostgreSQL acceptance tests remain |
-| GATE-02 | Complete external/internal invocation boundary | DONE | `GateDispatcher` rejects `INTERNAL` entries before authentication; `GateRegistryTest` verifies external invocation rejection |
-| PLUG-01 | Complete plugin runtime coordinator and install/enable/disable/upgrade/rollback/uninstall lifecycle | PARTIAL | Single-process install/recovery/disable/uninstall and local drain are PostgreSQL-tested; distributed lifecycle semantics remain part of GATE-01 |
-| PLUG-02 | Establish independently versioned and released plugin artifacts | NOT STARTED | Plugin builds against framework-api only and has independent release provenance |
-| REL-03 | Define selective deployment of Core plus selected plugins | NOT STARTED | Reproducible minimal deployment and dependency resolution tests |
+| PLUG-01 | Complete multi-instance plugin lifecycle consistent with ADR-0011 | PARTIAL | Shared immutable artifact storage with SHA-256 verification; durable ordered lifecycle changes; per-instance participation and distributed invocation leases; explicit liveness/fencing; two-instance PostgreSQL tests |
+| PLUG-02 | Establish independently versioned and released plugin artifacts | NOT STARTED | Plugin builds against `framework-api` only; independent version/release provenance; no dependency on Core implementation packages |
+| REL-01 | Reproducible selective deployment of Core + chosen plugins | NOT STARTED | Minimal deployment resolves declared plugin dependencies and starts/recoveries deterministically; missing/incompatible artifacts fail closed |
 
-## 5. Immediate execution target
+### P4 — Final acceptance and v1 freeze
 
-Continue GATE-01 only after respecting ADR-0011. The current code has durable installation records and startup recovery, but the artifact store is local-path based and invocation leases are process-local. PostgreSQL lifecycle transitions do not notify already-running peers, and one instance cannot prove another instance has drained.
+| ID | Work item | Status | Acceptance |
+|---|---|---|---|
+| QA-01 | Run complete security, migration, concurrency, recovery and protocol acceptance suite | NOT STARTED | Full CI passes on exact final commit; no skipped required tests; negative paths included |
+| QA-02 | Verify install/deploy/first-admin/backup/restart/upgrade runbooks | NOT STARTED | Clean environment can be deployed and operated using documented steps |
+| QA-03 | Freeze Core v1 and hand off deployment package | NOT STARTED | All v1 rows DONE; known limitations explicit; user receives exact commit, CI evidence and deployment instructions |
 
-Implement the multi-instance foundation in this order:
+## 5. Multi-instance safety contract
 
-1. Define a shared immutable artifact-store port and production adapter; verify SHA-256 on every read.
-2. Persist ordered lifecycle change records transactionally with installation transitions.
-3. Add per-instance runtime participation and distributed invocation leases, with explicit liveness/fencing semantics.
-4. Reconcile each instance from authoritative installation state and reject stale revisions before publication.
-5. Add two-independent-instance PostgreSQL tests for install propagation, disable admission closure, cross-instance drain, restart recovery and stale revision rejection.
+ADR-0011 is accepted and remains the target. PostgreSQL stores durable plugin installation state/revision; Gate handlers, classloaders, providers and local invocation leases remain process-local.
 
-Do not treat polling alone, shared PostgreSQL, or local Gate unregister as multi-instance consistency. Multi-instance deployment remains unsupported until the acceptance suite passes.
+Required implementation order:
+1. Shared immutable artifact-store port and production adapter; verify SHA-256 on every read.
+2. Durable ordered lifecycle change records written in the same transaction as installation transitions.
+3. Per-instance participation and distributed invocation leases with bounded liveness and deployment fencing.
+4. Reconciliation from authoritative installation state; reject stale revisions before publication.
+5. Two independently constructed runtime instances sharing PostgreSQL and the same artifact store.
 
-## 6. Continuity protocol for every new session
+Acceptance must prove install visibility on a second instance; disable closes admission on both; disable cannot complete while either instance has an in-flight call; completion occurs after both drain; restart reconciles; stale revisions cannot publish. Polling alone or a shared database flag is not sufficient. Until these tests pass, multi-instance plugin lifecycle is unsupported.
 
-1. Read this file, `docs/IMPLEMENTATION_STATUS.md`, the relevant ADRs, and the current `main` HEAD.
-2. Inspect the actual code and tests for the active task. Never infer completion from this board alone.
-3. Resume the first unfinished item in the ordered board unless a dependency discovered in code requires a documented reorder.
-4. Do not repeat accepted architecture debates. Reopen a decision only when implementation evidence reveals a real contradiction.
-5. After each coherent vertical slice: run focused tests, run the required full CI, commit to `main`, verify the exact commit's workflow result, then update this board and the implementation ledger.
-6. Keep the next action concrete enough that another session can execute it without asking the user to restate the goal.
-7. Report only verified facts: changed files, commit, tests, CI, blockers, and next task.
+## 6. App Manifest ownership boundary
 
-## 7. Current next action
+Framework must not depend on `ai_business` or another specific App repository. The App owns its canonical published Manifest and version lifecycle. Framework defines a trusted resolver port that receives the authenticated App identity and requested immutable version and returns the canonical declaration needed to validate the exact action. The adapter is implemented by the owning App/integration when that App is built. If no trusted resolver is configured, App action request submission fails closed; there is no fallback to the Gate Node Manifest version.
 
-Implement the shared immutable plugin artifact-store contract as the first GATE-01 vertical slice. The current `PluginArtifactPipeline` and `PluginArtifactStore` use a local filesystem root; inspect the store and configuration boundaries, define the smallest storage port that preserves content-addressed SHA-256 verification, then add a production shared-store adapter and focused tests. Do not implement lifecycle propagation before every instance can read the exact same immutable artifact. Do not deploy production.
+## 7. MCP and test-console boundary
 
+ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business feature or authorization authority. MCP tools advertise only active EXTERNAL Gate actions; discovery does not grant access. Every tool call passes through the existing Gate pipeline. The static test console is independently hosted and never required by production Core runtime. Use Cloudflare Pages by default; GitHub Pages is only an alternate static host. Do not publish either endpoint without user authorization.
+
+## 8. Continuity and delivery protocol
+
+1. Read this file, `IMPLEMENTATION_STATUS.md`, `ARCHITECTURE_BASELINE.md`, relevant ADRs and current `main` HEAD.
+2. Inspect the actual implementation and tests before changing a status or starting a task.
+3. Execute the first unfinished item in dependency order; reorder only when code evidence proves a dependency.
+4. For each bounded slice: focused tests, full CI, commit on `main`, verify the exact commit's workflow result, update both ledgers.
+5. Never mark a design-only or docs-only change as implementation completion.
+6. Do not deploy production or publish the test console; the user deploys after handoff.
+7. Report concise verified facts: changed paths, commit, tests, CI, blocker and next task.
+
+## 9. Immediate next action
+
+Finish BASE-01: update `ARCHITECTURE_BASELINE.md` to the implemented architecture and v1 boundary, reconcile this board and `IMPLEMENTATION_STATUS.md`, then verify CI. After that, start BASE-02 and APP-01/GATE-01 according to their dependencies. No new business modules until Core v1 is frozen.
