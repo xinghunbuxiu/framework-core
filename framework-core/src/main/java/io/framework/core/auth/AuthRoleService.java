@@ -82,6 +82,13 @@ public class AuthRoleService {
         GateRegistry.RegisteredEntry entry = gate.find(action);
         if (entry == null)
             throw new IllegalArgumentException("Action is not registered in Gate: " + action);
+        if (PlatformBootstrap.PLATFORM_NODE_ID.equals(entry.nodeId())
+            && action.startsWith("core.")
+            && !PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID.equals(roleNodeId)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.FORBIDDEN,
+                "Core administration actions may only be granted to Platform Administrator");
+        }
         if (entry.declaration().humanAuthentication() != NodeManifest.Requirement.REQUIRED
             || entry.declaration().authorization() != NodeManifest.Requirement.REQUIRED)
             throw new IllegalArgumentException(
