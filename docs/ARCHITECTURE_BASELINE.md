@@ -1,141 +1,206 @@
 # Framework Core Architecture Baseline
 
-Status: accepted baseline, reconciled with implementation on 2026-12-08
-Repository: xinghunbuxiu/framework-core
-Development branch: main only
+- Status: accepted architecture baseline; implementation reconciliation in progress
+- Reconciled: 2026-12-12
+- Repository: `xinghunbuxiu/framework-core`
+- Development branch: `main` only
 
-## 1. Purpose and boundaries
+This document defines the Framework Core v1 ownership and contract boundaries. Implementation status and remaining work are recorded only in `IMPLEMENTATION_STATUS.md` and `DELIVERY_CONTROL.md`. Historical decisions remain in `adr/`.
 
-Framework Core is a platform foundation for independently developed Apps. It owns Node identity and structure, capability declaration, Gate dispatch, Framework authentication, and Framework-level authorization. It does not own an App's business workflows or business RBAC.
+## 1. Purpose and product boundary
+
+Framework Core is the reusable platform foundation for independently developed first-party and external Apps. It owns:
+
+- Node identity, type contracts, relationships and lifecycle;
+- capability declarations and the Gate invocation boundary;
+- HUMAN and SERVICE authentication and credential lifecycle;
+- Framework-level authorization and platform governance;
+- security decision and relationship mutation evidence;
+- the plugin runtime contract and deployment integration boundary.
+
+Framework does not own an App's business workflows, business RBAC, or business-data authorization. The target Node/App enforces organization, store, tenant, record ownership, and other domain rules using trusted business data.
+
+Future capabilities such as organization/store management, billing, messaging, file management, workflow engines, search, and product-specific administration are separate Nodes, Plugins, or Apps. They are not reasons to enlarge the Core domain model speculatively.
 
 Technology baseline:
-- Maven reactor modules: framework-api and framework-core
-- framework-api is a plain-Java public SPI/contract artifact with no Spring or persistence dependency
-- framework-core is the runnable application and depends on framework-api
-- Java 17
-- Spring Boot 3.3.5
-- PostgreSQL 16
-- Flyway
-- jOOQ
-- Testcontainers for PostgreSQL integration tests
+- Java 17 and Spring Boot 3.3.5;
+- Maven modules `framework-api` and `framework-core`;
+- `framework-api` is plain Java SPI/contracts with no Spring, persistence, or database dependency;
+- `framework-core` is the runnable platform application and owns Spring integration, PostgreSQL persistence, Flyway migrations, and jOOQ;
+- PostgreSQL 16 and Testcontainers for integration/concurrency tests.
 
-Do not introduce another persistence framework, database triggers/functions, or a parallel legacy architecture.
+No MyBatis/MyBatis-Plus, JdbcTemplate production logic, database triggers/functions, or generic DB helper layer.
 
-## 2. Node is a logical runtime unit
+## 2. Node model
 
-A Node owns its function and business rules. It declares exposed entries/actions, external or internal exposure, input/output schemas, required caller authentication, and required Framework authorization with its policy contract.
+A Node is a logical identity and capability unit, not a deployment artifact.
 
-A declaration does not grant permission. Auth evaluates policy using verified identities and trusted context. The Node remains responsible for its own business validation and execution.
+A Node owns its business behavior and declares its externally or internally callable actions. A NodeType defines the schema and relationship rules for Nodes of that type. Node attributes contain validated domain configuration, not secrets or bearer tokens.
 
-A Node is a logical identity/capability unit, not a deployment package. Logs, credentials, tokens, individual execution steps, and plugin artifacts do not become Nodes merely because they are related to a Node.
+The Node tree is an organizational and capability-location structure. It is not a RAG index, vector store, or substitute for domain relationships.
 
-Node tables are not a fixed table-count constraint. Add a dedicated table only when its domain has independent lifecycle, identity, query, consistency, concurrency, or security requirements. Secrets, passwords, and bearer tokens must not be stored in Node attributes.
+Node identity, NodeType, attributes, directed relations, lifecycle, and archival have independent invariants. Do not force unrelated data into a fixed table count. Add persistence only when a domain has its own identity/lifecycle, query, consistency, concurrency, or security requirements.
 
-## 3. Manifest and registration
+Node archive is terminal in v1. Restore is not supported. Archival must preserve evidence and prevent new Gate invocations after the active-state transition.
 
-Node Manifest is the versioned declaration contract shared by App registration, Node registration, Gate, and Auth. It describes Node identity/type, entries, input/output schemas, exposure, authentication requirements, and the actions the Node exposes.
+## 3. Relation model
 
-An App registers its own versioned App Manifest. The App declares which Framework Node actions it intends to call, in the same spirit as an Android application manifest. The declaration is a capability request, not a permission grant. This is a request for review, not a grant. Registration, requested capabilities, platform approval, and effective grants are distinct states.
+Relations are directed, typed edges between existing Nodes. The shared relation model owns relationship identity, status, revision, validity, cardinality, uniqueness, cycle policy, source NodeType scope, attributes, and declarer provenance.
 
-The App invokes Framework capabilities through its own application flow. At the protected invocation boundary, Gate resolves the declared action and Auth evaluates the verified App/Service caller and, when required, the authenticated HUMAN principal. A missing or revoked grant is denied with a typed authorization error. An App grant never implies that every HUMAN using that App is authorized; a HUMAN role never gives an App permission to call an action.
+The authenticated actor and the declaring Node are separate facts:
+- HUMAN or SERVICE actor is derived from validated AuthenticatedContext;
+- App or Platform declarer is derived from trusted Framework rules;
+- caller-supplied actor/declarer IDs are never accepted as proof.
 
-Registration validates schema/API versions, App ownership, exact action references, duplicate/conflicting identifiers, and scope boundaries before atomic publication. Gate owns entry lookup and dispatch; Auth owns identity verification and authorization decisions. The invocation hot path uses validated in-memory registration indexes and current durable authorization state, not repeated manifest or package scanning.
+NodeType owns versioned outgoing relation rules, including typed attributes and SOURCE_OWNER or PLATFORM_ONLY declaration policy. Authorization memberships and grants reuse this model:
+- HUMAN → AUTH_ROLE via `AUTH.MEMBER_OF`;
+- AUTH_ROLE → exact target Node/action via `AUTH.GRANTS_ACTION`;
+- App → requested target Node/action via `APP.REQUESTS_ACTION`;
+- Platform-approved App → exact target Node/action via `APP.GRANTS_ACTION`;
+- Platform suspension of an App via `APP.SUSPENDED`.
 
-The initial implementation has only a partial Node Manifest and no complete App Manifest request/review/grant lifecycle. These are design targets, not completed features.
+Do not create a parallel generic membership/grant table or a generic scope evaluator for v1. Relation mutations use explicit actor-aware use cases and append relation mutation evidence transactionally. PostgreSQL constraints and transaction-scoped advisory locks enforce the required concurrent uniqueness/cardinality/acyclic invariants.
 
-## 4. Plugin boundary and runtime
+## 4. Manifest ownership and capability declaration
 
-A Plugin is a versioned delivery unit and may contribute multiple Nodes. Node IDs are runtime identities and are never hardcoded into plugin artifacts. Plugin metadata declares contribution keys, NodeTypes, entries, schemas, authentication, and authorization requirements; the runtime binds these declarations to installed Node records.
+### 4.1 Node Manifest
 
-The stable framework-api artifact owns NodeManifest, NodeHandler, AuthenticatedContext, and the initial plugin provider SPI. Plugins compile against this API artifact and never against framework-core implementation packages.
+The Node Manifest is the versioned declaration of a Node's Gate actions. It includes Node identity/type, action identifier, exposure, required SERVICE/HUMAN principals, Framework authorization requirement, and input/output JSON Schemas.
 
-The Plugin Scanner is a dedicated discovery component. It reads package metadata, validates package identity, versions, dependencies, and API compatibility, and returns descriptors. It does not instantiate plugin code, register Gate entries, evaluate permissions, or implement business logic. Installation and uninstallation trigger a rescan; the Plugin Runtime Coordinator handles loading, draining, registration, and unloading.
+The Gate registry validates the manifest and exact handler set before publication. The same declaration projects into the Auth policy registry. Registration is atomic within one process.
 
-Version 1 targets trusted first-party plugins built and released by the Framework maintainers. Plugins load in-process through an isolated classloader with a shared parent-loaded Framework API. Classloaders isolate dependencies but are not a security sandbox. Untrusted or third-party executable plugins require an out-of-process protocol and are not supported by this version. Scanning happens at startup and lifecycle changes, never on the invocation hot path.
+### 4.2 App Manifest
 
-## 5. Gate
+The App owns its canonical published App Manifest and immutable version lifecycle. It declares which Framework actions that App intends to call. This is analogous to an application permission declaration: a declaration is a request, not a grant.
 
-Gate has a narrow responsibility: accept the common invocation envelope; resolve a registered entry/action to its target handler; reject unknown, unavailable, or non-external entries at the external boundary; invoke the fixed Framework invocation pipeline.
+Framework must not depend on a specific App repository or duplicate the App's asset/manifest registry. Framework defines a trusted App Manifest version resolver contract. Given the authenticated App identity and exact requested version, the resolver must return the canonical declaration and prove that the requested action is declared by that App/version. A caller-supplied version string alone is not trusted. If no trusted resolver is configured, App action request submission fails closed.
 
-Gate does not authenticate Client Secrets itself, implement password verification, decide business permissions, or own App business rules. A caller cannot select an arbitrary handler or bypass the registry by supplying a target Node ID.
+Platform governance reviews requests and creates or rejects effective grants. Revocation and App suspension take effect at invocation time. A future App integration supplies the resolver adapter against that App's published manifest source.
 
-## 6. Auth
-
-Auth is the Framework security authority. Its responsibilities include App Client credential authentication, SERVICE principal authentication and token validation, HUMAN credential authentication and sessions, Framework capability authorization, credential/token lifecycle, and integration points for Host-managed developer/platform-administrator identity.
+## 5. Identity, authentication and authorization
 
 Identity domains remain distinct:
-- APP Client ID/Secret is a caller credential, not a principal.
-- SERVICE is the machine/service principal established by a valid bound Client credential.
-- HUMAN identifies a person.
-- PLATFORM OPERATOR identifies a Host-managed developer or administrator.
+- HUMAN is a person with Framework credentials, sessions and access tokens.
+- SERVICE is a machine identity bound to an App/instance credential and SERVICE token.
+- App Client ID/Secret is a credential, not a principal.
+- Platform Administrator and Developer are protected AUTH_ROLE Nodes assigned to HUMAN identities through explicit membership relations.
 
-Successful authentication does not imply authorization. Auth owns Framework-level capability authorization. Framework platform roles such as Platform Administrator and Developer are first-class AUTH_ROLE Nodes with their own identity and shared Node lifecycle; the platform role catalog is controlled by reviewed platform configuration, not arbitrary self-service creation. An App owns its business RBAC and business data scope; App business roles do not grant Framework platform capabilities.
+Auth validates current persisted credential, identity, session, revision, expiry and lifecycle state where required. Tokens are not sufficient authorization proof by themselves.
 
-Relationships between HUMAN and AUTH_ROLE, and between AUTH_ROLE and the exact Node action it is granted, use the shared fw_node_relation model. The relationship row carries relationship identity, status, validity, revision, and declaring/granting Node reference; relationship-specific metadata identifies the exact action where the target is a Node exposing multiple actions. App capability requests and approved grants are represented distinctly and must never be conflated. Framework authorization v1 grants exact Node/action capabilities; the target Node owns business-data authorization such as organization, store, tenant, and record ownership. A generic scope evaluator is not part of v1. The shared relation model is the source of truth; Auth queries it using indexed source/target/relation dimensions.
+Framework authorization v1 is exact capability authorization:
+- App grants identify the exact target Node ID and action ID;
+- HUMAN authorization independently requires a valid membership path to a role and that role's exact target Node/action grant;
+- when an action requires both principals, both checks must pass independently;
+- App grants do not imply that every HUMAN using the App is authorized;
+- HUMAN role grants do not authorize an App to call a Framework action.
 
-## 7. Invocation pipeline
+The target Node remains responsible for resource-level authorization. No generic Framework scope evaluator is part of v1.
 
-The intended protected invocation pipeline is:
-1. The caller obtains the required credential/token from Auth.
-2. The caller submits the common invocation envelope.
-3. Gate resolves the registered entry and target handler.
-4. Auth validates the presented principal(s), credential/session state, revisions, and relevant relations.
-5. Auth evaluates the entry's declared Framework authorization policy.
-6. Framework dispatches to the target Node only after all required checks pass.
-7. The Node executes its own business rules and returns its declared output.
+## 6. Gate invocation
 
-The login endpoint is a special authentication operation: it validates the submitted Human credential and issues a Human token pair. Client authentication before Human login is part of the intended complete flow, but the current HUMAN login integration test does not yet prove the combined Client-plus-Human authentication chain.
+Gate is the only supported protected action execution boundary.
 
-Unregistered entries are denied by default. Caller-supplied Node IDs, user IDs, tenant IDs, merchant IDs, role names, or authorization booleans are not proof of identity or permission.
+The canonical invocation envelope contains action identifier, JSON input, optional SERVICE bearer credential, optional separate HUMAN bearer credential, and correlation ID. Credentials are transport headers, never business input fields.
 
-## 8. Credentials and tokens
+The protected pipeline is:
+1. Resolve an active registered action; unknown actions are denied.
+2. Reject INTERNAL actions at the external boundary.
+3. Validate input against the declared JSON Schema.
+4. Validate each required principal independently using Auth.
+5. Evaluate current exact Framework grants for every required principal.
+6. Record ALLOW/DENY authorization evidence with correlation ID.
+7. Invoke the target Node handler.
+8. Validate output against the declared JSON Schema.
 
-- Client Secrets, Human passwords, Access Tokens, and Refresh Tokens are never stored in plaintext.
-- Human passwords use salted PBKDF2-HMAC-SHA256.
-- Human Access Tokens are short-lived; Human Refresh Tokens are opaque, stored as hashes, rotated on use, and bound to a session.
-- Reuse of a previously rotated refresh token revokes the associated session/token family.
-- SERVICE and HUMAN tokens have separate token-use domains and validators.
-- SERVICE JWT signing material is supplied through environment configuration; production must not use a default signing secret.
-- Online validation checks current persisted credential, identity, session, revision, and relevant relation state where implemented. A token signature alone is not sufficient authorization.
-- Authentication success never implies Framework authorization success.
+Gate does not accept caller-selected handler/Node IDs as dispatch authority. Gate does not implement App business logic or business-data authorization.
 
-Exact cryptographic parameters and token claims are defined by the implementation and its tests. Any change requires a security-focused design record and regression tests.
+In-process Gate/Auth publication uses one immutable runtime snapshot. Local invocation leases close admission and drain in-flight calls during unregister. These are process-local guarantees, not multi-instance guarantees.
 
-## 9. Data-model policy
+A read-only authenticated action catalog may expose only active EXTERNAL action IDs, schemas, and declared principal requirements. Catalog visibility is not a grant; every invocation is authorized again by Gate.
 
-The Node foundation currently uses fw_node, fw_node_type, fw_node_attr, and fw_node_relation. Authorization relationships reuse fw_node_relation; do not create parallel membership/grant relationship tables unless a documented lifecycle or consistency requirement proves the shared relation model insufficient.
+## 7. Audit and security evidence
 
-Auth has separate credential/session/refresh-token tables because those domains have independent security and lifecycle requirements. The total table count is not frozen.
+Two distinct evidence domains exist:
+- relation mutation audit records successful relationship changes with actor, declarer, operation, context and time;
+- authorization decision audit records ALLOW/DENY decisions, target Node/action, principals, reason code, evaluation time and correlation ID.
 
-Before adding a table, document the domain responsibility and lifecycle; why the data cannot safely live in an existing table or runtime index; uniqueness, revocation, expiry, concurrency, and query requirements; migration, rollback considerations, and integration-test coverage.
+Audit reads derive reader scope from validated AuthenticatedContext. HUMAN readers see their own records unless they are Platform Administrators; SERVICE readers see their App records; Platform Administrators may read all records through explicit protected actions. SQL applies reader scope before pagination.
 
-Do not merge distinct identity credential domains into one generic table merely to reduce table count. Do not add a table for a transient in-memory index without a demonstrated persistence requirement.
+The current implementation does not imply a general event bus, WORM archive, retention/export service, or audit coverage for every business event. Those require separate concrete requirements and decisions.
 
-## 10. Current implementation boundary
+## 8. Plugin boundary and runtime
 
-Implemented with automated PostgreSQL integration coverage:
-- Node, NodeType, attributes, and directed Node relations, including validation, lifecycle constraints, optimistic concurrency, and relation integrity.
-- SERVICE Client Credential lifecycle and SERVICE token issuance/online validation.
-- HUMAN identity creation, password credential verification, failure lockout, and identity/credential lifecycle operations.
-- HUMAN Access Token issuance and online validation against current session, credential, and identity state.
-- HUMAN opaque Refresh Token rotation, replay detection, and token-family/session revocation.
-- Separate SERVICE and HUMAN token-use validation.
-- Node Manifest projection into Gate routing and Auth policy registries.
-- Gate invocation authentication and dispatch for the tested HUMAN-authenticated business-entry path.
-- Node archival with archive metadata, active-dependent protection, post-commit Gate unregister, and transactional active-Node locking at invocation.
+A Plugin is a versioned internal delivery unit that may contribute multiple Nodes. Plugins depend on `framework-api`, never on `framework-core` implementation packages.
 
-The latest verified integration commit is c91ad589314974ff4bcbc520c482679a458ebdcd; CI run 59 succeeded.
+A plugin package declares:
+- versioned `META-INF/framework/plugin.json`;
+- exactly one `FrameworkPluginProvider` service declaration;
+- artifact SHA-256 sidecar and declared Framework API compatibility/dependencies.
 
-Implemented limitations that remain explicit:
-- Framework authorization with real policy evaluation is not implemented. Entries declaring required Framework authorization are denied rather than implicitly allowed.
-- Combined SERVICE Client authentication plus HUMAN authentication in one invocation context is not implemented and must not be inferred from the HUMAN-only Gate integration test.
-- Plugin package discovery, installation, isolation, lifecycle, and independent release are not implemented.
-- Node archival is implemented as a revision-protected ARCHIVED lifecycle state. Archived Nodes remain readable, are immutable through ordinary Node/attribute writes, and cannot be invoked through Gate. Restore is not supported in the first lifecycle version.
-- Durable manifest persistence and multi-instance registry consistency are not implemented.
-- Host developer/platform-administrator identity integration is not implemented.
+The scanner validates metadata, schema, API compatibility, dependencies, provider declaration, duplicate IDs/actions, and dependency order without loading provider classes. Runtime provisions stable Node identities, loads providers, starts them outside database transactions, and publishes all contributions atomically to Gate/Auth.
 
-## 11. Feature completion rule
+Disable/uninstall first removes new-call visibility, drains admitted calls, then stops providers and transitions lifecycle. Startup recovery uses durable ACTIVE installation records and verified immutable artifacts. A failed recovery prevents the application from exposing a partial active plugin set.
 
-A feature is complete only when its responsibility and boundaries are documented; data and API contracts are explicit; lifecycle and failure semantics are defined; security and concurrency behavior are considered; unit and integration tests cover success and rejection paths; migrations are tested where applicable; CI passes on main; implementation status and decision records are updated.
+v1 supports trusted first-party plugins only. SHA-256 verifies artifact integrity; it does not authenticate a publisher. In-process classloaders are not a security sandbox. Arbitrary third-party executable plugins require a separate process boundary and protocol.
 
-A table, DTO, controller, stub, or successful compilation alone is not feature completion.
+The current artifact store and invocation leases are process-local. ADR-0011 defines the required shared immutable artifact store, durable lifecycle propagation, per-instance participation, distributed invocation leases, liveness/fencing and two-instance acceptance. Multi-instance plugin lifecycle is unsupported until those tests pass.
+
+Plugins must be independently versioned/released against the public API artifact. Core + selected-plugin deployment must be reproducible and must fail closed on missing or incompatible dependencies.
+
+## 9. MCP and developer integration
+
+MCP is a separate protocol adapter, not a Node, Plugin, business feature, or authorization authority.
+
+The independently deployable `framework-mcp` adapter uses MCP Streamable HTTP and maps MCP tools to active EXTERNAL Gate actions. It forwards SERVICE credentials and optional separate HUMAN credentials, then invokes only the existing Gate endpoint. It never calls handlers, repositories, or plugin providers directly. Tool discovery does not grant permission; Gate authorizes every call.
+
+The static `framework-test-console` is a separate developer tool, not part of production Core runtime. It can be hosted on Cloudflare Pages and tests REST and MCP connectivity, authentication, action discovery, invocation, negative authorization, correlation and audit visibility. Browser credentials remain in memory only. Framework CORS uses an explicit origin allowlist. A harmless test Node/plugin is enabled only in a test environment.
+
+These contracts are recorded in ADR-0012. Neither the MCP adapter nor the test console is implemented yet.
+
+## 10. Explicit v1 exclusions
+
+The following are not Core v1 requirements unless a concrete product decision adds them:
+- App-owned business workflows, business RBAC, organization/store/tenant record permissions;
+- a generic cross-Node scope evaluator;
+- RAG/vector search or knowledge retrieval;
+- arbitrary third-party/untrusted in-process plugins;
+- generic workflow, billing, messaging, file storage, search, or product administration;
+- Node restore, general WORM audit, or speculative compatibility layers.
+
+Future features should be added as independently owned Nodes/Plugins/Apps through the accepted contracts. Do not enlarge Core to absorb every future business feature.
+
+## 11. Data and engineering rules
+
+- PostgreSQL is the durable source of truth.
+- jOOQ is the persistence access layer; Flyway owns forward-only schema evolution.
+- Secrets and bearer tokens are never stored in Node attributes or plaintext database columns.
+- No database triggers/functions for business behavior.
+- No caller-supplied identity, owner, tenant, role or permission values are trusted.
+- No silent fallback, default signing key, or partial startup when required security configuration is absent.
+- Every non-trivial lifecycle defines states, legal transitions, transaction boundaries, concurrency behavior and failure semantics.
+- Every security-sensitive path has positive and negative tests; concurrency and persistence invariants are tested against PostgreSQL.
+
+## 12. Invocation sequence
+
+```text
+App / Agent
+    |
+    | REST or MCP (MCP is only a transport adapter)
+    v
+Gate invocation boundary
+    |
+    +--> resolve active EXTERNAL action
+    +--> reject INTERNAL / unknown action
+    +--> validate input schema
+    +--> Auth validates SERVICE and/or HUMAN independently
+    +--> Framework checks exact App grant and/or HUMAN role grant
+    +--> authorization audit (correlation ID)
+    v
+Target Node handler
+    |
+    +--> business validation
+    +--> business-data authorization
+    +--> execute business operation
+    v
+Validate output schema and return result
+```
