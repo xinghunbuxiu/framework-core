@@ -3,7 +3,9 @@ package io.framework.core.gate;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -23,13 +25,23 @@ public class GateInvocationController {
     public JsonNode invoke(
         @RequestHeader(value = "Authorization", required = false) String serviceAuthorization,
         @RequestHeader(value = "X-Human-Authorization", required = false) String humanAuthorization,
+        @RequestHeader(value = "X-Correlation-ID", required = false) String requestedCorrelationId,
         @Valid @RequestBody InvocationBody body,
         HttpServletResponse response
     ) {
-        UUID correlationId = UUID.randomUUID();
+        UUID correlationId = correlationId(requestedCorrelationId);
         response.setHeader("X-Correlation-ID", correlationId.toString());
         return dispatcher.dispatch(new InvocationRequest(
             body.action(), body.input(), serviceAuthorization, humanAuthorization, correlationId));
+    }
+
+    private UUID correlationId(String requested) {
+        if (requested == null) return UUID.randomUUID();
+        try { return UUID.fromString(requested); }
+        catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "X-Correlation-ID must be a UUID", exception);
+        }
     }
 
     public record InvocationBody(@NotBlank String action, JsonNode input) {}
