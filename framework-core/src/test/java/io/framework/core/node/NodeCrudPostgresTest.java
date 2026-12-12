@@ -981,7 +981,8 @@ class NodeCrudPostgresTest {
             Map.of("appNodeId", secondApp.toString(), "instanceNodeId", secondInstance.toString()));
         var secondRequest = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
             secondApp, "APP.REQUESTS_ACTION", target, secondApp, null, null,
-            objectMapper.createObjectNode().put("actionId", "document.read").put("manifestVersion", "1")),
+            objectMapper.createObjectNode().put("actionId", "document.read")
+                .put("manifestVersion", "1").put("manifestHash", "a".repeat(64))),
             secondAppContext);
         nodeRelationService.createAppActionGrant(new NodeRelationDtos.CreateRequest(
             secondApp, "APP.GRANTS_ACTION", target, rootId,
@@ -1056,7 +1057,7 @@ class NodeCrudPostgresTest {
         var context = new AuthenticatedContext("audited-client", serviceIdentity, null,
             Map.of("appNodeId", app.toString(), "instanceNodeId", instance.toString()));
         var requestAttributes = objectMapper.readTree("""
-            {"actionId":"document.read","requestedScope":{},"manifestVersion":"1.0.0"}
+            {"actionId":"document.read","requestedScope":{},"manifestVersion":"1.0.0","manifestHash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
             """);
         var request = new NodeRelationDtos.CreateRequest(
             app, "APP.REQUESTS_ACTION", target, app, null, null, requestAttributes);

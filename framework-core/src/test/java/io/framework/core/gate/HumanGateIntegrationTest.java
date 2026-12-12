@@ -428,12 +428,12 @@ class HumanGateIntegrationTest {
         UUID requestId = UUID.randomUUID();
         insertAppRelation(requestId, app, "APP.REQUESTS_ACTION", businessNodeId, app,
             mapper.writeValueAsString(mapper.createObjectNode()
-                .put("actionId", ACTION).put("manifestVersion", "1")));
+                .put("actionId", ACTION).put("manifestVersion", "1").put("manifestHash", "a".repeat(64))));
 
         UUID secondRequestId = UUID.randomUUID();
         insertAppRelation(secondRequestId, secondApp, "APP.REQUESTS_ACTION", businessNodeId, secondApp,
             mapper.writeValueAsString(mapper.createObjectNode()
-                .put("actionId", ACTION).put("manifestVersion", "1")));
+                .put("actionId", ACTION).put("manifestVersion", "1").put("manifestHash", "a".repeat(64))));
 
         JsonNode schema = mapper.readTree("""
             {"type":"object","additionalProperties":false,

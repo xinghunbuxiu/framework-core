@@ -17,7 +17,8 @@ public class TestAppManifestResolverConfiguration {
     AppManifestResolver testAppManifestResolver(GateRegistry gate) {
         return appNodeId -> {
             Set<String> permissions = new HashSet<>();
-            permissions.add("document.read");
+            permissions.addAll(Set.of("document.read", "test.human.profile", "test.human.other",
+                "test.role.protected", "test.auth.human-session", "test.auth.service-credential"));
             permissions.addAll(gate.externalEntries().stream()
                 .map(entry -> entry.declaration().action())
                 .toList());
