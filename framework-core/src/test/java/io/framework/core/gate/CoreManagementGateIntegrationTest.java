@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.auth.HumanIdentityService;
 import io.framework.core.node.PlatformBootstrap;
-import io.framework.core.gate.GateRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -20,6 +19,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -91,7 +91,7 @@ class CoreManagementGateIntegrationTest {
         var administrator = humans.create("Core Platform Administrator", identifier, "a-strong-password-123");
         JsonNode adminLogin = mapper.readTree(mockMvc.perform(post("/auth/human/login")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(mapper.writeValueAsString(new LoginRequest(identifier, "a-strong-password-123"))))
+                .content(mapper.writeValueAsString(Map.of("identifier", identifier, "password", "a-strong-password-123"))))
             .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString());
         String token = adminLogin.path("accessToken").asText();
