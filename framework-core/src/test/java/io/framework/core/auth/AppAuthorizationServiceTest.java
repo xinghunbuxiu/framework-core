@@ -35,6 +35,7 @@ class AppAuthorizationServiceTest {
     @Mock GateRegistry gate;
     @Mock NodeRelationService nodeRelations;
     @Mock RelationActorResolver actorResolver;
+    @Mock AppManifestAuthorization manifestAuthorization;
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final UUID reviewerId = UUID.randomUUID();
@@ -45,7 +46,7 @@ class AppAuthorizationServiceTest {
 
     private AppAuthorizationService service() {
         return new AppAuthorizationService(administratorGuard, relations, reviews, gate,
-            nodeRelations, actorResolver, Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC));
+            manifestAuthorization, nodeRelations, actorResolver, Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC));
     }
 
     private AuthenticatedContext actor() {
@@ -67,7 +68,9 @@ class AppAuthorizationServiceTest {
         when(administratorGuard.requireHumanAdministrator(actor())).thenReturn(reviewerId);
         when(relations.findRequestForUpdate(requestId)).thenReturn(request("1"));
         when(reviews.find(requestId)).thenReturn(Optional.empty());
-        when(gate.supportsManifestVersion("1")).thenReturn(true);
+        when(manifestAuthorization.requireCurrentDeclaration(appId, "1", "documents.read"))
+            .thenReturn(new io.framework.api.app.AppManifestSnapshot(appId, "1",
+                java.util.Set.of("documents.read"), "a".repeat(64)));
         var declaration = new NodeManifest.Entry("documents.read", NodeManifest.Exposure.EXTERNAL,
             NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
             NodeManifest.Requirement.REQUIRED, mapper.createObjectNode(), mapper.createObjectNode());
@@ -172,7 +175,8 @@ class AppAuthorizationServiceTest {
         when(administratorGuard.requireHumanAdministrator(actor())).thenReturn(reviewerId);
         when(relations.findRequestForUpdate(requestId)).thenReturn(request("unsupported"));
         when(reviews.find(requestId)).thenReturn(Optional.empty());
-        when(gate.supportsManifestVersion("unsupported")).thenReturn(false);
+        when(manifestAuthorization.requireCurrentDeclaration(appId, "unsupported", "documents.read"))
+            .thenThrow(new ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT));
 
         assertThatThrownBy(() -> service().review(requestId,
             AppAuthorizationService.Decision.APPROVED, null, actor()))

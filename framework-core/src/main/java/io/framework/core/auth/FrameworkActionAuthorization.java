@@ -1,5 +1,6 @@
 package io.framework.core.auth;
 
+import io.framework.api.app.AppManifestSnapshot;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.node.PlatformBootstrap;
 import org.springframework.http.HttpStatus;
@@ -20,12 +21,15 @@ public class FrameworkActionAuthorization {
     private final DSLContext dsl;
     private final Clock clock;
     private final AuthorizationDecisionAuditRepository audit;
+    private final AppManifestAuthorization manifests;
 
     public FrameworkActionAuthorization(DSLContext dsl, Clock clock,
-                                        AuthorizationDecisionAuditRepository audit) {
+                                        AuthorizationDecisionAuditRepository audit,
+                                        AppManifestAuthorization manifests) {
         this.dsl = dsl;
         this.clock = clock;
         this.audit = audit;
+        this.manifests = manifests;
     }
 
     public void authorize(UUID targetNodeId, String action, AuthenticatedContext context,
@@ -45,8 +49,21 @@ public class FrameworkActionAuthorization {
         if (humanRequired && !hasHumanGrant(context.humanNodeId(), targetNodeId, action, now)) {
             deny(targetNodeId, action, context, "HUMAN_ACTION_GRANT_MISSING", now, correlationId);
         }
-        if (serviceRequired && !hasAppGrant(context, targetNodeId, action, now)) {
-            deny(targetNodeId, action, context, "APP_ACTION_GRANT_MISSING", now, correlationId);
+        String manifestVersion = null;
+        if (serviceRequired) {
+            UUID appNodeId = appNodeId(context);
+            if (appNodeId == null)
+                deny(targetNodeId, action, context, "APP_IDENTITY_MISSING", now, correlationId);
+            try {
+                AppManifestSnapshot manifest = manifests.requireCurrentDeclaration(appNodeId, action);
+                manifestVersion = manifest.version();
+            } catch (ResponseStatusException exception) {
+                audit.append(targetNodeId, action, context, "DENY",
+                    manifestReasonCode(exception), now, correlationId);
+                throw exception;
+            }
+            if (!hasAppGrant(context, appNodeId, targetNodeId, action, manifestVersion, now))
+                deny(targetNodeId, action, context, "APP_ACTION_GRANT_MISSING", now, correlationId);
         }
         audit.append(targetNodeId, action, context, "ALLOW", "ACTION_GRANTS_MATCHED", now, correlationId);
     }
@@ -99,18 +116,30 @@ public class FrameworkActionAuthorization {
         return Boolean.TRUE.equals(row.get("allowed", Boolean.class));
     }
 
-    private boolean hasAppGrant(AuthenticatedContext context, UUID targetNodeId,
-                                String action, OffsetDateTime now) {
-        if (context.serviceNodeId() == null || context.clientId() == null
-            || context.attributes() == null) return false;
+    private UUID appNodeId(AuthenticatedContext context) {
+        if (context == null || context.serviceNodeId() == null || context.clientId() == null
+            || context.attributes() == null) return null;
         Object appValue = context.attributes().get("appNodeId");
-        if (!(appValue instanceof String appText) || appText.isBlank()) return false;
-        final UUID appNodeId;
-        try {
-            appNodeId = UUID.fromString(appText);
-        } catch (IllegalArgumentException exception) {
-            return false;
-        }
+        if (!(appValue instanceof String appText) || appText.isBlank()) return null;
+        try { return UUID.fromString(appText); }
+        catch (IllegalArgumentException exception) { return null; }
+    }
+
+    private String manifestReasonCode(ResponseStatusException exception) {
+        return switch (exception.getStatusCode().value()) {
+            case 401 -> "APP_IDENTITY_MISSING";
+            case 403 -> "APP_MANIFEST_DECLARATION_MISSING";
+            case 409 -> "APP_MANIFEST_VERSION_NOT_CURRENT";
+            case 502 -> "APP_MANIFEST_BINDING_INVALID";
+            case 503 -> "APP_MANIFEST_RESOLVER_UNAVAILABLE";
+            default -> "APP_MANIFEST_CHECK_FAILED";
+        };
+    }
+
+    private boolean hasAppGrant(AuthenticatedContext context, UUID appNodeId, UUID targetNodeId,
+                                String action, String manifestVersion, OffsetDateTime now) {
+        if (context.serviceNodeId() == null || context.clientId() == null
+            || appNodeId == null || manifestVersion == null) return false;
         org.jooq.Record row = dsl.fetchOne("""
             SELECT EXISTS (
                 SELECT 1
@@ -134,6 +163,7 @@ public class FrameworkActionAuthorization {
                  AND request_relation.declared_by_node_id=app.id
                  AND request_relation.status='ACTIVE'
                  AND request_relation.attributes->>'actionId'=grant_relation.attributes->>'actionId'
+                 AND request_relation.attributes->>'manifestVersion'=?
                  AND request_relation.valid_from<=?::timestamptz
                  AND (request_relation.valid_until IS NULL OR request_relation.valid_until>?::timestamptz)
                 JOIN fw_node target
@@ -155,7 +185,7 @@ public class FrameworkActionAuthorization {
             ) AS allowed
             """,
             PlatformBootstrap.APP_TYPE_ID, targetNodeId, PlatformBootstrap.PLATFORM_NODE_ID,
-            action, now, now, PlatformBootstrap.APP_TYPE_ID, now, now,
+            action, now, now, PlatformBootstrap.APP_TYPE_ID, manifestVersion, now, now,
             appNodeId, PlatformBootstrap.APP_TYPE_ID,
             PlatformBootstrap.APP_TYPE_ID, PlatformBootstrap.PLATFORM_NODE_ID,
             PlatformBootstrap.PLATFORM_NODE_ID, now, now);

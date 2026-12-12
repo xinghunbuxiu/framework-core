@@ -21,7 +21,6 @@ import java.util.regex.Pattern;
 public class GateRegistry {
     private static final Pattern ACTION_PATTERN =
         Pattern.compile("[a-z][a-z0-9]*(\\.[a-z][a-z0-9_-]*)+");
-    private static final String MANIFEST_VERSION = "1";
 
     public record RegisteredEntry(
         UUID nodeId,
@@ -98,10 +97,6 @@ public class GateRegistry {
             .filter(entry -> entry.declaration().exposure() == NodeManifest.Exposure.EXTERNAL)
             .sorted(java.util.Comparator.comparing(entry -> entry.declaration().action()))
             .toList();
-    }
-
-    public boolean supportsManifestVersion(String version) {
-        return MANIFEST_VERSION.equals(version);
     }
 
     public GateRuntimeRegistry.InvocationLease acquire(String action) {

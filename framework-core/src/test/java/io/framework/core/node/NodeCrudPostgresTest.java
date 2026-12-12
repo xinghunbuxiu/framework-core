@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
@@ -38,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers
 @SpringBootTest(classes = FrameworkCoreApplication.class)
+@Import(io.framework.core.auth.TestAppManifestResolverConfiguration.class)
 @Import(NodeCrudPostgresTest.ClockTestConfiguration.class)
 class NodeCrudPostgresTest {
     private static final UUID PLATFORM_TYPE = UUID.fromString("00000000-0000-4000-8000-000000000001");

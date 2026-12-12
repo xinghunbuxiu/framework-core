@@ -26,9 +26,10 @@ class FrameworkActionAuthorizationTest {
     @Mock Record humanGrantRow;
     @Mock Record appGrantRow;
     @Mock AuthorizationDecisionAuditRepository audit;
+    @Mock AppManifestAuthorization manifests;
 
     private FrameworkActionAuthorization authorization() {
-        return new FrameworkActionAuthorization(dsl, Clock.systemUTC(), audit);
+        return new FrameworkActionAuthorization(dsl, Clock.systemUTC(), audit, manifests);
     }
 
     @Test
@@ -48,8 +49,12 @@ class FrameworkActionAuthorizationTest {
     void acceptsAppOnlyActionWhenApprovedRequestAndExactGrantExist() {
         when(dsl.fetchOne(anyString(), any(Object[].class))).thenReturn(appGrantRow);
         when(appGrantRow.get("allowed", Boolean.class)).thenReturn(true);
+        UUID appNodeId = UUID.randomUUID();
         var context = new AuthenticatedContext("client", UUID.randomUUID(), null,
-            Map.of("appNodeId", UUID.randomUUID().toString()));
+            Map.of("appNodeId", appNodeId.toString()));
+        when(manifests.requireCurrentDeclaration(appNodeId, "profile.read")).thenReturn(
+            new io.framework.api.app.AppManifestSnapshot(appNodeId, "1",
+                java.util.Set.of("profile.read"), "a".repeat(64)));
 
         authorization().authorize(UUID.randomUUID(), "profile.read", context, true, false);
 
@@ -62,8 +67,12 @@ class FrameworkActionAuthorizationTest {
     void appGrantCannotSubstituteForMissingHumanGrant() {
         when(dsl.fetchOne(anyString(), any(Object[].class))).thenReturn(humanGrantRow);
         when(humanGrantRow.get("allowed", Boolean.class)).thenReturn(false);
+        UUID appNodeId = UUID.randomUUID();
         var context = new AuthenticatedContext("client", UUID.randomUUID(), UUID.randomUUID(),
-            Map.of("appNodeId", UUID.randomUUID().toString()));
+            Map.of("appNodeId", appNodeId.toString()));
+        when(manifests.requireCurrentDeclaration(appNodeId, "profile.read")).thenReturn(
+            new io.framework.api.app.AppManifestSnapshot(appNodeId, "1",
+                java.util.Set.of("profile.read"), "a".repeat(64)));
 
         assertThatThrownBy(() -> authorization().authorize(UUID.randomUUID(),
             "profile.read", context, true, true))
@@ -113,7 +122,7 @@ class FrameworkActionAuthorizationTest {
 
         verify(dsl, never()).fetchOne(anyString(), any(Object[].class));
         verify(audit).append(any(), eq("profile.read"), eq(context), eq("DENY"),
-            eq("APP_ACTION_GRANT_MISSING"), any(), isNull());
+            eq("APP_IDENTITY_MISSING"), any(), isNull());
     }
 
     @Test

@@ -27,6 +27,7 @@ public class AppAuthorizationService {
     private final AppAuthorizationRelationStore relations;
     private final AppAuthorizationReviewRepository reviews;
     private final GateRegistry gate;
+    private final AppManifestAuthorization manifestAuthorization;
     private final NodeRelationService nodeRelations;
     private final RelationActorResolver actorResolver;
     private final Clock clock;
@@ -34,12 +35,14 @@ public class AppAuthorizationService {
     public AppAuthorizationService(PlatformAdministratorGuard administratorGuard,
                                    AppAuthorizationRelationStore relations,
                                    AppAuthorizationReviewRepository reviews,
-                                   GateRegistry gate, NodeRelationService nodeRelations,
-                                   RelationActorResolver actorResolver, Clock clock) {
+                                   GateRegistry gate, AppManifestAuthorization manifestAuthorization,
+                                   NodeRelationService nodeRelations, RelationActorResolver actorResolver,
+                                   Clock clock) {
         this.administratorGuard = administratorGuard;
         this.relations = relations;
         this.reviews = reviews;
         this.gate = gate;
+        this.manifestAuthorization = manifestAuthorization;
         this.nodeRelations = nodeRelations;
         this.actorResolver = actorResolver;
         this.clock = clock;
@@ -52,9 +55,10 @@ public class AppAuthorizationService {
         if (!"SERVICE".equals(actor.kind()) || actor.declarerNodeId() == null)
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                 "App action requests require one authenticated SERVICE principal");
-        if (actionId == null || actionId.isBlank() || !gate.supportsManifestVersion(manifestVersion))
+        if (actionId == null || actionId.isBlank() || manifestVersion == null || manifestVersion.isBlank())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "A registered action ID and supported Manifest version are required");
+                "A registered action ID and App Manifest version are required");
+        manifestAuthorization.requireCurrentDeclaration(actor.declarerNodeId(), manifestVersion, actionId);
         GateRegistry.RegisteredEntry entry = gate.find(actionId);
         if (entry == null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -92,9 +96,7 @@ public class AppAuthorizationService {
 
         String actionId = requiredText(request.attributes(), "actionId");
         String manifestVersion = requiredText(request.attributes(), "manifestVersion");
-        if (!gate.supportsManifestVersion(manifestVersion))
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "App request was submitted with an unsupported Manifest version");
+        manifestAuthorization.requireCurrentDeclaration(request.sourceNodeId(), manifestVersion, actionId);
 
         GateRegistry.RegisteredEntry entry = gate.find(actionId);
         if (entry == null || !entry.nodeId().equals(request.targetNodeId()))
