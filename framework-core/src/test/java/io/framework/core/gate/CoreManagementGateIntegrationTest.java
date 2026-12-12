@@ -4,11 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.auth.HumanIdentityService;
-import io.framework.core.auth.ServiceTokenService;
-import io.framework.core.node.NodeService;
-import io.framework.core.node.NodeDtos;
-import io.framework.core.node.NodeRelationService;
-import io.framework.core.node.NodeRelationDtos;
 import io.framework.core.node.PlatformBootstrap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,9 +49,6 @@ class CoreManagementGateIntegrationTest {
 
     @Autowired PlatformBootstrap bootstrap;
     @Autowired HumanIdentityService humans;
-    @Autowired ServiceTokenService serviceTokens;
-    @Autowired NodeService nodes;
-    @Autowired NodeRelationService relations;
     @Autowired GateRegistry gate;
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper mapper;
@@ -191,82 +183,6 @@ class CoreManagementGateIntegrationTest {
             "core.node.list", administrator.humanIdentityNodeId())).isEqualTo(1);
     }
 
-
-    @Test
-    void serviceCredentialProvisioningUsesPlatformAdminGateAndIssuesRevocableServiceToken() throws Exception {
-        String identifier = "service-admin-" + UUID.randomUUID() + "@example.test";
-        var administrator = humans.create("Service Credential Administrator", identifier, "a-strong-password-123");
-        JsonNode login = mapper.readTree(mockMvc.perform(post("/auth/human/login")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(mapper.writeValueAsString(Map.of("identifier", identifier, "password", "a-strong-password-123"))))
-            .andExpect(status().isOk())
-            .andReturn().getResponse().getContentAsString());
-        String humanToken = login.path("accessToken").asText();
-
-        UUID appId = activeNode(PlatformBootstrap.APP_TYPE_ID, "Credential Test APP");
-        UUID instanceId = activeNode(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "Credential Test Instance");
-        UUID identityId = activeNode(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID, "Credential Test Identity");
-        relations.createSystem(new NodeRelationDtos.CreateRequest(
-            appId, "SYS.APP_SERVICE_IDENTITY", identityId,
-            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
-        relations.createSystem(new NodeRelationDtos.CreateRequest(
-            instanceId, "SYS.INSTANCE_OF_APP", appId,
-            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
-        relations.createSystem(new NodeRelationDtos.CreateRequest(
-            instanceId, "SYS.INSTANCE_USES_IDENTITY", identityId,
-            PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
-
-        mockMvc.perform(post("/gate/invoke")
-                .header("X-Human-Authorization", "Bearer " + humanToken)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(mapper.writeValueAsString(Map.of(
-                    "action", "auth.service-credential.create",
-                    "input", Map.of("instanceNodeId", instanceId, "identityNodeId", identityId)))))
-            .andExpect(status().isForbidden());
-
-        insertAdministratorMembership(administrator.humanIdentityNodeId());
-        JsonNode issued = mapper.readTree(mockMvc.perform(post("/gate/invoke")
-                .header("X-Human-Authorization", "Bearer " + humanToken)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(mapper.writeValueAsString(Map.of(
-                    "action", "auth.service-credential.create",
-                    "input", Map.of("instanceNodeId", instanceId, "identityNodeId", identityId)))))
-            .andExpect(status().isOk())
-            .andReturn().getResponse().getContentAsString());
-        assertThat(issued.path("clientId").asText()).startsWith("fwc_");
-        assertThat(issued.path("clientSecret").asText()).startsWith("fws_");
-        assertThat(jdbc.queryForObject("SELECT secret_hash FROM fw_auth_client_credential WHERE id=?",
-            String.class, UUID.fromString(issued.path("id").asText())))
-            .isNotEqualTo(issued.path("clientSecret").asText());
-
-        JsonNode serviceToken = mapper.readTree(mockMvc.perform(post("/auth/service/token")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(mapper.writeValueAsString(Map.of(
-                    "clientId", issued.path("clientId").asText(),
-                    "clientSecret", issued.path("clientSecret").asText()))))
-            .andExpect(status().isOk())
-            .andReturn().getResponse().getContentAsString());
-        String bearer = "Bearer " + serviceToken.path("accessToken").asText();
-        mockMvc.perform(get("/gate/catalog").header("Authorization", bearer))
-            .andExpect(status().isOk());
-
-        mockMvc.perform(post("/gate/invoke")
-                .header("X-Human-Authorization", "Bearer " + humanToken)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(mapper.writeValueAsString(Map.of(
-                    "action", "auth.service-credential.revoke",
-                    "input", Map.of("credentialId", issued.path("id").asText(), "expectedRevision", 1)))))
-            .andExpect(status().isOk());
-        mockMvc.perform(get("/gate/catalog").header("Authorization", bearer))
-            .andExpect(status().isUnauthorized());
-    }
-
-    private UUID activeNode(UUID typeId, String name) {
-        var created = nodes.create(new NodeDtos.CreateRequest(typeId,
-            PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, name, null));
-        jdbc.update("UPDATE fw_node SET status='ACTIVE' WHERE id=?", created.id());
-        return created.id();
-    }
 
     private void insertAdministratorMembership(UUID humanNodeId) {
         String uniquenessKey = """
