@@ -80,7 +80,18 @@
           </label>
         </div>
         <div>
-          <h3>SERVICE Client Credentials</h3>
+          <h3>SERVICE 凭证管理（平台管理员）</h3>
+          <label>APP Instance Node ID
+            <input id="serviceInstanceNodeId" type="text" autocomplete="off" placeholder="APP_INSTANCE Node UUID">
+          </label>
+          <label>SERVICE Identity Node ID
+            <input id="serviceIdentityNodeId" type="text" autocomplete="off" placeholder="SERVICE_IDENTITY Node UUID">
+          </label>
+          <div class="actions compact">
+            <button class="button secondary" id="serviceCredentialCreate" type="button">通过 Auth Gate 创建凭证</button>
+          </div>
+          <p class="hint">此操作只接受 HUMAN 平台管理员 Token；Secret 仅在创建/轮换响应中返回一次。</p>
+          <h3>SERVICE Client Credentials · Token 签发</h3>
           <label>Client ID
             <input id="serviceClientId" type="text" autocomplete="off" placeholder="已由管理员创建的 Client ID">
           </label>
