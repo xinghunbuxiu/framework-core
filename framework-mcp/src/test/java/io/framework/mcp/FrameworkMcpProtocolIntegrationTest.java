@@ -98,17 +98,13 @@ class FrameworkMcpProtocolIntegrationTest {
     }
 
     @Test
-    void invalidActionInputIsRejectedByGateAndReturnedAsMcpToolError() throws Exception {
+    void invalidActionInputIsRejectedByMcpSchemaValidationBeforeGate() throws Exception {
         var schema = mapper.readTree("""
             {"type":"object","properties":{"requiredValue":{"type":"string"}},
              "required":["requiredValue"],"additionalProperties":false}
             """);
         var action = new ActionCatalog.ActionDescriptor("demo.validated", schema, schema, true, false);
         when(gate.catalog("Bearer service-token")).thenReturn(new ActionCatalog(1, List.of(action)));
-        when(gate.invoke(eq(action), any(JsonNode.class), eq("Bearer service-token"),
-            isNull(), anyString())).thenThrow(new org.springframework.web.client.HttpClientErrorException(
-                org.springframework.http.HttpStatus.BAD_REQUEST));
-
         McpSyncClient client = client("Bearer service-token", null);
         assertThat(client.listTools().list().tools()).extracting(Tool::name)
             .containsExactly("demo.validated");
@@ -116,9 +112,8 @@ class FrameworkMcpProtocolIntegrationTest {
         CallToolResult result = client.tool("demo.validated").arguments(Map.of("unexpected", true)).call();
 
         assertThat(result.isError()).isTrue();
-        verify(gate).invoke(eq(action),
-            argThat(input -> input.has("unexpected") && input.path("unexpected").asBoolean()),
-            eq("Bearer service-token"), isNull(), anyString());
+        verify(gate, never()).invoke(any(), any(), any(), any(), any());
+        verify(gate, atLeastOnce()).catalog("Bearer service-token");
     }
 
     private McpSyncClient client(String serviceAuthorization, String humanAuthorization) {
