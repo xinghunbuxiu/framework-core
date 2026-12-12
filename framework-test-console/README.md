@@ -4,8 +4,10 @@ A static integration console for Framework Core REST Gate and the separately dep
 
 ## Cloudflare Pages deployment
 
-Create a separate Cloudflare Pages project connected to this repository:
+This repository is connected to the Cloudflare Pages project:
 
+- Project: framework-test-console
+- URL: https://framework-test-console.pages.dev
 - Root directory: framework-test-console
 - Build command: leave empty
 - Build output directory: .
@@ -17,11 +19,11 @@ The console is static and has no build-time secrets. It does not use localStorag
 
 Set the exact Pages origin on Framework Core:
 
-- FRAMEWORK_CORS_ALLOWED_ORIGINS=https://your-pages-project.pages.dev
+- FRAMEWORK_CORS_ALLOWED_ORIGINS=https://framework-test-console.pages.dev
 
 Set the exact Pages origin and public MCP hostname on framework-mcp:
 
-- FRAMEWORK_MCP_ALLOWED_ORIGINS=https://your-pages-project.pages.dev
+- FRAMEWORK_MCP_ALLOWED_ORIGINS=https://framework-test-console.pages.dev
 - FRAMEWORK_MCP_ALLOWED_HOSTS=your-mcp-hostname
 
 For local development, use explicit localhost origins/hosts. Wildcard origins are rejected.
