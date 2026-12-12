@@ -28,6 +28,9 @@ The current MCP specification is `2026-07-28`. It is stateless at the protocol l
 ### 2. Implement the current stateless Streamable HTTP protocol
 
 - The first and only v1 transport is Streamable HTTP using MCP specification `2026-07-28`.
+- Implement with the official MCP Java SDK `2.2.1`: `mcp-core` plus `mcp-json-jackson2`, pinned through `mcp-bom`. Java 17 is the minimum; use the Servlet transport hosted by the existing Spring Boot servlet container. Do not use the Jackson 3 convenience bundle or the legacy Spring AI transport.
+- Keep the MCP SDK version pinned and cover the protocol boundary with SDK-client integration tests; the modern SDK API is still evolving before 3.0.
+- Register `HttpServletMcpTransport` as a dedicated async-supported servlet at `/mcp`. Authentication/authorization filters run before the servlet, as required by the SDK transport contract.
 - The adapter is stateless at the MCP transport layer. It does not use protocol sessions or `Mcp-Session-Id`.
 - Do not implement the retired `initialize`/`initialized` exchange or legacy HTTP+SSE compatibility.
 - Validate the protocol version and per-request metadata; support optional `server/discover`, `tools/list`, and `tools/call`.
