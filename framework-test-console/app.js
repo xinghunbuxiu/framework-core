@@ -337,7 +337,44 @@ async function humanLogout() {
   }
 }
 
-async function serviceIssue() {
+
+async function createServiceCredential() {
+  try {
+    requireTestEnvironment();
+    const token = humanToken();
+    if (!token) throw new Error("请先使用平台管理员 HUMAN 账号登录");
+    const instanceNodeId = byId("serviceInstanceNodeId").value.trim();
+    const identityNodeId = byId("serviceIdentityNodeId").value.trim();
+    if (!instanceNodeId || !identityNodeId) throw new Error("请输入 APP Instance 与 SERVICE Identity Node UUID");
+    const correlation = correlationId();
+    const response = await fetch(coreUrl("/gate/invoke"), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json", "Accept": "application/json",
+        "X-Human-Authorization": token, "X-Correlation-ID": correlation
+      },
+      body: JSON.stringify({
+        action: "auth.service-credential.create",
+        input: { instanceNodeId, identityNodeId }
+      }),
+      credentials: "omit", cache: "no-store"
+    });
+    const result = await readBody(response);
+    logEntry("POST", "/gate/invoke · auth.service-credential.create", response.status, correlation);
+    if (!response.ok) throw new Error("HTTP " + response.status + ": " + JSON.stringify(result));
+    byId("serviceClientId").value = result.clientId || "";
+    byId("serviceClientSecret").value = result.clientSecret || "";
+    showAuthResult("SERVICE 凭证已创建。Client Secret 仅返回本次，请立即妥善保管；可继续签发 Access Token。", {
+      credentialId: result.id, clientId: result.clientId,
+      status: result.status, expiresAt: result.expiresAt, revision: result.revision
+    });
+    setStatus("SERVICE 凭证创建成功", true);
+  } catch (error) {
+    showAuthResult("SERVICE 凭证创建失败：" + error.message);
+    setStatus("SERVICE 凭证创建失败");
+  }
+}
+\nasync function serviceIssue() {
   try {
     const clientId = byId("serviceClientId").value.trim();
     const clientSecret = byId("serviceClientSecret").value;
@@ -359,7 +396,7 @@ async function serviceIssue() {
 byId("humanLogin").addEventListener("click", humanLogin);
 byId("humanRefresh").addEventListener("click", humanRefresh);
 byId("humanLogout").addEventListener("click", humanLogout);
-byId("serviceIssue").addEventListener("click", serviceIssue);
+byId("serviceCredentialCreate").addEventListener("click", createServiceCredential);\nbyId("serviceIssue").addEventListener("click", serviceIssue);
 byId("loadCatalog").addEventListener("click", loadCatalog);
 byId("invokeRest").addEventListener("click", invokeRest);
 byId("discoverMcp").addEventListener("click", discoverMcp);
