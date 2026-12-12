@@ -64,3 +64,13 @@ The current MCP specification is `2026-07-28`. It is stateless at the protocol l
 - The test console makes future App/Plugin integrations repeatable and observable without coupling those clients to Framework internals.
 - MCP and the test console are required integration deliverables for the Core v1 closeout, but neither expands the Core domain model.
 - No production deployment or external hosting is implied by this ADR.
+
+
+## Implementation status (2026-12-12)
+
+- framework-mcp is implemented as an independently deployable Spring Boot module using MCP Java SDK 2.2.1 and the Servlet Streamable HTTP transport.
+- It serves stateless 2026-07-28 requests at /mcp, supports server/discover, tools/list and tools/call, validates Origin/Host before contacting Core, requires a valid SERVICE principal for MCP access, forwards HUMAN credentials separately only when the selected Gate action requires them, and invokes only /gate/invoke.
+- The adapter does not duplicate authorization, create MCP sessions, or claim OAuth 2.1 authorization-server discovery. Tool discovery is not an authorization grant.
+- SDK-client integration tests verify discovery, tool listing, invocation, correlation propagation and independent credential forwarding. Filter tests verify invalid Host and invalid SERVICE token rejection.
+- The static framework-test-console and explicit Core/MCP CORS allowlists are implemented. The page is designed for Cloudflare Pages and does not persist tokens.
+- Exact code commit 496193a693807c49b472655d86085a2bb24cdc46 passed CI run 48951655695 with 258 tests and zero failures/errors/skips. Production deployment and external hosting remain unauthorized until the user performs deployment.

@@ -157,7 +157,7 @@ The independently deployable `framework-mcp` adapter implements the stateless MC
 
 The static `framework-test-console` is a separate developer tool, not part of production Core runtime. It can be hosted on Cloudflare Pages and tests REST and MCP connectivity, authentication, action discovery, invocation, negative authorization, correlation and audit visibility. Browser credentials remain in memory only. Framework CORS uses an explicit origin allowlist. A harmless test Node/plugin is enabled only in a test environment.
 
-These contracts are recorded in ADR-0012. The implementation is planned as a separate Java 17 module using MCP Java SDK 2.2.1 (`mcp-core` + `mcp-json-jackson2`) and its Servlet transport; the adapter and test console are not implemented yet.
+These contracts are recorded in ADR-0012. The separate Java 17 `framework-mcp` module uses MCP Java SDK 2.2.1 (`mcp-core` + `mcp-json-jackson2`) and its Servlet transport; SDK-client integration tests verify discovery, tool listing and invocation. The static `framework-test-console` and explicit CORS allowlists are also implemented. Cloudflare Pages deployment and live browser smoke testing remain.
 
 ## 10. Explicit v1 exclusions
 

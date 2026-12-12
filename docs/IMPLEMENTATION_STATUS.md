@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: `6717564aaf43e069aba355a09bd841c8023ae56b`
+- Reconciled against code: `496193a693807c49b472655d86085a2bb24cdc46`
 - Reconciled on: 2026-12-12
 - Latest documentation decision: ADR-0012 (MCP adapter and integration test console)
 - Production deployment: not authorized
@@ -80,15 +80,15 @@ Status meanings:
 | REST Gate invocation | DONE | `POST /gate/invoke` is the canonical protected invocation boundary; optional UUID `X-Correlation-ID` is validated and propagated into the authorization audit record |
 | Authenticated external Gate action catalog | DONE | `GET /gate/catalog` validates a SERVICE token and returns stable-sorted active EXTERNAL action IDs and schemas only; response is `no-store`; INTERNAL actions and inactive Nodes are excluded |
 | Direct Core management HTTP boundary | DONE | Direct Node/NodeType/Node-attribute management controllers are removed. The only supported management path is the protected Gate action set; unauthenticated direct-route regression tests return 404. |
-| MCP Streamable HTTP adapter | NOT STARTED | ADR-0012 defines a separate `framework-mcp` adapter for stateless MCP `2026-07-28` Streamable HTTP using Java SDK 2.2.1 (`mcp-core` + Jackson 2). It must forward credentials and invoke the existing Gate; it must not implement authorization or call handlers directly. OAuth 2.1 discovery is not implemented or claimed. |
-| Static integration test console | NOT STARTED | ADR-0012 defines a separate static `framework-test-console`, hosted independently (Cloudflare Pages by default), with memory-only credentials and current stateless REST/MCP protocol checks |
+| MCP Streamable HTTP adapter | DONE | Separate `framework-mcp` Spring Boot module uses Java MCP SDK 2.2.1 (`mcp-core` + Jackson 2), stateless Streamable HTTP `2026-07-28`, dynamic build version, `server/discover`, `tools/list`, `tools/call`, explicit origin/host validation, SERVICE validation through Gate catalog, independent optional HUMAN forwarding, and Gate-only invocation. It has no session state and does not claim OAuth 2.1 discovery. |
+| Static integration test console | PARTIAL | Static `framework-test-console` is implemented for Cloudflare Pages; it tests REST Gate catalog/invocation and MCP discovery/list/call, holds tokens in page memory only, and displays correlation IDs. Deployment and live browser smoke test remain. |
 | Dedicated test Node/plugin | NOT STARTED | A harmless test action is required for repeatable positive/negative Gate and MCP integration checks; it must not be registered in production by default |
-| CORS origin policy for test console | NOT STARTED | Must be explicit and allowlisted; wildcard credentialed CORS is forbidden |
+| CORS origin policy for test console | DONE | Core CORS uses an explicit configured HTTP(S) origin allowlist with wildcard origins rejected; MCP requires explicit origins and allowed hosts, validates Host/Origin before calling Core, and exposes correlation IDs. Core preflight allow/deny integration tests pass. |
 
 ## 6. Verification baseline
 
-- Code commit `6717564aaf43e069aba355a09bd841c8023ae56b`: CI run `48949246464` succeeded with 253 tests and zero failures/errors/skips. This run includes Core management Gate integration, direct-route removal, authenticated action catalog, correlation propagation, and App Manifest version/hash enforcement tests.
-- Earlier code baseline `912f503523d5fb4e7c8f401a43548fbbd988f870` passed 247 tests and is superseded.
+- Code commit `496193a693807c49b472655d86085a2bb24cdc46`: CI run `48951655695` succeeded with 258 tests and zero failures/errors/skips (254 Core tests + 4 MCP tests). This includes Core CORS preflight allow/deny, MCP SDK-client discovery/list/call, SERVICE-token and host rejection, Gate header forwarding, App Manifest version/hash enforcement, and existing PostgreSQL integration coverage.
+- Previous code baseline `224c009d7f73573bcedd009147f272e2b4ddc95c` passed 257 tests and is superseded.
 - ADR-0011 records why current Gate/plugin runtime is single-process only.
 - ADR-0012 records the MCP and test-console integration boundary.
 

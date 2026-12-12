@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
-- Latest code-verified baseline: `6717564aaf43e069aba355a09bd841c8023ae56b` (CI `48949246464`: 253 tests, zero failures/errors/skips).
+- Latest code-verified baseline: `496193a693807c49b472655d86085a2bb24cdc46` (CI `48951655695`: 258 tests, zero failures/errors/skips; 254 Core tests + 4 MCP tests).
 - Latest documentation decision: ADR-0012, MCP adapter and integration test console.
 - Reconciled: 2026-12-12.
 - Production deployment: not authorized.
@@ -52,8 +52,8 @@ Completion means implementation + acceptance tests + CI on `main`, not an ADR, D
 | Audit | Authorization decision and relation mutation evidence | Current scoped ALLOW/DENY reads and relation mutation audit implemented; general retention/export policy not implemented |
 | Plugin runtime | Package scan, provider loading, install/recovery/disable/uninstall | Single-process lifecycle implemented; distributed lifecycle remains incomplete |
 | Plugin release | Independent plugin artifact build/release and selective deployment | Not started |
-| MCP adapter | Agent protocol transport mapping to Gate | Defined by ADR-0012; not implemented |
-| Test console | Separate static REST/MCP integration client | Defined by ADR-0012; not implemented |
+| MCP adapter | Agent protocol transport mapping to Gate | Separate `framework-mcp` module implemented with MCP Java SDK 2.2.1; stateless Streamable HTTP, Gate-only invocation, independent SERVICE/HUMAN forwarding and origin/host validation tested |
+| Test console | Separate static REST/MCP integration client | Static `framework-test-console` and explicit Core/MCP CORS allowlists implemented; deployment and live smoke test remain |
 
 ## 4. Ordered closeout board
 
@@ -79,9 +79,9 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 
 | ID | Work item | Status | Acceptance |
 |---|---|---|---|
-| MCP-01 | Implement independent `framework-mcp` Streamable HTTP adapter | NOT STARTED | MCP `2026-07-28` stateless Streamable HTTP; optional `server/discover`, `tools/list`, `tools/call`; no initialize handshake/session; validate protocol/routing headers; SERVICE and optional HUMAN credentials forwarded independently; all calls invoke `/gate/invoke`; no duplicate authorization; do not claim OAuth 2.1 discovery without a real AS flow |
-| MCP-02 | Add MCP protocol and security acceptance tests | NOT STARTED | Valid invocation, missing/expired/revoked token, missing grant, INTERNAL action exclusion, schema error, correlation propagation and audit evidence |
-| TEST-01 | Build static `framework-test-console` for Cloudflare Pages | NOT STARTED | REST + MCP endpoint configuration; explicit Core/MCP CORS allowlists; SERVICE auth, optional HUMAN login, catalog, invocation, negative tests and correlation display; current stateless protocol checks; no persistent browser credential storage |
+| MCP-01 | Implement independent `framework-mcp` Streamable HTTP adapter | DONE | MCP `2026-07-28` stateless Streamable HTTP; optional `server/discover`, `tools/list`, `tools/call`; no initialize handshake/session; validate protocol/routing headers; SERVICE and optional HUMAN credentials forwarded independently; all calls invoke `/gate/invoke`; no duplicate authorization; do not claim OAuth 2.1 discovery without a real AS flow |
+| MCP-02 | Add MCP protocol and security acceptance tests | PARTIAL | SDK-client integration proves server/discover, tools/list and tools/call; filter tests reject invalid host and SERVICE token; GateClient test proves independent principal forwarding. Explicit MCP-level denied-action and invalid-input schema cases remain. |
+| TEST-01 | Build static `framework-test-console` for Cloudflare Pages | PARTIAL | Static page, memory-only credentials, REST/MCP calls, protocol metadata, request correlation display, Core CORS allowlist and MCP CORS/host allowlist are implemented and CI-verified. Cloudflare Pages deployment and live browser smoke test remain. | REST + MCP endpoint configuration; explicit Core/MCP CORS allowlists; SERVICE auth, optional HUMAN login, catalog, invocation, negative tests and correlation display; current stateless protocol checks; no persistent browser credential storage |
 | TEST-02 | Add a harmless test Node/plugin and environment setup guide | NOT STARTED | Positive/negative integration path works in a test deployment; fixture is never registered in production by default; explicit CORS origin allowlist |
 
 ### P3 — Complete plugin and deployment guarantees
@@ -133,4 +133,4 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-BASE-01, SEC-01 and GATE-01 are complete and verified on `912f503` (CI `48947707006`, 247 tests). The App Manifest resolver contract and version/hash enforcement are now also implemented and verified on `6717564` (CI `48949246464`, 253 tests). The direct `/api/core/nodes`, `/api/core/node-types`, and `/api/core/nodes/{id}/attributes` routes have been removed; the 17 Core registry management actions now run through Gate with Platform Administrator enforcement. The authenticated `/gate/catalog` endpoint exposes only active EXTERNAL actions. Next: implement MCP-01/02 using ADR-0012, then add the explicit CORS boundary and static integration test console. The production App Manifest resolver adapter will be supplied with the new App integration; do not duplicate the external registry in Framework. No new business modules until Core v1 is frozen.
+BASE-01, SEC-01 and GATE-01 are complete. The App Manifest resolver contract and version/hash enforcement are implemented; its production adapter remains an external App integration. MCP-01 is implemented and MCP protocol tests are partially complete. The static test console and explicit Core/MCP CORS boundaries are implemented; deployment and live browser smoke testing remain. Latest exact code commit `496193a` passed CI run `48951655695` with 258 tests and no failures, errors or skips. The 17 Core registry management actions run through Gate with Platform Administrator enforcement; `/gate/catalog` exposes only active EXTERNAL actions. Next: begin PLUG-01 at step 1 by reviewing the existing artifact-store port and local adapter, then implement shared immutable artifact storage. Do not duplicate the external App Manifest registry in Framework. No new business modules until Core v1 is frozen.

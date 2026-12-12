@@ -6,10 +6,37 @@ Clean implementation of the Framework Core platform. No legacy application code 
 
 - `framework-api`: stable Java SPI and contracts consumed by Core and plugins. It contains no Spring, persistence, or database implementation.
 - `framework-core`: runnable platform application containing Node, Gate, Auth, PostgreSQL persistence, and runtime infrastructure.
+- `framework-mcp`: independently deployable stateless MCP Streamable HTTP adapter. It calls Framework only through Gate.
 
 Plugins must depend on `framework-api`, never on `framework-core` implementation packages. Independent plugin version/release pipelines are a delivery target and are not yet complete.
 
-## Protected Core administration\n\nNode, NodeType, and Node-attribute management is available only through the Platform-Administrator-protected Gate actions on `SYS/PLATFORM`. The former direct `/api/core/nodes`, `/api/core/node-types`, and `/api/core/nodes/{id}/attributes` routes are not published. `GET /gate/catalog` requires a valid SERVICE bearer token and returns only active EXTERNAL Gate action schemas; discovery does not grant invocation permission. App actions additionally require a configured trusted `AppManifestResolver`; without the authoritative current App Manifest projection, App requests and invocations fail closed.\n\n## Plugin package contract
+## Protected Core administration
+
+Node, NodeType, and Node-attribute management is available only through the Platform-Administrator-protected Gate actions on `SYS/PLATFORM`. The former direct `/api/core/nodes`, `/api/core/node-types`, and `/api/core/nodes/{id}/attributes` routes are not published. `GET /gate/catalog` requires a valid SERVICE bearer token and returns only active EXTERNAL Gate action schemas; discovery does not grant invocation permission. App actions additionally require a configured trusted `AppManifestResolver`; without the authoritative current App Manifest projection, App requests and invocations fail closed.
+
+## MCP adapter
+
+The separate framework-mcp module exposes active EXTERNAL Gate actions as MCP tools. It uses MCP Java SDK 2.2.1 and stateless Streamable HTTP at POST /mcp. Every MCP request requires a valid SERVICE token; a separate HUMAN token is forwarded only when the selected Gate action requires it. The adapter never calls action handlers directly and does not duplicate authorization.
+
+Required environment:
+- FRAMEWORK_CORE_BASE_URL
+- FRAMEWORK_MCP_ALLOWED_ORIGINS
+- FRAMEWORK_MCP_ALLOWED_HOSTS
+
+Build and run:
+
+~~~bash
+mvn -pl framework-mcp -am package
+java -jar framework-mcp/target/framework-mcp-0.1.0-SNAPSHOT.jar
+~~~
+
+The server fails startup when required origin/host configuration is absent. Wildcard origins are rejected. See framework-mcp/README.md.
+
+## Integration test console
+
+The static framework-test-console directory is intended for a separate Cloudflare Pages project. Configure FRAMEWORK_CORS_ALLOWED_ORIGINS on Core and the corresponding FRAMEWORK_MCP_ALLOWED_ORIGINS / FRAMEWORK_MCP_ALLOWED_HOSTS on the adapter. See framework-test-console/README.md. The page keeps credentials in memory only and is not part of production runtime.
+
+## Plugin package contract
 
 A plugin JAR contains:
 - `META-INF/framework/plugin.json`: versioned metadata validated against the schema shipped by `framework-api`;
