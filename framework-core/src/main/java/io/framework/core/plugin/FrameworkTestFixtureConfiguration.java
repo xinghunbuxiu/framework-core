@@ -66,7 +66,6 @@ public class FrameworkTestFixtureConfiguration {
         @Value("${framework.plugin.framework-api-version}") String frameworkApiVersion
     ) {
         return arguments -> {
-            ensureDiagnosticNodeType(nodeTypes, mapper);
             try (PluginArtifactPipeline.ScannedPluginSet scanned =
                      pipeline.scan(pluginDirectory, frameworkApiVersion)) {
                 List<PluginArtifact> plugins = scanned.plugins();
@@ -76,6 +75,7 @@ public class FrameworkTestFixtureConfiguration {
                         "Test fixture directory must contain exactly the Framework diagnostic plugin");
                 }
 
+                ensureDiagnosticNodeType(nodeTypes, mapper);
                 PluginArtifact artifact = plugins.get(0);
                 var active = installations.findByStatus("ACTIVE").stream()
                     .filter(item -> PLUGIN_ID.equals(item.pluginId()))
