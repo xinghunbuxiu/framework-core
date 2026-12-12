@@ -24,8 +24,11 @@ public class FrameworkCorsConfiguration implements WebMvcConfigurer {
 
         for (String origin : allowedOrigins) {
             URI parsed = URI.create(origin);
+            boolean localOrigin = parsed.getHost() != null
+                && Set.of("localhost", "127.0.0.1").contains(parsed.getHost());
             if (!Set.of("http", "https").contains(parsed.getScheme())
                 || parsed.getHost() == null
+                || ("http".equals(parsed.getScheme()) && !localOrigin)
                 || (parsed.getRawPath() != null && !parsed.getRawPath().isEmpty()
                     && !"/".equals(parsed.getRawPath()))
                 || parsed.getQuery() != null

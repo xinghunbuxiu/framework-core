@@ -26,7 +26,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-    "framework.mcp.framework-base-url=http://framework-core.test",
+    "framework.mcp.framework-base-url=https://framework-core.test",
     "framework.mcp.security.allowed-origins[0]=https://console.example.test",
     "framework.mcp.security.allowed-hosts[0]=localhost:*"
 })
