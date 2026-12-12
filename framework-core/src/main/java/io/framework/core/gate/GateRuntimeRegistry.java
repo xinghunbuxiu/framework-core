@@ -161,6 +161,9 @@ public final class GateRuntimeRegistry {
     }
 
     public GateRegistry.RegisteredEntry findEntry(String action) { return snapshot.get().entries().get(action); }
+    public List<GateRegistry.RegisteredEntry> entries() {
+        return snapshot.get().entries().values().stream().toList();
+    }
     public AuthPolicyRegistry.Policy findPolicy(String action) { return snapshot.get().policies().get(action); }
     public int entryCount() { return snapshot.get().entries().size(); }
     public int policyCount() { return snapshot.get().policies().size(); }
