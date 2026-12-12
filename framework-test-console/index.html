@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Framework 集成测试台</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="page-header">
+    <div>
+      <p class="eyebrow">FRAMEWORK CORE · DEVELOPER TOOL</p>
+      <h1>Framework 集成测试台</h1>
+      <p class="subtitle">直接验证 Gate REST 与 MCP Streamable HTTP。凭据只保留在当前页面内存中，不写入浏览器存储。</p>
+    </div>
+    <span class="status" id="pageStatus">未连接</span>
+  </header>
+
+  <main>
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <h2>连接配置</h2>
+          <p>只填写你有权访问的 Framework 和 MCP 地址。</p>
+        </div>
+        <button class="button secondary" id="clearTokens" type="button">清空凭据</button>
+      </div>
+      <div class="form-grid">
+        <label>Framework Core Base URL
+          <input id="coreBase" type="url" placeholder="https://framework.example.com" autocomplete="url">
+        </label>
+        <label>MCP Endpoint
+          <input id="mcpEndpoint" type="url" placeholder="https://framework-mcp.example.com/mcp" autocomplete="url">
+        </label>
+        <label>SERVICE Bearer Token
+          <input id="serviceToken" type="password" placeholder="粘贴 Framework SERVICE access token" autocomplete="off">
+        </label>
+        <label>HUMAN Bearer Token（可选）
+          <input id="humanToken" type="password" placeholder="需要 HUMAN 身份的 Action 才填写" autocomplete="off">
+        </label>
+      </div>
+      <div class="actions">
+        <button class="button primary" id="loadCatalog" type="button">读取 Gate Catalog</button>
+        <button class="button secondary" id="discoverMcp" type="button">MCP server/discover</button>
+      </div>
+      <p class="hint">生产环境要求 HTTPS；仅 localhost / 127.0.0.1 允许 HTTP。不要在公共或不可信设备上粘贴长期凭据。</p>
+    </section>
+
+    <div class="work-grid">
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <h2>Gate REST</h2>
+            <p>Catalog 只负责发现；最终权限仍由 Gate 每次调用时校验。</p>
+          </div>
+          <span class="tag">REST</span>
+        </div>
+        <label>Action
+          <select id="restAction">
+            <option value="">先读取 Gate Catalog</option>
+          </select>
+        </label>
+        <p class="requirements" id="restRequirements">尚未选择 Action。</p>
+        <label>Input JSON
+          <textarea id="restInput" rows="10" spellcheck="false">{}</textarea>
+        </label>
+        <button class="button primary" id="invokeRest" type="button">POST /gate/invoke</button>
+        <pre class="output" id="restOutput">等待调用。</pre>
+      </section>
+
+      <section class="panel">
+        <div class="section-heading">
+          <div>
+            <h2>MCP Streamable HTTP</h2>
+            <p>使用当前无会话协议：server/discover、tools/list、tools/call。</p>
+          </div>
+          <span class="tag">MCP 2026-07-28</span>
+        </div>
+        <div class="actions compact">
+          <button class="button secondary" id="listTools" type="button">tools/list</button>
+        </div>
+        <label>Tool
+          <select id="mcpTool">
+            <option value="">先执行 tools/list</option>
+          </select>
+        </label>
+        <pre class="schema" id="mcpSchema">尚未加载工具定义。</pre>
+        <label>Arguments JSON
+          <textarea id="mcpInput" rows="8" spellcheck="false">{}</textarea>
+        </label>
+        <button class="button primary" id="callTool" type="button">tools/call</button>
+        <pre class="output" id="mcpOutput">等待调用。</pre>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <h2>请求记录</h2>
+          <p>仅显示操作、状态和 correlation ID；不会记录 Authorization 值。</p>
+        </div>
+        <button class="button secondary" id="clearLog" type="button">清空记录</button>
+      </div>
+      <pre class="log" id="requestLog">尚无请求。</pre>
+    </section>
+  </main>
+
+  <footer>
+    Framework Test Console · 静态开发工具 · 不属于生产 Framework Runtime
+  </footer>
+</body>
+</html>

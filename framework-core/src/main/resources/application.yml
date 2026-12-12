@@ -11,6 +11,8 @@ spring:
   jooq:
     sql-dialect: postgres
 framework:
+  cors:
+    allowed-origins: ${FRAMEWORK_CORS_ALLOWED_ORIGINS:}
   auth:
     service-token-signing-secret: ${FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET:}
     initial-administrator:

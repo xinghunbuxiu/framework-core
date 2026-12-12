@@ -24,11 +24,14 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Testcontainers
-@SpringBootTest(classes = FrameworkCoreApplication.class)
+@SpringBootTest(classes = FrameworkCoreApplication.class,
+    properties = "framework.cors.allowed-origins=https://console.example.test")
 @AutoConfigureMockMvc
 class CoreManagementGateIntegrationTest {
     @Container
@@ -66,6 +69,21 @@ class CoreManagementGateIntegrationTest {
         jdbc.update("DELETE FROM fw_node WHERE id <> ?", PlatformBootstrap.PLATFORM_NODE_ID);
         jdbc.update("DELETE FROM fw_node_type WHERE id <> ?", PlatformBootstrap.PLATFORM_TYPE_ID);
         bootstrap.initialize();
+    }
+
+    @Test
+    void corsAllowsOnlyTheExplicitIntegrationConsoleOrigin() throws Exception {
+        mockMvc.perform(options("/gate/catalog")
+                .header("Origin", "https://console.example.test")
+                .header("Access-Control-Request-Method", "GET")
+                .header("Access-Control-Request-Headers", "authorization"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Access-Control-Allow-Origin", "https://console.example.test"));
+
+        mockMvc.perform(options("/gate/catalog")
+                .header("Origin", "https://untrusted.example.test")
+                .header("Access-Control-Request-Method", "GET"))
+            .andExpect(status().isForbidden());
     }
 
     @Test
