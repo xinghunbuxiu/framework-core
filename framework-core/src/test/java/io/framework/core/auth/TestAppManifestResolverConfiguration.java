@@ -20,7 +20,7 @@ public class TestAppManifestResolverConfiguration {
             permissions.add("document.read");
             permissions.addAll(gate.externalEntries().stream()
                 .map(entry -> entry.declaration().action())
-                .collect(Collectors.toSet()));
+                .toList());
             return Optional.of(new AppManifestSnapshot(appNodeId, "1", permissions, "a".repeat(64)));
         };
     }
