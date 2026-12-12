@@ -59,11 +59,12 @@ Completion means implementation + acceptance tests + CI on `main`, not an ADR, D
 
 Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIAL = implementation exists but acceptance is incomplete; BLOCKED = a concrete external contract/authorization is unavailable; NOT STARTED = no implementation.
 
-### P0 — Reconcile and freeze the Core contract
+### P0 — Close the exposed management boundary and freeze the Core contract
 
 | ID | Work item | Status | Acceptance |
 |---|---|---|---|
 | BASE-01 | Reconcile architecture baseline, implementation ledger and delivery board against actual code | IN PROGRESS | No stale contradictory status; every DONE row links to code/tests/CI; one source of truth for next action |
+| SEC-01 | Remove unauthenticated direct Node/NodeType/Node-attribute management routes and expose management only through Platform-Administrator-protected Gate actions | NOT STARTED | No unauthenticated mutation or private-data read route remains; management actions require a validated single HUMAN + Platform Administrator; all operations pass Gate schema/authz/audit; negative HTTP/Gate tests prove bypass is closed |
 | BASE-02 | Freeze Core v1 module ownership, public contracts, dependencies and explicit exclusions | NOT STARTED | Reviewed dependency map and v1 acceptance matrix; no unresolved ownership overlap |
 
 ### P1 — Close App authorization and Gate integration contracts
@@ -132,4 +133,4 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-Finish BASE-01: update `ARCHITECTURE_BASELINE.md` to the implemented architecture and v1 boundary, reconcile this board and `IMPLEMENTATION_STATUS.md`, then verify CI. After that, start BASE-02 and APP-01/GATE-01 according to their dependencies. No new business modules until Core v1 is frozen.
+Finish BASE-01 and verify CI, then execute SEC-01 before any MCP or external test-console work. The direct `/api/core/nodes`, `/api/core/node-types`, and `/api/core/nodes/{id}/attributes` controllers currently have no authentication/authorization boundary; do not deploy the current management HTTP surface. Replace it with Platform-Administrator-protected Gate actions and remove the bypass routes. Then freeze the resulting contract and continue APP-01/GATE-01. No new business modules until Core v1 is frozen.
