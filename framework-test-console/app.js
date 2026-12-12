@@ -66,8 +66,7 @@ function logEntry(method, target, status, correlation) {
   const line = new Date().toISOString() + "  " + method + "  " + target
     + "  HTTP " + status + "  correlation=" + correlation;
   const current = byId("requestLog").textContent;
-  byId("requestLog").textContent = current === "尚无请求。" ? line : line + "
-" + current;
+  byId("requestLog").textContent = current === "尚无请求。" ? line : line + "\n" + current;
 }
 
 function setStatus(message, ok = false) {
