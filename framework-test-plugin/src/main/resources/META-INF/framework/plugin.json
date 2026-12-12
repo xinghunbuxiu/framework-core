@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 2,
+  "pluginId": "io.framework.test-fixture",
+  "pluginVersion": "0.1.0-SNAPSHOT",
+  "frameworkApi": {
+    "minimumInclusive": "0.1.0-SNAPSHOT",
+    "maximumExclusive": "1.0.0"
+  },
+  "dependencies": [],
+  "requiredServices": [],
+  "nodeContributions": [
+    {
+      "contributionKey": "diagnostic",
+      "nodeType": "APP.io.framework.test-fixture/DIAGNOSTIC",
+      "entries": [
+        {
+          "action": "framework.test.echo",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "NOT_REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "message": { "type": "string", "minLength": 1, "maxLength": 256 }
+            },
+            "required": ["message"],
+            "additionalProperties": false
+          },
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "ok": { "type": "boolean" },
+              "echo": { "type": "string" }
+            },
+            "required": ["ok", "echo"],
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  ]
+}

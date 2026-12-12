@@ -6,6 +6,7 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 
 /**
  * Enables durable plugin recovery only when the deployment explicitly supplies
@@ -25,6 +26,7 @@ public class PluginRuntimeRecoveryConfiguration {
     }
 
     @Bean
+    @Order(0)
     ApplicationRunner pluginRuntimeRecoveryRunner(
         PluginRuntimeCoordinator coordinator,
         PluginArtifactPipeline pipeline,

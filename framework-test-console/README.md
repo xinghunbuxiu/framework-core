@@ -28,6 +28,8 @@ For local development, use explicit localhost origins/hosts. Wildcard origins ar
 
 ## Use
 
+The dedicated `framework.test.echo` action is available only when the Framework deployment explicitly enables the `framework-test-fixture` profile and installs the separately built `framework-test-plugin`. It is not included in ordinary production deployments. See `docs/FRAMEWORK_TEST_ENVIRONMENT.md` for setup.
+
 1. Enter the deployed Framework Core base URL and MCP endpoint ending in /mcp.
 2. Paste a valid Framework SERVICE access token. Paste a HUMAN access token only when testing actions that require HUMAN authentication.
 3. Load the Gate catalog and select an action to test POST /gate/invoke.
