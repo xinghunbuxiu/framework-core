@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
-- Latest code-verified baseline: `36120e9ba2cedadb120b8e3a7ad32c82314757ec`.
+- Latest code-verified baseline: `912f503523d5fb4e7c8f401a43548fbbd988f870` (CI `48947707006`: 247 tests, zero failures/errors/skips).
 - Latest documentation decision: ADR-0012, MCP adapter and integration test console.
 - Reconciled: 2026-12-12.
 - Production deployment: not authorized.
@@ -48,7 +48,7 @@ Completion means implementation + acceptance tests + CI on `main`, not an ADR, D
 | Auth / Identity | HUMAN and SERVICE credentials, sessions, tokens and lifecycle | HUMAN/SERVICE lifecycle and dual-principal validation verified |
 | Auth / Roles | AUTH_ROLE Nodes, HUMAN membership and exact action grants | Relation-backed grants, protected actions and platform role catalog implemented |
 | App governance | App request/review/grant/revoke, suspension and trusted App Manifest binding | Request lifecycle and suspension implemented; trusted App Manifest binding remains partial |
-| Gate | Action registration, schema validation, invocation and external/internal boundary | In-process atomic publication and local invocation drain implemented; distributed consistency remains partial |
+| Gate | Action registration, schema validation, invocation, authenticated action catalog and external/internal boundary | Protected Core administration actions and active EXTERNAL action catalog implemented; distributed consistency remains partial |
 | Audit | Authorization decision and relation mutation evidence | Current scoped ALLOW/DENY reads and relation mutation audit implemented; general retention/export policy not implemented |
 | Plugin runtime | Package scan, provider loading, install/recovery/disable/uninstall | Single-process lifecycle implemented; distributed lifecycle remains incomplete |
 | Plugin release | Independent plugin artifact build/release and selective deployment | Not started |
@@ -63,8 +63,8 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 
 | ID | Work item | Status | Acceptance |
 |---|---|---|---|
-| BASE-01 | Reconcile architecture baseline, implementation ledger and delivery board against actual code | IN PROGRESS | No stale contradictory status; every DONE row links to code/tests/CI; one source of truth for next action |
-| SEC-01 | Remove unauthenticated direct Node/NodeType/Node-attribute management routes and expose management only through Platform-Administrator-protected Gate actions | NOT STARTED | No unauthenticated mutation or private-data read route remains; management actions require a validated single HUMAN + Platform Administrator; all operations pass Gate schema/authz/audit; negative HTTP/Gate tests prove bypass is closed |
+| BASE-01 | Reconcile architecture baseline, implementation ledger and delivery board against actual code | DONE | No stale contradictory status; every DONE row links to code/tests/CI; one source of truth for next action |
+| SEC-01 | Remove unauthenticated direct Node/NodeType/Node-attribute management routes and expose management only through Platform-Administrator-protected Gate actions | DONE | No unauthenticated mutation or private-data read route remains; management actions require a validated single HUMAN + Platform Administrator; all operations pass Gate schema/authz/audit; negative HTTP/Gate tests prove bypass is closed |
 | BASE-02 | Freeze Core v1 module ownership, public contracts, dependencies and explicit exclusions | NOT STARTED | Reviewed dependency map and v1 acceptance matrix; no unresolved ownership overlap |
 
 ### P1 — Close App authorization and Gate integration contracts
@@ -72,7 +72,7 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 | ID | Work item | Status | Acceptance |
 |---|---|---|---|
 | APP-01 | Replace placeholder App Manifest version check with a trusted resolver contract | PARTIAL | Framework validates App identity + exact published Manifest version + declared action through an explicit port; no caller-supplied version is trusted; fixture integration tests prove mismatch/revocation denial |
-| GATE-01 | Provide authenticated read-only catalog of active EXTERNAL Gate actions | NOT STARTED | Only EXTERNAL actions and public schemas are returned to a validated SERVICE principal; INTERNAL actions and provider internals are never exposed |
+| GATE-01 | Provide authenticated read-only catalog of active EXTERNAL Gate actions | DONE | Only EXTERNAL actions and public schemas are returned to a validated SERVICE principal; INTERNAL actions and provider internals are never exposed |
 | GATE-02 | Preserve existing external/internal invocation boundary | DONE | Gate rejects INTERNAL actions before authentication; regression tests remain green |
 
 ### P2 — Agent and developer integration path
@@ -133,4 +133,4 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-Finish BASE-01 and verify CI, then execute SEC-01 before any MCP or external test-console work. The direct `/api/core/nodes`, `/api/core/node-types`, and `/api/core/nodes/{id}/attributes` controllers currently have no authentication/authorization boundary; do not deploy the current management HTTP surface. Replace it with Platform-Administrator-protected Gate actions and remove the bypass routes. Then freeze the resulting contract and continue APP-01/GATE-01. No new business modules until Core v1 is frozen.
+BASE-01, SEC-01 and GATE-01 are complete and verified on `912f503` (CI `48947707006`, 247 tests). The direct `/api/core/nodes`, `/api/core/node-types`, and `/api/core/nodes/{id}/attributes` routes have been removed; the 17 Core registry management actions now run through Gate with Platform Administrator enforcement. The authenticated `/gate/catalog` endpoint exposes only active EXTERNAL actions. Next: finish APP-01's trusted App Manifest resolver contract, then implement MCP-01/02 using ADR-0012. No new business modules until Core v1 is frozen.

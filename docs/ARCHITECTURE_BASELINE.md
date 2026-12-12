@@ -1,6 +1,6 @@
 # Framework Core Architecture Baseline
 
-- Status: accepted architecture baseline; implementation reconciliation in progress
+- Status: accepted architecture baseline; implementation reconciliation complete
 - Reconciled: 2026-12-12
 - Repository: `xinghunbuxiu/framework-core`
 - Development branch: `main` only
@@ -116,7 +116,7 @@ Gate does not accept caller-selected handler/Node IDs as dispatch authority. Gat
 
 In-process Gate/Auth publication uses one immutable runtime snapshot. Local invocation leases close admission and drain in-flight calls during unregister. These are process-local guarantees, not multi-instance guarantees.
 
-A read-only authenticated action catalog may expose only active EXTERNAL action IDs, schemas, and declared principal requirements. Catalog visibility is not a grant; every invocation is authorized again by Gate.
+Core exposes `GET /gate/catalog`, which requires a validated SERVICE principal and returns stable-sorted active EXTERNAL action IDs, input/output schemas and principal requirements. INTERNAL actions and inactive Nodes are excluded. The response is `no-store`. Catalog visibility is not a grant; every invocation is authorized again by Gate.\n\nCore Node/NodeType/Node-attribute administration is exposed only as 17 HUMAN-authenticated, exact-action-authorized Gate actions on `SYS/PLATFORM`, with an additional Platform Administrator guard in every handler. The former direct `/api/core/nodes`, `/api/core/node-types`, and `/api/core/nodes/{id}/attributes` controllers are removed; there is no parallel unauthenticated management API.
 
 ## 7. Audit and security evidence
 
@@ -155,7 +155,7 @@ The independently deployable `framework-mcp` adapter implements the stateless MC
 
 The static `framework-test-console` is a separate developer tool, not part of production Core runtime. It can be hosted on Cloudflare Pages and tests REST and MCP connectivity, authentication, action discovery, invocation, negative authorization, correlation and audit visibility. Browser credentials remain in memory only. Framework CORS uses an explicit origin allowlist. A harmless test Node/plugin is enabled only in a test environment.
 
-These contracts are recorded in ADR-0012. Neither the MCP adapter nor the test console is implemented yet.
+These contracts are recorded in ADR-0012. The implementation is planned as a separate Java 17 module using MCP Java SDK 2.2.1 (`mcp-core` + `mcp-json-jackson2`) and its Servlet transport; the adapter and test console are not implemented yet.
 
 ## 10. Explicit v1 exclusions
 
