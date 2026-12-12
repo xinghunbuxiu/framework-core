@@ -72,24 +72,29 @@ public class NodeRelationService {
 
     @Transactional
     void ensurePlatformAdministratorActionGrant(String actionId) {
-        if (actionId == null || actionId.isBlank())
-            throw new IllegalArgumentException("Auth administration action ID is required");
+        ensurePlatformAdministratorActionGrant(PlatformBootstrap.AUTH_NODE_ID, actionId);
+    }
+
+    @Transactional
+    void ensurePlatformAdministratorActionGrant(UUID targetNodeId, String actionId) {
+        if (targetNodeId == null || actionId == null || actionId.isBlank())
+            throw new IllegalArgumentException("Platform action grant target and action ID are required");
         OffsetDateTime now = now();
         expireDueAndAudit(now);
         var existingStatus = relations.findLatestActionGrantStatus(
-            PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, PlatformBootstrap.AUTH_NODE_ID, actionId);
+            PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, targetNodeId, actionId);
         if (existingStatus.isPresent()) {
             if ("ACTIVE".equals(existingStatus.get())
                 && relations.hasEffectiveActionGrant(PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
-                    PlatformBootstrap.AUTH_NODE_ID, actionId, now)) return;
-            throw new IllegalStateException("Reserved Platform Administrator Auth grant is not effective: "
+                    targetNodeId, actionId, now)) return;
+            throw new IllegalStateException("Reserved Platform Administrator action grant is not effective: "
                 + actionId + " (" + existingStatus.get() + ")");
         }
         ObjectNode attributes = objectMapper.createObjectNode().put("actionId", actionId);
         createPlatformManaged(new NodeRelationDtos.CreateRequest(
             PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
             "AUTH.GRANTS_ACTION",
-            PlatformBootstrap.AUTH_NODE_ID,
+            targetNodeId,
             PlatformBootstrap.PLATFORM_NODE_ID,
             null, null, attributes));
     }
