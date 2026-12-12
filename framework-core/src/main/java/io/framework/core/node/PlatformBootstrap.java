@@ -149,6 +149,8 @@ public class PlatformBootstrap implements ApplicationRunner {
         }
 
         roleCatalog.reconcile();
+        for (String action : CoreNodeRegistrar.administrativeActionIds())
+            relations.ensurePlatformAdministratorActionGrant(PLATFORM_NODE_ID, action);
         enrollInitialAdministratorIfConfigured();
 
         int typeCount = queryCount("""
