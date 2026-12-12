@@ -71,7 +71,7 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 
 | ID | Work item | Status | Acceptance |
 |---|---|---|---|
-| APP-01 | Replace placeholder App Manifest version check with a trusted resolver contract | PARTIAL | Framework validates App identity + exact published Manifest version + declared action through an explicit port; no caller-supplied version is trusted; fixture integration tests prove mismatch/revocation denial |
+| APP-01 | Bind App action requests and runtime grants to the authoritative current Manifest version and content | PARTIAL | `AppManifestResolver` and runtime enforcement are implemented. Requests and grants are bound to exact version + SHA-256; new versions make old grants ineffective. Production adapter to the authoritative external App registry is not configured; App actions fail closed until it is. |
 | GATE-01 | Provide authenticated read-only catalog of active EXTERNAL Gate actions | DONE | Only EXTERNAL actions and public schemas are returned to a validated SERVICE principal; INTERNAL actions and provider internals are never exposed |
 | GATE-02 | Preserve existing external/internal invocation boundary | DONE | Gate rejects INTERNAL actions before authentication; regression tests remain green |
 
@@ -81,7 +81,7 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 |---|---|---|---|
 | MCP-01 | Implement independent `framework-mcp` Streamable HTTP adapter | NOT STARTED | MCP `2026-07-28` stateless Streamable HTTP; optional `server/discover`, `tools/list`, `tools/call`; no initialize handshake/session; validate protocol/routing headers; SERVICE and optional HUMAN credentials forwarded independently; all calls invoke `/gate/invoke`; no duplicate authorization; do not claim OAuth 2.1 discovery without a real AS flow |
 | MCP-02 | Add MCP protocol and security acceptance tests | NOT STARTED | Valid invocation, missing/expired/revoked token, missing grant, INTERNAL action exclusion, schema error, correlation propagation and audit evidence |
-| TEST-01 | Build static `framework-test-console` for Cloudflare Pages | NOT STARTED | REST + MCP endpoint configuration; SERVICE auth, optional HUMAN login, catalog, invocation, negative tests and correlation display; current stateless protocol checks; no persistent browser credential storage |
+| TEST-01 | Build static `framework-test-console` for Cloudflare Pages | NOT STARTED | REST + MCP endpoint configuration; explicit Core/MCP CORS allowlists; SERVICE auth, optional HUMAN login, catalog, invocation, negative tests and correlation display; current stateless protocol checks; no persistent browser credential storage |
 | TEST-02 | Add a harmless test Node/plugin and environment setup guide | NOT STARTED | Positive/negative integration path works in a test deployment; fixture is never registered in production by default; explicit CORS origin allowlist |
 
 ### P3 — Complete plugin and deployment guarantees
