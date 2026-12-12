@@ -52,6 +52,49 @@
       <p class="hint">生产环境要求 HTTPS；仅 localhost / 127.0.0.1 允许 HTTP。不要在公共或不可信设备上粘贴长期凭据。</p>
     </section>
 
+
+    <section class="panel">
+      <div class="section-heading">
+        <div>
+          <h2>身份登录与 Token 签发</h2>
+          <p>直接调用 Framework Auth 接口。账号密码和 Client Secret 只用于本次请求，不写入浏览器存储。</p>
+        </div>
+        <span class="tag">AUTH</span>
+      </div>
+      <div class="work-grid">
+        <div>
+          <h3>HUMAN 登录</h3>
+          <label>账号标识
+            <input id="humanIdentifier" type="text" autocomplete="username" placeholder="邮箱或登录标识">
+          </label>
+          <label>密码
+            <input id="humanPassword" type="password" autocomplete="current-password" placeholder="HUMAN 密码">
+          </label>
+          <div class="actions compact">
+            <button class="button primary" id="humanLogin" type="button">登录并签发 Token</button>
+            <button class="button secondary" id="humanRefresh" type="button">刷新 Token</button>
+            <button class="button secondary" id="humanLogout" type="button">退出登录</button>
+          </div>
+          <label>HUMAN Refresh Token
+            <input id="humanRefreshToken" type="password" autocomplete="off" placeholder="登录成功后自动填入">
+          </label>
+        </div>
+        <div>
+          <h3>SERVICE Client Credentials</h3>
+          <label>Client ID
+            <input id="serviceClientId" type="text" autocomplete="off" placeholder="已由管理员创建的 Client ID">
+          </label>
+          <label>Client Secret
+            <input id="serviceClientSecret" type="password" autocomplete="new-password" placeholder="对应的 Client Secret">
+          </label>
+          <div class="actions compact">
+            <button class="button primary" id="serviceIssue" type="button">认证并签发 SERVICE Token</button>
+          </div>
+          <p class="hint">凭证必须先通过 Framework 受保护的管理流程创建；本页面不创建身份、不授予权限。</p>
+        </div>
+      </div>
+      <pre class="output" id="authOutput">等待登录或签发。</pre>
+    </section>
     <div class="work-grid">
       <section class="panel">
         <div class="section-heading">
