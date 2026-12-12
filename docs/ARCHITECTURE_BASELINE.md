@@ -116,7 +116,9 @@ Gate does not accept caller-selected handler/Node IDs as dispatch authority. Gat
 
 In-process Gate/Auth publication uses one immutable runtime snapshot. Local invocation leases close admission and drain in-flight calls during unregister. These are process-local guarantees, not multi-instance guarantees.
 
-Core exposes `GET /gate/catalog`, which requires a validated SERVICE principal and returns stable-sorted active EXTERNAL action IDs, input/output schemas and principal requirements. INTERNAL actions and inactive Nodes are excluded. The response is `no-store`. Catalog visibility is not a grant; every invocation is authorized again by Gate.\n\nCore Node/NodeType/Node-attribute administration is exposed only as 17 HUMAN-authenticated, exact-action-authorized Gate actions on `SYS/PLATFORM`, with an additional Platform Administrator guard in every handler. The former direct `/api/core/nodes`, `/api/core/node-types`, and `/api/core/nodes/{id}/attributes` controllers are removed; there is no parallel unauthenticated management API.
+Core exposes `GET /gate/catalog`, which requires a validated SERVICE principal and returns stable-sorted active EXTERNAL action IDs, input/output schemas and principal requirements. INTERNAL actions and inactive Nodes are excluded. The response is `no-store`. Catalog visibility is not a grant; every invocation is authorized again by Gate.
+
+Core Node/NodeType/Node-attribute administration is exposed only as 17 HUMAN-authenticated, exact-action-authorized Gate actions on `SYS/PLATFORM`, with an additional Platform Administrator guard in every handler. The former direct `/api/core/nodes`, `/api/core/node-types`, and `/api/core/nodes/{id}/attributes` controllers are removed; there is no parallel unauthenticated management API.
 
 ## 7. Audit and security evidence
 

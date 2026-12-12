@@ -77,9 +77,9 @@ Status meanings:
 
 | Capability | Status | Verified implementation / remaining boundary |
 |---|---|---|
-| REST Gate invocation | DONE | `POST /gate/invoke` is the canonical protected invocation boundary; optional UUID `X-Correlation-ID` is validated and propagated into the authorization audit record |\n| Authenticated external Gate action catalog | DONE | `GET /gate/catalog` validates a SERVICE token and returns stable-sorted active EXTERNAL action IDs and schemas only; response is `no-store`; INTERNAL actions and inactive Nodes are excluded |
+| REST Gate invocation | DONE | `POST /gate/invoke` is the canonical protected invocation boundary; optional UUID `X-Correlation-ID` is validated and propagated into the authorization audit record |
+| Authenticated external Gate action catalog | DONE | `GET /gate/catalog` validates a SERVICE token and returns stable-sorted active EXTERNAL action IDs and schemas only; response is `no-store`; INTERNAL actions and inactive Nodes are excluded |
 | Direct Core management HTTP boundary | DONE | Direct Node/NodeType/Node-attribute management controllers are removed. The only supported management path is the protected Gate action set; unauthenticated direct-route regression tests return 404. |
-| External Gate action catalog | NOT STARTED | No authenticated, read-only catalog of active EXTERNAL actions and input schemas |
 | MCP Streamable HTTP adapter | NOT STARTED | ADR-0012 defines a separate `framework-mcp` adapter for stateless MCP `2026-07-28` Streamable HTTP using Java SDK 2.2.1 (`mcp-core` + Jackson 2). It must forward credentials and invoke the existing Gate; it must not implement authorization or call handlers directly. OAuth 2.1 discovery is not implemented or claimed. |
 | Static integration test console | NOT STARTED | ADR-0012 defines a separate static `framework-test-console`, hosted independently (Cloudflare Pages by default), with memory-only credentials and current stateless REST/MCP protocol checks |
 | Dedicated test Node/plugin | NOT STARTED | A harmless test action is required for repeatable positive/negative Gate and MCP integration checks; it must not be registered in production by default |
@@ -87,8 +87,8 @@ Status meanings:
 
 ## 6. Verification baseline
 
-- Code commit `36120e9ba2cedadb120b8e3a7ad32c82314757ec`: CI run `48837927219` succeeded with 240 tests and zero failures/errors/skips.
-- Documentation commit `ca8ad865307de9dded3478876981d9426444d34a`: CI run `48940685918` succeeded. This was a documentation-only commit; do not attribute the 240-test count to this run.
+- Code commit `912f503523d5fb4e7c8f401a43548fbbd988f870`: CI run `48947707006` succeeded with 247 tests and zero failures/errors/skips. This run includes Core management Gate integration, direct-route removal, authenticated action catalog, and correlation propagation tests.
+- Earlier code baseline `36120e9ba2cedadb120b8e3a7ad32c82314757ec` passed 240 tests and is superseded.
 - ADR-0011 records why current Gate/plugin runtime is single-process only.
 - ADR-0012 records the MCP and test-console integration boundary.
 
