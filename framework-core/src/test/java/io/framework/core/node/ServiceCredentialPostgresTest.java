@@ -5,6 +5,7 @@ import io.framework.api.node.NodeManifest;
 import io.framework.api.security.AuthenticatedContext;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.JsonNode;
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.auth.HumanIdentityService;
 import io.framework.core.auth.ServiceCredentialService;
