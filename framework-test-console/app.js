@@ -74,6 +74,11 @@ function setStatus(message, ok = false) {
   byId("pageStatus").style.color = ok ? "#17613d" : "#42516b";
 }
 
+function requireTestEnvironment() {
+  if (!byId("testEnvironmentConfirmed").checked)
+    throw new Error("请先确认目标地址属于专用测试/验收环境；测试台不会默认对生产环境发起调用。");
+}
+
 function requireServiceToken() {
   const token = serviceToken();
   if (!token) throw new Error("请先填写 SERVICE Bearer Token");
@@ -82,6 +87,7 @@ function requireServiceToken() {
 
 async function loadCatalog() {
   try {
+    requireTestEnvironment();
     const token = requireServiceToken();
     const url = coreUrl("/gate/catalog");
     const response = await fetch(url, {
@@ -115,6 +121,7 @@ function selectedAction() {
 
 async function invokeRest() {
   try {
+    requireTestEnvironment();
     const action = selectedAction();
     if (!action) throw new Error("请先读取 Catalog 并选择 Action");
     const input = JSON.parse(byId("restInput").value);
@@ -147,6 +154,7 @@ async function invokeRest() {
 }
 
 async function mcpRequest(method, params = {}, name = null) {
+  requireTestEnvironment();
   const token = requireServiceToken();
   const correlation = correlationId();
   const meta = {
@@ -260,6 +268,7 @@ byId("callTool").addEventListener("click", callTool);
 byId("clearTokens").addEventListener("click", () => {
   byId("serviceToken").value = "";
   byId("humanToken").value = "";
+  byId("testEnvironmentConfirmed").checked = false;
   setStatus("凭据已从当前页面清空");
 });
 byId("clearLog").addEventListener("click", () => { byId("requestLog").textContent = "尚无请求。"; });

@@ -22,6 +22,8 @@ h2 { margin: 0; font-size: 18px; letter-spacing: -.02em; }
 .form-grid, .work-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .work-grid { align-items: start; }
 label { display: grid; gap: 7px; margin: 0 0 15px; color: #34415a; font-size: 13px; font-weight: 650; }
+.environment-confirmation { display: flex; align-items: center; gap: 9px; margin: 14px 0; font-weight: 700; }
+.environment-confirmation input { width: 16px; height: 16px; margin: 0; flex: 0 0 auto; }
 input, select, textarea { width: 100%; border: 1px solid #d7deea; border-radius: 9px; padding: 11px 12px; color: #172033; background: #fbfcfe; font: inherit; font-size: 13px; outline: none; }
 input:focus, select:focus, textarea:focus { border-color: #7087bd; box-shadow: 0 0 0 3px rgba(91, 119, 180, .13); }
 textarea, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
