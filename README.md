@@ -4,17 +4,17 @@ Clean implementation of the Framework Core platform. No legacy application code 
 
 ## Maven modules
 
-- framework-api: stable Java SPI and contracts consumed by Core and independently released plugins. It contains no Spring, persistence, or database implementation.
-- framework-core: runnable platform application containing Node, Gate, Auth, PostgreSQL persistence, and runtime infrastructure.
+- `framework-api`: stable Java SPI and contracts consumed by Core and plugins. It contains no Spring, persistence, or database implementation.
+- `framework-core`: runnable platform application containing Node, Gate, Auth, PostgreSQL persistence, and runtime infrastructure.
 
-Plugins depend on framework-api, never on framework-core implementation packages. Each plugin is versioned and released independently.
+Plugins must depend on `framework-api`, never on `framework-core` implementation packages. Independent plugin version/release pipelines are a delivery target and are not yet complete.
 
 ## Plugin package contract
 
 A plugin JAR contains:
-- META-INF/framework/plugin.json: versioned metadata validated against the schema shipped by framework-api;
-- META-INF/services/io.framework.api.plugin.FrameworkPluginProvider: exactly one provider class declaration;
-- a sibling file named <artifact>.jar.sha256 containing exactly the artifact's 64-character SHA-256 digest.
+- `META-INF/framework/plugin.json`: versioned metadata validated against the schema shipped by `framework-api`;
+- `META-INF/services/io.framework.api.plugin.FrameworkPluginProvider`: exactly one provider class declaration;
+- a sibling file named `<artifact>.jar.sha256` containing the artifact's 64-character SHA-256 digest.
 
 The scanner verifies package metadata and integrity, checks framework-api compatibility and plugin dependencies, rejects duplicate Action identifiers, and returns dependency-ordered descriptors without loading provider classes. The runtime coordinator persists verified artifacts by SHA-256 content address, provisions stable Node identities, manages durable installation and Node lifecycle state, starts providers outside database transactions, and atomically publishes all contributed Gate/Auth entries. Invocation draining protects disable, uninstall, and shutdown. On restart, active installations are rescanned from durable artifacts and recovered in dependency order before the application becomes ready. SHA-256 detects artifact corruption; it does not authenticate the publisher. Version 1 remains first-party/trusted only.
 
@@ -28,6 +28,10 @@ Plugin recovery is opt-in. Set `FRAMEWORK_PLUGIN_ENABLED=true` and provide all o
 - a host-provided Spring bean implementing `PluginContextFactory`, receiving both the plugin ID and full Manifest. The host context supplies plugin configuration; service resolution is enforced by Core and does not trust the host context's `service` implementation.
 
 The application fails startup if recovery is enabled but any active plugin cannot be recovered. It does not fabricate an empty plugin context or silently expose a partially recovered plugin. Plugin service access requires all three checks: the service is declared in the plugin Manifest, the platform has an active grant for that plugin/service/version, and the exact contract version is registered in the host `PluginServiceRegistry`. Core's `ManifestBoundPluginContext` invokes `PluginServiceAccessService` on every service lookup, so the host context cannot bypass these checks. Grant/revoke administration must itself be protected by the platform administrator authorization boundary. Keep the artifact store on persistent storage across deployments.
+
+## Deployment limitation
+
+The current plugin artifact store and invocation leases are process-local. Multi-instance plugin install/disable/uninstall is not supported until the shared artifact store, durable lifecycle propagation, per-instance participation, distributed invocation leases, liveness/fencing, and two-instance PostgreSQL acceptance tests are complete. Run one active Framework instance while using dynamic plugin lifecycle. Do not infer horizontal-scaling support from PostgreSQL sharing alone.
 
 ## Technology baseline
 
@@ -44,7 +48,7 @@ Application startup idempotently creates the reserved SYS/PLATFORM NodeType and 
 
 ## Run
 
-Set DATABASE_URL, DATABASE_USERNAME, and DATABASE_PASSWORD, then run:
+Set `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD`, then run:
 
 ```bash
 mvn -pl framework-core -am install
