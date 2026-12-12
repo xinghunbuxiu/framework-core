@@ -180,7 +180,8 @@ class HumanGateIntegrationTest {
         UUID requestId = UUID.randomUUID();
         var requestAttributes = mapper.createObjectNode()
             .put("actionId", ACTION)
-            .put("manifestVersion", "1");
+            .put("manifestVersion", "1")
+            .put("manifestHash", "a".repeat(64));
         insertAppRelation(requestId, app.id(), "APP.REQUESTS_ACTION", businessNodeId,
             app.id(), requestAttributes.toString());
 

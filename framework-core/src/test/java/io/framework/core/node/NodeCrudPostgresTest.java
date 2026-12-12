@@ -937,7 +937,8 @@ class NodeCrudPostgresTest {
             Map.of("appNodeId", app.toString(), "instanceNodeId", appInstance.toString()));
         var request = nodeRelationService.create(new NodeRelationDtos.CreateRequest(
             app, "APP.REQUESTS_ACTION", target, app, null, null,
-            objectMapper.createObjectNode().put("actionId", "document.read").put("manifestVersion", "1")),
+            objectMapper.createObjectNode().put("actionId", "document.read")
+                .put("manifestVersion", "1").put("manifestHash", "a".repeat(64))),
             appContext);
         nodeRelationService.createAppActionGrant(new NodeRelationDtos.CreateRequest(
             app, "APP.GRANTS_ACTION", target, rootId, null, null,
