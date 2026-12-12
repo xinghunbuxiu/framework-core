@@ -56,7 +56,8 @@ class AppAuthorizationServiceTest {
     private NodeRelationDtos.RelationView request(String manifestVersion) {
         var attributes = mapper.createObjectNode()
             .put("actionId", "documents.read")
-            .put("manifestVersion", manifestVersion);
+            .put("manifestVersion", manifestVersion)
+            .put("manifestHash", "a".repeat(64));
         return new NodeRelationDtos.RelationView(requestId, appId, "APP.REQUESTS_ACTION",
             targetId, appId, "ACTIVE", true, mapper.createObjectNode(), attributes,
             java.time.OffsetDateTime.parse("2026-12-10T11:00:00Z"), null, 1,
@@ -110,6 +111,7 @@ class AppAuthorizationServiceTest {
         assertThat(request.getValue().relationType()).isEqualTo("APP.REQUESTS_ACTION");
         assertThat(request.getValue().attributes().path("actionId").asText()).isEqualTo("documents.read");
         assertThat(request.getValue().attributes().path("manifestVersion").asText()).isEqualTo("1");
+        assertThat(request.getValue().attributes().path("manifestHash").asText()).isEqualTo("a".repeat(64));
     }
 
     @Test

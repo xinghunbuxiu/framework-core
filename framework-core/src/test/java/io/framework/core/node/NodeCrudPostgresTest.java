@@ -759,8 +759,9 @@ class NodeCrudPostgresTest {
                "attributesSchema":{"type":"object","properties":{
                  "actionId":{"type":"string","minLength":1},
                  "requestedScope":{"type":"object","description":"Legacy request metadata only; Auth does not evaluate this field."},
-                 "manifestVersion":{"type":"string","minLength":1}},
-                 "required":["actionId","manifestVersion"],
+                 "manifestVersion":{"type":"string","minLength":1},
+                 "manifestHash":{"type":"string","pattern":"^[0-9a-f]{64}$"}},
+                 "required":["actionId","manifestVersion","manifestHash"],
                  "additionalProperties":false}},
               {"type":"APP.GRANTS_ACTION","targetTypes":[],"cardinality":"MANY_TO_MANY",
                "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,

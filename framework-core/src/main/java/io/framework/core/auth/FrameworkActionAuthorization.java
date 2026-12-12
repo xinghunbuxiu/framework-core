@@ -50,6 +50,7 @@ public class FrameworkActionAuthorization {
             deny(targetNodeId, action, context, "HUMAN_ACTION_GRANT_MISSING", now, correlationId);
         }
         String manifestVersion = null;
+        String manifestHash = null;
         if (serviceRequired) {
             UUID appNodeId = appNodeId(context);
             if (appNodeId == null)
@@ -57,12 +58,13 @@ public class FrameworkActionAuthorization {
             try {
                 AppManifestSnapshot manifest = manifests.requireCurrentDeclaration(appNodeId, action);
                 manifestVersion = manifest.version();
+                manifestHash = manifest.sha256();
             } catch (ResponseStatusException exception) {
                 audit.append(targetNodeId, action, context, "DENY",
                     manifestReasonCode(exception), now, correlationId);
                 throw exception;
             }
-            if (!hasAppGrant(context, appNodeId, targetNodeId, action, manifestVersion, now))
+            if (!hasAppGrant(context, appNodeId, targetNodeId, action, manifestVersion, manifestHash, now))
                 deny(targetNodeId, action, context, "APP_ACTION_GRANT_MISSING", now, correlationId);
         }
         audit.append(targetNodeId, action, context, "ALLOW", "ACTION_GRANTS_MATCHED", now, correlationId);
@@ -137,9 +139,9 @@ public class FrameworkActionAuthorization {
     }
 
     private boolean hasAppGrant(AuthenticatedContext context, UUID appNodeId, UUID targetNodeId,
-                                String action, String manifestVersion, OffsetDateTime now) {
+                                String action, String manifestVersion, String manifestHash, OffsetDateTime now) {
         if (context.serviceNodeId() == null || context.clientId() == null
-            || appNodeId == null || manifestVersion == null) return false;
+            || appNodeId == null || manifestVersion == null || manifestHash == null) return false;
         org.jooq.Record row = dsl.fetchOne("""
             SELECT EXISTS (
                 SELECT 1
@@ -164,6 +166,7 @@ public class FrameworkActionAuthorization {
                  AND request_relation.status='ACTIVE'
                  AND request_relation.attributes->>'actionId'=grant_relation.attributes->>'actionId'
                  AND request_relation.attributes->>'manifestVersion'=?
+                 AND request_relation.attributes->>'manifestHash'=?
                  AND request_relation.valid_from<=?::timestamptz
                  AND (request_relation.valid_until IS NULL OR request_relation.valid_until>?::timestamptz)
                 JOIN fw_node target
@@ -185,7 +188,7 @@ public class FrameworkActionAuthorization {
             ) AS allowed
             """,
             PlatformBootstrap.APP_TYPE_ID, targetNodeId, PlatformBootstrap.PLATFORM_NODE_ID,
-            action, now, now, PlatformBootstrap.APP_TYPE_ID, manifestVersion, now, now,
+            action, now, now, PlatformBootstrap.APP_TYPE_ID, manifestVersion, manifestHash, now, now,
             appNodeId, PlatformBootstrap.APP_TYPE_ID,
             PlatformBootstrap.APP_TYPE_ID, PlatformBootstrap.PLATFORM_NODE_ID,
             PlatformBootstrap.PLATFORM_NODE_ID, now, now);

@@ -1,6 +1,7 @@
 package io.framework.core.auth;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.framework.api.app.AppManifestSnapshot;
 import io.framework.api.node.NodeManifest;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.gate.GateRegistry;
@@ -58,7 +59,8 @@ public class AppAuthorizationService {
         if (actionId == null || actionId.isBlank() || manifestVersion == null || manifestVersion.isBlank())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "A registered action ID and App Manifest version are required");
-        manifestAuthorization.requireCurrentDeclaration(actor.declarerNodeId(), manifestVersion, actionId);
+        AppManifestSnapshot manifest =
+            manifestAuthorization.requireCurrentDeclaration(actor.declarerNodeId(), manifestVersion, actionId);
         GateRegistry.RegisteredEntry entry = gate.find(actionId);
         if (entry == null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -71,7 +73,8 @@ public class AppAuthorizationService {
                 "App requests are limited to external actions requiring SERVICE authentication and Framework authorization");
         var attributes = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()
             .put("actionId", actionId)
-            .put("manifestVersion", manifestVersion);
+            .put("manifestVersion", manifestVersion)
+            .put("manifestHash", manifest.sha256());
         return nodeRelations.create(new NodeRelationDtos.CreateRequest(
             actor.declarerNodeId(), "APP.REQUESTS_ACTION", entry.nodeId(),
             actor.declarerNodeId(), null, null, attributes), appContext);
@@ -96,7 +99,12 @@ public class AppAuthorizationService {
 
         String actionId = requiredText(request.attributes(), "actionId");
         String manifestVersion = requiredText(request.attributes(), "manifestVersion");
-        manifestAuthorization.requireCurrentDeclaration(request.sourceNodeId(), manifestVersion, actionId);
+        AppManifestSnapshot manifest =
+            manifestAuthorization.requireCurrentDeclaration(request.sourceNodeId(), manifestVersion, actionId);
+        String requestedManifestHash = requiredText(request.attributes(), "manifestHash");
+        if (!manifest.sha256().equals(requestedManifestHash))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "App action request does not match the immutable published Manifest content");
 
         GateRegistry.RegisteredEntry entry = gate.find(actionId);
         if (entry == null || !entry.nodeId().equals(request.targetNodeId()))
