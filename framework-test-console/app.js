@@ -45,8 +45,7 @@ async function readBody(response) {
   if (!text) return null;
   const contentType = response.headers.get("content-type") || "";
   if (contentType.includes("text/event-stream")) {
-    const data = text.split(/\r?
-/)
+    const data = text.split(/\r?\n/)
       .filter((line) => line.startsWith("data:"))
       .map((line) => line.slice(5).trim())
       .filter(Boolean);
