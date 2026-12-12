@@ -67,12 +67,8 @@ class FrameworkActionAuthorizationTest {
     void appGrantCannotSubstituteForMissingHumanGrant() {
         when(dsl.fetchOne(anyString(), any(Object[].class))).thenReturn(humanGrantRow);
         when(humanGrantRow.get("allowed", Boolean.class)).thenReturn(false);
-        UUID appNodeId = UUID.randomUUID();
         var context = new AuthenticatedContext("client", UUID.randomUUID(), UUID.randomUUID(),
-            Map.of("appNodeId", appNodeId.toString()));
-        when(manifests.requireCurrentDeclaration(appNodeId, "profile.read")).thenReturn(
-            new io.framework.api.app.AppManifestSnapshot(appNodeId, "1",
-                java.util.Set.of("profile.read"), "a".repeat(64)));
+            Map.of("appNodeId", UUID.randomUUID().toString()));
 
         assertThatThrownBy(() -> authorization().authorize(UUID.randomUUID(),
             "profile.read", context, true, true))
