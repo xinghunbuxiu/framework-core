@@ -36,9 +36,9 @@ Completion means an implemented, tested, CI-verified capability on `main`, not m
 | Auth / Identity | HUMAN and SERVICE identities, credentials, sessions, tokens | HUMAN/SERVICE lifecycle, combined-principal validation, logout/revocation and expiry at protected Gate boundary verified |
 | Auth / Roles | AUTH_ROLE Nodes, HUMAN membership, exact action grants | Protected SYS/AUTH role actions and reviewed Platform Administrator/Developer catalog implemented; legacy V13 permission conversion remains a separate migration task |
 | App governance | App identity, App Manifest binding, exact action requests/grants, operational suspension | Request/review/grant/revoke and reversible App suspension are Gate/PostgreSQL verified; canonical Manifest binding awaits a trusted published-version resolver in `ai_business` |
-| Gate / Manifest | Entry registration, action resolution, validation, invocation pipeline | Dispatch and policy projection exist; durable/multi-instance registration and full exposure boundary remain incomplete |
+| Gate / Manifest | Entry registration, action resolution, validation, invocation pipeline | In-process atomic Gate/Auth publication is implemented; external INTERNAL exposure rejection is implemented and tested; multi-instance runtime consistency remains incomplete |
 | Authorization audit | Decision write, correlation, scoped read | ALLOW/DENY write, correlation, scoped HUMAN/App/admin read through Gate and SQL-before-pagination isolation verified |
-| Plugin delivery/runtime | Scan, validate, load, lifecycle, independent packaging/release | Scanner/provider foundations exist; coordinator, lifecycle, isolated deployment and independent release incomplete |
+| Plugin delivery/runtime | Scan, validate, load, lifecycle, independent packaging/release | Single-process coordinator, durable installation state, startup recovery and local drain are implemented; shared artifact storage and cross-instance lifecycle/drain are not implemented |
 | Engineering/release | ADRs, migration evidence, task ledger, CI and artifact provenance | ADRs and implementation ledger exist; this delivery-control file closes continuity gap |
 
 ## 4. Ordered delivery board
@@ -77,15 +77,25 @@ Statuses: DONE = code + acceptance tests + CI for the delivered commit; IN PROGR
 
 | ID | Work item | Status | Acceptance evidence |
 |---|---|---|---|
-| GATE-01 | Complete durable registration and multi-instance consistency | PARTIAL | Defined persistence/refresh boundary and multi-instance integration tests |
-| GATE-02 | Complete external/internal invocation boundary | PARTIAL | Internal entries cannot be invoked externally; explicit tests |
-| PLUG-01 | Complete plugin runtime coordinator and install/enable/disable/upgrade/rollback/uninstall lifecycle | PARTIAL | Atomic lifecycle tests and failure semantics |
+| GATE-01 | Complete durable registration and multi-instance consistency | PARTIAL | ADR-0011 identifies missing shared immutable artifacts, durable lifecycle propagation, per-instance participation and distributed invocation leases; two-instance PostgreSQL acceptance tests remain |
+| GATE-02 | Complete external/internal invocation boundary | DONE | `GateDispatcher` rejects `INTERNAL` entries before authentication; `GateRegistryTest` verifies external invocation rejection |
+| PLUG-01 | Complete plugin runtime coordinator and install/enable/disable/upgrade/rollback/uninstall lifecycle | PARTIAL | Single-process install/recovery/disable/uninstall and local drain are PostgreSQL-tested; distributed lifecycle semantics remain part of GATE-01 |
 | PLUG-02 | Establish independently versioned and released plugin artifacts | NOT STARTED | Plugin builds against framework-api only and has independent release provenance |
 | REL-03 | Define selective deployment of Core plus selected plugins | NOT STARTED | Reproducible minimal deployment and dependency resolution tests |
 
 ## 5. Immediate execution target
 
-Continue APP-01 through the external ownership boundary defined in ADR-0010. The canonical App Manifest schema is in `a2-protocol`; the full asset/version registry is owned by `ai_business`. Its current AssetRegistry is in-memory and it has no production PostgreSQL AssetRepository or exact published-version read API. Do not create a second Manifest registry in Framework. Next, make the runtime registry durable and expose a trusted exact-version read contract; then implement the Framework resolver/binding and replace the current Gate-Manifest-version placeholder. Keep permissions as exact Gate action IDs; declaration is not grant; Platform Administrator approval remains required.
+Continue GATE-01 only after respecting ADR-0011. The current code has durable installation records and startup recovery, but the artifact store is local-path based and invocation leases are process-local. PostgreSQL lifecycle transitions do not notify already-running peers, and one instance cannot prove another instance has drained.
+
+Implement the multi-instance foundation in this order:
+
+1. Define a shared immutable artifact-store port and production adapter; verify SHA-256 on every read.
+2. Persist ordered lifecycle change records transactionally with installation transitions.
+3. Add per-instance runtime participation and distributed invocation leases, with explicit liveness/fencing semantics.
+4. Reconcile each instance from authoritative installation state and reject stale revisions before publication.
+5. Add two-independent-instance PostgreSQL tests for install propagation, disable admission closure, cross-instance drain, restart recovery and stale revision rejection.
+
+Do not treat polling alone, shared PostgreSQL, or local Gate unregister as multi-instance consistency. Multi-instance deployment remains unsupported until the acceptance suite passes.
 
 ## 6. Continuity protocol for every new session
 
@@ -99,13 +109,5 @@ Continue APP-01 through the external ownership boundary defined in ADR-0010. The
 
 ## 7. Current next action
 
-Continue APP-01 with the canonical registry dependency. Implement the production AssetRepository and exact published-version read API in `ai_business`; then add the Framework-side trusted resolver and bind App Nodes to immutable Manifest versions. The App suspension sub-slice is complete and CI-verified. Do not add a parallel Manifest store or accept caller-supplied permissions as trusted data.
+Implement the shared immutable plugin artifact-store contract as the first GATE-01 vertical slice. The current `PluginArtifactPipeline` and `PluginArtifactStore` use a local filesystem root; inspect the store and configuration boundaries, define the smallest storage port that preserves content-addressed SHA-256 verification, then add a production shared-store adapter and focused tests. Do not implement lifecycle propagation before every instance can read the exact same immutable artifact. Do not deploy production.
 
-
-## External protocol dependency
-
-- Canonical App Manifest schema: `xinghunbuxiu/a2-protocol`, `protocols/app-manifest/1.0.0/schema.json`.
-- Full App Manifest asset/version lifecycle: `xinghunbuxiu/ai_business`.
-- Current `ai_business` state: in-memory `AssetRegistry`; PostgreSQL schema and `AssetRepository` port exist, but no production PostgreSQL repository or exact published-version read API.
-- Framework must not duplicate the full Manifest registry. It will consume a trusted exact-version result and keep only the authorization binding/projection required for Gate checks.
-- The current App request `manifestVersion` check still conflates the Gate Node Manifest version with the App Manifest semantic version; ADR-0010 records this as an open correction.
