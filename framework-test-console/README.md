@@ -32,11 +32,15 @@ For local development, use explicit localhost origins/hosts. Wildcard origins ar
 
 The dedicated `framework.test.echo` action is available only when the Framework deployment explicitly enables the `framework-test-fixture` profile and installs the separately built `framework-test-plugin`. It is not included in ordinary production deployments. See `docs/FRAMEWORK_TEST_ENVIRONMENT.md` for setup.
 
-1. Enter the deployed Framework Core base URL and MCP endpoint ending in /mcp.
-2. Paste a valid Framework SERVICE access token. Paste a HUMAN access token only when testing actions that require HUMAN authentication.
-3. Load the Gate catalog and select an action to test POST /gate/invoke.
-4. Run server/discover, tools/list, and tools/call to test MCP.
-5. Compare correlation IDs with Framework audit records where the caller is authorized to read them.
+1. Enter the deployed Framework Core base URL and MCP endpoint ending in /mcp, then confirm this is an isolated test environment.
+2. Sign in with the HUMAN test administrator account. The Access Token is placed in the HUMAN field; the Refresh Token stays in the page's memory.
+3. If the test App already has an active APP Instance and SERVICE Identity connected by the required system relations, enter their Node IDs and create a SERVICE credential through the protected Auth Gate action. The Client Secret is returned once.
+4. Use the Client ID and Client Secret to request a SERVICE Access Token. The console places it in the SERVICE field; the Client Secret is cleared after the token request.
+5. Load the Gate catalog and select an action to test POST /gate/invoke. HUMAN-only actions use the HUMAN token; SERVICE-only actions use the SERVICE token.
+6. Run server/discover, tools/list, and tools/call to test MCP.
+7. Compare correlation IDs with Framework audit records where the caller is authorized to read them.
+
+The required active system relation chain is: APP `SYS.APP_SERVICE_IDENTITY` SERVICE Identity; APP Instance `SYS.INSTANCE_OF_APP` APP; and APP Instance `SYS.INSTANCE_USES_IDENTITY` SERVICE Identity. The credential action validates this chain; it does not create or repair App registry data.
 
 The console sends credentials only to the two endpoint URLs explicitly entered by the operator. It does not log token values, store credentials, or call third-party analytics services.
 
