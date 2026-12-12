@@ -113,7 +113,7 @@ class AuthNodeRegistrarTest {
     void refusesToRegisterWhenReservedAuthNodeIsNotActive() {
         when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(false);
         AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
-            authorization, appLifecycle, roles, audit, new ObjectMapper());
+            authorization, appLifecycle, roles, audit, serviceCredentials, administrators, new ObjectMapper());
 
         assertThatThrownBy(registrar::register)
             .isInstanceOf(IllegalStateException.class)
