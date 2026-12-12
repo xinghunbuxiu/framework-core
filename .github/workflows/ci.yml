@@ -16,5 +16,15 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: maven
+      - name: Validate developer tools
+        run: |
+          node --check framework-test-console/app.js
+          sh -n scripts/build-test-plugin.sh
       - name: Verify
         run: mvn --batch-mode --no-transfer-progress verify
+      - name: Build test fixture artifact and checksum
+        run: |
+          sh scripts/build-test-plugin.sh "$RUNNER_TEMP/framework-test-fixture/plugins"
+          test -f "$RUNNER_TEMP/framework-test-fixture/plugins/framework-test-plugin-0.1.0-SNAPSHOT.jar"
+          grep -Eq '^[0-9a-f]{64}
+ "$RUNNER_TEMP/framework-test-fixture/plugins/framework-test-plugin-0.1.0-SNAPSHOT.jar.sha256"

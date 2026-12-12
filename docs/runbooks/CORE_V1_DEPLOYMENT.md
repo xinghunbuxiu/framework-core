@@ -30,7 +30,7 @@ Flyway applies the repository migrations at startup. Back up the database before
 
 Follow [FIRST_PLATFORM_ADMINISTRATOR.md](FIRST_PLATFORM_ADMINISTRATOR.md).
 
-Use the one-time FRAMEWORK_INITIAL_ADMINISTRATOR_* settings only for initial provisioning. After the first Platform Administrator is established, disable the one-time provisioning switch and remove the bootstrap password/identifier from the runtime environment.
+Use these one-time settings only for initial provisioning: FRAMEWORK_INITIAL_ADMINISTRATOR_ENABLED=true, FRAMEWORK_INITIAL_ADMINISTRATOR_DISPLAY_NAME, FRAMEWORK_INITIAL_ADMINISTRATOR_IDENTIFIER, and FRAMEWORK_INITIAL_ADMINISTRATOR_PASSWORD. After the first Platform Administrator is established, set FRAMEWORK_INITIAL_ADMINISTRATOR_ENABLED=false and remove the bootstrap password and identifier from the runtime environment.
 
 ## 3. Build and deploy MCP separately
 
