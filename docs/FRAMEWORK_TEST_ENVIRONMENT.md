@@ -43,7 +43,11 @@ Deploy `framework-mcp` separately. Set:
 
 On Framework Core, set `FRAMEWORK_CORS_ALLOWED_ORIGINS` to the exact static console origin. Do not use wildcard origins.
 
-Host `framework-test-console/` as a separate Cloudflare Pages project (GitHub Pages is also supported). It is static and has no build command. Open the page, enter the test Core and MCP URLs, paste a test SERVICE token, and explicitly confirm the target is a test environment.
+Host `framework-test-console/` as a separate Cloudflare Pages project (GitHub Pages is also supported). It is static and has no build command. Open the page, enter the test Core and MCP URLs, and explicitly confirm the target is a test environment.
+
+Follow `docs/runbooks/FIRST_PLATFORM_ADMINISTRATOR.md` to provision the first Platform Administrator on the isolated test deployment. Use the console's HUMAN login form to sign in. The initial administrator account is provisioned through the one-shot startup workflow; it is not created through public registration.
+
+Use the SERVICE credential form with the existing APP Instance Node ID and its bound SERVICE Identity Node ID. The Auth Gate action `auth.service-credential.create` checks the complete active APP / Instance / Identity relation chain and requires a HUMAN Platform Administrator. It returns the Client Secret once. Keep it safe, then use the SERVICE Client Credentials form to call `POST /auth/service/token` and receive a 300-second SERVICE access token. The page does not store credentials in browser storage.
 
 ## 4. Acceptance sequence
 
