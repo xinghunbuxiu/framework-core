@@ -153,7 +153,12 @@ public class CoreNodeRegistrar {
                    "patch":{"type":"object"},
                    "expectedVersion":{"type":"integer","minimum":1}}}
                 """, nodeAttrViewSchema()),
-            entry(ATTR_CLEAR, transitionInput("nodeId"), nodeAttrViewSchema()),
+            entry(ATTR_CLEAR, """
+                {"type":"object","additionalProperties":false,
+                 "required":["nodeId","expectedVersion"],
+                 "properties":{"nodeId":{"type":"string","format":"uuid"},
+                   "expectedVersion":{"type":"integer","minimum":1}}}
+                """, nodeAttrViewSchema()),
             entry(ATTR_BATCH_GET, """
                 {"type":"object","additionalProperties":false,
                  "required":["nodeIds"],
@@ -219,7 +224,7 @@ public class CoreNodeRegistrar {
                 new NodeAttrDtos.PatchRequest(requiredObject(input, "patch"),
                     requiredLong(input, "expectedVersion")))))),
             Map.entry(ATTR_CLEAR, admin((input, context) -> mapper.valueToTree(
-                attributes.clear(requiredUuid(input, "nodeId"), requiredLong(input, "expectedRevision"))))),
+                attributes.clear(requiredUuid(input, "nodeId"), requiredLong(input, "expectedVersion"))))),
             Map.entry(ATTR_BATCH_GET, admin((input, context) -> mapper.valueToTree(attributes.batchGet(
                 requiredUuidList(input, "nodeIds")))))
         );
