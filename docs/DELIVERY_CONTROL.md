@@ -78,9 +78,9 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 
 | ID | Work item | Status | Acceptance |
 |---|---|---|---|
-| MCP-01 | Implement independent `framework-mcp` Streamable HTTP adapter | NOT STARTED | MCP initialize, protocol negotiation, tools/list and tools/call; tools map only to Gate actions; all calls invoke `/gate/invoke`; SERVICE and optional HUMAN credentials are forwarded independently; no duplicate authorization |
+| MCP-01 | Implement independent `framework-mcp` Streamable HTTP adapter | NOT STARTED | MCP `2026-07-28` stateless Streamable HTTP; optional `server/discover`, `tools/list`, `tools/call`; no initialize handshake/session; validate protocol/routing headers; SERVICE and optional HUMAN credentials forwarded independently; all calls invoke `/gate/invoke`; no duplicate authorization; do not claim OAuth 2.1 discovery without a real AS flow |
 | MCP-02 | Add MCP protocol and security acceptance tests | NOT STARTED | Valid invocation, missing/expired/revoked token, missing grant, INTERNAL action exclusion, schema error, correlation propagation and audit evidence |
-| TEST-01 | Build static `framework-test-console` for Cloudflare Pages | NOT STARTED | REST + MCP endpoint configuration; SERVICE auth, optional HUMAN login, catalog, invocation, negative tests and correlation display; no persistent browser credential storage |
+| TEST-01 | Build static `framework-test-console` for Cloudflare Pages | NOT STARTED | REST + MCP endpoint configuration; SERVICE auth, optional HUMAN login, catalog, invocation, negative tests and correlation display; current stateless protocol checks; no persistent browser credential storage |
 | TEST-02 | Add a harmless test Node/plugin and environment setup guide | NOT STARTED | Positive/negative integration path works in a test deployment; fixture is never registered in production by default; explicit CORS origin allowlist |
 
 ### P3 — Complete plugin and deployment guarantees
