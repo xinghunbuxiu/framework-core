@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: `7021bd7b2f02e435f640157df8ddad880fe6b6f8`
+- Reconciled against code: `6ee3bda58baf46e6a0d77b5a4570a96604852e1b`
 - Reconciled on: 2026-12-12
 - Latest documentation decision: ADR-0012 (MCP adapter and integration test console)
 - Production deployment: not authorized
@@ -35,7 +35,7 @@ Status meanings:
 | HUMAN identity and credentials | DONE | Normalized identity, password hashing, lockout and lifecycle |
 | HUMAN sessions and access tokens | DONE | Online validation against current identity, credential, session and revision state; logout revokes the session |
 | HUMAN refresh tokens | DONE | Opaque hashed tokens, rotation, replay detection and token-family/session revocation |
-| SERVICE credentials and tokens | DONE | Credential create/authenticate/rotate/suspend/resume/revoke/expiry; signed SERVICE access token with online credential and identity validation |
+| SERVICE credentials and tokens | DONE | Platform-Administrator-only Auth Gate actions create/rotate/suspend/resume/revoke/get credentials; Client Credentials token issuance; signed 300-second SERVICE access token with online credential and identity validation. Secret is returned only on create/rotate. |
 | Dual-principal Gate authentication | DONE | SERVICE and HUMAN tokens remain independent; required principals are enforced separately and cannot substitute for one another |
 | AUTH_ROLE Nodes and memberships | DONE | Protected role catalog; HUMAN membership and exact action grants use the shared Relation model |
 | Framework action authorization | DONE | Exact target Node + exact action checks; App grant and HUMAN role grant are independent; current validity and Node/App lifecycle are checked; App actions additionally require the current trusted Manifest declaration and a grant bound to the same Manifest version + SHA-256 |
@@ -83,14 +83,14 @@ Status meanings:
 | Direct Core management HTTP boundary | DONE | Direct Node/NodeType/Node-attribute management controllers are removed. The only supported management path is the protected Gate action set; unauthenticated direct-route regression tests return 404. |
 | MCP Streamable HTTP adapter | DONE | Separate framework-mcp Spring Boot module uses Java MCP SDK 2.2.1, stateless Streamable HTTP 2026-07-28, server/discover, tools/list, tools/call, explicit origin/host validation, SERVICE validation through Gate catalog, independent optional HUMAN forwarding, and Gate-only invocation. It has no session state and does not claim OAuth 2.1 discovery. |
 | MCP protocol/security acceptance | DONE | SDK-client tests cover discovery/list/call, Gate 403 mapping to MCP tool error, invalid input rejected before Gate dispatch, correlation and principal forwarding; invalid Host/SERVICE token filter tests pass |
-| Static integration test console | PARTIAL | Static framework-test-console supports REST/MCP calls, keeps credentials in page memory, displays correlation IDs, and requires explicit test-environment confirmation. Cloudflare Pages deployment and live browser smoke test remain. |
+| Static integration test console | PARTIAL | Cloudflare Pages production deployment is successful. Console supports HUMAN login/refresh/logout, Platform-Administrator SERVICE credential provisioning, SERVICE token issuance, REST Gate and MCP calls; credentials remain in page memory and test-environment confirmation is required. Live browser smoke against the user's deployed Core/MCP remains. |
 | Dedicated test Node/plugin | PARTIAL | framework-test-plugin is a separate API-only Maven artifact and the framework-test-fixture profile creates its NodeType and installs framework.test.echo at startup. Package/checksum generation is CI-verified; live profile startup and echo invocation remain for isolated deployment acceptance. |
 | CORS origin policy for test console | DONE | Core CORS uses an explicit configured HTTP(S) origin allowlist with wildcard origins rejected; MCP requires explicit origins and allowed hosts, validates Host/Origin before calling Core, and exposes correlation IDs. Core preflight allow/deny integration tests pass. |
 
 ## 6. Verification baseline
 
-- Code commit `7021bd7b2f02e435f640157df8ddad880fe6b6f8`: CI run `48956365003` succeeded with 267 tests and zero failures/errors/skips (257 Core tests + 10 MCP tests). This includes PostgreSQL migration/concurrency coverage, Core CORS preflight allow/deny, MCP SDK-client discovery/list/call, Gate denial mapping, invalid-input schema rejection, SERVICE-token and Host rejection, independent principal forwarding, and App Manifest version/hash enforcement.
-- CI workflow commit `26d221454b7a975c2399a62c1231642acd38aa57`: run `48957049879` passed; additionally validates the test-console JavaScript, fixture build script syntax, and builds the standalone test-plugin JAR with a 64-character SHA-256 sidecar.
+- Code commit `6ee3bda58baf46e6a0d77b5a4570a96604852e1b`: CI run `49000047511` succeeded with 268 tests and zero failures/errors/skips (258 Core tests + 10 MCP tests). This adds end-to-end coverage for HUMAN-admin SERVICE credential provisioning, Client Credentials token issuance, Gate catalog validation and immediate credential revocation. This includes PostgreSQL migration/concurrency coverage, Core CORS preflight allow/deny, MCP SDK-client discovery/list/call, Gate denial mapping, invalid-input schema rejection, SERVICE-token and Host rejection, independent principal forwarding, and App Manifest version/hash enforcement.
+- CI workflow also validates the test-console JavaScript and fixture build script syntax, and builds the standalone test-plugin JAR with a 64-character SHA-256 sidecar.
 - Previous code baseline `496193a693807c49b472655d86085a2bb24cdc46` passed 258 tests and is superseded.
 - ADR-0011 records the distributed consistency contract; ADR-0013 freezes the supported v1 topology as single-instance and defers scale-out.
 - ADR-0012 records the MCP and test-console integration boundary.
