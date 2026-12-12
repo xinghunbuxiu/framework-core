@@ -8,6 +8,8 @@ import io.framework.core.auth.AppAuthorizationService;
 import io.framework.core.auth.AuthRoleService;
 import io.framework.core.auth.AuthorizationDecisionAuditRepository;
 import io.framework.core.auth.AuthorizationDecisionAuditService;
+import io.framework.core.auth.PlatformAdministratorGuard;
+import io.framework.core.auth.ServiceCredentialService;
 import io.framework.core.gate.GateRegistry;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -34,6 +36,12 @@ public class AuthNodeRegistrar {
     private static final String ROLE_ACTION_REVOKE = "auth.role.action.revoke";
     private static final String ROLE_MEMBERSHIP_GET = "auth.role.membership.get";
     private static final String ROLE_ACTION_GET = "auth.role.action.get";
+    private static final String SERVICE_CREDENTIAL_CREATE = "auth.service-credential.create";
+    private static final String SERVICE_CREDENTIAL_ROTATE = "auth.service-credential.rotate";
+    private static final String SERVICE_CREDENTIAL_SUSPEND = "auth.service-credential.suspend";
+    private static final String SERVICE_CREDENTIAL_RESUME = "auth.service-credential.resume";
+    private static final String SERVICE_CREDENTIAL_REVOKE = "auth.service-credential.revoke";
+    private static final String SERVICE_CREDENTIAL_GET = "auth.service-credential.get";
 
     private final GateRegistry gate;
     private final NodeAvailability availability;
@@ -42,12 +50,16 @@ public class AuthNodeRegistrar {
     private final AppLifecycleService appLifecycle;
     private final AuthRoleService roles;
     private final AuthorizationDecisionAuditService audit;
+    private final ServiceCredentialService serviceCredentials;
+    private final PlatformAdministratorGuard administrators;
     private final ObjectMapper mapper;
 
     public AuthNodeRegistrar(GateRegistry gate, NodeAvailability availability,
                              NodeRelationService relations, AppAuthorizationService authorization,
                              AppLifecycleService appLifecycle, AuthRoleService roles,
-                             AuthorizationDecisionAuditService audit, ObjectMapper mapper) {
+                             AuthorizationDecisionAuditService audit,
+                             ServiceCredentialService serviceCredentials,
+                             PlatformAdministratorGuard administrators, ObjectMapper mapper) {
         this.gate = gate;
         this.availability = availability;
         this.relations = relations;
@@ -55,6 +67,8 @@ public class AuthNodeRegistrar {
         this.appLifecycle = appLifecycle;
         this.roles = roles;
         this.audit = audit;
+        this.serviceCredentials = serviceCredentials;
+        this.administrators = administrators;
         this.mapper = mapper;
     }
 
@@ -170,6 +184,54 @@ public class AuthNodeRegistrar {
                 {"type":"object","additionalProperties":false,
                  "required":["permissionId"],
                  "properties":{"permissionId":{"type":"string","format":"uuid"}}}
+                """),
+            entry(SERVICE_CREDENTIAL_CREATE, NodeManifest.Requirement.NOT_REQUIRED,
+                NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["instanceNodeId","identityNodeId"],
+                 "properties":{"instanceNodeId":{"type":"string","format":"uuid"},
+                               "identityNodeId":{"type":"string","format":"uuid"},
+                               "expiresAt":{"type":"string","format":"date-time"}}}
+                """),
+            entry(SERVICE_CREDENTIAL_ROTATE, NodeManifest.Requirement.NOT_REQUIRED,
+                NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["credentialId","expectedRevision"],
+                 "properties":{"credentialId":{"type":"string","format":"uuid"},
+                               "expectedRevision":{"type":"integer","minimum":1}}}
+                """),
+            entry(SERVICE_CREDENTIAL_SUSPEND, NodeManifest.Requirement.NOT_REQUIRED,
+                NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["credentialId","expectedRevision"],
+                 "properties":{"credentialId":{"type":"string","format":"uuid"},
+                               "expectedRevision":{"type":"integer","minimum":1}}}
+                """),
+            entry(SERVICE_CREDENTIAL_RESUME, NodeManifest.Requirement.NOT_REQUIRED,
+                NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["credentialId","expectedRevision"],
+                 "properties":{"credentialId":{"type":"string","format":"uuid"},
+                               "expectedRevision":{"type":"integer","minimum":1}}}
+                """),
+            entry(SERVICE_CREDENTIAL_REVOKE, NodeManifest.Requirement.NOT_REQUIRED,
+                NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["credentialId","expectedRevision"],
+                 "properties":{"credentialId":{"type":"string","format":"uuid"},
+                               "expectedRevision":{"type":"integer","minimum":1}}}
+                """),
+            entry(SERVICE_CREDENTIAL_GET, NodeManifest.Requirement.NOT_REQUIRED,
+                NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["credentialId"],
+                 "properties":{"credentialId":{"type":"string","format":"uuid"}}}
                 """)
         );
         Map<String, NodeHandler> handlers = Map.ofEntries(
@@ -208,7 +270,37 @@ public class AuthNodeRegistrar {
             Map.entry(ROLE_MEMBERSHIP_GET, (NodeHandler) (input, context) -> mapper.valueToTree(
                 roles.getMembership(requiredUuid(input, "membershipId"), context))),
             Map.entry(ROLE_ACTION_GET, (NodeHandler) (input, context) -> mapper.valueToTree(
-                roles.getPermission(requiredUuid(input, "permissionId"), context)))
+                roles.getPermission(requiredUuid(input, "permissionId"), context))),
+            Map.entry(SERVICE_CREDENTIAL_CREATE, (NodeHandler) (input, context) -> {
+                administrators.requireHumanAdministrator(context);
+                return mapper.valueToTree(serviceCredentials.create(
+                    requiredUuid(input, "instanceNodeId"), requiredUuid(input, "identityNodeId"),
+                    optionalTimestamp(input, "expiresAt")));
+            }),
+            Map.entry(SERVICE_CREDENTIAL_ROTATE, (NodeHandler) (input, context) -> {
+                administrators.requireHumanAdministrator(context);
+                return mapper.valueToTree(serviceCredentials.rotate(
+                    requiredUuid(input, "credentialId"), requiredLong(input, "expectedRevision")));
+            }),
+            Map.entry(SERVICE_CREDENTIAL_SUSPEND, (NodeHandler) (input, context) -> {
+                administrators.requireHumanAdministrator(context);
+                return mapper.valueToTree(serviceCredentials.suspend(
+                    requiredUuid(input, "credentialId"), requiredLong(input, "expectedRevision")));
+            }),
+            Map.entry(SERVICE_CREDENTIAL_RESUME, (NodeHandler) (input, context) -> {
+                administrators.requireHumanAdministrator(context);
+                return mapper.valueToTree(serviceCredentials.resume(
+                    requiredUuid(input, "credentialId"), requiredLong(input, "expectedRevision")));
+            }),
+            Map.entry(SERVICE_CREDENTIAL_REVOKE, (NodeHandler) (input, context) -> {
+                administrators.requireHumanAdministrator(context);
+                return mapper.valueToTree(serviceCredentials.revoke(
+                    requiredUuid(input, "credentialId"), requiredLong(input, "expectedRevision")));
+            }),
+            Map.entry(SERVICE_CREDENTIAL_GET, (NodeHandler) (input, context) -> {
+                administrators.requireHumanAdministrator(context);
+                return mapper.valueToTree(serviceCredentials.get(requiredUuid(input, "credentialId")));
+            })
         );
         gate.register(new NodeManifest("1", PlatformBootstrap.AUTH_NODE_ID, "SYS/AUTH", entries), handlers);
         try {
@@ -223,7 +315,9 @@ public class AuthNodeRegistrar {
     static List<String> administrativeActionIds() {
         return List.of(REVIEW, REVOKE, GET_REVIEW, APP_SUSPEND, APP_RESUME,
             ROLE_CREATE, ROLE_ASSIGN, ROLE_GRANT,
-            ROLE_MEMBERSHIP_REVOKE, ROLE_ACTION_REVOKE, ROLE_MEMBERSHIP_GET, ROLE_ACTION_GET);
+            ROLE_MEMBERSHIP_REVOKE, ROLE_ACTION_REVOKE, ROLE_MEMBERSHIP_GET, ROLE_ACTION_GET,
+            SERVICE_CREDENTIAL_CREATE, SERVICE_CREDENTIAL_ROTATE, SERVICE_CREDENTIAL_SUSPEND,
+            SERVICE_CREDENTIAL_RESUME, SERVICE_CREDENTIAL_REVOKE, SERVICE_CREDENTIAL_GET);
     }
 
     private NodeManifest.Entry entry(String action, NodeManifest.Requirement client,
