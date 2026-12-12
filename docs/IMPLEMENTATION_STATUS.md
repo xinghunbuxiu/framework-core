@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: `912f503523d5fb4e7c8f401a43548fbbd988f870`
+- Reconciled against code: `6717564aaf43e069aba355a09bd841c8023ae56b`
 - Reconciled on: 2026-12-12
 - Latest documentation decision: ADR-0012 (MCP adapter and integration test console)
 - Production deployment: not authorized
@@ -38,11 +38,11 @@ Status meanings:
 | SERVICE credentials and tokens | DONE | Credential create/authenticate/rotate/suspend/resume/revoke/expiry; signed SERVICE access token with online credential and identity validation |
 | Dual-principal Gate authentication | DONE | SERVICE and HUMAN tokens remain independent; required principals are enforced separately and cannot substitute for one another |
 | AUTH_ROLE Nodes and memberships | DONE | Protected role catalog; HUMAN membership and exact action grants use the shared Relation model |
-| Framework action authorization | DONE | Exact target Node + exact action checks; App grant and HUMAN role grant are independent; current validity and Node/App lifecycle are checked |
+| Framework action authorization | DONE | Exact target Node + exact action checks; App grant and HUMAN role grant are independent; current validity and Node/App lifecycle are checked; App actions additionally require the current trusted Manifest declaration and a grant bound to the same Manifest version + SHA-256 |
 | Platform Administrator protection | DONE | Reserved role catalog and protected SYS/AUTH actions; first administrator provisioning is a controlled runbook, not public self-registration |
-| App action request/review/grant/revoke | DONE | Gate-protected submission and administrator review; approval creates an exact action grant; rejection creates no grant; revoke closes the effective grant |
+| App action request/review/grant/revoke | DONE | Gate-protected submission and administrator review; submission/review resolve the current App Manifest; request records immutable version + SHA-256; approval creates an exact action grant; rejection creates no grant; revoke closes the effective grant |
 | App suspension/resume | DONE | Platform Administrator actions; suspended Apps cannot use SERVICE tokens or grants; credentials/grants are not silently destroyed |
-| Canonical App Manifest version binding | PARTIAL | Current request field is checked against the Gate Node Manifest version constant. It is not proof of the App's trusted published Manifest version. A trusted App Manifest resolver/binding contract and integration tests are still required. Do not describe this as completed. |
+| Canonical App Manifest version binding | PARTIAL | `framework-api` defines `AppManifestResolver`; Framework checks App identity, current version, exact action declaration and SHA-256 at request, review and runtime. Grants are ineffective when the current version/hash differs from the approved request. The production adapter to the authoritative external App registry remains unconfigured; without it App actions fail closed. |
 | Legacy V13 role-permission conversion | PARTIAL | Legacy records are staged and a relation-backed conversion service exists; operator-triggered execution and full source/target reconciliation remain. This is only required when importing a database containing legacy V13 permission rows; fresh installations do not create such business grants. |
 
 ## 3. Gate and audit
@@ -87,8 +87,8 @@ Status meanings:
 
 ## 6. Verification baseline
 
-- Code commit `912f503523d5fb4e7c8f401a43548fbbd988f870`: CI run `48947707006` succeeded with 247 tests and zero failures/errors/skips. This run includes Core management Gate integration, direct-route removal, authenticated action catalog, and correlation propagation tests.
-- Earlier code baseline `36120e9ba2cedadb120b8e3a7ad32c82314757ec` passed 240 tests and is superseded.
+- Code commit `6717564aaf43e069aba355a09bd841c8023ae56b`: CI run `48949246464` succeeded with 253 tests and zero failures/errors/skips. This run includes Core management Gate integration, direct-route removal, authenticated action catalog, correlation propagation, and App Manifest version/hash enforcement tests.
+- Earlier code baseline `912f503523d5fb4e7c8f401a43548fbbd988f870` passed 247 tests and is superseded.
 - ADR-0011 records why current Gate/plugin runtime is single-process only.
 - ADR-0012 records the MCP and test-console integration boundary.
 

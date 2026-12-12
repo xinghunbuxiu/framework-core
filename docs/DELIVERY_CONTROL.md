@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
-- Latest code-verified baseline: `912f503523d5fb4e7c8f401a43548fbbd988f870` (CI `48947707006`: 247 tests, zero failures/errors/skips).
+- Latest code-verified baseline: `6717564aaf43e069aba355a09bd841c8023ae56b` (CI `48949246464`: 253 tests, zero failures/errors/skips).
 - Latest documentation decision: ADR-0012, MCP adapter and integration test console.
 - Reconciled: 2026-12-12.
 - Production deployment: not authorized.
@@ -133,4 +133,4 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-BASE-01, SEC-01 and GATE-01 are complete and verified on `912f503` (CI `48947707006`, 247 tests). The direct `/api/core/nodes`, `/api/core/node-types`, and `/api/core/nodes/{id}/attributes` routes have been removed; the 17 Core registry management actions now run through Gate with Platform Administrator enforcement. The authenticated `/gate/catalog` endpoint exposes only active EXTERNAL actions. Next: finish APP-01's trusted App Manifest resolver contract, then implement MCP-01/02 using ADR-0012. No new business modules until Core v1 is frozen.
+BASE-01, SEC-01 and GATE-01 are complete and verified on `912f503` (CI `48947707006`, 247 tests). The App Manifest resolver contract and version/hash enforcement are now also implemented and verified on `6717564` (CI `48949246464`, 253 tests). The direct `/api/core/nodes`, `/api/core/node-types`, and `/api/core/nodes/{id}/attributes` routes have been removed; the 17 Core registry management actions now run through Gate with Platform Administrator enforcement. The authenticated `/gate/catalog` endpoint exposes only active EXTERNAL actions. Next: implement MCP-01/02 using ADR-0012, then add the explicit CORS boundary and static integration test console. The production App Manifest resolver adapter will be supplied with the new App integration; do not duplicate the external registry in Framework. No new business modules until Core v1 is frozen.

@@ -48,3 +48,16 @@ Framework Core therefore cannot currently verify that an App-supplied manifest i
 - The App Manifest integration remains incomplete until `ai_business` provides durable exact-version resolution. The next cross-project dependency is the production AssetRepository and a trusted published-version read API; Framework then adds the resolver adapter and the App Node binding.
 - The current `AppAuthorizationService` input that accepts `manifestVersion` and checks it against the Gate registry is not the final contract. It must be replaced by a server-derived active App Manifest binding before Manifest-bound authorization is considered complete.
 - No production deployment is implied by this ADR.
+
+
+## Framework-side authorization projection
+
+The Framework does not create a second App Manifest or Asset Registry. Its integration contract is the `framework-api` port `AppManifestResolver`:
+
+- `resolveCurrent(appNodeId)` returns the authoritative current immutable snapshot: Framework App Node ID, Manifest version, exact Framework action permission IDs, and canonical SHA-256.
+- The resolver implementation is responsible for source authenticity, App identity binding, immutable-version semantics, and non-stale reads. The Framework does not cache this result.
+- The Framework rejects a missing resolver with HTTP 503, an App with no published Manifest with HTTP 403, a stale requested version with HTTP 409, and an invalid App binding with HTTP 502.
+- `APP.REQUESTS_ACTION` records both `manifestVersion` and `manifestHash`. Submission and review recheck the current snapshot. Runtime authorization requires the current Manifest to declare the exact action and requires the approved request's version and hash to match that current snapshot.
+- Publishing a new Manifest version therefore makes grants approved against the previous version/hash ineffective. The App must request and obtain approval against the new version.
+
+The Framework-side port and enforcement are implemented. The production resolver adapter remains an external integration deliverable; until it is configured, App action requests and App action invocations fail closed. The test suite uses an explicitly test-only resolver fixture. No changes to the external App registry are part of this Framework repository task.

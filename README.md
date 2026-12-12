@@ -9,7 +9,7 @@ Clean implementation of the Framework Core platform. No legacy application code 
 
 Plugins must depend on `framework-api`, never on `framework-core` implementation packages. Independent plugin version/release pipelines are a delivery target and are not yet complete.
 
-## Protected Core administration\n\nNode, NodeType, and Node-attribute management is available only through the Platform-Administrator-protected Gate actions on `SYS/PLATFORM`. The former direct `/api/core/nodes`, `/api/core/node-types`, and `/api/core/nodes/{id}/attributes` routes are not published. `GET /gate/catalog` requires a valid SERVICE bearer token and returns only active EXTERNAL Gate action schemas; discovery does not grant invocation permission.\n\n## Plugin package contract
+## Protected Core administration\n\nNode, NodeType, and Node-attribute management is available only through the Platform-Administrator-protected Gate actions on `SYS/PLATFORM`. The former direct `/api/core/nodes`, `/api/core/node-types`, and `/api/core/nodes/{id}/attributes` routes are not published. `GET /gate/catalog` requires a valid SERVICE bearer token and returns only active EXTERNAL Gate action schemas; discovery does not grant invocation permission. App actions additionally require a configured trusted `AppManifestResolver`; without the authoritative current App Manifest projection, App requests and invocations fail closed.\n\n## Plugin package contract
 
 A plugin JAR contains:
 - `META-INF/framework/plugin.json`: versioned metadata validated against the schema shipped by `framework-api`;
