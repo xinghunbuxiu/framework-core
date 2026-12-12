@@ -23,7 +23,8 @@ public record McpProperties(
         URI baseUrl = URI.create(frameworkBaseUrl);
         boolean localBase = baseUrl.getHost() != null
             && Set.of("localhost", "127.0.0.1").contains(baseUrl.getHost());
-        if (!Set.of("http", "https").contains(baseUrl.getScheme())
+        if (baseUrl.getScheme() == null
+            || !Set.of("http", "https").contains(baseUrl.getScheme())
             || baseUrl.getHost() == null
             || baseUrl.getUserInfo() != null
             || baseUrl.getQuery() != null
@@ -43,7 +44,8 @@ public record McpProperties(
                 URI parsed = URI.create(origin);
                 boolean localOrigin = parsed.getHost() != null
                     && Set.of("localhost", "127.0.0.1").contains(parsed.getHost());
-                if (!Set.of("http", "https").contains(parsed.getScheme())
+                if (parsed.getScheme() == null
+                    || !Set.of("http", "https").contains(parsed.getScheme())
                     || parsed.getHost() == null
                     || (parsed.getRawPath() != null && !parsed.getRawPath().isEmpty()
                         && !"/".equals(parsed.getRawPath()))
