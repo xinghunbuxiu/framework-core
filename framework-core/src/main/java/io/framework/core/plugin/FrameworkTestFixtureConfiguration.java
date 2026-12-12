@@ -7,7 +7,6 @@ import io.framework.api.plugin.PluginManifest;
 import io.framework.core.node.NodeTypeDtos;
 import io.framework.core.node.NodeTypeService;
 import io.framework.core.node.PlatformBootstrap;
-import io.framework.testfixture.FrameworkTestPluginProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -28,6 +27,7 @@ import java.util.Map;
 @Profile("framework-test-fixture")
 @ConditionalOnProperty(prefix = "framework.test-fixture", name = "enabled", havingValue = "true")
 public class FrameworkTestFixtureConfiguration {
+    private static final String PLUGIN_ID = "io.framework.test-fixture";
     private static final String NODE_NAMESPACE = "APP.io.framework.test-fixture";
     private static final String NODE_TYPE_CODE = "DIAGNOSTIC";
 
@@ -35,7 +35,7 @@ public class FrameworkTestFixtureConfiguration {
     @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean(PluginContextFactory.class)
     PluginContextFactory testFixturePluginContextFactory() {
         return (pluginId, manifest) -> {
-            if (!FrameworkTestPluginProvider.PLUGIN_ID.equals(pluginId)
+            if (!PLUGIN_ID.equals(pluginId)
                 || manifest == null || !manifest.requiredServices().isEmpty()) {
                 throw new IllegalStateException("Test fixture context accepts only its service-free diagnostic plugin");
             }
@@ -71,14 +71,14 @@ public class FrameworkTestFixtureConfiguration {
                      pipeline.scan(pluginDirectory, frameworkApiVersion)) {
                 List<PluginArtifact> plugins = scanned.plugins();
                 if (plugins.size() != 1
-                    || !FrameworkTestPluginProvider.PLUGIN_ID.equals(plugins.get(0).manifest().pluginId())) {
+                    || !PLUGIN_ID.equals(plugins.get(0).manifest().pluginId())) {
                     throw new IllegalStateException(
                         "Test fixture directory must contain exactly the Framework diagnostic plugin");
                 }
 
                 PluginArtifact artifact = plugins.get(0);
                 var active = installations.findByStatus("ACTIVE").stream()
-                    .filter(item -> FrameworkTestPluginProvider.PLUGIN_ID.equals(item.pluginId()))
+                    .filter(item -> PLUGIN_ID.equals(item.pluginId()))
                     .findFirst();
                 if (active.isPresent()) {
                     var installed = active.get();
@@ -91,7 +91,7 @@ public class FrameworkTestFixtureConfiguration {
                 }
 
                 PluginContext context = contextFactory.create(
-                    FrameworkTestPluginProvider.PLUGIN_ID, artifact.manifest());
+                    PLUGIN_ID, artifact.manifest());
                 coordinator.install(scanned, artifact, context);
             }
         };
