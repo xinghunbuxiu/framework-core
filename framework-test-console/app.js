@@ -45,7 +45,8 @@ async function readBody(response) {
   if (!text) return null;
   const contentType = response.headers.get("content-type") || "";
   if (contentType.includes("text/event-stream")) {
-    const data = text.split(/\r?\n/)
+    const data = text.split(/\r?
+/)
       .filter((line) => line.startsWith("data:"))
       .map((line) => line.slice(5).trim())
       .filter(Boolean);
@@ -66,7 +67,8 @@ function logEntry(method, target, status, correlation) {
   const line = new Date().toISOString() + "  " + method + "  " + target
     + "  HTTP " + status + "  correlation=" + correlation;
   const current = byId("requestLog").textContent;
-  byId("requestLog").textContent = current === "尚无请求。" ? line : line + "\n" + current;
+  byId("requestLog").textContent = current === "尚无请求。" ? line : line + "
+" + current;
 }
 
 function setStatus(message, ok = false) {
@@ -353,7 +355,12 @@ async function serviceIssue() {
     setStatus("SERVICE Token 签发失败");
   }
 }
-\nbyId("humanLogin").addEventListener("click", humanLogin);\nbyId("humanRefresh").addEventListener("click", humanRefresh);\nbyId("humanLogout").addEventListener("click", humanLogout);\nbyId("serviceIssue").addEventListener("click", serviceIssue);\nbyId("loadCatalog").addEventListener("click", loadCatalog);
+
+byId("humanLogin").addEventListener("click", humanLogin);
+byId("humanRefresh").addEventListener("click", humanRefresh);
+byId("humanLogout").addEventListener("click", humanLogout);
+byId("serviceIssue").addEventListener("click", serviceIssue);
+byId("loadCatalog").addEventListener("click", loadCatalog);
 byId("invokeRest").addEventListener("click", invokeRest);
 byId("discoverMcp").addEventListener("click", discoverMcp);
 byId("listTools").addEventListener("click", listTools);
@@ -361,6 +368,9 @@ byId("callTool").addEventListener("click", callTool);
 byId("clearTokens").addEventListener("click", () => {
   byId("serviceToken").value = "";
   byId("humanToken").value = "";
+  byId("humanRefreshToken").value = "";
+  byId("humanPassword").value = "";
+  byId("serviceClientSecret").value = "";
   byId("testEnvironmentConfirmed").checked = false;
   setStatus("凭据已从当前页面清空");
 });
