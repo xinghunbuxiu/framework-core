@@ -47,7 +47,13 @@ Host `framework-test-console/` as a separate Cloudflare Pages project (GitHub Pa
 
 Follow `docs/runbooks/FIRST_PLATFORM_ADMINISTRATOR.md` to provision the first Platform Administrator on the isolated test deployment. Use the console's HUMAN login form to sign in. The initial administrator account is provisioned through the one-shot startup workflow; it is not created through public registration.
 
-Use the SERVICE credential form with the existing APP Instance Node ID and its bound SERVICE Identity Node ID. The Auth Gate action `auth.service-credential.create` checks the complete active APP / Instance / Identity relation chain and requires a HUMAN Platform Administrator. It returns the Client Secret once. Keep it safe, then use the SERVICE Client Credentials form to call `POST /auth/service/token` and receive a 300-second SERVICE access token. The page does not store credentials in browser storage.
+Use the SERVICE credential form with the existing APP Instance Node ID and its bound SERVICE Identity Node ID. The Auth Gate action `auth.service-credential.create` checks the complete active APP / Instance / Identity relation chain and requires a HUMAN Platform Administrator. The required active relations are:
+
+- APP `SYS.APP_SERVICE_IDENTITY` SERVICE Identity
+- APP Instance `SYS.INSTANCE_OF_APP` APP
+- APP Instance `SYS.INSTANCE_USES_IDENTITY` SERVICE Identity
+
+These relations are provisioned by the App registration/identity lifecycle; the credential action deliberately does not create or repair them. It returns the Client Secret once. Keep it safe, then use the SERVICE Client Credentials form to call `POST /auth/service/token` and receive a 300-second SERVICE access token. The page does not store credentials in browser storage.
 
 ## 4. Acceptance sequence
 
