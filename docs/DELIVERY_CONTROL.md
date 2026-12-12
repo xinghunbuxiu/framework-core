@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
-- Latest code-verified baseline: `7021bd7b2f02e435f640157df8ddad880fe6b6f8` (CI `48956365003`: 267 tests, zero failures/errors/skips; 257 Core tests + 10 MCP tests; the independent test-plugin module also packages successfully).
+- Latest code-verified baseline: `7021bd7b2f02e435f640157df8ddad880fe6b6f8` (CI `48956365003`: 267 tests, zero failures/errors/skips; 257 Core tests + 10 MCP tests). CI workflow commit `26d2214` also passed run `48957049879`, adding JavaScript/shell syntax checks and a real test-plugin JAR + SHA-256 sidecar build.
 - Latest documentation decision: ADR-0012, MCP adapter and integration test console.
 - Reconciled: 2026-12-12.
 - Production deployment: not authorized.
@@ -84,7 +84,7 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 | MCP-01 | Implement independent `framework-mcp` Streamable HTTP adapter | DONE | MCP `2026-07-28` stateless Streamable HTTP; optional `server/discover`, `tools/list`, `tools/call`; no initialize handshake/session; validate protocol/routing headers; SERVICE and optional HUMAN credentials forwarded independently; all calls invoke `/gate/invoke`; no duplicate authorization; do not claim OAuth 2.1 discovery without a real AS flow |
 | MCP-02 | Add MCP protocol and security acceptance tests | DONE | SDK-client tests cover server/discover, tools/list, tools/call, Gate denial mapped to MCP tool error, invalid input rejected before Gate dispatch, correlation and independent principals; filter tests reject invalid Host and SERVICE token |
 | TEST-01 | Build static `framework-test-console` for Cloudflare Pages | PARTIAL | Static REST/MCP console, memory-only credentials, correlation display, explicit CORS/Origin/Host allowlists and mandatory test-environment confirmation are implemented; user deployment and live browser smoke test remain |
-| TEST-02 | Add a harmless test Node/plugin and environment setup guide | DONE | Separate framework-test-plugin builds against framework-api only; the explicit framework-test-fixture profile creates its NodeType and installs the echo action; default production profile does not register it |
+| TEST-02 | Add a harmless test Node/plugin and environment setup guide | PARTIAL | Separate framework-test-plugin builds against framework-api only; the explicit framework-test-fixture profile creates its NodeType and installs the echo action; default production profile does not register it. Startup installation and REST/MCP echo remain to be verified in the user's isolated test deployment |
 
 ### P3 — Post-v1 scale-out and release automation (not a v1 deployment blocker)
 
@@ -135,4 +135,4 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-BASE-01, BASE-02, SEC-01, GATE-01/02, MCP-01/02 and TEST-02 are complete. The App Manifest resolver contract and exact version/hash enforcement are implemented; the production resolver adapter remains external and App actions fail closed until configured. The test console is ready for Cloudflare Pages, and framework.test.echo is available only in the explicit test-fixture profile. Exact code commit 7021bd7b2f02e435f640157df8ddad880fe6b6f8 passed CI run 48956365003 with 267 tests and zero failures/errors/skips. v1 supports one active Core instance; multi-instance plugin lifecycle is deferred. Next: hand off the deployment package for the user to deploy and smoke-test through REST and MCP. After that verification, begin the next business module through the frozen Gate/API contracts. Do not duplicate the external App Manifest registry in Framework.
+BASE-01, BASE-02, SEC-01, GATE-01/02 and MCP-01/02 are complete. TEST-02 implementation and packaging are complete; live fixture startup acceptance remains pending. The App Manifest resolver contract and exact version/hash enforcement are implemented; the production resolver adapter remains external and App actions fail closed until configured. The test console is ready for Cloudflare Pages, and framework.test.echo is available only in the explicit test-fixture profile. Exact code commit 7021bd7b2f02e435f640157df8ddad880fe6b6f8 passed CI run 48956365003 with 267 tests and zero failures/errors/skips. v1 supports one active Core instance; multi-instance plugin lifecycle is deferred. Next: hand off the deployment package for the user to deploy and smoke-test through REST and MCP. After that verification, begin the next business module through the frozen Gate/API contracts. Do not duplicate the external App Manifest registry in Framework.

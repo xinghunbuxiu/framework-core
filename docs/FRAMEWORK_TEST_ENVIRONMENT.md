@@ -29,7 +29,7 @@ FRAMEWORK_TEST_FIXTURE_ENABLED=true
 FRAMEWORK_TEST_FIXTURE_PLUGIN_DIRECTORY=/absolute/path/to/framework-test-fixture/plugins
 ```
 
-The configured plugin directory must contain exactly the generated test plugin JAR and its matching `.sha256` file. The runtime verifies the checksum, scans the package, provisions its dedicated Node, loads the provider and publishes the action through Gate. The NodeType is created through the Core NodeType service if it does not exist; an existing incompatible or retired fixture NodeType causes startup to fail.
+The configured plugin directory must contain exactly the generated test plugin JAR and its matching `.sha256` file. Use an isolated test database with no other active plugin installations when relying on the built-in fixture PluginContextFactory; that default context intentionally supports only this service-free diagnostic plugin. The runtime verifies the checksum, scans the package, provisions its dedicated Node, loads the provider and publishes the action through Gate. The NodeType is created through the Core NodeType service if it does not exist; an existing incompatible or retired fixture NodeType causes startup to fail.
 
 On restart, normal plugin recovery runs first. The fixture runner then verifies that the active installation matches the supplied fixture artifact; it does not silently replace an installed version. To change the fixture artifact, explicitly disable/uninstall the old installation before starting with the new artifact.
 
