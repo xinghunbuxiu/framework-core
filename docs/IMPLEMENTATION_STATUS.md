@@ -14,6 +14,7 @@ Status meanings:
 - **PARTIAL**: useful implementation exists, but one or more explicit acceptance conditions remain.
 - **NOT STARTED**: no implementation is present.
 - **BLOCKED**: implementation requires a concrete external contract or authorization not yet available.
+- **OUT OF V1 SCOPE**: explicitly excluded from the v1 deliverable; not a claim that the capability exists.
 
 ## 1. Core domain
 
