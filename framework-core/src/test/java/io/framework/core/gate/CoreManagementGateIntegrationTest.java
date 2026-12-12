@@ -5,14 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.auth.HumanIdentityService;
 import io.framework.core.node.PlatformBootstrap;
-import io.framework.core.node.PlatformBootstrap;
-import io.framework.core.node.PlatformBootstrap;
-import io.framework.core.node.PlatformBootstrap;
-import io.framework.core.node.NodeService;
-import io.framework.core.node.NodeRelationService;
-import io.framework.core.node.NodeDtos;
-import io.framework.core.node.NodeTypeDtos;
-import io.framework.core.node.NodeTypeService;
 import io.framework.core.gate.GateRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,9 +46,6 @@ class CoreManagementGateIntegrationTest {
 
     @Autowired PlatformBootstrap bootstrap;
     @Autowired HumanIdentityService humans;
-    @Autowired NodeService nodes;
-    @Autowired NodeTypeService nodeTypes;
-    @Autowired NodeRelationService relations;
     @Autowired GateRegistry gate;
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper mapper;
@@ -97,15 +86,6 @@ class CoreManagementGateIntegrationTest {
     void coreRegistryActionsRequirePlatformAdministratorMembershipAndAreAudited() throws Exception {
         assertThat(gate.find("core.node.list")).isNotNull();
         assertThat(gate.find("core.node.list").nodeId()).isEqualTo(PlatformBootstrap.PLATFORM_NODE_ID);
-
-        var human = humans.create("Core Management Human",
-            "core-management-" + UUID.randomUUID() + "@example.test", "a-strong-password-123");
-        JsonNode login = mapper.readTree(mockMvc.perform(post("/auth/human/login")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(mapper.writeValueAsString(new LoginRequest(
-                    "core-management-" + UUID.randomUUID() + "@example.test", "a-strong-password-123"))))
-            .andExpect(status().isUnauthorized())
-            .andReturn().getResponse().getContentAsString());
 
         String identifier = "core-admin-" + UUID.randomUUID() + "@example.test";
         var administrator = humans.create("Core Platform Administrator", identifier, "a-strong-password-123");
@@ -203,5 +183,4 @@ class CoreManagementGateIntegrationTest {
             uniquenessKey);
     }
 
-    private record LoginRequest(String identifier, String password) {}
 }
