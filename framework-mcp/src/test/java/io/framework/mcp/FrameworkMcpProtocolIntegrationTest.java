@@ -77,7 +77,9 @@ class FrameworkMcpProtocolIntegrationTest {
     }
     @Test
     void deniedGateActionIsReturnedAsMcpToolError() throws Exception {
-        var schema = mapper.readTree("{\\"type\\":\\"object\\",\\"additionalProperties\\":false}");
+        var schema = mapper.readTree("""
+            {"type":"object","additionalProperties":false}
+            """);
         var action = new ActionCatalog.ActionDescriptor("demo.denied", schema, schema, true, false);
         when(gate.catalog("Bearer service-token")).thenReturn(new ActionCatalog(1, List.of(action)));
         when(gate.invoke(eq(action), any(JsonNode.class), eq("Bearer service-token"),
