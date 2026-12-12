@@ -10,7 +10,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,7 +46,7 @@ class GateActionCatalogControllerTest {
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(catalog.schemaVersion()).isEqualTo(1);
         assertThat(catalog.actions()).hasSize(1);
-        assertThat(catalog.actions().getFirst().action()).isEqualTo("sample.service-read");
+        assertThat(catalog.actions().get(0).action()).isEqualTo("sample.service-read");
         assertThat(catalog.actions().getFirst().requiresService()).isTrue();
         assertThat(catalog.actions().getFirst().requiresHuman()).isFalse();
     }
