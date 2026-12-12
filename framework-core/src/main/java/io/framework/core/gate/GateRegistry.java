@@ -19,6 +19,7 @@ import java.util.regex.Pattern;
 
 @Component
 public class GateRegistry {
+    private static final String MANIFEST_VERSION = "1";
     private static final Pattern ACTION_PATTERN =
         Pattern.compile("[a-z][a-z0-9]*(\\.[a-z][a-z0-9_-]*)+");
 
