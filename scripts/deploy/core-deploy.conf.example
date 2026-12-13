@@ -12,6 +12,9 @@ FRAMEWORK_CORE_BACKUP_DIR="/var/backups/framework-core"
 FRAMEWORK_CORE_SERVICE="framework-core.service"
 
 # process manager (nohup java -jar)
+# FRAMEWORK_CORE_JAR must be absolute. Existing processes started with a relative
+# -jar argument are still adopted when that argument resolves (via /proc/<pid>/cwd)
+# to the same canonical path.
 # FRAMEWORK_CORE_JAR="/absolute/path/to/framework-core-0.1.0-SNAPSHOT.jar"
 # FRAMEWORK_CORE_WORKDIR="/absolute/path/to/framework-core"
 # FRAMEWORK_CORE_PID_FILE="/run/framework-core.pid"

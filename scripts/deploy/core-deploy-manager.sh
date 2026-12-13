@@ -34,47 +34,110 @@ manager_require_config() {
   command -v curl >/dev/null
 }
 
+# Canonicalize a JAR path. Relative paths are resolved against base_dir.
+manager_canonicalize_jar_path() {
+  local jar_arg="$1"
+  local base_dir="${2:-}"
+  local candidate
+  if [[ -z "$jar_arg" ]]; then
+    return 1
+  fi
+  if [[ "$jar_arg" = /* ]]; then
+    candidate="$jar_arg"
+  else
+    [[ -n "$base_dir" ]] || return 1
+    candidate="$base_dir/$jar_arg"
+  fi
+  if [[ -e "$candidate" || -L "$candidate" ]]; then
+    readlink -f "$candidate"
+  else
+    # Path may be temporarily missing during clean rebuild; still normalize for comparison.
+    if command -v realpath >/dev/null 2>&1; then
+      realpath -m "$candidate"
+    else
+      printf '%s\n' "$candidate"
+    fi
+  fi
+}
+
 manager_resolve_jar() {
   case "$FRAMEWORK_CORE_MANAGER" in
     systemd)
-      local exec_start
+      local exec_start working_directory
       exec_start="$(systemctl show "$FRAMEWORK_CORE_SERVICE" --property=ExecStart --value)"
-      # Accept only a direct java -jar /absolute/path.jar ExecStart.
-      local -a matches
-      mapfile -t matches < <(grep -oE '/[^ ;"]+\.jar' <<<"$exec_start" || true)
-      if [[ "${#matches[@]}" -ne 1 || ! -f "${matches[0]}" ]]; then
+      working_directory="$(systemctl show "$FRAMEWORK_CORE_SERVICE" --property=WorkingDirectory --value)"
+      [[ -n "$working_directory" && "$working_directory" != "/" ]] || working_directory=""
+      # Collect jar-looking tokens from ExecStart (absolute or relative).
+      local -a tokens=()
+      local -a resolved=()
+      local token canon
+      # shellcheck disable=SC2207
+      mapfile -t tokens < <(grep -oE '[^ ;"]+\.jar' <<<"$exec_start" || true)
+      for token in "${tokens[@]}"; do
+        if [[ "$token" = /* ]]; then
+          canon="$(manager_canonicalize_jar_path "$token")" || continue
+        else
+          [[ -n "$working_directory" ]] || continue
+          canon="$(manager_canonicalize_jar_path "$token" "$working_directory")" || continue
+        fi
+        [[ -f "$canon" ]] || continue
+        resolved+=("$canon")
+      done
+      # Unique resolved paths only.
+      local -A seen=()
+      local -a unique=()
+      for canon in "${resolved[@]}"; do
+        [[ -n "${seen[$canon]:-}" ]] && continue
+        seen[$canon]=1
+        unique+=("$canon")
+      done
+      if [[ "${#unique[@]}" -ne 1 ]]; then
         echo "ERROR: cannot unambiguously resolve the JAR from systemd ExecStart." >&2
-        echo "Configure ExecStart to reference exactly one absolute JAR path." >&2
+        echo "Configure ExecStart to reference exactly one JAR path (absolute preferred)." >&2
+        echo "ExecStart: $exec_start" >&2
         return 2
       fi
-      printf '%s\n' "${matches[0]}"
+      printf '%s\n' "${unique[0]}"
       ;;
     process)
-      [[ -f "$FRAMEWORK_CORE_JAR" ]] || { echo "ERROR: configured JAR does not exist: $FRAMEWORK_CORE_JAR" >&2; return 2; }
-      printf '%s\n' "$FRAMEWORK_CORE_JAR"
+      [[ -e "$FRAMEWORK_CORE_JAR" || -L "$FRAMEWORK_CORE_JAR" ]] || {
+        echo "ERROR: configured JAR does not exist: $FRAMEWORK_CORE_JAR" >&2; return 2;
+      }
+      manager_canonicalize_jar_path "$FRAMEWORK_CORE_JAR"
       ;;
   esac
 }
 
+# True when pid is a java process whose -jar argument canonicalizes to expected_jar.
 process_pid_matches_jar() {
   local pid="$1" expected_jar="$2"
   [[ "$pid" =~ ^[0-9]+$ && -r "/proc/$pid/cmdline" && -e "/proc/$pid/exe" ]] || return 1
   [[ "$(basename "$(readlink -f "/proc/$pid/exe")")" == java ]] || return 1
+  local expected_real cwd
+  expected_real="$(manager_canonicalize_jar_path "$expected_jar")" || return 1
+  cwd="$(readlink -f "/proc/$pid/cwd" 2>/dev/null || true)"
   local -a argv
   mapfile -d '' -t argv < "/proc/$pid/cmdline" || true
-  local i
+  local i jar_arg actual_real
   for ((i=0; i+1<${#argv[@]}; i++)); do
-    if [[ "${argv[$i]}" == "-jar" && "${argv[$((i+1))]}" == "$expected_jar" ]]; then
-      return 0
+    if [[ "${argv[$i]}" == "-jar" ]]; then
+      jar_arg="${argv[$((i+1))]}"
+      actual_real="$(manager_canonicalize_jar_path "$jar_arg" "$cwd" 2>/dev/null || true)"
+      [[ -n "$actual_real" && "$actual_real" == "$expected_real" ]] && return 0
     fi
   done
   return 1
 }
 
 manager_adopt_existing_process() {
-  # One-time adoption for a nohup process started before a PID file was configured.
-  # Only an exact Java executable + "-jar" + configured absolute JAR match is eligible.
-  local proc pid count=0 found=""
+  # Adopt a nohup process started before a PID file existed.
+  # Match by canonical JAR path so relative -jar args (resolved via /proc/<pid>/cwd) work.
+  local expected_real
+  expected_real="$(manager_canonicalize_jar_path "$FRAMEWORK_CORE_JAR")" || {
+    echo "ERROR: configured JAR cannot be resolved: $FRAMEWORK_CORE_JAR" >&2
+    return 2
+  }
+  local proc pid count=0 found="" cwd jar_arg actual_real
   local -a argv
   for proc in /proc/[0-9]*/cmdline; do
     [[ -r "$proc" ]] || continue
@@ -82,24 +145,30 @@ manager_adopt_existing_process() {
     pid="${pid%/cmdline}"
     [[ -e "/proc/$pid/exe" ]] || continue
     [[ "$(basename "$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)")" == java ]] || continue
+    cwd="$(readlink -f "/proc/$pid/cwd" 2>/dev/null || true)"
+    [[ -n "$cwd" ]] || continue
     argv=()
     mapfile -d '' -t argv < "$proc" 2>/dev/null || true
     local i
     for ((i=0; i+1<${#argv[@]}; i++)); do
-      if [[ "${argv[$i]}" == "-jar" && "${argv[$((i+1))]}" == "$FRAMEWORK_CORE_JAR" ]]; then
-        found="$pid"
-        count=$((count + 1))
-        break
+      if [[ "${argv[$i]}" == "-jar" ]]; then
+        jar_arg="${argv[$((i+1))]}"
+        actual_real="$(manager_canonicalize_jar_path "$jar_arg" "$cwd" 2>/dev/null || true)"
+        if [[ -n "$actual_real" && "$actual_real" == "$expected_real" ]]; then
+          found="$pid"
+          count=$((count + 1))
+          break
+        fi
       fi
     done
   done
   if [[ "$count" -ne 1 ]]; then
-    [[ "$count" -eq 0 ]] && echo "ERROR: no process matches configured JAR: $FRAMEWORK_CORE_JAR" >&2
+    [[ "$count" -eq 0 ]] && echo "ERROR: no process matches configured JAR: $FRAMEWORK_CORE_JAR (resolved: $expected_real)" >&2
     [[ "$count" -gt 1 ]] && echo "ERROR: multiple processes match configured JAR; refusing ambiguous adoption." >&2
     return 1
   fi
   mkdir -p "$(dirname "$FRAMEWORK_CORE_PID_FILE")"
-  printf '%s\\n' "$found" > "${FRAMEWORK_CORE_PID_FILE}.tmp"
+  printf '%s\n' "$found" > "${FRAMEWORK_CORE_PID_FILE}.tmp"
   mv -f "${FRAMEWORK_CORE_PID_FILE}.tmp" "$FRAMEWORK_CORE_PID_FILE"
 }
 
@@ -187,6 +256,7 @@ manager_start() {
       fi
       (
         cd "$FRAMEWORK_CORE_WORKDIR"
+        # Always start with the configured absolute JAR path so later adopts are stable.
         nohup java -jar "$FRAMEWORK_CORE_JAR" >> "$FRAMEWORK_CORE_LOG_FILE" 2>&1 </dev/null &
         echo "$!" > "${FRAMEWORK_CORE_PID_FILE}.tmp"
         mv -f "${FRAMEWORK_CORE_PID_FILE}.tmp" "$FRAMEWORK_CORE_PID_FILE"

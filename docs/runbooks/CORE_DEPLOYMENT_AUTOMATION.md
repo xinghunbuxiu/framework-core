@@ -1,29 +1,51 @@
 # Framework Core deployment automation
 
-These scripts automate deployment of the Core JAR on a Linux server managed by systemd. They intentionally do not configure Nginx, Cloudflare, DNS, firewall rules, database credentials, or the systemd unit itself.
+These scripts automate deployment of the Core JAR on a Linux server. They support two runtime managers:
+
+- `systemd` — unit managed by systemd (`ExecStart` points at the Core JAR)
+- `process` — `nohup java -jar` with a PID file, log file, and optional env file
+
+They intentionally do not configure Nginx, Cloudflare, DNS, firewall rules, database credentials, or the systemd unit itself.
 
 ## One-time server setup
 
 1. Clone the repository into a dedicated deployment checkout on the Core server.
-2. Ensure the dedicated checkout is root-owned (the scripts run Git and Maven as root) and that `main` is clean.
-3. Install the required Java 17, Maven, Git, curl, and systemd tools.
-4. Confirm the existing Core service is a systemd unit whose `ExecStart` directly references the deployed executable JAR.
-5. Copy `scripts/deploy/core-deploy.conf.example` to `/etc/framework/core-deploy.conf` and set the actual service unit name, local application URL, and backup directory. Do not guess the service name. Protect the file with root ownership and mode 0600.
-6. Ensure the service account can read the deployed JAR and the operator can write the deployment and backup directories.
+2. Ensure the dedicated checkout is root-owned (the scripts run Git and Maven as root). Tracked files on `main` must not have local modifications; untracked build outputs such as `target/` are allowed.
+3. Install the required Java 17, Maven, Git, and curl. systemd is required only for `FRAMEWORK_CORE_MANAGER=systemd`.
+4. Copy `scripts/deploy/core-deploy.conf.example` to `/etc/framework/core-deploy.conf`, choose `systemd` or `process`, and set only the real paths/unit name for that host. Do not guess. Protect the file with root ownership and mode 0600.
+5. Ensure the operator can write the deployment and backup directories.
 
-The deploy script discovers the JAR path from the configured systemd unit's actual `ExecStart`. If it cannot prove the target path, it stops without changing files.
+### systemd mode
+
+Confirm the existing Core service is a systemd unit whose `ExecStart` references the deployed JAR (absolute path preferred). The deploy script resolves the JAR from `ExecStart` (and `WorkingDirectory` when the JAR token is relative). If it cannot prove a single target path, it stops without changing files.
+
+### process mode (nohup)
+
+Set absolute `FRAMEWORK_CORE_JAR`, `FRAMEWORK_CORE_WORKDIR`, `FRAMEWORK_CORE_PID_FILE`, and `FRAMEWORK_CORE_LOG_FILE`. Optionally set `FRAMEWORK_CORE_ENV_FILE` to a root-owned `0600` shell environment file with the existing `SPRING_*` / `JWT_*` / `FRAMEWORK_*` exports. Never commit that file.
+
+The first process-mode run may adopt an already-running Java process when exactly one process’s `-jar` argument canonicalizes to the configured JAR. Relative `-jar` arguments are resolved against that process’s `/proc/<pid>/cwd`, so a historical start such as `java -jar framework-core/target/….jar` from the workdir still matches an absolute configured path. Zero or multiple matches refuse to signal any process; the scripts never fall back to `pkill java`.
+
+After adoption or a managed start, the process manager always launches with the configured absolute JAR path so later deploys stay stable.
 
 ## Normal deployment
 
-From the clean repository checkout:
+From the repository checkout:
 
 ~~~bash
 sudo bash scripts/deploy/deploy-core.sh
 ~~~
 
-The script requires the checkout to be on `main` with no local changes. It fast-forward updates from `origin/main`, builds with Maven, backs up the currently deployed JAR, atomically replaces it, restarts the configured service, and checks the application endpoint. Build or readiness failure prevents success reporting; restart/readiness failure restores the previous JAR and attempts to restart it.
+The script:
 
-The default readiness probe sends GET to `/auth/human/login` and accepts HTTP 400, 401, 405, or 422 as evidence that the application route is responding. Set an endpoint and accepted status codes appropriate to the deployed Core version in the protected config file.
+1. Requires `main` with no tracked local modifications and an already active runtime.
+2. Asks you to confirm a PostgreSQL backup (`DB_BACKUP_DONE`).
+3. Backs up the currently deployed JAR **before** `mvn clean` (required when the deploy JAR path is the Maven target path).
+4. Fast-forward updates from `origin/main` and builds with Maven.
+5. Installs the new JAR (or uses the build target in place when paths coincide).
+6. Stops/starts through the configured manager and checks the application endpoint.
+7. Restores the previous JAR and restarts if stop/start/readiness fails.
+
+The default readiness probe sends GET to `/auth/human/login` and accepts HTTP 400, 401, 405, or 422. Override URL and accepted codes in the protected config file when needed.
 
 ## Health check
 

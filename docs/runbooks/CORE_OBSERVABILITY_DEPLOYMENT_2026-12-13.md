@@ -21,7 +21,7 @@ The latest CI run for the release commit completed successfully.
 ## Preconditions
 
 1. Use the existing Framework Core test-server checkout and its existing runtime (systemd or the current nohup Java process). Do not create a second Core instance.
-2. Confirm the checkout is on `main` and has no local modifications.
+2. Confirm the checkout is on `main` and has no modifications to tracked files. Untracked build outputs such as `target/` are allowed.
 3. Confirm PostgreSQL is reachable and the existing Core database is the intended test database.
 4. Take a PostgreSQL backup and verify that the backup file is non-empty and stored outside the repository.
 5. Keep the existing `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, and `FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET` unchanged. Do not paste secrets into chat or commit them.
@@ -42,7 +42,7 @@ systemctl status framework-core.service --no-pager
 systemctl show framework-core.service --property=ExecStart --value
 ```
 
-Expected branch: `main`. The working tree must be clean. Confirm the systemd service name and JAR path from the existing service configuration; do not replace them with guessed paths. If the service is not named `framework-core.service`, use its actual existing unit name in the deployment config below.
+Expected branch: `main`. Tracked files must be unmodified. For systemd hosts, confirm the unit name and JAR path from the existing service configuration; do not guess. If the unit is not named `framework-core.service`, use the real name in the deployment config. For nohup hosts, confirm the absolute JAR path, workdir, and current process command line instead of `systemctl`.
 
 ## 2. Back up PostgreSQL
 
@@ -63,13 +63,12 @@ If PostgreSQL is not managed by the local `postgres` OS account, use the server'
 ### Recommended: use the repository deployment script
 
 The repository includes a guarded deployment script. It:
-- Requires a clean `main` checkout and an already active systemd service.
-- Fetches and fast-forward pulls `origin/main`.
-- Builds Core with Maven.
-- Requires an explicit PostgreSQL-backup confirmation.
-- Saves the currently deployed JAR before replacing it.
-- Restarts the service and checks the HTTP endpoint.
-- Restores the previous JAR if restart/readiness fails.
+- Supports `systemd` or `process` (`nohup java -jar`) via `/etc/framework/core-deploy.conf`.
+- Requires `main` with no tracked local modifications and an already active runtime.
+- Requires an explicit PostgreSQL-backup confirmation, then backs up the current JAR **before** `mvn clean`.
+- Fetches and fast-forward pulls `origin/main`, then builds Core with Maven.
+- Replaces or reuses the deploy JAR path, restarts through the configured manager, and checks the HTTP endpoint.
+- Restores the previous JAR if stop/start/readiness fails.
 
 Create its local configuration from the example, then edit the service name and paths only if the existing installation differs:
 
@@ -101,7 +100,7 @@ FRAMEWORK_CORE_ENV_FILE="/etc/framework/core.env"
 
 Create `/etc/framework/core.env` locally from the existing Core process environment. Preserve the currently required `SPRING_*`, `JWT_*`, and `FRAMEWORK_*` settings and their actual values; do not paste them into Git or chat. This is a trusted shell environment file, so use valid shell assignments/exports. Restrict it to root: `sudo chown root:root /etc/framework/core.env && sudo chmod 0600 /etc/framework/core.env`. The script refuses an env file that is not root-owned or grants group/other access.
 
-The first process-mode run can adopt the already-running nohup process only when exactly one Java process has the exact configured JAR argument. It writes the PID file after that exact match. If there are zero or multiple matches, or a PID file points to a different process, it refuses to signal any process; it never falls back to `pkill java`. Confirm the configured JAR path matches the existing process command line before deploying.
+The first process-mode run can adopt the already-running nohup process when exactly one Java process’s `-jar` argument canonicalizes to the configured absolute JAR. Relative arguments such as `framework-core/target/….jar` are resolved against that process’s `/proc/<pid>/cwd`, so they match the absolute `FRAMEWORK_CORE_JAR` when the workdir is correct. If there are zero or multiple matches, or a PID file points to a different process, it refuses to signal any process; it never falls back to `pkill java`.
 
 The process manager starts with `nohup java -jar`, redirects output to the configured log file, and stores the PID at the configured PID file. Keep the env file and runtime paths outside the Git checkout.
 
