@@ -62,7 +62,7 @@ class CoreNodeRegistrarTest {
     void eachHandlerPerformsPlatformAdministratorCheckBeforeParsingOrExecutingInput() {
         when(availability.isActive(PlatformBootstrap.PLATFORM_NODE_ID)).thenReturn(true);
         CoreNodeRegistrar registrar = new CoreNodeRegistrar(gate, availability, nodes, nodeTypes,
-            attributes, apps, administrators, new ObjectMapper());
+            attributes, apps, runtimeEvents, administrators, new ObjectMapper());
         registrar.register();
 
         @SuppressWarnings("unchecked")
