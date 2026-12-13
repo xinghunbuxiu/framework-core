@@ -106,8 +106,14 @@ public class OAuthAuthorizationService {
             """, requestId, humanNodeId, sessionId);
         if (pending == null || !"PENDING".equals(pending.get("status", String.class)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "OAuth authorization request is no longer pending");
-        if (!pending.get("expires_at", OffsetDateTime.class).isAfter(OffsetDateTime.now()))
+        if (!pending.get("expires_at", OffsetDateTime.class).isAfter(OffsetDateTime.now())) {
+            dsl.execute("""
+                UPDATE fw_auth_oauth_pending_authorization
+                SET status='EXPIRED',decided_at=CURRENT_TIMESTAMP
+                WHERE id=? AND status='PENDING'
+                """, requestId);
             throw new ResponseStatusException(HttpStatus.GONE, "OAuth authorization request has expired");
+        }
         if (csrfToken == null || csrfToken.isBlank()
             || !MessageDigest.isEqual(
                 pending.get("csrf_token_hash", String.class).getBytes(StandardCharsets.US_ASCII),
