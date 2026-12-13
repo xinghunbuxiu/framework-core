@@ -37,6 +37,7 @@ class OAuthTokenServicePostgresTest {
     private static final String VERIFIER = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012";
     private static final UUID HUMAN_ID = UUID.fromString("00000000-0000-4000-8000-000000000001");
     private static final UUID SESSION_ID = UUID.fromString("00000000-0000-4000-8000-000000000002");
+    private static final UUID CREDENTIAL_ID = UUID.fromString("00000000-0000-4000-8000-000000000005");
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
@@ -66,9 +67,27 @@ class OAuthTokenServicePostgresTest {
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_client CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_human_session CASCADE");
             statement.execute("""
+                CREATE TABLE fw_node (
+                    id UUID PRIMARY KEY,
+                    status VARCHAR(16) NOT NULL,
+                    revision BIGINT NOT NULL
+                )
+                """);
+            statement.execute("""
+                CREATE TABLE fw_auth_human_credential (
+                    id UUID PRIMARY KEY,
+                    human_identity_node_id UUID NOT NULL,
+                    status VARCHAR(24) NOT NULL,
+                    revision BIGINT NOT NULL
+                )
+                """);
+            statement.execute("""
                 CREATE TABLE fw_auth_human_session (
                     id UUID PRIMARY KEY,
                     human_identity_node_id UUID NOT NULL,
+                    human_credential_id UUID NOT NULL,
+                    identity_revision BIGINT NOT NULL,
+                    credential_revision BIGINT NOT NULL,
                     status VARCHAR(16) NOT NULL,
                     expires_at TIMESTAMPTZ NOT NULL
                 )
@@ -93,9 +112,19 @@ class OAuthTokenServicePostgresTest {
                    '00000000-0000-4000-8000-000000000001')
                 """);
             statement.execute("""
-                INSERT INTO fw_auth_human_session(id,human_identity_node_id,status,expires_at)
-                VALUES ('%s','%s','ACTIVE',CURRENT_TIMESTAMP + INTERVAL '30 days')
-                """.formatted(SESSION_ID, HUMAN_ID));
+                INSERT INTO fw_node(id,status,revision)
+                VALUES ('%s','ACTIVE',1)
+                """.formatted(HUMAN_ID));
+            statement.execute("""
+                INSERT INTO fw_auth_human_credential(id,human_identity_node_id,status,revision)
+                VALUES ('%s','%s','ACTIVE',1)
+                """.formatted(CREDENTIAL_ID, HUMAN_ID));
+            statement.execute("""
+                INSERT INTO fw_auth_human_session
+                  (id,human_identity_node_id,human_credential_id,identity_revision,
+                   credential_revision,status,expires_at)
+                VALUES ('%s','%s','%s',1,1,'ACTIVE',CURRENT_TIMESTAMP + INTERVAL '30 days')
+                """.formatted(SESSION_ID, HUMAN_ID, CREDENTIAL_ID));
         }
 
         ObjectMapper mapper = new ObjectMapper();
