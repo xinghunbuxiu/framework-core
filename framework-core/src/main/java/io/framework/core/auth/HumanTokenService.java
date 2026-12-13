@@ -108,6 +108,14 @@ public class HumanTokenService {
         }
     }
 
+    public TokenIssue issueDelegatedAccess(UUID sessionId, UUID expectedHumanNodeId) {
+        HumanCredentialDtos.HumanPrincipal principal = sessions.validate(sessionId);
+        if (!principal.humanIdentityNodeId().equals(expectedHumanNodeId)) {
+            throw unauthorized();
+        }
+        return issueAccess(principal, sessionId, null);
+    }
+
     public void revokeRefreshSession(String refreshToken) {
         refreshTokens.revokePresentedToken(refreshToken);
     }
