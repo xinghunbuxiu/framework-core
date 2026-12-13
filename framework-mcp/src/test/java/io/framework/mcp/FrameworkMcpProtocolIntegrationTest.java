@@ -112,6 +112,7 @@ class FrameworkMcpProtocolIntegrationTest {
         assertThat(result.content()).isNotEmpty();
         verify(gate).invoke(eq(action), any(JsonNode.class), eq("Bearer service-token"),
             isNull(), anyString());
+        verify(gate, never()).delegateHuman(anyString(), anyString(), anyString());
     }
 
     @Test
@@ -134,6 +135,7 @@ class FrameworkMcpProtocolIntegrationTest {
 
         assertThat(result.isError()).isTrue();
         verify(gate, never()).invoke(any(), any(), any(), any(), any());
+        verify(gate, never()).delegateHuman(anyString(), anyString(), anyString());
         verify(gate, atLeastOnce()).catalog("Bearer service-token");
     }
 
