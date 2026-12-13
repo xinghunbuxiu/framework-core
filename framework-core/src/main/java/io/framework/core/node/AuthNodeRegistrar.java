@@ -255,7 +255,7 @@ public class AuthNodeRegistrar {
                 """),
             entry(OAUTH_CLIENT_LIST, NodeManifest.Requirement.NOT_REQUIRED,
                 NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.REQUIRED,
-                """{"type":"object","additionalProperties":false}"""),
+                "{\"type\":\"object\",\"additionalProperties\":false}"),
             entry(OAUTH_CLIENT_ROTATE, NodeManifest.Requirement.NOT_REQUIRED,
                 NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.REQUIRED,
                 """
