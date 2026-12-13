@@ -108,6 +108,10 @@ public class HumanTokenService {
         }
     }
 
+    public void revokeRefreshSession(String refreshToken) {
+        refreshTokens.revokePresentedToken(refreshToken);
+    }
+
     public void revokeSession(String sessionId) {
         try {
             UUID id = UUID.fromString(sessionId);
