@@ -105,6 +105,27 @@ public class CoreNodeRegistrar {
                    "page":{"type":"integer","minimum":0},
                    "size":{"type":"integer","minimum":1,"maximum":200}}}
                 """, nodePageSchema()),
+            entry(APP_REGISTER, """
+                {"type":"object","additionalProperties":false,
+                 "required":["appName","instanceName","identityName"],
+                 "properties":{"appName":{"type":"string","minLength":1,"maxLength":200},
+                   "instanceName":{"type":"string","minLength":1,"maxLength":200},
+                   "identityName":{"type":"string","minLength":1,"maxLength":200},
+                   "description":{"type":["string","null"],"maxLength":1000}}}
+                """, """
+                {"type":"object","additionalProperties":false,
+                 "required":["appNodeId","instanceNodeId","identityNodeId","appName","instanceName","identityName","relationIds"],
+                 "properties":{"appNodeId":{"type":"string","format":"uuid"},
+                   "instanceNodeId":{"type":"string","format":"uuid"},
+                   "identityNodeId":{"type":"string","format":"uuid"},
+                   "appName":{"type":"string"},"instanceName":{"type":"string"},"identityName":{"type":"string"},
+                   "relationIds":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"string","format":"uuid"}}}}
+                """),
+            entry(APP_LIST, """
+                {"type":"object","additionalProperties":false,
+                 "required":["page","size"],
+                 "properties":{"page":{"type":"integer","minimum":0},"size":{"type":"integer","minimum":1,"maximum":200}}}
+                """, nodePageSchema()),
 
             entry(TYPE_CREATE, """
                 {"type":"object","additionalProperties":false,
@@ -194,6 +215,11 @@ public class CoreNodeRegistrar {
             Map.entry(NODE_LIST, admin((input, context) -> mapper.valueToTree(nodes.list(
                 optionalUuid(input, "parentId"), optionalUuid(input, "typeId"),
                 optionalText(input, "status"), requiredInt(input, "page"), requiredInt(input, "size"))))),
+            Map.entry(APP_REGISTER, admin((input, context) -> mapper.valueToTree(apps.register(
+                requiredText(input, "appName"), requiredText(input, "instanceName"),
+                requiredText(input, "identityName"), optionalText(input, "description"))))),
+            Map.entry(APP_LIST, admin((input, context) -> mapper.valueToTree(
+                apps.list(requiredInt(input, "page"), requiredInt(input, "size"))))),
 
             Map.entry(TYPE_CREATE, admin((input, context) -> mapper.valueToTree(nodeTypes.create(
                 new NodeTypeDtos.CreateRequest(requiredText(input, "namespace"), requiredText(input, "code"),
