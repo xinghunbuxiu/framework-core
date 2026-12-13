@@ -72,10 +72,13 @@ class CoreNodeRegistrarTest {
         verify(gate).register(any(NodeManifest.class), handlers.capture());
 
         AuthenticatedContext context = new AuthenticatedContext(null, null, UUID.randomUUID(), Map.of());
+        doThrow(new SecurityException("administrator check sentinel"))
+            .when(administrators).requireHumanAdministrator(context);
         for (NodeHandler handler : handlers.getValue().values()) {
             org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                 handler.handle(new ObjectMapper().createObjectNode(), context))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("administrator check sentinel");
         }
         verify(administrators, times(CoreNodeRegistrar.administrativeActionIds().size()))
             .requireHumanAdministrator(context);
