@@ -18,7 +18,7 @@ The deploy script discovers the JAR path from the configured systemd unit's actu
 From the clean repository checkout:
 
 ~~~bash
-sudo ./scripts/deploy/deploy-core.sh
+sudo bash scripts/deploy/deploy-core.sh
 ~~~
 
 The script requires the checkout to be on `main` with no local changes. It fast-forward updates from `origin/main`, builds with Maven, backs up the currently deployed JAR, atomically replaces it, restarts the configured service, and checks the application endpoint. Build or readiness failure prevents success reporting; restart/readiness failure restores the previous JAR and attempts to restart it.
@@ -28,13 +28,13 @@ The default readiness probe sends GET to `/auth/human/login` and accepts HTTP 40
 ## Health check
 
 ~~~bash
-sudo ./scripts/deploy/health-check.sh
+sudo bash scripts/deploy/health-check.sh
 ~~~
 
 ## Rollback
 
 ~~~bash
-sudo ./scripts/deploy/rollback-core.sh
+sudo bash scripts/deploy/rollback-core.sh
 ~~~
 
 The script selects the newest backup by default and requires typing `ROLLBACK`. An explicit backup path can be passed as the first argument.
