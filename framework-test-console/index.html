@@ -4,151 +4,122 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#f5f7fb">
-  <title>Framework · 集成测试台</title>
+  <meta name="theme-color" content="#f6f7f9">
+  <title>Framework · 工作台</title>
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
 </head>
 <body>
-  <header class="page-header">
-    <a class="brand" href="#" aria-label="Framework Test Console">
-      <span class="brand-mark">F</span>
-      <span><strong>FRAMEWORK</strong><small>INTEGRATION CONSOLE</small></span>
-    </a>
-    <div class="header-meta">
-      <span class="environment-label">TEST ENVIRONMENT</span>
-      <span class="status" id="pageStatus">未连接</span>
-    </div>
-  </header>
-
   <section class="login-shell" id="loginGate" aria-labelledby="loginTitle">
+    <div class="login-brand"><span class="brand-mark">F</span><span><strong>FRAMEWORK</strong><small>PLATFORM WORKSPACE</small></span></div>
     <div class="login-panel panel">
-      <p class="eyebrow">FRAMEWORK CORE · SECURE CONSOLE</p>
-      <h1 id="loginTitle">登录测试控制台</h1>
-      <p class="login-intro">使用 Framework Auth Node 的 HUMAN 账号登录。登录后才能访问测试工具。</p>
-      <label>Framework Core 地址
-        <input id="loginCoreBase" type="url" value="https://test.tryfreetoolbox.com" autocomplete="url" required>
-      </label>
-      <label>账号标识
-        <input id="loginIdentifier" type="text" autocomplete="username" placeholder="管理员邮箱或登录标识" required>
-      </label>
-      <label>密码
-        <input id="loginPassword" type="password" autocomplete="current-password" placeholder="HUMAN 密码" required>
-      </label>
-      <label class="environment-confirmation">
-        <input id="loginTestConfirmed" type="checkbox">
-        我确认这是专用测试/验收环境。
-      </label>
-      <button class="button primary login-submit" id="loginSubmit" type="button">登录</button>
+      <p class="eyebrow">SECURE WORKSPACE</p>
+      <h1 id="loginTitle">登录 Framework</h1>
+      <p class="login-intro">使用平台 HUMAN 管理员账号登录测试工作台。</p>
+      <label>Framework Core 地址<input id="loginCoreBase" type="url" value="https://test.tryfreetoolbox.com" autocomplete="url" required></label>
+      <label>账号标识<input id="loginIdentifier" type="text" autocomplete="username" placeholder="管理员邮箱或登录标识" required></label>
+      <label>密码<input id="loginPassword" type="password" autocomplete="current-password" placeholder="HUMAN 密码" required></label>
+      <label class="environment-confirmation"><input id="loginTestConfirmed" type="checkbox">我确认这是专用测试/验收环境。</label>
+      <button class="button primary login-submit" id="loginSubmit" type="button">登录工作台</button>
       <p class="hint" id="loginMessage" role="status">密码仅用于本次登录，不会保存在浏览器中。</p>
     </div>
+    <p class="login-foot">Framework Platform · 独立开发测试环境</p>
   </section>
 
-  <main hidden>
-    <section class="welcome-row">
-      <div><p class="eyebrow">DEVELOPER WORKSPACE</p><h1>集成测试台</h1><p class="welcome-copy">按步骤验证身份、Gate REST 与 MCP 接口。</p></div>
-      <button class="button secondary" id="clearTokens" type="button">退出并清空凭据</button>
-    </section>
-
-    <nav class="section-nav" aria-label="测试模块导航">
-      <a href="#connection"><span>01</span>连接</a>
-      <a href="#credentials"><span>02</span>身份与凭证</a>
-      <a href="#rest"><span>03</span>Gate REST</a>
-      <a href="#mcp"><span>04</span>MCP</a>
-      <a href="#logs"><span>05</span>请求记录</a>
-    </nav>
-
-    <section class="panel" id="connection">
-      <div class="section-heading">
-        <div><span class="step-label">01 / CONNECTION</span><h2>连接配置</h2><p>设置 Core 与 MCP 服务地址，以及本次测试使用的访问凭据。</p></div>
-        <button class="button secondary" id="loadCatalog" type="button">读取 Gate Catalog</button>
+  <div class="workspace" hidden>
+    <aside class="sidebar">
+      <a class="brand" href="#overview" aria-label="Framework 工作台">
+        <span class="brand-mark">F</span><span><strong>FRAMEWORK</strong><small>PLATFORM WORKSPACE</small></span>
+      </a>
+      <div class="workspace-label">工作空间</div>
+      <nav class="side-nav" aria-label="工作台导航">
+        <a class="active" href="#overview"><span class="nav-icon">⌂</span>总览</a>
+        <a href="#apps"><span class="nav-icon">▦</span>应用管理</a>
+        <a href="#credentials"><span class="nav-icon">⌘</span>身份与凭证</a>
+        <a href="#rest"><span class="nav-icon">◇</span>Gate 接口</a>
+        <a href="#mcp"><span class="nav-icon">⌁</span>MCP 服务</a>
+        <a href="#logs"><span class="nav-icon">≡</span>请求审计</a>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="environment-card"><span class="env-dot"></span><div><strong>TEST 环境</strong><small id="sidebarStatus">等待连接</small></div></div>
+        <button class="sidebar-logout" id="clearTokens" type="button">↪ 退出工作台</button>
       </div>
-      <div class="form-grid">
-        <label>Framework Core Base URL
-          <input id="coreBase" type="url" value="https://test.tryfreetoolbox.com" placeholder="https://framework.example.com" autocomplete="url">
-        </label>
-        <label>MCP Endpoint
-          <input id="mcpEndpoint" type="url" value="https://test.tryfreetoolbox.com/mcp" placeholder="https://framework.example.com/mcp">
-        </label>
-        <label>SERVICE Bearer Token
-          <input id="serviceToken" type="password" placeholder="粘贴 SERVICE access token" autocomplete="off">
-        </label>
-        <label class="visually-hidden">HUMAN Bearer Token
-          <input id="humanToken" type="password" autocomplete="off">
-        </label>
-      </div>
-      <label class="environment-confirmation">
-        <input id="testEnvironmentConfirmed" type="checkbox">
-        我确认目标地址属于专用测试/验收环境，不是生产环境。
-      </label>
-      <p class="hint">生产环境必须使用 HTTPS。凭据只保留在当前页面内存中；不要在公共设备上粘贴长期凭据。</p>
-      <div class="actions"><button class="button secondary" id="discoverMcp" type="button">检查 MCP 服务</button></div>
-    </section>
+    </aside>
 
-    <section class="panel" id="credentials">
-      <div class="section-heading">
-        <div><span class="step-label">02 / IDENTITY</span><h2>身份与凭证</h2><p>管理 SERVICE 身份凭证，并签发用于接口调用的 SERVICE Token。</p></div>
-        <span class="tag">AUTH NODE</span>
-      </div>
-      <div class="credential-grid">
-        <article class="subpanel">
-          <h3>创建 SERVICE 凭证</h3>
-          <p class="subpanel-copy">需要平台管理员 HUMAN 身份。Secret 仅在创建响应中返回一次。</p>
-          <label>APP Instance Node ID
-            <input id="serviceInstanceNodeId" type="text" autocomplete="off" placeholder="APP_INSTANCE Node UUID">
-          </label>
-          <label>SERVICE Identity Node ID
-            <input id="serviceIdentityNodeId" type="text" autocomplete="off" placeholder="SERVICE_IDENTITY Node UUID">
-          </label>
-          <button class="button secondary" id="serviceCredentialCreate" type="button">创建凭证</button>
-        </article>
-        <article class="subpanel">
-          <h3>签发 SERVICE Token</h3>
-          <p class="subpanel-copy">使用已创建的 Client ID 与 Secret 进行认证。</p>
-          <label>Client ID
-            <input id="serviceClientId" type="text" autocomplete="off" placeholder="Client ID">
-          </label>
-          <label>Client Secret
-            <input id="serviceClientSecret" type="password" autocomplete="new-password" placeholder="Client Secret">
-          </label>
-          <button class="button primary" id="serviceIssue" type="button">认证并签发 Token</button>
-        </article>
-      </div>
-      <div hidden>
-        <input id="humanIdentifier" type="text"><input id="humanPassword" type="password">
-        <input id="humanRefreshToken" type="password">
-        <button id="humanLogin" type="button"></button><button id="humanRefresh" type="button"></button><button id="humanLogout" type="button"></button>
-      </div>
-      <details class="result-details"><summary>查看身份操作结果</summary><pre class="output" id="authOutput">等待登录或签发。</pre></details>
-    </section>
+    <main class="main-area">
+      <header class="topbar">
+        <div class="breadcrumbs">Framework <span>/</span> 工作台</div>
+        <div class="topbar-right"><span class="environment-pill">TEST ENVIRONMENT</span><span class="status" id="pageStatus">未连接</span><span class="avatar">A</span></div>
+      </header>
 
-    <div class="work-grid">
-      <section class="panel" id="rest">
-        <div class="section-heading"><div><span class="step-label">03 / GATE</span><h2>Gate REST</h2><p>读取 Action、检查输入结构并执行调用。</p></div><span class="tag">REST</span></div>
-        <label>Gate Action<select id="restAction"><option value="">先读取 Gate Catalog</option></select></label>
-        <p class="requirements" id="restRequirements">尚未选择 Action。</p>
-        <details class="schema-details"><summary>查看 Action Schema</summary><pre class="schema" id="restSchema">尚未加载 Action Schema。</pre></details>
-        <label>Input JSON<textarea id="restInput" rows="9" spellcheck="false">{}</textarea></label>
-        <button class="button primary" id="invokeRest" type="button">执行 Gate Action</button>
-        <pre class="output" id="restOutput">等待调用。</pre>
-      </section>
+      <div class="page-content">
+        <section class="welcome-row" id="overview">
+          <div><p class="eyebrow">PLATFORM OVERVIEW</p><h1>工作台</h1><p class="welcome-copy">管理 Framework 应用、身份，并验证 Gate 与 MCP 服务。</p></div>
+          <div class="welcome-meta">测试环境 <span class="env-dot"></span></div>
+        </section>
 
-      <section class="panel" id="mcp">
-        <div class="section-heading"><div><span class="step-label">04 / PROTOCOL</span><h2>MCP</h2><p>验证服务发现、工具列表与工具调用。</p></div><span class="tag">STREAMABLE HTTP</span></div>
-        <div class="actions"><button class="button secondary" id="listTools" type="button">读取 tools/list</button></div>
-        <label>MCP Tool<select id="mcpTool"><option value="">先读取 tools/list</option></select></label>
-        <details class="schema-details"><summary>查看 Tool Schema</summary><pre class="schema" id="mcpSchema">尚未加载工具定义。</pre></details>
-        <label>Arguments JSON<textarea id="mcpInput" rows="9" spellcheck="false">{}</textarea></label>
-        <button class="button primary" id="callTool" type="button">执行 tools/call</button>
-        <pre class="output" id="mcpOutput">等待调用。</pre>
-      </section>
-    </div>
+        <section class="overview-grid" aria-label="工作台概览">
+          <a class="overview-card" href="#apps"><span class="overview-icon">▦</span><span class="overview-title">应用管理</span><strong>App Registry</strong><small>应用、实例与服务身份</small></a>
+          <a class="overview-card" href="#credentials"><span class="overview-icon">⌘</span><span class="overview-title">身份凭证</span><strong>Identity</strong><small>SERVICE 凭证与 Token</small></a>
+          <a class="overview-card" href="#rest"><span class="overview-icon">◇</span><span class="overview-title">接口管理</span><strong>Gate REST</strong><small>Action Catalog 与调用</small></a>
+          <a class="overview-card" href="#mcp"><span class="overview-icon">⌁</span><span class="overview-title">协议服务</span><strong>MCP</strong><small>发现工具与执行调用</small></a>
+        </section>
 
-    <section class="panel" id="logs">
-      <div class="section-heading"><div><span class="step-label">05 / TRACE</span><h2>请求记录</h2><p>记录请求方法、目标、HTTP 状态和 correlation ID，不记录 Authorization 值。</p></div><button class="button secondary" id="clearLog" type="button">清空记录</button></div>
-      <pre class="log" id="requestLog">尚无请求。</pre>
-    </section>
-  </main>
-  <footer>Framework Test Console <span>·</span> 独立开发测试工具，不属于生产 Runtime</footer>
+        <section class="panel" id="connection">
+          <div class="section-heading"><div><span class="step-label">WORKSPACE SETTINGS</span><h2>服务连接</h2><p>配置当前工作台连接的 Core 与 MCP 服务。</p></div><button class="button secondary" id="loadCatalog" type="button">读取 Gate Catalog</button></div>
+          <div class="form-grid">
+            <label>Framework Core<input id="coreBase" type="url" value="https://test.tryfreetoolbox.com" autocomplete="url"></label>
+            <label>MCP Endpoint<input id="mcpEndpoint" type="url" value="https://test.tryfreetoolbox.com/mcp"></label>
+            <label>SERVICE Bearer Token<input id="serviceToken" type="password" placeholder="SERVICE access token" autocomplete="off"></label>
+            <label class="visually-hidden">HUMAN Bearer Token<input id="humanToken" type="password" autocomplete="off"></label>
+          </div>
+          <label class="environment-confirmation"><input id="testEnvironmentConfirmed" type="checkbox">我确认目标地址属于专用测试/验收环境，不是生产环境。</label>
+          <div class="settings-footer"><p class="hint">凭据仅保留在当前页面内存中，不写入浏览器存储。</p><button class="button secondary" id="discoverMcp" type="button">检查 MCP 服务</button></div>
+        </section>
+
+        <section class="panel" id="apps">
+          <div class="section-heading"><div><span class="step-label">APP REGISTRY</span><h2>应用管理</h2><p>统一管理 APP、APP Instance 与绑定的 SERVICE Identity。</p></div><span class="tag">REGISTRY</span></div>
+          <div class="notice-panel"><span class="notice-mark">i</span><div><strong>应用注册流程尚未接入工作台</strong><p>Core 已提供受保护的 Node 创建、查询与生命周期管理能力，但当前 Gate 尚未提供原子化的 App 注册/身份绑定入口。不能仅创建三个 Node 就视为注册完成；必须同时建立并校验 APP、实例、身份之间的系统关系。</p><p>因此此处暂不提供会产生不完整数据的手工创建按钮。完成后，应用注册将一次性创建完整关系链，并自动生成凭证所需的 Node ID。</p></div></div>
+          <div class="relation-chain"><div><small>APP</small><strong>应用主体</strong><code>SYS/APP</code></div><span>→</span><div><small>APP INSTANCE</small><strong>运行实例</strong><code>SYS/APP_INSTANCE</code></div><span>→</span><div><small>SERVICE IDENTITY</small><strong>服务身份</strong><code>SYS/SERVICE_IDENTITY</code></div></div>
+        </section>
+
+        <section class="panel" id="credentials">
+          <div class="section-heading"><div><span class="step-label">IDENTITY & ACCESS</span><h2>身份与凭证</h2><p>为已注册的应用实例创建 SERVICE 凭证，并签发短期访问 Token。</p></div><span class="tag">AUTH NODE</span></div>
+          <div class="notice-inline">需要已完成 App 注册及三条系统关系绑定。当前流程暂时保留 Node ID 输入，待应用注册模块接通后将自动填充。</div>
+          <div class="credential-grid">
+            <article class="subpanel"><h3>创建 SERVICE 凭证</h3><p class="subpanel-copy">需要平台管理员 HUMAN 身份。Secret 仅在创建响应中返回一次。</p>
+              <label>APP Instance Node ID<input id="serviceInstanceNodeId" type="text" autocomplete="off" placeholder="APP_INSTANCE Node UUID"></label>
+              <label>SERVICE Identity Node ID<input id="serviceIdentityNodeId" type="text" autocomplete="off" placeholder="SERVICE_IDENTITY Node UUID"></label>
+              <button class="button secondary" id="serviceCredentialCreate" type="button">创建凭证</button>
+            </article>
+            <article class="subpanel"><h3>签发 SERVICE Token</h3><p class="subpanel-copy">使用已创建的 Client ID 与 Secret 进行认证。</p>
+              <label>Client ID<input id="serviceClientId" type="text" autocomplete="off" placeholder="Client ID"></label>
+              <label>Client Secret<input id="serviceClientSecret" type="password" autocomplete="new-password" placeholder="Client Secret"></label>
+              <button class="button primary" id="serviceIssue" type="button">认证并签发 Token</button>
+            </article>
+          </div>
+          <div hidden><input id="humanIdentifier" type="text"><input id="humanPassword" type="password"><input id="humanRefreshToken" type="password"><button id="humanLogin" type="button"></button><button id="humanRefresh" type="button"></button><button id="humanLogout" type="button"></button></div>
+          <details class="result-details"><summary>查看身份操作结果</summary><pre class="output" id="authOutput">等待登录或签发。</pre></details>
+        </section>
+
+        <div class="work-grid">
+          <section class="panel" id="rest"><div class="section-heading"><div><span class="step-label">GATE / REST</span><h2>Gate 接口</h2><p>读取 Action、检查输入结构并执行调用。</p></div><span class="tag">REST</span></div>
+            <label>Gate Action<select id="restAction"><option value="">先读取 Gate Catalog</option></select></label><p class="requirements" id="restRequirements">尚未选择 Action。</p>
+            <details class="schema-details"><summary>查看 Action Schema</summary><pre class="schema" id="restSchema">尚未加载 Action Schema。</pre></details>
+            <label>Input JSON<textarea id="restInput" rows="9" spellcheck="false">{}</textarea></label><button class="button primary" id="invokeRest" type="button">执行 Gate Action</button><pre class="output" id="restOutput">等待调用。</pre>
+          </section>
+          <section class="panel" id="mcp"><div class="section-heading"><div><span class="step-label">MODEL CONTEXT PROTOCOL</span><h2>MCP 服务</h2><p>验证服务发现、工具列表与工具调用。</p></div><span class="tag">STREAMABLE HTTP</span></div>
+            <div class="actions"><button class="button secondary" id="listTools" type="button">读取 tools/list</button></div>
+            <label>MCP Tool<select id="mcpTool"><option value="">先读取 tools/list</option></select></label>
+            <details class="schema-details"><summary>查看 Tool Schema</summary><pre class="schema" id="mcpSchema">尚未加载工具定义。</pre></details>
+            <label>Arguments JSON<textarea id="mcpInput" rows="9" spellcheck="false">{}</textarea></label><button class="button primary" id="callTool" type="button">执行 tools/call</button><pre class="output" id="mcpOutput">等待调用。</pre>
+          </section>
+        </div>
+
+        <section class="panel" id="logs"><div class="section-heading"><div><span class="step-label">TRACE & AUDIT</span><h2>请求记录</h2><p>记录请求方法、目标、HTTP 状态和 correlation ID，不记录 Authorization 值。</p></div><button class="button secondary" id="clearLog" type="button">清空记录</button></div><pre class="log" id="requestLog">尚无请求。</pre></section>
+        <footer>Framework Platform Workspace <span>·</span> 独立开发测试工具，不属于生产 Runtime</footer>
+      </div>
+    </main>
+  </div>
 </body>
 </html>
