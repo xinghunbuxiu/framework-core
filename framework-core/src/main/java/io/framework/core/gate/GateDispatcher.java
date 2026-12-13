@@ -2,12 +2,13 @@ package io.framework.core.gate;
 
 import io.framework.api.node.NodeManifest;
 import io.framework.api.security.AuthenticatedContext;
-
+import io.framework.core.node.NodeAvailability;
+import io.framework.core.observability.RuntimeEventRecorder;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SpecVersion;
 import com.networknt.schema.ValidationMessage;
-import io.framework.core.node.NodeAvailability;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -21,16 +22,48 @@ public class GateDispatcher {
     private final GateRegistry registry;
     private final InvocationSecurity security;
     private final NodeAvailability nodeAvailability;
+    private final RuntimeEventRecorder runtimeEvents;
     private final JsonSchemaFactory schemas =
         JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012);
 
-    public GateDispatcher(GateRegistry registry, InvocationSecurity security, NodeAvailability nodeAvailability) {
+    @Autowired
+    public GateDispatcher(GateRegistry registry, InvocationSecurity security,
+                          NodeAvailability nodeAvailability, RuntimeEventRecorder runtimeEvents) {
         this.registry = registry;
         this.security = security;
         this.nodeAvailability = nodeAvailability;
+        this.runtimeEvents = runtimeEvents;
+    }
+
+    /**
+     * Kept for isolated dispatcher tests that do not boot the Spring context.
+     */
+    GateDispatcher(GateRegistry registry, InvocationSecurity security, NodeAvailability nodeAvailability) {
+        this(registry, security, nodeAvailability, null);
     }
 
     public JsonNode dispatch(InvocationRequest request) {
+        long startedAt = System.nanoTime();
+        AuthenticatedContext[] authenticated = new AuthenticatedContext[1];
+        try {
+            JsonNode result = dispatchInternal(request, authenticated);
+            if (runtimeEvents != null && request != null) {
+                runtimeEvents.recordGateInvocation(request.correlationId(), request.action(),
+                    authenticated[0], RuntimeEventRecorder.Outcome.SUCCEEDED, null,
+                    elapsedMillis(startedAt));
+            }
+            return result;
+        } catch (RuntimeException exception) {
+            if (runtimeEvents != null && request != null) {
+                runtimeEvents.recordGateInvocation(request.correlationId(), request.action(),
+                    authenticated[0], RuntimeEventRecorder.Outcome.FAILED,
+                    exception.getClass().getSimpleName(), elapsedMillis(startedAt));
+            }
+            throw exception;
+        }
+    }
+
+    private JsonNode dispatchInternal(InvocationRequest request, AuthenticatedContext[] authenticated) {
         if (request == null || request.action() == null || request.action().isBlank())
             throw new IllegalArgumentException("action is required");
 
@@ -47,10 +80,15 @@ public class GateDispatcher {
 
             validate(declaration.inputSchema(), request.input(), "input");
             AuthenticatedContext context = security.authenticateAndAuthorize(declaration, request);
+            authenticated[0] = context;
             JsonNode output = registered.handler().handle(request.input(), context);
             validate(declaration.outputSchema(), output, "output");
             return output;
         }
+    }
+
+    private long elapsedMillis(long startedAt) {
+        return Math.max(0, (System.nanoTime() - startedAt) / 1_000_000);
     }
 
     private void validate(com.fasterxml.jackson.databind.JsonNode schema, JsonNode value, String label) {
