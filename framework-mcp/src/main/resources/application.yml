@@ -4,6 +4,10 @@ spring:
 framework:
   mcp:
     framework-base-url: ${FRAMEWORK_CORE_BASE_URL}
+    resource-uri: ${FRAMEWORK_MCP_RESOURCE_URI}
+    service:
+      client-id: ${FRAMEWORK_MCP_SERVICE_CLIENT_ID}
+      client-secret: ${FRAMEWORK_MCP_SERVICE_CLIENT_SECRET}
     security:
       allowed-origins: ${FRAMEWORK_MCP_ALLOWED_ORIGINS}
       allowed-hosts: ${FRAMEWORK_MCP_ALLOWED_HOSTS}
