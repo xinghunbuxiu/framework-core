@@ -212,7 +212,7 @@ public class OAuthTokenService {
             refreshId = replacement.id();
             familyId = replacement.familyId();
         }
-        dsl.execute("""
+        int refreshInserted = dsl.execute("""
             INSERT INTO fw_auth_oauth_refresh_token
               (id,token_hash,family_id,grant_id,client_id,human_node_id,human_session_id,expires_at)
             SELECT ?,?,?,?,?,?,?,g.expires_at
@@ -220,6 +220,8 @@ public class OAuthTokenService {
             WHERE g.id=? AND g.status='ACTIVE'
             """, refreshId, hash(refreshToken), familyId, grant.grantId(), grant.clientId(),
             grant.humanNodeId(), grant.humanSessionId(), grant.grantId());
+        if (refreshInserted != 1)
+            throw new IllegalStateException("OAuth refresh token could not be persisted for the active grant");
 
         return new TokenResponse(accessToken, "Bearer", expiresIn, refreshToken,
             String.join(" ", scopes), grant.resourceUri());
