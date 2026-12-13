@@ -44,12 +44,28 @@ echo "Backed up current JAR to $backup_jar"
 git fetch origin main
 git pull --ff-only origin main
 TARGET_JAR="$ROOT/framework-core/target/framework-core-0.1.0-SNAPSHOT.jar"
-echo "Building Framework Core from $(git rev-parse HEAD)"
-mvn -pl framework-core -am clean package
-[[ -s "$TARGET_JAR" ]] || { echo "ERROR: expected build artifact missing: $TARGET_JAR" >&2; exit 1; }
-
 target_real="$(manager_canonicalize_jar_path "$TARGET_JAR")"
 current_real="$(manager_canonicalize_jar_path "$current_jar")"
+echo "Building Framework Core from $(git rev-parse HEAD)"
+if ! mvn -pl framework-core -am clean package; then
+  echo "ERROR: Maven build failed." >&2
+  if [[ "$target_real" == "$current_real" ]]; then
+    echo "Restoring the running JAR removed by the clean build." >&2
+    install -m 0640 "$backup_jar" "${current_jar}.restore"
+    mv -f "${current_jar}.restore" "$current_jar"
+  fi
+  exit 1
+fi
+if [[ ! -s "$TARGET_JAR" ]]; then
+  echo "ERROR: expected build artifact missing: $TARGET_JAR" >&2
+  if [[ "$target_real" == "$current_real" ]]; then
+    echo "Restoring the running JAR because the build target is empty or missing." >&2
+    install -m 0640 "$backup_jar" "${current_jar}.restore"
+    mv -f "${current_jar}.restore" "$current_jar"
+  fi
+  exit 1
+fi
+
 if [[ "$target_real" != "$current_real" ]]; then
   new_jar="${current_jar}.new"
   install -m 0640 "$TARGET_JAR" "$new_jar"
