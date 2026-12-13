@@ -20,7 +20,7 @@ The latest CI run for the release commit completed successfully.
 
 ## Preconditions
 
-1. Use the existing Framework Core test-server checkout and its existing systemd service. Do not create a second Core instance.
+1. Use the existing Framework Core test-server checkout and its existing runtime (systemd or the current nohup Java process). Do not create a second Core instance.
 2. Confirm the checkout is on `main` and has no local modifications.
 3. Confirm PostgreSQL is reachable and the existing Core database is the intended test database.
 4. Take a PostgreSQL backup and verify that the backup file is non-empty and stored outside the repository.
@@ -85,6 +85,26 @@ The default example expects:
 - JAR path: discovered from the service's existing `ExecStart`
 - JAR backup directory: `/var/backups/framework-core`
 
+
+#### Process mode (nohup java -jar)
+
+Set the following in `/etc/framework/core-deploy.conf`, using the real checkout and JAR paths on that host:
+
+```bash
+FRAMEWORK_CORE_MANAGER="process"
+FRAMEWORK_CORE_JAR="/root/framework-core/framework-core/target/framework-core-0.1.0-SNAPSHOT.jar"
+FRAMEWORK_CORE_WORKDIR="/root/framework-core"
+FRAMEWORK_CORE_PID_FILE="/run/framework-core.pid"
+FRAMEWORK_CORE_LOG_FILE="/var/log/framework-core/core.log"
+FRAMEWORK_CORE_ENV_FILE="/etc/framework/core.env"
+```
+
+Create `/etc/framework/core.env` locally from the existing Core process environment. Preserve the currently required `SPRING_*`, `JWT_*`, and `FRAMEWORK_*` settings and their actual values; do not paste them into Git or chat. This is a trusted shell environment file, so use valid shell assignments/exports. Restrict it to root: `sudo chown root:root /etc/framework/core.env && sudo chmod 0600 /etc/framework/core.env`. The script refuses an env file that is not root-owned or grants group/other access.
+
+The first process-mode run can adopt the already-running nohup process only when exactly one Java process has the exact configured JAR argument. It writes the PID file after that exact match. If there are zero or multiple matches, or a PID file points to a different process, it refuses to signal any process; it never falls back to `pkill java`. Confirm the configured JAR path matches the existing process command line before deploying.
+
+The process manager starts with `nohup java -jar`, redirects output to the configured log file, and stores the PID at the configured PID file. Keep the env file and runtime paths outside the Git checkout.
+
 Run from the repository checkout:
 
 ```bash
@@ -116,13 +136,22 @@ Do not guess the destination JAR path or systemd unit name.
 
 ## 4. Verify Core startup and migration
 
-Check service state and recent logs:
+For systemd mode, inspect the unit and journal:
 
 ```bash
 CORE_UNIT='framework-core.service' # use the actual existing unit name
 sudo systemctl is-active "$CORE_UNIT"
 sudo journalctl -u "$CORE_UNIT" -n 200 --no-pager
 ```
+
+For process mode, inspect the PID and configured application log:
+
+```bash
+sudo cat /run/framework-core.pid
+sudo tail -n 200 /var/log/framework-core/core.log
+```
+
+Use the actual PID/log paths from `core-deploy.conf`.
 
 Confirm all of the following in the startup logs:
 - Spring Boot completed startup and Core is ready.
