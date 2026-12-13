@@ -44,12 +44,18 @@ public class OAuthTokenService {
             SELECT t.client_id,t.human_node_id,t.human_session_id,t.resource_uri,
                    t.scopes,t.expires_at AS token_expires_at,t.revoked_at,
                    g.status AS grant_status,g.expires_at AS grant_expires_at,
-                   c.status AS client_status,s.status AS session_status,s.expires_at AS session_expires_at
+                   c.status AS client_status,s.status AS session_status,s.expires_at AS session_expires_at,
+                   hc.status AS credential_status,hc.revision AS current_credential_revision,
+                   n.status AS identity_status,n.revision AS current_identity_revision,
+                   s.credential_revision,s.identity_revision
             FROM fw_auth_oauth_access_token t
             JOIN fw_auth_oauth_grant g ON g.id=t.grant_id
             JOIN fw_auth_oauth_client c ON c.client_id=t.client_id
             JOIN fw_auth_human_session s ON s.id=t.human_session_id
               AND s.human_identity_node_id=t.human_node_id
+            JOIN fw_auth_human_credential hc ON hc.id=s.human_credential_id
+              AND hc.human_identity_node_id=s.human_identity_node_id
+            JOIN fw_node n ON n.id=s.human_identity_node_id
             WHERE t.token_hash=?
             """, hash(accessToken));
         if (row == null) return TokenIntrospection.inactive();
@@ -62,6 +68,12 @@ public class OAuthTokenService {
             && "ACTIVE".equals(row.get("client_status", String.class))
             && "ACTIVE".equals(row.get("session_status", String.class))
             && row.get("session_expires_at", java.time.OffsetDateTime.class).isAfter(now)
+            && "ACTIVE".equals(row.get("credential_status", String.class))
+            && "ACTIVE".equals(row.get("identity_status", String.class))
+            && row.get("credential_revision", Long.class).longValue()
+                == row.get("current_credential_revision", Long.class).longValue()
+            && row.get("identity_revision", Long.class).longValue()
+                == row.get("current_identity_revision", Long.class).longValue()
             && expectedResource.equals(row.get("resource_uri", String.class));
         if (!active) return TokenIntrospection.inactive();
 
