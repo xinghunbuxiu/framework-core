@@ -66,7 +66,7 @@ public class McpServerConfiguration {
     FilterRegistrationBean<CorsFilter> mcpCorsFilter(McpProperties properties) {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(properties.security().allowedOrigins());
-        cors.setAllowedMethods(List.of("POST", "OPTIONS"));
+        cors.setAllowedMethods(List.of("GET", "POST", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Accept", "Authorization", "Content-Type", "MCP-Protocol-Version",
             "Mcp-Method", "Mcp-Name", "X-Correlation-ID"));
         cors.setExposedHeaders(List.of("X-Correlation-ID", "WWW-Authenticate"));
