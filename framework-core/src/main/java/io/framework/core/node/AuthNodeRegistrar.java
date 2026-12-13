@@ -9,6 +9,8 @@ import io.framework.core.auth.AuthRoleService;
 import io.framework.core.auth.AuthorizationDecisionAuditRepository;
 import io.framework.core.auth.AuthorizationDecisionAuditService;
 import io.framework.core.auth.PlatformAdministratorGuard;
+import io.framework.core.auth.OAuthClientService;
+import io.framework.core.auth.OAuthClientDtos;
 import io.framework.core.auth.ServiceCredentialService;
 import io.framework.core.gate.GateRegistry;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -42,6 +44,10 @@ public class AuthNodeRegistrar {
     private static final String SERVICE_CREDENTIAL_RESUME = "auth.service-credential.resume";
     private static final String SERVICE_CREDENTIAL_REVOKE = "auth.service-credential.revoke";
     private static final String SERVICE_CREDENTIAL_GET = "auth.service-credential.get";
+    private static final String OAUTH_CLIENT_CREATE = "auth.oauth-client.create";
+    private static final String OAUTH_CLIENT_LIST = "auth.oauth-client.list";
+    private static final String OAUTH_CLIENT_ROTATE = "auth.oauth-client.rotate-secret";
+    private static final String OAUTH_CLIENT_REVOKE = "auth.oauth-client.revoke";
 
     private final GateRegistry gate;
     private final NodeAvailability availability;
@@ -51,6 +57,7 @@ public class AuthNodeRegistrar {
     private final AuthRoleService roles;
     private final AuthorizationDecisionAuditService audit;
     private final ServiceCredentialService serviceCredentials;
+    private final OAuthClientService oauthClients;
     private final PlatformAdministratorGuard administrators;
     private final ObjectMapper mapper;
 
@@ -58,7 +65,7 @@ public class AuthNodeRegistrar {
                              NodeRelationService relations, AppAuthorizationService authorization,
                              AppLifecycleService appLifecycle, AuthRoleService roles,
                              AuthorizationDecisionAuditService audit,
-                             ServiceCredentialService serviceCredentials,
+                             ServiceCredentialService serviceCredentials, OAuthClientService oauthClients,
                              PlatformAdministratorGuard administrators, ObjectMapper mapper) {
         this.gate = gate;
         this.availability = availability;
@@ -68,6 +75,7 @@ public class AuthNodeRegistrar {
         this.roles = roles;
         this.audit = audit;
         this.serviceCredentials = serviceCredentials;
+        this.oauthClients = oauthClients;
         this.administrators = administrators;
         this.mapper = mapper;
     }
@@ -232,6 +240,37 @@ public class AuthNodeRegistrar {
                 {"type":"object","additionalProperties":false,
                  "required":["credentialId"],
                  "properties":{"credentialId":{"type":"string","format":"uuid"}}}
+                """),
+            entry(OAUTH_CLIENT_CREATE, NodeManifest.Requirement.NOT_REQUIRED,
+                NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["clientName","clientType","redirectUris","allowedScopes","allowedResources"],
+                 "properties":{
+                   "clientName":{"type":"string","minLength":1,"maxLength":200},
+                   "clientType":{"type":"string","enum":["PUBLIC","CONFIDENTIAL"]},
+                   "redirectUris":{"type":"array","minItems":1,"maxItems":50,"items":{"type":"string","minLength":1}},
+                   "allowedScopes":{"type":"array","minItems":1,"maxItems":50,"items":{"type":"string","minLength":1}},
+                   "allowedResources":{"type":"array","minItems":1,"maxItems":50,"items":{"type":"string","minLength":1}}}}
+                """),
+            entry(OAUTH_CLIENT_LIST, NodeManifest.Requirement.NOT_REQUIRED,
+                NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.REQUIRED,
+                """{"type":"object","additionalProperties":false}"""),
+            entry(OAUTH_CLIENT_ROTATE, NodeManifest.Requirement.NOT_REQUIRED,
+                NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["clientRecordId","expectedRevision"],
+                 "properties":{"clientRecordId":{"type":"string","format":"uuid"},
+                               "expectedRevision":{"type":"integer","minimum":1}}}
+                """),
+            entry(OAUTH_CLIENT_REVOKE, NodeManifest.Requirement.NOT_REQUIRED,
+                NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["clientRecordId","expectedRevision"],
+                 "properties":{"clientRecordId":{"type":"string","format":"uuid"},
+                               "expectedRevision":{"type":"integer","minimum":1}}}
                 """)
         );
         Map<String, NodeHandler> handlers = Map.ofEntries(
@@ -300,6 +339,27 @@ public class AuthNodeRegistrar {
             Map.entry(SERVICE_CREDENTIAL_GET, (NodeHandler) (input, context) -> {
                 administrators.requireHumanAdministrator(context);
                 return mapper.valueToTree(serviceCredentials.get(requiredUuid(input, "credentialId")));
+            }),
+            Map.entry(OAUTH_CLIENT_CREATE, (NodeHandler) (input, context) -> {
+                UUID actor = administrators.requireHumanAdministrator(context);
+                return mapper.valueToTree(oauthClients.create(new OAuthClientDtos.CreateRequest(
+                    requiredText(input, "clientName"), requiredText(input, "clientType"),
+                    textList(input, "redirectUris"), textList(input, "allowedScopes"),
+                    textList(input, "allowedResources")), actor));
+            }),
+            Map.entry(OAUTH_CLIENT_LIST, (NodeHandler) (input, context) -> {
+                administrators.requireHumanAdministrator(context);
+                return mapper.valueToTree(oauthClients.list());
+            }),
+            Map.entry(OAUTH_CLIENT_ROTATE, (NodeHandler) (input, context) -> {
+                administrators.requireHumanAdministrator(context);
+                return mapper.valueToTree(oauthClients.rotateSecret(
+                    requiredUuid(input, "clientRecordId"), requiredLong(input, "expectedRevision")));
+            }),
+            Map.entry(OAUTH_CLIENT_REVOKE, (NodeHandler) (input, context) -> {
+                administrators.requireHumanAdministrator(context);
+                return mapper.valueToTree(oauthClients.revoke(
+                    requiredUuid(input, "clientRecordId"), requiredLong(input, "expectedRevision")));
             })
         );
         gate.register(new NodeManifest("1", PlatformBootstrap.AUTH_NODE_ID, "SYS/AUTH", entries), handlers);
@@ -317,7 +377,8 @@ public class AuthNodeRegistrar {
             ROLE_CREATE, ROLE_ASSIGN, ROLE_GRANT,
             ROLE_MEMBERSHIP_REVOKE, ROLE_ACTION_REVOKE, ROLE_MEMBERSHIP_GET, ROLE_ACTION_GET,
             SERVICE_CREDENTIAL_CREATE, SERVICE_CREDENTIAL_ROTATE, SERVICE_CREDENTIAL_SUSPEND,
-            SERVICE_CREDENTIAL_RESUME, SERVICE_CREDENTIAL_REVOKE, SERVICE_CREDENTIAL_GET);
+            SERVICE_CREDENTIAL_RESUME, SERVICE_CREDENTIAL_REVOKE, SERVICE_CREDENTIAL_GET,
+            OAUTH_CLIENT_CREATE, OAUTH_CLIENT_LIST, OAUTH_CLIENT_ROTATE, OAUTH_CLIENT_REVOKE);
     }
 
     private NodeManifest.Entry entry(String action, NodeManifest.Requirement client,
@@ -360,6 +421,19 @@ public class AuthNodeRegistrar {
     private java.time.OffsetDateTime optionalTimestamp(JsonNode input, String field) {
         String value = optionalText(input, field);
         return value == null ? null : java.time.OffsetDateTime.parse(value);
+    }
+
+    private List<String> textList(JsonNode input, String field) {
+        JsonNode values = input.get(field);
+        if (values == null || !values.isArray())
+            throw new IllegalArgumentException(field + " must be an array");
+        List<String> result = new java.util.ArrayList<>();
+        for (JsonNode value : values) {
+            if (!value.isTextual() || value.asText().isBlank())
+                throw new IllegalArgumentException(field + " must contain non-empty strings");
+            result.add(value.asText());
+        }
+        return List.copyOf(result);
     }
 
     private String auditReadInputSchema() {
