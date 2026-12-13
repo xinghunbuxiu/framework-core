@@ -82,6 +82,15 @@ public class HumanRefreshTokenService {
     }
 
     @Transactional
+    public void revokePresentedToken(String presentedToken) {
+        if (presentedToken == null || presentedToken.isBlank()) return;
+        UUID sessionId = dsl.fetchOne("""
+            SELECT session_id FROM fw_auth_human_refresh_token WHERE token_hash=?
+            """, hash(presentedToken), UUID.class);
+        if (sessionId != null) revokeFamily(sessionId);
+    }
+
+    @Transactional
     public void revokeFamily(UUID sessionId) {
         dsl.execute("""
             UPDATE fw_auth_human_session
