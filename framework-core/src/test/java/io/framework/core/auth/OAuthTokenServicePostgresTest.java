@@ -66,6 +66,8 @@ class OAuthTokenServicePostgresTest {
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_grant CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_client CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_human_session CASCADE");
+            statement.execute("DROP TABLE IF EXISTS fw_auth_human_credential CASCADE");
+            statement.execute("DROP TABLE IF EXISTS fw_node CASCADE");
             statement.execute("""
                 CREATE TABLE fw_node (
                     id UUID PRIMARY KEY,
