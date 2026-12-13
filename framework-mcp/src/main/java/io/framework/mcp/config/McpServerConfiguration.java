@@ -113,7 +113,10 @@ public class McpServerConfiguration {
         if (correlation != null) metadata.put("correlationId", correlation);
         if (serviceAuthorization instanceof String value) metadata.put("serviceAuthorization", value);
         if (oauthAccessToken instanceof String value) metadata.put("oauthAccessToken", value);
-        if (oauthContext != null) metadata.put("oauthContext", oauthContext);
+        if (oauthContext instanceof io.framework.mcp.gate.OAuthTokenIntrospection token) {
+            metadata.put("oauthContext", token);
+            metadata.put("resourceUri", token.resource());
+        }
         return McpTransportContext.create(metadata);
     }
 }
