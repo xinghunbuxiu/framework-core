@@ -1,0 +1,7 @@
+# Copy to /etc/framework/core-deploy.conf and edit for the actual test server.
+# This file contains infrastructure metadata only; never put credentials here.
+FRAMEWORK_CORE_SERVICE="framework-core.service"
+FRAMEWORK_CORE_HEALTH_URL="http://127.0.0.1:8080/auth/human/login"
+FRAMEWORK_CORE_HEALTH_EXPECTED_CODES="400 401 405 422"
+FRAMEWORK_CORE_HEALTH_TIMEOUT_SECONDS="60"
+FRAMEWORK_CORE_BACKUP_DIR="/var/backups/framework-core"
