@@ -55,6 +55,7 @@ class NodeCrudPostgresTest {
     }
 
     @Autowired NodeService service;
+    @Autowired AppRegistryService appRegistryService;
     @Autowired io.framework.core.auth.HumanIdentityService humanIdentityService;
     @Autowired FrameworkActionAuthorization frameworkActionAuthorization;
     @Autowired NodeAttrService nodeAttrService;
@@ -132,6 +133,37 @@ class NodeCrudPostgresTest {
         public Instant instant() {
             return current.get();
         }
+    }
+
+    @Test
+    void appRegistrationAtomicallyCreatesThreeActiveNodesAndTheirSystemRelations() {
+        var registration = appRegistryService.register(
+            "Integration Test App", "Integration Test Instance", "Integration Test Service", "test app");
+
+        var app = service.get(registration.appNodeId());
+        var instance = service.get(registration.instanceNodeId());
+        var identity = service.get(registration.identityNodeId());
+
+        assertThat(app.typeId()).isEqualTo(PlatformBootstrap.APP_TYPE_ID);
+        assertThat(instance.typeId()).isEqualTo(PlatformBootstrap.APP_INSTANCE_TYPE_ID);
+        assertThat(identity.typeId()).isEqualTo(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID);
+        assertThat(app.status()).isEqualTo("ACTIVE");
+        assertThat(instance.status()).isEqualTo("ACTIVE");
+        assertThat(identity.status()).isEqualTo("ACTIVE");
+        assertThat(instance.ownerNodeId()).isEqualTo(app.id());
+        assertThat(instance.parentNodeId()).isEqualTo(app.id());
+        assertThat(identity.ownerNodeId()).isEqualTo(app.id());
+        assertThat(identity.parentNodeId()).isEqualTo(app.id());
+
+        assertThat(nodeRelationService.list(app.id(), identity.id(),
+            "SYS.APP_SERVICE_IDENTITY", "ACTIVE", 0, 10).total()).isEqualTo(1);
+        assertThat(nodeRelationService.list(instance.id(), app.id(),
+            "SYS.INSTANCE_OF_APP", "ACTIVE", 0, 10).total()).isEqualTo(1);
+        assertThat(nodeRelationService.list(instance.id(), identity.id(),
+            "SYS.INSTANCE_USES_IDENTITY", "ACTIVE", 0, 10).total()).isEqualTo(1);
+        assertThat(registration.relationIds()).hasSize(3);
+        assertThat(appRegistryService.list(0, 20).items()).extracting(NodeDtos.NodeView::id)
+            .contains(app.id());
     }
 
     @Test
