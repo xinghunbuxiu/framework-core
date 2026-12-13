@@ -1,6 +1,7 @@
 package io.framework.core.auth;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.security.AuthenticatedContext;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
@@ -20,6 +21,10 @@ import java.sql.DriverManager;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.UUID;
+import java.util.List;
+import java.util.Map;
+import java.net.URI;
+import java.net.URLDecoder;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -32,9 +37,6 @@ class OAuthTokenServicePostgresTest {
     private static final String VERIFIER = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ012";
     private static final UUID HUMAN_ID = UUID.fromString("00000000-0000-4000-8000-000000000001");
     private static final UUID SESSION_ID = UUID.fromString("00000000-0000-4000-8000-000000000002");
-    private static final UUID GRANT_ID = UUID.fromString("00000000-0000-4000-8000-000000000003");
-    private static final UUID CODE_ID = UUID.fromString("00000000-0000-4000-8000-000000000004");
-    private static final String RAW_CODE = "authorization-code-for-test";
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
@@ -45,6 +47,8 @@ class OAuthTokenServicePostgresTest {
     private Connection connection;
     private DSLContext dsl;
     private OAuthTokenService tokens;
+    private OAuthAuthorizationService authorizations;
+    private AuthenticatedContext human;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -92,24 +96,14 @@ class OAuthTokenServicePostgresTest {
                 INSERT INTO fw_auth_human_session(id,human_identity_node_id,status,expires_at)
                 VALUES ('%s','%s','ACTIVE',CURRENT_TIMESTAMP + INTERVAL '30 days')
                 """.formatted(SESSION_ID, HUMAN_ID));
-            statement.execute("""
-                INSERT INTO fw_auth_oauth_grant
-                  (id,client_id,human_node_id,human_session_id,resource_uri,scopes,status,expires_at)
-                VALUES ('%s','client-a','%s','%s','%s','["mcp:tools"]'::jsonb,
-                        'ACTIVE',CURRENT_TIMESTAMP + INTERVAL '30 days')
-                """.formatted(GRANT_ID, HUMAN_ID, SESSION_ID, RESOURCE));
-            statement.execute("""
-                INSERT INTO fw_auth_oauth_authorization_code
-                  (id,code_hash,grant_id,client_id,redirect_uri,code_challenge,
-                   code_challenge_method,resource_uri,scopes,expires_at)
-                VALUES ('%s','%s','%s','client-a','%s','%s','S256','%s',
-                        '["mcp:tools"]'::jsonb,CURRENT_TIMESTAMP + INTERVAL '60 seconds')
-                """.formatted(CODE_ID, hash(RAW_CODE), GRANT_ID, REDIRECT, challenge(VERIFIER), RESOURCE));
         }
 
         ObjectMapper mapper = new ObjectMapper();
         OAuthClientService clients = new OAuthClientService(dsl, mapper);
         tokens = new OAuthTokenService(dsl, clients, mapper);
+        authorizations = new OAuthAuthorizationService(dsl, clients, mapper);
+        human = new AuthenticatedContext(null, null, HUMAN_ID,
+            Map.of("sessionId", SESSION_ID.toString()));
     }
 
     @AfterEach
@@ -119,8 +113,9 @@ class OAuthTokenServicePostgresTest {
 
     @Test
     void exchangesCodeAndRotatesRefreshTokenWithoutPersistingBearerValues() throws Exception {
+        String rawCode = issueAuthorizationCode();
         var first = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
-            "authorization_code", CLIENT_ID, RAW_CODE, REDIRECT, VERIFIER, null, RESOURCE), null);
+            "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null);
 
         assertThat(first.accessToken()).isNotBlank();
         assertThat(first.refreshToken()).isNotBlank();
@@ -144,22 +139,39 @@ class OAuthTokenServicePostgresTest {
             "refresh_token", CLIENT_ID, null, null, null, first.refreshToken(), RESOURCE), null))
             .isInstanceOf(ResponseStatusException.class);
         assertThat(dsl.fetchOne("""
-            SELECT status FROM fw_auth_oauth_grant WHERE id=?
-            """, GRANT_ID).get("status", String.class)).isEqualTo("REVOKED");
+            SELECT g.status FROM fw_auth_oauth_grant g
+            JOIN fw_auth_oauth_authorization_code c ON c.grant_id=g.id
+            WHERE c.code_hash=?
+            """, hash(rawCode)).get("status", String.class)).isEqualTo("REVOKED");
         assertThat(tokens.introspect(second.accessToken(), RESOURCE).active()).isFalse();
     }
 
     @Test
     void rejectsWrongResourceAndWrongPkceWithoutConsumingCode() throws Exception {
+        String rawCode = issueAuthorizationCode();
         assertThatThrownBy(() -> tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
-            "authorization_code", CLIENT_ID, RAW_CODE, REDIRECT, VERIFIER, null,
+            "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null,
             "https://b.example/mcp"), null)).isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
-            "authorization_code", CLIENT_ID, RAW_CODE, REDIRECT, "z".repeat(43), null, RESOURCE), null))
+            "authorization_code", CLIENT_ID, rawCode, REDIRECT, "z".repeat(43), null, RESOURCE), null))
             .isInstanceOf(ResponseStatusException.class);
         assertThat(dsl.fetchOne("""
-            SELECT consumed_at FROM fw_auth_oauth_authorization_code WHERE id=?
-            """, CODE_ID).get("consumed_at")).isNull();
+            SELECT consumed_at FROM fw_auth_oauth_authorization_code WHERE code_hash=?
+            """, hash(rawCode)).get("consumed_at")).isNull();
+    }
+
+
+    private String issueAuthorizationCode() throws Exception {
+        var pending = authorizations.begin(human, CLIENT_ID, REDIRECT, RESOURCE,
+            List.of("mcp:tools"), challenge(VERIFIER), "S256", "test-state");
+        String redirect = authorizations.decide(human, pending.requestId(), pending.csrfToken(), true);
+        String query = URI.create(redirect).getRawQuery();
+        for (String part : query.split("&")) {
+            String[] pair = part.split("=", 2);
+            if (pair.length == 2 && "code".equals(pair[0]))
+                return URLDecoder.decode(pair[1], StandardCharsets.UTF_8);
+        }
+        throw new AssertionError("OAuth approval redirect did not contain an authorization code");
     }
 
     private void executeMigration(String file) throws Exception {
