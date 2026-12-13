@@ -43,7 +43,7 @@ class AuthNodeRegistrarTest {
     void registersAuthActionsWithSeparateServiceAndHumanSecurityRequirements() {
         when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(true);
         AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
-            authorization, appLifecycle, roles, audit, serviceCredentials, administrators, new ObjectMapper());
+            authorization, appLifecycle, roles, audit, serviceCredentials, oauthClients, administrators, new ObjectMapper());
 
         registrar.register();
 
@@ -82,7 +82,7 @@ class AuthNodeRegistrarTest {
         when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(true);
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
-            authorization, appLifecycle, roles, audit, serviceCredentials, administrators, mapper);
+            authorization, appLifecycle, roles, audit, serviceCredentials, oauthClients, administrators, mapper);
         registrar.register();
 
         ArgumentCaptor<Map> handlersCaptor = ArgumentCaptor.forClass(Map.class);
@@ -113,7 +113,7 @@ class AuthNodeRegistrarTest {
     void refusesToRegisterWhenReservedAuthNodeIsNotActive() {
         when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(false);
         AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
-            authorization, appLifecycle, roles, audit, serviceCredentials, administrators, new ObjectMapper());
+            authorization, appLifecycle, roles, audit, serviceCredentials, oauthClients, administrators, new ObjectMapper());
 
         assertThatThrownBy(registrar::register)
             .isInstanceOf(IllegalStateException.class)
