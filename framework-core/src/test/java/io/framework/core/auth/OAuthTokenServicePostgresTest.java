@@ -126,6 +126,8 @@ class OAuthTokenServicePostgresTest {
         assertThat(first.refreshToken()).isNotBlank();
         assertThat(first.scope()).isEqualTo("mcp:tools");
         assertThat(first.resource()).isEqualTo(RESOURCE);
+        assertThat(tokens.introspect(first.accessToken(), RESOURCE).active()).isTrue();
+        assertThat(tokens.introspect(first.accessToken(), "https://b.example/mcp").active()).isFalse();
         assertThat(dsl.fetchExists(dsl.selectOne().from("fw_auth_oauth_access_token")
             .where(org.jooq.impl.DSL.field("token_hash").eq(hash(first.accessToken()))))).isTrue();
         assertThat(dsl.fetchExists(dsl.selectOne().from("fw_auth_oauth_access_token")
@@ -144,6 +146,7 @@ class OAuthTokenServicePostgresTest {
         assertThat(dsl.fetchOne("""
             SELECT status FROM fw_auth_oauth_grant WHERE id=?
             """, GRANT_ID).get("status", String.class)).isEqualTo("REVOKED");
+        assertThat(tokens.introspect(second.accessToken(), RESOURCE).active()).isFalse();
     }
 
     @Test
