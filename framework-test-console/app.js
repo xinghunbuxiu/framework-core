@@ -295,6 +295,7 @@ async function loginFromGate() {
       tokenType: result.tokenType, expiresIn: result.expiresIn, sessionId: result.sessionId
     });
     setStatus("已登录", true);
+    await loadApps();
   } catch (error) {
     byId("loginPassword").value = "";
     message.textContent = "登录失败：" + error.message;
