@@ -68,7 +68,7 @@ public class McpServerConfiguration {
         cors.setAllowedOrigins(properties.security().allowedOrigins());
         cors.setAllowedMethods(List.of("POST", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Accept", "Authorization", "Content-Type", "MCP-Protocol-Version",
-            "Mcp-Method", "Mcp-Name", "X-Human-Authorization", "X-Correlation-ID"));
+            "Mcp-Method", "Mcp-Name", "X-Correlation-ID"));
         cors.setExposedHeaders(List.of("X-Correlation-ID"));
         cors.setAllowCredentials(false);
         cors.setMaxAge(600L);
@@ -86,11 +86,15 @@ public class McpServerConfiguration {
 
     @Bean
     FilterRegistrationBean<McpServiceTokenFilter> mcpServiceTokenFilter(
-        io.framework.mcp.gate.GateClient gate, ServerHttpHeaderValidator headerValidator,
-        com.fasterxml.jackson.databind.ObjectMapper mapper
+        io.framework.mcp.gate.GateClient gate,
+        io.framework.mcp.security.FrameworkServiceTokenProvider serviceTokens,
+        ServerHttpHeaderValidator headerValidator,
+        com.fasterxml.jackson.databind.ObjectMapper mapper,
+        @org.springframework.beans.factory.annotation.Value("${framework.mcp.resource-uri}") String resourceUri
     ) {
         FilterRegistrationBean<McpServiceTokenFilter> registration =
-            new FilterRegistrationBean<>(new McpServiceTokenFilter(gate, headerValidator, mapper));
+            new FilterRegistrationBean<>(new McpServiceTokenFilter(
+                gate, serviceTokens, headerValidator, mapper, resourceUri));
         registration.setName("frameworkMcpServiceTokenFilter");
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
         registration.setUrlPatterns(List.of("/mcp"));
@@ -102,12 +106,14 @@ public class McpServerConfiguration {
         Map<String, Object> metadata = new HashMap<>();
         Object catalog = request.getAttribute(McpServiceTokenFilter.CATALOG_ATTRIBUTE);
         Object correlation = request.getAttribute(McpServiceTokenFilter.CORRELATION_ATTRIBUTE);
+        Object serviceAuthorization = request.getAttribute(McpServiceTokenFilter.SERVICE_AUTHORIZATION_ATTRIBUTE);
+        Object humanAuthorization = request.getAttribute(McpServiceTokenFilter.HUMAN_AUTHORIZATION_ATTRIBUTE);
+        Object oauthContext = request.getAttribute(McpServiceTokenFilter.OAUTH_CONTEXT_ATTRIBUTE);
         if (catalog != null) metadata.put("actionCatalog", catalog);
         if (correlation != null) metadata.put("correlationId", correlation);
-        String serviceAuthorization = request.getHeader("Authorization");
-        String humanAuthorization = request.getHeader("X-Human-Authorization");
-        if (serviceAuthorization != null) metadata.put("serviceAuthorization", serviceAuthorization);
-        if (humanAuthorization != null) metadata.put("humanAuthorization", humanAuthorization);
+        if (serviceAuthorization instanceof String value) metadata.put("serviceAuthorization", value);
+        if (humanAuthorization instanceof String value) metadata.put("humanAuthorization", value);
+        if (oauthContext != null) metadata.put("oauthContext", oauthContext);
         return McpTransportContext.create(metadata);
     }
 }
