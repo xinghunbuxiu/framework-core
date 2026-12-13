@@ -5,7 +5,7 @@ These scripts automate deployment of the Core JAR on a Linux server managed by s
 ## One-time server setup
 
 1. Clone the repository into a dedicated deployment checkout on the Core server.
-2. Ensure the checkout is owned by the deployment operator and that `main` is clean.
+2. Ensure the dedicated checkout is root-owned (the scripts run Git and Maven as root) and that `main` is clean.
 3. Install the required Java 17, Maven, Git, curl, and systemd tools.
 4. Confirm the existing Core service is a systemd unit whose `ExecStart` directly references the deployed executable JAR.
 5. Copy `scripts/deploy/core-deploy.conf.example` to `/etc/framework/core-deploy.conf` and set the actual service unit name, local application URL, and backup directory. Do not guess the service name. Protect the file with root ownership and mode 0600.
