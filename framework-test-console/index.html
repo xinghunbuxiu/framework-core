@@ -104,8 +104,8 @@
           <div class="notice-inline">需要已完成 App 注册及三条系统关系绑定。当前流程暂时保留 Node ID 输入，待应用注册模块接通后将自动填充。</div>
           <div class="credential-grid">
             <article class="subpanel"><h3>创建 SERVICE 凭证</h3><p class="subpanel-copy">需要平台管理员 HUMAN 身份。Secret 仅在创建响应中返回一次。</p>
-              <label>APP Instance Node ID<input id="serviceInstanceNodeId" type="text" autocomplete="off" placeholder="APP_INSTANCE Node UUID"></label>
-              <label>SERVICE Identity Node ID<input id="serviceIdentityNodeId" type="text" autocomplete="off" placeholder="SERVICE_IDENTITY Node UUID"></label>
+              <label>APP Instance Node ID<input id="serviceInstanceNodeId" type="text" autocomplete="off" placeholder="由应用注册自动生成" readonly></label>
+              <label>SERVICE Identity Node ID<input id="serviceIdentityNodeId" type="text" autocomplete="off" placeholder="由应用注册自动生成" readonly></label>
               <button class="button secondary" id="serviceCredentialCreate" type="button">创建凭证</button>
             </article>
             <article class="subpanel"><h3>签发 SERVICE Token</h3><p class="subpanel-copy">使用已创建的 Client ID 与 Secret 进行认证。</p>
