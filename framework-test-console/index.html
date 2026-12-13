@@ -31,14 +31,14 @@
       <a class="brand" href="#overview" aria-label="Framework 工作台">
         <span class="brand-mark">F</span><span><strong>FRAMEWORK</strong><small>PLATFORM WORKSPACE</small></span>
       </a>
-      <div class="workspace-label">工作空间</div>
-      <nav class="side-nav" aria-label="工作台导航">
-        <a class="active" href="#overview"><span class="nav-icon">⌂</span>总览</a>
-        <a href="#apps"><span class="nav-icon">▦</span>应用管理</a>
-        <a href="#credentials"><span class="nav-icon">⌘</span>身份与凭证</a>
-        <a href="#rest"><span class="nav-icon">◇</span>Gate 接口</a>
-        <a href="#mcp"><span class="nav-icon">⌁</span>MCP 服务</a>
-        <a href="#logs"><span class="nav-icon">≡</span>请求审计</a>
+      <div class="workspace-label">固定会话</div>
+      <nav class="side-nav" aria-label="固定工作会话">
+        <a class="active" href="#overview"><span class="chat-avatar avatar-overview">总</span><span class="chat-copy"><strong>工作台总览</strong><small>平台状态与服务连接</small></span></a>
+        <a href="#apps"><span class="chat-avatar avatar-apps">App</span><span class="chat-copy"><strong>应用注册</strong><small>App、Instance 与服务身份</small></span></a>
+        <a href="#credentials"><span class="chat-avatar avatar-auth">ID</span><span class="chat-copy"><strong>身份与凭证</strong><small>HUMAN、SERVICE 与 Token</small></span></a>
+        <a href="#rest"><span class="chat-avatar avatar-gate">G</span><span class="chat-copy"><strong>Gate REST</strong><small>Action Catalog 与调用</small></span></a>
+        <a href="#mcp"><span class="chat-avatar avatar-mcp">M</span><span class="chat-copy"><strong>MCP 服务</strong><small>工具发现与执行</small></span></a>
+        <a href="#logs"><span class="chat-avatar avatar-logs">审</span><span class="chat-copy"><strong>请求审计</strong><small>请求状态与关联追踪</small></span></a>
       </nav>
       <div class="sidebar-bottom">
         <div class="environment-card"><span class="env-dot"></span><div><strong>TEST 环境</strong><small id="sidebarStatus">等待连接</small></div></div>
@@ -101,7 +101,7 @@
 
         <section class="panel" id="credentials">
           <div class="section-heading"><div><span class="step-label">IDENTITY & ACCESS</span><h2>身份与凭证</h2><p>为已注册的应用实例创建 SERVICE 凭证，并签发短期访问 Token。</p></div><span class="tag">AUTH NODE</span></div>
-          <div class="notice-inline">需要已完成 App 注册及三条系统关系绑定。当前流程暂时保留 Node ID 输入，待应用注册模块接通后将自动填充。</div>
+          <div class="notice-inline">先在「应用注册」会话创建 App。Instance 与 SERVICE Identity Node ID 会自动带入，不需要手动填写。</div>
           <div class="credential-grid">
             <article class="subpanel"><h3>创建 SERVICE 凭证</h3><p class="subpanel-copy">需要平台管理员 HUMAN 身份。Secret 仅在创建响应中返回一次。</p>
               <label>APP Instance Node ID<input id="serviceInstanceNodeId" type="text" autocomplete="off" placeholder="由应用注册自动生成" readonly></label>
