@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.mcp.gate.ActionCatalog;
 import io.framework.mcp.gate.GateClient;
+import io.framework.mcp.gate.OAuthTokenIntrospection;
+import io.framework.mcp.security.FrameworkServiceTokenProvider;
 import io.modelcontextprotocol.modern.McpSchema.CallToolResult;
 import io.modelcontextprotocol.modern.McpSchema.Implementation;
 import io.modelcontextprotocol.modern.McpSchema.Tool;
@@ -27,6 +29,9 @@ import static org.mockito.Mockito.*;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
     "framework.mcp.framework-base-url=https://framework-core.test",
+    "framework.mcp.resource-uri=https://mcp.example.test/mcp",
+    "framework.mcp.service.client-id=mcp-service",
+    "framework.mcp.service.client-secret=test-service-secret",
     "framework.mcp.security.allowed-origins[0]=https://console.example.test",
     "framework.mcp.security.allowed-hosts[0]=localhost:*"
 })
@@ -34,6 +39,7 @@ class FrameworkMcpProtocolIntegrationTest {
     @LocalServerPort int port;
     @Autowired ObjectMapper mapper;
     @MockBean GateClient gate;
+    @MockBean FrameworkServiceTokenProvider serviceTokens;
 
     @Test
     void currentProtocolDiscoversListsAndInvokesOnlyThroughGate() throws Exception {
@@ -44,15 +50,20 @@ class FrameworkMcpProtocolIntegrationTest {
             {"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"],"additionalProperties":false}
             """);
         var action = new ActionCatalog.ActionDescriptor("demo.echo", inputSchema, outputSchema, true, true);
+        when(serviceTokens.authorization()).thenReturn("Bearer service-token");
         when(gate.catalog("Bearer service-token")).thenReturn(new ActionCatalog(1, List.of(action)));
+        when(gate.introspect("oauth-token", "https://mcp.example.test/mcp", "Bearer service-token"))
+            .thenReturn(new OAuthTokenIntrospection(true, "client-a", "human-a", "session-a",
+                "https://mcp.example.test/mcp", "mcp:tools", 1_900_000_000L));
+        when(gate.delegateHuman("oauth-token", "https://mcp.example.test/mcp", "Bearer service-token"))
+            .thenReturn("Bearer human-token");
         when(gate.invoke(eq(action), any(JsonNode.class), eq("Bearer service-token"),
             eq("Bearer human-token"), anyString())).thenReturn(mapper.readTree("{\"ok\":true}"));
 
         String correlationId = UUID.randomUUID().toString();
         HttpClientMcpTransport transport = HttpClientMcpTransport.builder("http://localhost:" + port + "/mcp")
             .requestCustomizer(McpHttpRequestCustomizer.fromSync((request, headers, context) -> {
-                headers.set("Authorization", "Bearer service-token");
-                headers.set("X-Human-Authorization", "Bearer human-token");
+                headers.set("Authorization", "Bearer oauth-token");
                 headers.set("X-Correlation-ID", correlationId);
             }))
             .build();
@@ -72,6 +83,8 @@ class FrameworkMcpProtocolIntegrationTest {
         assertThat(((Map<?, ?>) result.structuredContent()).get("ok")).isEqualTo(true);
 
         verify(gate, atLeast(3)).catalog("Bearer service-token");
+        verify(gate, atLeast(3)).introspect("oauth-token", "https://mcp.example.test/mcp", "Bearer service-token");
+        verify(gate).delegateHuman("oauth-token", "https://mcp.example.test/mcp", "Bearer service-token");
         verify(gate).invoke(eq(action), argThat(input -> "hello".equals(input.path("value").asText())),
             eq("Bearer service-token"), eq("Bearer human-token"), eq(correlationId));
     }
@@ -81,12 +94,16 @@ class FrameworkMcpProtocolIntegrationTest {
             {"type":"object","additionalProperties":false}
             """);
         var action = new ActionCatalog.ActionDescriptor("demo.denied", schema, schema, true, false);
+        when(serviceTokens.authorization()).thenReturn("Bearer service-token");
         when(gate.catalog("Bearer service-token")).thenReturn(new ActionCatalog(1, List.of(action)));
+        when(gate.introspect("oauth-token", "https://mcp.example.test/mcp", "Bearer service-token"))
+            .thenReturn(new OAuthTokenIntrospection(true, "client-a", "human-a", "session-a",
+                "https://mcp.example.test/mcp", "mcp:tools", 1_900_000_000L));
         when(gate.invoke(eq(action), any(JsonNode.class), eq("Bearer service-token"),
             isNull(), anyString())).thenThrow(new org.springframework.web.client.HttpClientErrorException(
                 org.springframework.http.HttpStatus.FORBIDDEN));
 
-        McpSyncClient client = client("Bearer service-token", null);
+        McpSyncClient client = client();
         assertThat(client.listTools().list().tools()).extracting(Tool::name).containsExactly("demo.denied");
 
         CallToolResult result = client.tool("demo.denied").arguments(Map.of()).call();
@@ -104,8 +121,12 @@ class FrameworkMcpProtocolIntegrationTest {
              "required":["requiredValue"],"additionalProperties":false}
             """);
         var action = new ActionCatalog.ActionDescriptor("demo.validated", schema, schema, true, false);
+        when(serviceTokens.authorization()).thenReturn("Bearer service-token");
         when(gate.catalog("Bearer service-token")).thenReturn(new ActionCatalog(1, List.of(action)));
-        McpSyncClient client = client("Bearer service-token", null);
+        when(gate.introspect("oauth-token", "https://mcp.example.test/mcp", "Bearer service-token"))
+            .thenReturn(new OAuthTokenIntrospection(true, "client-a", "human-a", "session-a",
+                "https://mcp.example.test/mcp", "mcp:tools", 1_900_000_000L));
+        McpSyncClient client = client();
         assertThat(client.listTools().list().tools()).extracting(Tool::name)
             .containsExactly("demo.validated");
 
@@ -116,12 +137,10 @@ class FrameworkMcpProtocolIntegrationTest {
         verify(gate, atLeastOnce()).catalog("Bearer service-token");
     }
 
-    private McpSyncClient client(String serviceAuthorization, String humanAuthorization) {
+    private McpSyncClient client() {
         HttpClientMcpTransport transport = HttpClientMcpTransport.builder("http://localhost:" + port + "/mcp")
-            .requestCustomizer(McpHttpRequestCustomizer.fromSync((request, headers, context) -> {
-                headers.set("Authorization", serviceAuthorization);
-                if (humanAuthorization != null) headers.set("X-Human-Authorization", humanAuthorization);
-            }))
+            .requestCustomizer(McpHttpRequestCustomizer.fromSync((request, headers, context) ->
+                headers.set("Authorization", "Bearer oauth-token")))
             .build();
         return McpClient.sync(transport)
             .clientInfo(Implementation.builder("framework-mcp-negative-test", "1.0.0").build())
