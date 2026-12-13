@@ -11,9 +11,9 @@ CREATE TABLE fw_runtime_event (
     reason_code VARCHAR(100),
     http_status SMALLINT,
     duration_ms BIGINT,
-    human_node_id UUID REFERENCES fw_node(id),
-    app_node_id UUID REFERENCES fw_node(id),
-    service_identity_node_id UUID REFERENCES fw_node(id),
+    human_node_id UUID REFERENCES fw_node(id) ON DELETE SET NULL,
+    app_node_id UUID REFERENCES fw_node(id) ON DELETE SET NULL,
+    service_identity_node_id UUID REFERENCES fw_node(id) ON DELETE SET NULL,
     diagnostic_message VARCHAR(1000),
     CONSTRAINT ck_fw_runtime_event_severity
         CHECK (severity IN ('TRACE', 'DEBUG', 'INFO', 'WARN', 'ERROR')),
@@ -22,12 +22,7 @@ CREATE TABLE fw_runtime_event (
     CONSTRAINT ck_fw_runtime_event_http_status
         CHECK (http_status IS NULL OR http_status BETWEEN 100 AND 599),
     CONSTRAINT ck_fw_runtime_event_duration
-        CHECK (duration_ms IS NULL OR duration_ms >= 0),
-    CONSTRAINT ck_fw_runtime_event_principal
-        CHECK (human_node_id IS NOT NULL
-            OR app_node_id IS NOT NULL
-            OR service_identity_node_id IS NOT NULL
-            OR outcome IN ('STARTED', 'OBSERVED', 'FAILED'))
+        CHECK (duration_ms IS NULL OR duration_ms >= 0)
 );
 
 CREATE INDEX idx_fw_runtime_event_correlation
