@@ -164,6 +164,11 @@ manager_start() {
       [[ -s "$FRAMEWORK_CORE_JAR" ]] || { echo "ERROR: configured JAR is missing or empty." >&2; return 2; }
       if [[ -n "${FRAMEWORK_CORE_ENV_FILE:-}" ]]; then
         [[ -r "$FRAMEWORK_CORE_ENV_FILE" ]] || { echo "ERROR: env file is not readable: $FRAMEWORK_CORE_ENV_FILE" >&2; return 2; }
+        local env_owner env_mode
+        env_owner="$(stat -c '%u' "$FRAMEWORK_CORE_ENV_FILE")"
+        env_mode="$(stat -c '%a' "$FRAMEWORK_CORE_ENV_FILE")"
+        [[ "$env_owner" == "0" ]] || { echo "ERROR: env file must be owned by root." >&2; return 2; }
+        (( (8#$env_mode & 077) == 0 )) || { echo "ERROR: env file permissions must not grant group/other access (recommended mode 0600)." >&2; return 2; }
         # This is a trusted, root-owned shell environment file, not an untrusted dotenv file.
         set -a
         # shellcheck source=/dev/null
