@@ -39,6 +39,7 @@
         <a href="#rest"><span class="chat-avatar avatar-gate">G</span><span class="chat-copy"><strong>Gate REST</strong><small>Action Catalog 与调用</small></span></a>
         <a href="#mcp"><span class="chat-avatar avatar-mcp">M</span><span class="chat-copy"><strong>MCP 服务</strong><small>工具发现与执行</small></span></a>
         <a href="#logs"><span class="chat-avatar avatar-logs">审</span><span class="chat-copy"><strong>请求审计</strong><small>请求状态与关联追踪</small></span></a>
+        <a href="#database"><span class="chat-avatar avatar-logs">DB</span><span class="chat-copy"><strong>数据库诊断</strong><small>连接、迁移、表与索引</small></span></a>
       </nav>
       <div class="sidebar-bottom">
         <div class="environment-card"><span class="env-dot"></span><div><strong>TEST 环境</strong><small id="sidebarStatus">等待连接</small></div></div>
@@ -133,6 +134,12 @@
         </div>
 
         <section class="panel" id="logs" data-chat-view="logs"><div class="section-heading"><div><span class="step-label">TRACE & AUDIT</span><h2>请求记录</h2><p>记录请求方法、目标、HTTP 状态和 correlation ID，不记录 Authorization 值。</p></div><button class="button secondary" id="clearLog" type="button">清空记录</button></div><pre class="log" id="requestLog">尚无请求。</pre></section>
+
+        <section class="panel" id="database" data-chat-view="database">
+          <div class="section-heading"><div><span class="step-label">DATABASE DIAGNOSTICS</span><h2>数据库诊断</h2><p>只读检查连接状态、数据库版本、Flyway 迁移、Framework 表与索引，以及指定表的聚合记录数。</p></div><button class="button primary" id="loadDatabaseDiagnostics" type="button">读取数据库状态</button></div>
+          <div class="notice-inline">仅平台管理员可读取。此处不提供 SQL 执行能力，不读取业务行数据、密码、Token 或 Session 内容。</div>
+          <pre class="output" id="databaseDiagnosticsOutput">点击「读取数据库状态」开始诊断。</pre>
+        </section>
         <footer>Framework Platform Workspace <span>·</span> 独立开发测试工具，不属于生产 Runtime</footer>
       </div>
     </main>
