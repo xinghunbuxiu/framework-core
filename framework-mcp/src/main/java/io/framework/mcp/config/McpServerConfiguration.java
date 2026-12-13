@@ -69,7 +69,7 @@ public class McpServerConfiguration {
         cors.setAllowedMethods(List.of("POST", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Accept", "Authorization", "Content-Type", "MCP-Protocol-Version",
             "Mcp-Method", "Mcp-Name", "X-Correlation-ID"));
-        cors.setExposedHeaders(List.of("X-Correlation-ID"));
+        cors.setExposedHeaders(List.of("X-Correlation-ID", "WWW-Authenticate"));
         cors.setAllowCredentials(false);
         cors.setMaxAge(600L);
 
