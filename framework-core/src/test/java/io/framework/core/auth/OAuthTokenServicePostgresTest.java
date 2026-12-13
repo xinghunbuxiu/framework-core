@@ -118,7 +118,7 @@ class OAuthTokenServicePostgresTest {
     }
 
     @Test
-    void exchangesCodeAndRotatesRefreshTokenWithoutPersistingBearerValues() {
+    void exchangesCodeAndRotatesRefreshTokenWithoutPersistingBearerValues() throws Exception {
         var first = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, RAW_CODE, REDIRECT, VERIFIER, null, RESOURCE), null);
 
@@ -147,7 +147,7 @@ class OAuthTokenServicePostgresTest {
     }
 
     @Test
-    void rejectsWrongResourceAndWrongPkceWithoutConsumingCode() {
+    void rejectsWrongResourceAndWrongPkceWithoutConsumingCode() throws Exception {
         assertThatThrownBy(() -> tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, RAW_CODE, REDIRECT, VERIFIER, null,
             "https://b.example/mcp"), null)).isInstanceOf(ResponseStatusException.class);
