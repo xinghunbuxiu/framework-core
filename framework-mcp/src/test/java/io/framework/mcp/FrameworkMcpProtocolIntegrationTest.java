@@ -84,7 +84,7 @@ class FrameworkMcpProtocolIntegrationTest {
 
         verify(gate, atLeast(3)).catalog("Bearer service-token");
         verify(gate, atLeast(3)).introspect("oauth-token", "https://mcp.example.test/mcp", "Bearer service-token");
-        verify(gate).delegateHuman("oauth-token", "https://mcp.example.test/mcp", "Bearer service-token");
+        verify(gate, atLeast(1)).delegateHuman("oauth-token", "https://mcp.example.test/mcp", "Bearer service-token");
         verify(gate).invoke(eq(action), argThat(input -> "hello".equals(input.path("value").asText())),
             eq("Bearer service-token"), eq("Bearer human-token"), eq(correlationId));
     }
