@@ -100,7 +100,7 @@ If the guarded script cannot be used, first inspect the actual systemd `ExecStar
 ```bash
 git fetch origin main
 git pull --ff-only origin main
-test "$(git rev-parse HEAD)" = "75833103fd275e172f2a6d65140cf951fbab944d"
+git merge-base --is-ancestor 75833103fd275e172f2a6d65140cf951fbab944d HEAD
 mvn -pl framework-core -am clean package
 ```
 
