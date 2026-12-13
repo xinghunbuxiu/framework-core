@@ -6,6 +6,7 @@ import io.framework.api.node.NodeHandler;
 import io.framework.api.node.NodeManifest;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.auth.PlatformAdministratorGuard;
+import io.framework.core.observability.RuntimeEventRepository;
 import io.framework.core.gate.GateRegistry;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -31,6 +32,7 @@ public class CoreNodeRegistrar {
     private static final String NODE_LIST = "core.node.list";
     private static final String APP_REGISTER = "core.app.register";
     private static final String APP_LIST = "core.app.list";
+    private static final String RUNTIME_EVENT_LIST = "core.runtime-event.list";
 
     private static final String TYPE_CREATE = "core.node-type.create";
     private static final String TYPE_GET = "core.node-type.get";
@@ -50,12 +52,14 @@ public class CoreNodeRegistrar {
     private final NodeTypeService nodeTypes;
     private final NodeAttrService attributes;
     private final AppRegistryService apps;
+    private final RuntimeEventRepository runtimeEvents;
     private final PlatformAdministratorGuard administrators;
     private final ObjectMapper mapper;
 
     public CoreNodeRegistrar(GateRegistry gate, NodeAvailability availability,
                              NodeService nodes, NodeTypeService nodeTypes,
                              NodeAttrService attributes, AppRegistryService apps,
+                             RuntimeEventRepository runtimeEvents,
                              PlatformAdministratorGuard administrators, ObjectMapper mapper) {
         this.gate = gate;
         this.availability = availability;
@@ -63,6 +67,7 @@ public class CoreNodeRegistrar {
         this.nodeTypes = nodeTypes;
         this.attributes = attributes;
         this.apps = apps;
+        this.runtimeEvents = runtimeEvents;
         this.administrators = administrators;
         this.mapper = mapper;
     }
@@ -126,6 +131,19 @@ public class CoreNodeRegistrar {
                  "required":["page","size"],
                  "properties":{"page":{"type":"integer","minimum":0},"size":{"type":"integer","minimum":1,"maximum":200}}}
                 """, nodePageSchema()),
+            entry(RUNTIME_EVENT_LIST, """
+                {"type":"object","additionalProperties":false,
+                 "required":["page","size"],
+                 "properties":{
+                   "correlationId":{"type":"string","format":"uuid"},
+                   "eventType":{"type":"string","minLength":1,"maxLength":100},
+                   "severity":{"type":"string","enum":["TRACE","DEBUG","INFO","WARN","ERROR"]},
+                   "outcome":{"type":"string","enum":["STARTED","SUCCEEDED","REJECTED","FAILED","OBSERVED"]},
+                   "occurredFrom":{"type":"string","format":"date-time"},
+                   "occurredUntil":{"type":"string","format":"date-time"},
+                   "page":{"type":"integer","minimum":0},
+                   "size":{"type":"integer","minimum":1,"maximum":100}}}
+                """, runtimeEventPageSchema()),
 
             entry(TYPE_CREATE, """
                 {"type":"object","additionalProperties":false,
@@ -220,6 +238,12 @@ public class CoreNodeRegistrar {
                 requiredText(input, "identityName"), optionalText(input, "description"))))),
             Map.entry(APP_LIST, admin((input, context) -> mapper.valueToTree(
                 apps.list(requiredInt(input, "page"), requiredInt(input, "size"))))),
+            Map.entry(RUNTIME_EVENT_LIST, admin((input, context) -> mapper.valueToTree(
+                runtimeEvents.findAll(new RuntimeEventRepository.EventFilter(
+                    optionalUuid(input, "correlationId"), optionalText(input, "eventType"),
+                    optionalText(input, "severity"), optionalText(input, "outcome"),
+                    optionalDateTime(input, "occurredFrom"), optionalDateTime(input, "occurredUntil")),
+                    requiredInt(input, "page"), requiredInt(input, "size"))))),
 
             Map.entry(TYPE_CREATE, admin((input, context) -> mapper.valueToTree(nodeTypes.create(
                 new NodeTypeDtos.CreateRequest(requiredText(input, "namespace"), requiredText(input, "code"),
@@ -264,7 +288,7 @@ public class CoreNodeRegistrar {
 
     public static List<String> administrativeActionIds() {
         return List.of(NODE_CREATE, NODE_GET, NODE_UPDATE, NODE_ACTIVATE, NODE_ARCHIVE, NODE_DELETE, NODE_LIST,
-            APP_REGISTER, APP_LIST, TYPE_CREATE, TYPE_GET, TYPE_UPDATE, TYPE_RETIRE, TYPE_LIST,
+            APP_REGISTER, APP_LIST, RUNTIME_EVENT_LIST, TYPE_CREATE, TYPE_GET, TYPE_UPDATE, TYPE_RETIRE, TYPE_LIST,
             ATTR_GET, ATTR_REPLACE, ATTR_PATCH, ATTR_CLEAR, ATTR_BATCH_GET);
     }
 
@@ -330,6 +354,35 @@ public class CoreNodeRegistrar {
              "properties":{"items":{"type":"array","items":%s},
                "page":{"type":"integer"},"size":{"type":"integer"},"total":{"type":"integer"}}}
             """.formatted(nodeViewSchema());
+    }
+
+
+    private String runtimeEventPageSchema() {
+        return """
+            {"type":"object","additionalProperties":false,
+             "required":["items","page","size","total"],
+             "properties":{"items":{"type":"array","items":{
+               "type":"object","additionalProperties":false,
+               "required":["id","occurredAt","eventType","severity","correlationId","component",
+                 "operation","outcome","reasonCode","httpStatus","durationMs","humanNodeId",
+                 "appNodeId","serviceIdentityNodeId","diagnosticMessage"],
+               "properties":{
+                 "id":{"type":"string","format":"uuid"},
+                 "occurredAt":{"type":"string","format":"date-time"},
+                 "eventType":{"type":"string"},"severity":{"type":"string"},
+                 "correlationId":{"type":"string","format":"uuid"},
+                 "parentCorrelationId":{"type":["string","null"],"format":"uuid"},
+                 "component":{"type":"string"},"operation":{"type":"string"},
+                 "outcome":{"type":"string"},
+                 "reasonCode":{"type":["string","null"]},
+                 "httpStatus":{"type":["integer","null"]},
+                 "durationMs":{"type":["integer","null"]},
+                 "humanNodeId":{"type":["string","null"],"format":"uuid"},
+                 "appNodeId":{"type":["string","null"],"format":"uuid"},
+                 "serviceIdentityNodeId":{"type":["string","null"],"format":"uuid"},
+                 "diagnosticMessage":{"type":["string","null"]}}}},
+               "page":{"type":"integer"},"size":{"type":"integer"},"total":{"type":"integer"}}}
+            """;
     }
 
     private String nodeTypeViewSchema() {
@@ -423,6 +476,15 @@ public class CoreNodeRegistrar {
         if (value == null || !value.isIntegralNumber() || !value.canConvertToLong() || value.longValue() < 1)
             throw new IllegalArgumentException(field + " must be a positive integer");
         return value.longValue();
+    }
+
+    private java.time.OffsetDateTime optionalDateTime(JsonNode input, String field) {
+        String value = optionalText(input, field);
+        if (value == null) return null;
+        try { return java.time.OffsetDateTime.parse(value); }
+        catch (java.time.format.DateTimeParseException exception) {
+            throw new IllegalArgumentException(field + " must be an ISO-8601 date-time", exception);
+        }
     }
 
     private int requiredInt(JsonNode input, String field) {
