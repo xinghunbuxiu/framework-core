@@ -64,7 +64,7 @@ class CoreNodeRegistrarTest {
     void eachHandlerPerformsPlatformAdministratorCheckBeforeParsingOrExecutingInput() {
         when(availability.isActive(PlatformBootstrap.PLATFORM_NODE_ID)).thenReturn(true);
         CoreNodeRegistrar registrar = new CoreNodeRegistrar(gate, availability, nodes, nodeTypes,
-            attributes, apps, runtimeEvents, administrators, new ObjectMapper());
+            attributes, apps, runtimeEvents, databaseDiagnostics, administrators, new ObjectMapper());
         registrar.register();
 
         @SuppressWarnings("unchecked")
@@ -86,7 +86,7 @@ class CoreNodeRegistrarTest {
     void refusesRegistrationWhenPlatformRootIsNotActive() {
         when(availability.isActive(PlatformBootstrap.PLATFORM_NODE_ID)).thenReturn(false);
         CoreNodeRegistrar registrar = new CoreNodeRegistrar(gate, availability, nodes, nodeTypes,
-            attributes, apps, runtimeEvents, administrators, new ObjectMapper());
+            attributes, apps, runtimeEvents, databaseDiagnostics, administrators, new ObjectMapper());
 
         org.assertj.core.api.Assertions.assertThatThrownBy(registrar::register)
             .isInstanceOf(IllegalStateException.class)
