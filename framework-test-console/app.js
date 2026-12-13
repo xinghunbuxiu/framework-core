@@ -96,10 +96,11 @@ async function loadCatalog() {
     requireTestEnvironment();
     requireHumanToken();
     const token = requireServiceToken();
+    const human = requireHumanToken();
     const url = coreUrl("/gate/catalog");
     const response = await fetch(url, {
       method: "GET",
-      headers: { "Authorization": token, "Accept": "application/json" },
+      headers: { "Authorization": token, "X-Human-Authorization": human, "Accept": "application/json" },
       credentials: "omit",
       cache: "no-store"
     });
