@@ -17,7 +17,33 @@ public class GateClient {
         this.client = builder.baseUrl(properties.frameworkBaseUrl()).build();
     }
 
-    public ActionCatalog catalog(String serviceAuthorization) {
+    public OAuthTokenIntrospection introspect(String oauthAccessToken, String resourceUri,
+        String serviceAuthorization) {
+        OAuthTokenIntrospection result = client.post()
+            .uri("/oauth/introspect")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("Authorization", serviceAuthorization)
+            .body(Map.of("token", oauthAccessToken, "resource", resourceUri))
+            .retrieve()
+            .body(OAuthTokenIntrospection.class);
+        if (result == null) throw new IllegalStateException("Framework returned an empty OAuth introspection response");
+        return result;
+    }
+
+    public String delegateHuman(String oauthAccessToken, String resourceUri, String serviceAuthorization) {
+        DelegatedHumanAssertion result = client.post()
+            .uri("/oauth/delegate-human")
+            .contentType(MediaType.APPLICATION_JSON)
+            .header("Authorization", serviceAuthorization)
+            .body(Map.of("token", oauthAccessToken, "resource", resourceUri))
+            .retrieve()
+            .body(DelegatedHumanAssertion.class);
+        if (result == null || result.authorization() == null || !result.authorization().startsWith("Bearer "))
+            throw new IllegalStateException("Framework returned an invalid delegated HUMAN assertion");
+        return result.authorization();
+    }
+
+    private record DelegatedHumanAssertion(String authorization, long expiresIn) {}\n\n    public ActionCatalog catalog(String serviceAuthorization) {
         ActionCatalog catalog = client.get()
             .uri("/gate/catalog")
             .header("Authorization", serviceAuthorization)
