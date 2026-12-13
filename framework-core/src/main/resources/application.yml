@@ -15,10 +15,12 @@ framework:
     allowed-origins: ${FRAMEWORK_CORS_ALLOWED_ORIGINS:}
   auth:
     service-token-signing-secret: ${FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET:}
+    issuer-uri: ${FRAMEWORK_AUTH_ISSUER_URI:}
     browser:
       allowed-origins: ${FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS:}
       cookie-secure: ${FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE:true}
     oauth:
+      resource-uri: ${FRAMEWORK_AUTH_OAUTH_RESOURCE_URI:}
       introspection:
         allowed-service-client-ids: ${FRAMEWORK_AUTH_OAUTH_INTROSPECTION_ALLOWED_SERVICE_CLIENT_IDS:}
     initial-administrator:
