@@ -29,6 +29,8 @@ public class CoreNodeRegistrar {
     private static final String NODE_ARCHIVE = "core.node.archive";
     private static final String NODE_DELETE = "core.node.delete";
     private static final String NODE_LIST = "core.node.list";
+    private static final String APP_REGISTER = "core.app.register";
+    private static final String APP_LIST = "core.app.list";
 
     private static final String TYPE_CREATE = "core.node-type.create";
     private static final String TYPE_GET = "core.node-type.get";
@@ -47,18 +49,20 @@ public class CoreNodeRegistrar {
     private final NodeService nodes;
     private final NodeTypeService nodeTypes;
     private final NodeAttrService attributes;
+    private final AppRegistryService apps;
     private final PlatformAdministratorGuard administrators;
     private final ObjectMapper mapper;
 
     public CoreNodeRegistrar(GateRegistry gate, NodeAvailability availability,
                              NodeService nodes, NodeTypeService nodeTypes,
-                             NodeAttrService attributes, PlatformAdministratorGuard administrators,
-                             ObjectMapper mapper) {
+                             NodeAttrService attributes, AppRegistryService apps,
+                             PlatformAdministratorGuard administrators, ObjectMapper mapper) {
         this.gate = gate;
         this.availability = availability;
         this.nodes = nodes;
         this.nodeTypes = nodeTypes;
         this.attributes = attributes;
+        this.apps = apps;
         this.administrators = administrators;
         this.mapper = mapper;
     }
@@ -234,7 +238,7 @@ public class CoreNodeRegistrar {
 
     public static List<String> administrativeActionIds() {
         return List.of(NODE_CREATE, NODE_GET, NODE_UPDATE, NODE_ACTIVATE, NODE_ARCHIVE, NODE_DELETE, NODE_LIST,
-            TYPE_CREATE, TYPE_GET, TYPE_UPDATE, TYPE_RETIRE, TYPE_LIST,
+            APP_REGISTER, APP_LIST, TYPE_CREATE, TYPE_GET, TYPE_UPDATE, TYPE_RETIRE, TYPE_LIST,
             ATTR_GET, ATTR_REPLACE, ATTR_PATCH, ATTR_CLEAR, ATTR_BATCH_GET);
     }
 
