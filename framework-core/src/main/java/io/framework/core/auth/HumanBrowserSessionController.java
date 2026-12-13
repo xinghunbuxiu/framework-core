@@ -94,8 +94,8 @@ public class HumanBrowserSessionController {
         HttpServletResponse response
     ) {
         requireAllowedOrigin(httpRequest);
-        tokens.revokeRefreshSession(previousRefreshToken);
         var principal = identities.authenticatePassword(identifier, password);
+        tokens.revokeRefreshSession(previousRefreshToken);
         writeCookies(response, tokens.issue(principal));
         return ResponseEntity.status(HttpStatus.FOUND)
             .cacheControl(org.springframework.http.CacheControl.noStore())
@@ -156,7 +156,7 @@ public class HumanBrowserSessionController {
             URI uri = URI.create(value);
             if (uri.isAbsolute() || uri.getRawAuthority() != null || uri.getFragment() != null
                 || !"/oauth/authorize".equals(uri.getPath()) || value.startsWith("//")
-                || value.contains("\\\\")) {
+                || value.contains("\\")) {
                 throw new IllegalArgumentException("Unsafe return path");
             }
             return value;
