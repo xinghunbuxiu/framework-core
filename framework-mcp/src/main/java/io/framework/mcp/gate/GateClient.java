@@ -43,7 +43,9 @@ public class GateClient {
         return result.authorization();
     }
 
-    private record DelegatedHumanAssertion(String authorization, long expiresIn) {}\n\n    public ActionCatalog catalog(String serviceAuthorization) {
+    private record DelegatedHumanAssertion(String authorization, long expiresIn) {}
+
+    public ActionCatalog catalog(String serviceAuthorization) {
         ActionCatalog catalog = client.get()
             .uri("/gate/catalog")
             .header("Authorization", serviceAuthorization)
