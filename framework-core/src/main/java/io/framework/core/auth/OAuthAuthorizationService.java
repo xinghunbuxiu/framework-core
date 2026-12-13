@@ -126,8 +126,6 @@ public class OAuthAuthorizationService {
         }
 
         UUID grantId = UUID.randomUUID();
-        UUID clientId = pending.get("client_id", String.class) == null
-            ? null : UUID.randomUUID();
         // Grant client_id is the public OAuth client identifier, not the grant's UUID.
         String oauthClientId = pending.get("client_id", String.class);
         String resourceUri = pending.get("resource_uri", String.class);
