@@ -43,6 +43,11 @@ class OAuthGrantBindingMigrationPostgresTest {
             migration = new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
         try (Connection connection = connection(); var statement = connection.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_refresh_token");
+            statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_access_token");
+            statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_authorization_code");
+            statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_grant");
+            statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_client");
             statement.execute("""
                 CREATE TABLE fw_auth_oauth_client (
                     client_id VARCHAR(96) PRIMARY KEY
