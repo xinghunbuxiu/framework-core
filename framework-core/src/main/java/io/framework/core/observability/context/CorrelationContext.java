@@ -19,11 +19,11 @@ public final class CorrelationContext {
         return CURRENT.get();
     }
 
-    static void bind(UUID correlationId) {
+    public static void bind(UUID correlationId) {
         CURRENT.set(correlationId);
     }
 
-    static void clear() {
+    public static void clear() {
         CURRENT.remove();
     }
 }
