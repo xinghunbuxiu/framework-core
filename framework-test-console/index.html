@@ -18,7 +18,30 @@
     <span class="status" id="pageStatus">未连接</span>
   </header>
 
-  <main>
+    <section class="login-shell" id="loginGate" aria-labelledby="loginTitle">
+    <div class="panel login-panel">
+      <p class="eyebrow">FRAMEWORK CORE · SECURE CONSOLE</p>
+      <h2 id="loginTitle">登录后继续</h2>
+      <p class="subtitle">必须使用 Framework Auth Node 的 HUMAN 账号登录。未登录时，测试控制台功能不可用。</p>
+      <label>Framework Core Base URL
+        <input id="loginCoreBase" type="url" value="https://test.tryfreetoolbox.com" autocomplete="url" required>
+      </label>
+      <label>账号标识
+        <input id="loginIdentifier" type="text" autocomplete="username" placeholder="管理员邮箱或登录标识" required>
+      </label>
+      <label>密码
+        <input id="loginPassword" type="password" autocomplete="current-password" placeholder="HUMAN 密码" required>
+      </label>
+      <label class="environment-confirmation">
+        <input id="loginTestConfirmed" type="checkbox">
+        我确认这是专用测试/验收环境。
+      </label>
+      <button class="button primary" id="loginSubmit" type="button">登录</button>
+      <p class="hint" id="loginMessage" role="status">登录通过 Auth Node 完成；密码不会保存在浏览器中。</p>
+    </div>
+  </section>
+
+  <main hidden>
     <section class="panel">
       <div class="section-heading">
         <div>
