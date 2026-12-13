@@ -7,11 +7,13 @@ import jakarta.validation.constraints.NotBlank;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
+import java.net.URI;
 import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -44,6 +46,61 @@ public class HumanBrowserSessionController {
         this.allowedOrigins = Arrays.stream(configuredOrigins.split(","))
             .map(String::trim).filter(value -> !value.isEmpty()).collect(Collectors.toUnmodifiableSet());
         this.secureCookies = secureCookies;
+    }
+
+    @GetMapping("/login")
+    public ResponseEntity<String> loginPage(
+        @RequestParam(value = "return_to", required = false) String returnTo
+    ) {
+        String safeReturnTo = safeReturnTo(returnTo);
+        String html = """
+            <!doctype html>
+            <html lang="en"><head>
+              <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>Sign in to Framework</title>
+              <style>
+                body{font:16px system-ui,sans-serif;max-width:440px;margin:10vh auto;padding:24px;color:#202124}
+                main{border:1px solid #dadce0;border-radius:12px;padding:28px}
+                label{display:block;margin:16px 0 6px}input{box-sizing:border-box;width:100%;padding:11px;border:1px solid #aaa;border-radius:6px}
+                button{margin-top:22px;padding:11px 20px;border:0;border-radius:7px;background:#1a73e8;color:white;cursor:pointer}
+              </style>
+            </head><body><main>
+              <h1>Sign in</h1><p>Sign in to continue to the requested Framework authorization.</p>
+              <form method="post" action="/auth/human/browser/login">
+                <input type="hidden" name="return_to" value="%s">
+                <label for="identifier">Account</label>
+                <input id="identifier" name="identifier" autocomplete="username" required>
+                <label for="password">Password</label>
+                <input id="password" name="password" type="password" autocomplete="current-password" required>
+                <button type="submit">Sign in</button>
+              </form>
+            </main></body></html>
+            """.formatted(escapeHtml(safeReturnTo));
+        return ResponseEntity.ok().contentType(MediaType.TEXT_HTML)
+            .cacheControl(org.springframework.http.CacheControl.noStore())
+            .header("X-Frame-Options", "DENY")
+            .header("Content-Security-Policy",
+                "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+            .body(html);
+    }
+
+    @PostMapping(value = "/login", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+    public ResponseEntity<Void> browserLogin(
+        @RequestParam("identifier") String identifier,
+        @RequestParam("password") String password,
+        @RequestParam(value = "return_to", required = false) String returnTo,
+        @CookieValue(name = REFRESH_COOKIE, required = false) String previousRefreshToken,
+        HttpServletRequest httpRequest,
+        HttpServletResponse response
+    ) {
+        requireAllowedOrigin(httpRequest);
+        tokens.revokeRefreshSession(previousRefreshToken);
+        var principal = identities.authenticatePassword(identifier, password);
+        writeCookies(response, tokens.issue(principal));
+        return ResponseEntity.status(HttpStatus.FOUND)
+            .cacheControl(org.springframework.http.CacheControl.noStore())
+            .location(URI.create(safeReturnTo(returnTo)))
+            .build();
     }
 
     @PostMapping("/login")
@@ -91,6 +148,26 @@ public class HumanBrowserSessionController {
         tokens.revokeRefreshSession(refreshToken);
         clearCookies(response);
         return new BrowserSessionView("SIGNED_OUT");
+    }
+
+    private String safeReturnTo(String value) {
+        if (value == null || value.isBlank()) return "/";
+        try {
+            URI uri = URI.create(value);
+            if (uri.isAbsolute() || uri.getRawAuthority() != null || uri.getFragment() != null
+                || !"/oauth/authorize".equals(uri.getPath()) || value.startsWith("//")
+                || value.contains("\\\\")) {
+                throw new IllegalArgumentException("Unsafe return path");
+            }
+            return value;
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "return_to must be a local OAuth authorization path");
+        }
+    }
+
+    private String escapeHtml(String value) {
+        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            .replace("\"", "&quot;").replace("'", "&#39;");
     }
 
     private void requireAllowedOrigin(HttpServletRequest request) {
