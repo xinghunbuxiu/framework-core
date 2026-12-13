@@ -457,6 +457,25 @@ async function loadApps() {
   }
 }
 
+async function loadDatabaseDiagnostics() {
+  const button = byId("loadDatabaseDiagnostics");
+  button.disabled = true;
+  try {
+    const result = await invokeHumanGate("core.database.diagnostics", {});
+    show("databaseDiagnosticsOutput", result);
+    const connection = result && result.connection;
+    setStatus(connection && connection.connected
+      ? "数据库连接正常，诊断数据已读取"
+      : "数据库连接或诊断读取失败",
+      Boolean(connection && connection.connected));
+  } catch (error) {
+    show("databaseDiagnosticsOutput", "数据库诊断读取失败：\\n" + error.message);
+    setStatus("数据库诊断读取失败");
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function createServiceCredential() {
   try {
     requireTestEnvironment();
@@ -521,6 +540,7 @@ byId("humanLogout").addEventListener("click", humanLogout);
 byId("serviceCredentialCreate").addEventListener("click", createServiceCredential);
 byId("appRegister").addEventListener("click", registerApp);
 byId("refreshApps").addEventListener("click", loadApps);
+byId("loadDatabaseDiagnostics").addEventListener("click", loadDatabaseDiagnostics);
 byId("useRegisteredAppIds").addEventListener("click", () => {
   if (!lastAppRegistration) return;
   document.querySelector("#credentials").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -551,7 +571,8 @@ const conversationTitles = {
   credentials: "身份与凭证",
   rest: "Gate REST",
   mcp: "MCP 服务",
-  logs: "请求审计"
+  logs: "请求审计",
+  database: "数据库诊断"
 };
 
 function activateConversation(targetId) {
