@@ -1,0 +1,177 @@
+# Framework Core observability deployment
+
+Release commit: `75833103fd275e172f2a6d65140cf951fbab944d`
+
+This deployment adds runtime-event recording, protected runtime-event queries, and read-only database diagnostics to Framework Core. The static test console has already been deployed separately to Cloudflare Pages from commit `7c308ca94385a38cc8f702cc9a151163a8d695af`.
+
+## Scope
+
+Deploy **Framework Core only**. No MCP adapter change is required for this release.
+
+Included:
+- Correlation ID propagation through the Core HTTP request boundary.
+- Gate invocation and authentication/authorization decision events in `fw_runtime_event`.
+- Protected Gate action `core.runtime-event.list`.
+- Protected Gate action `core.database.diagnostics`.
+- Flyway migration `V33__create_runtime_event_log.sql`.
+- Console view: **数据库诊断**.
+
+The latest CI run for the release commit completed successfully.
+
+## Preconditions
+
+1. Use the existing Framework Core test-server checkout and its existing systemd service. Do not create a second Core instance.
+2. Confirm the checkout is on `main` and has no local modifications.
+3. Confirm PostgreSQL is reachable and the existing Core database is the intended test database.
+4. Take a PostgreSQL backup and verify that the backup file is non-empty and stored outside the repository.
+5. Keep the existing `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, and `FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET` unchanged. Do not paste secrets into chat or commit them.
+6. Keep the deployment as a single active Core instance. The plugin lifecycle is not horizontally scalable.
+
+Do not enable `framework-test-fixture` or `FRAMEWORK_TEST_FIXTURE_ENABLED` for this deployment.
+
+## 1. Check the existing service and checkout
+
+Run on the test server:
+
+```bash
+cd /path/to/the/existing/framework-core-checkout
+git status --short
+git branch --show-current
+git rev-parse HEAD
+systemctl status framework-core.service --no-pager
+systemctl show framework-core.service --property=ExecStart --value
+```
+
+Expected branch: `main`. The working tree must be clean. Confirm the systemd service name and JAR path from the existing service configuration; do not replace them with guessed paths. If the service is not named `framework-core.service`, use its actual existing unit name in the deployment config below.
+
+## 2. Back up PostgreSQL
+
+Use the database name and authentication method from the existing server configuration. Example only (replace the placeholders with the real database name and backup destination):
+
+```bash
+sudo install -d -m 0700 /var/backups/framework-core
+sudo -u postgres pg_dump -Fc --no-owner --no-acl -d <DATABASE_NAME> \
+  -f /var/backups/framework-core/pre-observability-$(date -u +%Y%m%dT%H%M%SZ).dump
+sudo -u postgres pg_restore --list /var/backups/framework-core/pre-observability-*.dump >/dev/null
+```
+
+If PostgreSQL is not managed by the local `postgres` OS account, use the server's existing secure database backup method instead. Do not put a database password directly in the command line. Verify the exact backup file and timestamp before continuing.
+
+## 3. Deploy the Core JAR
+
+### Recommended: use the repository deployment script
+
+The repository includes a guarded deployment script. It:
+- Requires a clean `main` checkout and an already active systemd service.
+- Fetches and fast-forward pulls `origin/main`.
+- Builds Core with Maven.
+- Requires an explicit PostgreSQL-backup confirmation.
+- Saves the currently deployed JAR before replacing it.
+- Restarts the service and checks the HTTP endpoint.
+- Restores the previous JAR if restart/readiness fails.
+
+Create its local configuration from the example, then edit the service name and paths only if the existing installation differs:
+
+```bash
+sudo install -d -m 0750 /etc/framework
+sudo install -m 0640 scripts/deploy/core-deploy.conf.example /etc/framework/core-deploy.conf
+sudoedit /etc/framework/core-deploy.conf
+```
+
+The default example expects:
+- systemd unit: `framework-core.service`
+- local health URL: `http://127.0.0.1:8080/auth/human/login`
+- JAR path: discovered from the service's existing `ExecStart`
+- JAR backup directory: `/var/backups/framework-core`
+
+Run from the repository checkout:
+
+```bash
+sudo scripts/deploy/deploy-core.sh
+```
+
+When prompted, enter `DB_BACKUP_DONE` only after the PostgreSQL backup has completed and been checked.
+
+### Manual alternative
+
+If the guarded script cannot be used, first inspect the actual systemd `ExecStart` and determine the current JAR path. Then:
+
+```bash
+git fetch origin main
+git pull --ff-only origin main
+test "$(git rev-parse HEAD)" = "75833103fd275e172f2a6d65140cf951fbab944d"
+mvn -pl framework-core -am clean package
+```
+
+After verifying the build artifact exists at `framework-core/target/framework-core-0.1.0-SNAPSHOT.jar`, back up the current deployed JAR, install the new JAR to the exact path used by `ExecStart`, and restart the existing service:
+
+```bash
+sudo systemctl restart <EXISTING_CORE_SYSTEMD_UNIT>
+sudo systemctl status <EXISTING_CORE_SYSTEMD_UNIT> --no-pager
+```
+
+Do not guess the destination JAR path or systemd unit name.
+
+## 4. Verify Core startup and migration
+
+Check service state and recent logs:
+
+```bash
+sudo systemctl is-active <EXISTING_CORE_SYSTEMD_UNIT>
+sudo journalctl -u <EXISTING_CORE_SYSTEMD_UNIT> -n 200 --no-pager
+```
+
+Confirm all of the following in the startup logs:
+- Spring Boot completed startup and Core is ready.
+- Flyway applied `V33__create_runtime_event_log` successfully, or reports it already applied.
+- No Flyway validation/migration error occurred.
+- No database connection, jOOQ, or application startup failure occurred.
+
+Check the local HTTP endpoint:
+
+```bash
+curl -sS -o /dev/null -w 'HTTP %{http_code}\\n' \
+  http://127.0.0.1:8080/auth/human/login
+```
+
+The login endpoint may reject a GET request with a method/authentication status such as 400, 401, 405, or 422. This check only confirms that the application endpoint responds; it is not a successful login or a complete functional test.
+
+If startup or migration fails, stop here. Do not repeatedly restart the service or manually edit Flyway history. Preserve the logs and report the exact error.
+
+## 5. Verify through the test console
+
+Open:
+
+https://framework-test-console.pages.dev
+
+1. Log in using the existing Platform Administrator HUMAN account.
+2. Open **数据库诊断**.
+3. Click **读取数据库状态**.
+4. Confirm:
+   - Connection is `connected: true`.
+   - Database product is PostgreSQL.
+   - Latest successful migration includes `33`.
+   - `fw_runtime_event` appears in the table list.
+   - `fw_runtime_event` appears in the table-count list.
+5. Open **请求审计** and confirm new Gate/security events appear. Use a correlation ID to inspect a single request chain where possible.
+
+If the console returns HTTP 401/403, do not create a SERVICE credential as a workaround. This console uses the HUMAN administrator session. Record the status and correlation ID (if returned), but never share access tokens, passwords, cookies, or secrets.
+
+## 6. Rollback
+
+If the new Core JAR fails readiness, restore the previous JAR and restart the same service. When the guarded deployment script is used, it automatically attempts this on restart/readiness failure. For a manual rollback, use the exact backup JAR created before replacement.
+
+The V33 migration is additive: it creates the runtime-event table and indexes. A binary rollback does **not** require deleting the table. Do not drop `fw_runtime_event`, edit `flyway_schema_history`, or run Flyway clean as part of rollback. Keep the database backup until the deployment is accepted.
+
+After rollback, verify the old Core service is healthy and retain the failed deployment logs for diagnosis.
+
+## Completion report
+
+After deployment, report only:
+- deployed Git commit;
+- whether Core service is active;
+- whether V33 succeeded;
+- the database diagnostics connection/migration result;
+- any error message with secrets and personal data removed.
+
+No passwords, tokens, cookies, or signing secrets are needed for follow-up diagnosis.
