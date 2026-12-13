@@ -53,7 +53,7 @@ public class OAuthAuthorizationController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only response_type=code is supported");
         AuthenticatedContext human = humanTokens.validate(requireAccessToken(accessToken));
         List<String> scopes = Arrays.stream(scope.trim().split("\\s+"))
-            .filter(value -> !value.isBlank()).distinct().toList();
+            .filter(value -> !value.isBlank()).toList();
         var pending = authorizations.begin(human, clientId, redirectUri, resourceUri,
             scopes, codeChallenge, codeChallengeMethod, state);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(pending);
