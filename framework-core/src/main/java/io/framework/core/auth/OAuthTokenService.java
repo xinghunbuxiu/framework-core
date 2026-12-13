@@ -116,6 +116,11 @@ public class OAuthTokenService {
         GrantContext grant = activeGrant(grantId, client.clientId(), request.resource());
         UUID replacementId = UUID.randomUUID();
         String replacementRefresh = randomToken(48);
+        List<String> scopes = readScopes(grant.scopes());
+        TokenResponse response = issueTokens(grant, scopes, new RefreshReplacement(
+            replacementId, familyId, replacementRefresh));
+
+        // Insert the replacement first because replaced_by_id is protected by an immediate FK.
         int consumed = dsl.execute("""
             UPDATE fw_auth_oauth_refresh_token
             SET consumed_at=CURRENT_TIMESTAMP,replaced_by_id=?
@@ -125,10 +130,7 @@ public class OAuthTokenService {
             revokeGrantAndFamily(grantId, familyId);
             throw unauthorized();
         }
-
-        List<String> scopes = readScopes(grant.scopes());
-        return issueTokens(grant, scopes, new RefreshReplacement(
-            replacementId, familyId, replacementRefresh));
+        return response;
     }
 
     private TokenResponse issueTokens(GrantContext grant, List<String> scopes,
