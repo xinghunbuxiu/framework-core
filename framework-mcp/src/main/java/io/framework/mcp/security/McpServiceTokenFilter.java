@@ -18,6 +18,7 @@ import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.net.URI;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -70,7 +71,7 @@ public class McpServiceTokenFilter extends OncePerRequestFilter {
         String authorization = request.getHeader("Authorization");
         if (authorization == null || !authorization.startsWith("Bearer ")
             || authorization.substring(7).isBlank()) {
-            response.setHeader("WWW-Authenticate", "Bearer");
+            response.setHeader("WWW-Authenticate", "Bearer resource_metadata=\"" + resourceMetadataUri() + "\"");
             writeError(response, HttpStatus.UNAUTHORIZED.value(), "An OAuth access token is required");
             return;
         }
@@ -119,6 +120,14 @@ public class McpServiceTokenFilter extends OncePerRequestFilter {
         } catch (RestClientException | IllegalStateException exception) {
             writeError(response, HttpStatus.BAD_GATEWAY.value(), "Framework Auth or Gate is unavailable");
         }
+    }
+
+    private String resourceMetadataUri() {
+        URI resource = URI.create(resourceUri);
+        String path = resource.getRawPath();
+        return resource.getScheme() + "://" + resource.getRawAuthority()
+            + "/.well-known/oauth-protected-resource"
+            + (path == null || path.isBlank() || "/".equals(path) ? "" : path);
     }
 
     private void writeError(HttpServletResponse response, int status, String message) throws IOException {
