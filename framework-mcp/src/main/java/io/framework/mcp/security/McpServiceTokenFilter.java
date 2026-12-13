@@ -27,7 +27,7 @@ import java.util.UUID;
 public class McpServiceTokenFilter extends OncePerRequestFilter {
     public static final String CATALOG_ATTRIBUTE = "framework.mcp.actionCatalog";
     public static final String SERVICE_AUTHORIZATION_ATTRIBUTE = "framework.mcp.serviceAuthorization";
-    public static final String HUMAN_AUTHORIZATION_ATTRIBUTE = "framework.mcp.humanAuthorization";
+    public static final String OAUTH_ACCESS_TOKEN_ATTRIBUTE = "framework.mcp.oauthAccessToken";
     public static final String OAUTH_CONTEXT_ATTRIBUTE = "framework.mcp.oauthContext";
     public static final String CORRELATION_ATTRIBUTE = "framework.mcp.correlationId";
 
@@ -103,13 +103,9 @@ public class McpServiceTokenFilter extends OncePerRequestFilter {
                 return;
             }
 
-            String humanAuthorization = catalog.actions().stream().anyMatch(ActionCatalog.ActionDescriptor::requiresHuman)
-                ? gate.delegateHuman(oauthAccessToken, resourceUri, serviceAuthorization)
-                : null;
-
             request.setAttribute(CATALOG_ATTRIBUTE, catalog);
             request.setAttribute(SERVICE_AUTHORIZATION_ATTRIBUTE, serviceAuthorization);
-            request.setAttribute(HUMAN_AUTHORIZATION_ATTRIBUTE, humanAuthorization);
+            request.setAttribute(OAUTH_ACCESS_TOKEN_ATTRIBUTE, oauthAccessToken);
             request.setAttribute(OAUTH_CONTEXT_ATTRIBUTE, oauth);
             request.setAttribute(CORRELATION_ATTRIBUTE, correlationId.toString());
             response.setHeader("Cache-Control", "no-store");
