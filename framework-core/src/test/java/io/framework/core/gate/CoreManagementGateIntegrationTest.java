@@ -201,6 +201,21 @@ class CoreManagementGateIntegrationTest {
         assertThat(runtimeEvents.path("items").toString()).contains("SECURITY_DECISION");
         assertThat(runtimeEvents.path("items").toString()).contains("GATE_INVOCATION");
         assertThat(runtimeEvents.path("total").asLong()).isGreaterThanOrEqualTo(2);
+
+        assertThat(gate.find("core.database.diagnostics")).isNotNull();
+        JsonNode diagnostics = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                .header("X-Human-Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(Map.of(
+                    "action", "core.database.diagnostics", "input", Map.of()))))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        assertThat(diagnostics.path("connection").path("connected").asBoolean()).isTrue();
+        assertThat(diagnostics.path("connection").path("databaseProduct").asText()).containsIgnoringCase("PostgreSQL");
+        assertThat(diagnostics.path("migrations").path("latestSuccessfulVersion").asText()).isNotBlank();
+        assertThat(diagnostics.path("tables").toString()).contains("fw_node", "fw_runtime_event");
+        assertThat(diagnostics.path("rowCounts").toString()).contains("fw_node");
+        assertThat(diagnostics.toString()).doesNotContain("password", "accessToken", "secret");
     }
 
 
