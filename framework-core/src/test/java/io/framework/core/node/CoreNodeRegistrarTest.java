@@ -26,13 +26,14 @@ class CoreNodeRegistrarTest {
     @Mock NodeService nodes;
     @Mock NodeTypeService nodeTypes;
     @Mock NodeAttrService attributes;
+    @Mock AppRegistryService apps;
     @Mock PlatformAdministratorGuard administrators;
 
     @Test
     void everyCoreManagementActionRequiresHumanAndFrameworkAuthorization() {
         when(availability.isActive(PlatformBootstrap.PLATFORM_NODE_ID)).thenReturn(true);
         CoreNodeRegistrar registrar = new CoreNodeRegistrar(gate, availability, nodes, nodeTypes,
-            attributes, administrators, new ObjectMapper());
+            attributes, apps, administrators, new ObjectMapper());
 
         registrar.register();
 
@@ -74,7 +75,7 @@ class CoreNodeRegistrarTest {
         }
         verify(administrators, times(CoreNodeRegistrar.administrativeActionIds().size()))
             .requireHumanAdministrator(context);
-        verifyNoInteractions(nodes, nodeTypes, attributes);
+        verifyNoInteractions(nodes, nodeTypes, attributes, apps);
     }
 
     @Test
