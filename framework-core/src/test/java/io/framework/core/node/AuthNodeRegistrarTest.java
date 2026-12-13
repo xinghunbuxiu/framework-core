@@ -10,6 +10,7 @@ import io.framework.core.auth.AuthRoleService;
 import io.framework.core.auth.AuthorizationDecisionAuditService;
 import io.framework.core.auth.PlatformAdministratorGuard;
 import io.framework.core.auth.ServiceCredentialService;
+import io.framework.core.auth.OAuthClientService;
 import io.framework.core.gate.GateRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -37,6 +38,7 @@ class AuthNodeRegistrarTest {
     @Mock AuthRoleService roles;
     @Mock AuthorizationDecisionAuditService audit;
     @Mock ServiceCredentialService serviceCredentials;
+    @Mock OAuthClientService oauthClients;
     @Mock PlatformAdministratorGuard administrators;
 
     @Test
@@ -51,7 +53,7 @@ class AuthNodeRegistrarTest {
         verify(gate).register(manifest.capture(), anyMap());
         assertThat(manifest.getValue().nodeId()).isEqualTo(PlatformBootstrap.AUTH_NODE_ID);
         assertThat(manifest.getValue().nodeType()).isEqualTo("SYS/AUTH");
-        assertThat(manifest.getValue().entries()).hasSize(21);
+        assertThat(manifest.getValue().entries()).hasSize(25);
 
         NodeManifest.Entry submit = entry(manifest.getValue(), "auth.app-action-request.submit");
         assertThat(submit.clientAuthentication()).isEqualTo(NodeManifest.Requirement.REQUIRED);
