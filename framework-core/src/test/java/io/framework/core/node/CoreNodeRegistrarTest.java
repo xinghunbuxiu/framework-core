@@ -82,7 +82,7 @@ class CoreNodeRegistrarTest {
     void refusesRegistrationWhenPlatformRootIsNotActive() {
         when(availability.isActive(PlatformBootstrap.PLATFORM_NODE_ID)).thenReturn(false);
         CoreNodeRegistrar registrar = new CoreNodeRegistrar(gate, availability, nodes, nodeTypes,
-            attributes, administrators, new ObjectMapper());
+            attributes, apps, administrators, new ObjectMapper());
 
         org.assertj.core.api.Assertions.assertThatThrownBy(registrar::register)
             .isInstanceOf(IllegalStateException.class)
