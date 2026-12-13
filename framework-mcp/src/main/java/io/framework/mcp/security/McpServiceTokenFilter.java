@@ -91,13 +91,13 @@ public class McpServiceTokenFilter extends OncePerRequestFilter {
             ActionCatalog catalog = gate.catalog(serviceAuthorization);
             OAuthTokenIntrospection oauth = gate.introspect(oauthAccessToken, resourceUri, serviceAuthorization);
             if (!oauth.active() || !resourceUri.equals(oauth.resource())) {
-                response.setHeader("WWW-Authenticate", "Bearer error=\"invalid_token\"");
+                response.setHeader("WWW-Authenticate", "Bearer resource_metadata=\"" + resourceMetadataUri() + "\", error=\"invalid_token\"");
                 writeError(response, HttpStatus.UNAUTHORIZED.value(), "OAuth access token is invalid for this MCP resource");
                 return;
             }
             if (oauth.scope() == null
                 || !java.util.Arrays.asList(oauth.scope().split("\\s+")).contains("mcp:tools")) {
-                response.setHeader("WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"mcp:tools\"");
+                response.setHeader("WWW-Authenticate", "Bearer resource_metadata=\"" + resourceMetadataUri() + "\", error=\"insufficient_scope\", scope=\"mcp:tools\"");
                 writeError(response, HttpStatus.FORBIDDEN.value(), "OAuth token does not grant MCP tool access");
                 return;
             }
