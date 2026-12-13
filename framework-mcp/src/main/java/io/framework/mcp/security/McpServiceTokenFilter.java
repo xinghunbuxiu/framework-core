@@ -3,6 +3,7 @@ package io.framework.mcp.security;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.mcp.gate.ActionCatalog;
 import io.framework.mcp.gate.GateClient;
+import io.framework.mcp.gate.OAuthTokenIntrospection;
 import io.modelcontextprotocol.server.transport.HeaderAccessor;
 import io.modelcontextprotocol.server.transport.ServerHttpHeaderValidator;
 import io.modelcontextprotocol.server.transport.ServerTransportSecurityException;
@@ -10,10 +11,11 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.Collections;
@@ -23,17 +25,31 @@ import java.util.UUID;
 
 public class McpServiceTokenFilter extends OncePerRequestFilter {
     public static final String CATALOG_ATTRIBUTE = "framework.mcp.actionCatalog";
+    public static final String SERVICE_AUTHORIZATION_ATTRIBUTE = "framework.mcp.serviceAuthorization";
+    public static final String HUMAN_AUTHORIZATION_ATTRIBUTE = "framework.mcp.humanAuthorization";
+    public static final String OAUTH_CONTEXT_ATTRIBUTE = "framework.mcp.oauthContext";
     public static final String CORRELATION_ATTRIBUTE = "framework.mcp.correlationId";
 
     private final GateClient gate;
+    private final FrameworkServiceTokenProvider serviceTokens;
     private final ServerHttpHeaderValidator headerValidator;
     private final ObjectMapper mapper;
+    private final String resourceUri;
 
-    public McpServiceTokenFilter(GateClient gate, ServerHttpHeaderValidator headerValidator,
-                                 ObjectMapper mapper) {
+    public McpServiceTokenFilter(
+        GateClient gate,
+        FrameworkServiceTokenProvider serviceTokens,
+        ServerHttpHeaderValidator headerValidator,
+        ObjectMapper mapper,
+        @Value("${framework.mcp.resource-uri:}") String resourceUri
+    ) {
+        if (resourceUri == null || resourceUri.isBlank())
+            throw new IllegalStateException("FRAMEWORK_MCP_RESOURCE_URI is required");
         this.gate = gate;
+        this.serviceTokens = serviceTokens;
         this.headerValidator = headerValidator;
         this.mapper = mapper;
+        this.resourceUri = resourceUri;
     }
 
     @Override
@@ -51,11 +67,14 @@ public class McpServiceTokenFilter extends OncePerRequestFilter {
             return;
         }
 
-        String serviceAuthorization = request.getHeader("Authorization");
-        if (serviceAuthorization == null || serviceAuthorization.isBlank()) {
-            writeError(response, HttpStatus.UNAUTHORIZED.value(), "A SERVICE bearer token is required");
+        String authorization = request.getHeader("Authorization");
+        if (authorization == null || !authorization.startsWith("Bearer ")
+            || authorization.substring(7).isBlank()) {
+            response.setHeader("WWW-Authenticate", "Bearer");
+            writeError(response, HttpStatus.UNAUTHORIZED.value(), "An OAuth access token is required");
             return;
         }
+        String oauthAccessToken = authorization.substring(7);
 
         final UUID correlationId;
         try {
@@ -66,25 +85,40 @@ public class McpServiceTokenFilter extends OncePerRequestFilter {
             return;
         }
 
-        final ActionCatalog catalog;
         try {
-            catalog = gate.catalog(serviceAuthorization);
-        } catch (RestClientResponseException exception) {
-            int upstreamStatus = exception.getStatusCode().value();
-            int status = upstreamStatus == 401 || upstreamStatus == 403
-                ? upstreamStatus : HttpStatus.BAD_GATEWAY.value();
-            writeError(response, status, "Framework SERVICE authentication failed");
-            return;
-        } catch (RestClientException | IllegalStateException exception) {
-            writeError(response, HttpStatus.BAD_GATEWAY.value(), "Framework Gate is unavailable");
-            return;
-        }
+            String serviceAuthorization = serviceTokens.authorization();
+            ActionCatalog catalog = gate.catalog(serviceAuthorization);
+            OAuthTokenIntrospection oauth = gate.introspect(oauthAccessToken, resourceUri, serviceAuthorization);
+            if (!oauth.active() || !resourceUri.equals(oauth.resource())) {
+                response.setHeader("WWW-Authenticate", "Bearer error=\"invalid_token\"");
+                writeError(response, HttpStatus.UNAUTHORIZED.value(), "OAuth access token is invalid for this MCP resource");
+                return;
+            }
+            if (oauth.scope() == null
+                || !java.util.Arrays.asList(oauth.scope().split("\\s+")).contains("mcp:tools")) {
+                response.setHeader("WWW-Authenticate", "Bearer error=\"insufficient_scope\", scope=\"mcp:tools\"");
+                writeError(response, HttpStatus.FORBIDDEN.value(), "OAuth token does not grant MCP tool access");
+                return;
+            }
 
-        request.setAttribute(CATALOG_ATTRIBUTE, catalog);
-        request.setAttribute(CORRELATION_ATTRIBUTE, correlationId.toString());
-        response.setHeader("Cache-Control", "no-store");
-        response.setHeader("X-Correlation-ID", correlationId.toString());
-        chain.doFilter(request, response);
+            String humanAuthorization = catalog.actions().stream().anyMatch(ActionCatalog.ActionDescriptor::requiresHuman)
+                ? gate.delegateHuman(oauthAccessToken, resourceUri, serviceAuthorization)
+                : null;
+
+            request.setAttribute(CATALOG_ATTRIBUTE, catalog);
+            request.setAttribute(SERVICE_AUTHORIZATION_ATTRIBUTE, serviceAuthorization);
+            request.setAttribute(HUMAN_AUTHORIZATION_ATTRIBUTE, humanAuthorization);
+            request.setAttribute(OAUTH_CONTEXT_ATTRIBUTE, oauth);
+            request.setAttribute(CORRELATION_ATTRIBUTE, correlationId.toString());
+            response.setHeader("Cache-Control", "no-store");
+            response.setHeader("X-Correlation-ID", correlationId.toString());
+            chain.doFilter(request, response);
+        } catch (RestClientResponseException exception) {
+            writeError(response, HttpStatus.BAD_GATEWAY.value(),
+                "Framework rejected or could not validate the MCP server identity");
+        } catch (RestClientException | IllegalStateException exception) {
+            writeError(response, HttpStatus.BAD_GATEWAY.value(), "Framework Auth or Gate is unavailable");
+        }
     }
 
     private void writeError(HttpServletResponse response, int status, String message) throws IOException {
