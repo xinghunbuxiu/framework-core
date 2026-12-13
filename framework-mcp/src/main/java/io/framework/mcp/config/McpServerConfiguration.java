@@ -107,12 +107,12 @@ public class McpServerConfiguration {
         Object catalog = request.getAttribute(McpServiceTokenFilter.CATALOG_ATTRIBUTE);
         Object correlation = request.getAttribute(McpServiceTokenFilter.CORRELATION_ATTRIBUTE);
         Object serviceAuthorization = request.getAttribute(McpServiceTokenFilter.SERVICE_AUTHORIZATION_ATTRIBUTE);
-        Object humanAuthorization = request.getAttribute(McpServiceTokenFilter.HUMAN_AUTHORIZATION_ATTRIBUTE);
+        Object oauthAccessToken = request.getAttribute(McpServiceTokenFilter.OAUTH_ACCESS_TOKEN_ATTRIBUTE);
         Object oauthContext = request.getAttribute(McpServiceTokenFilter.OAUTH_CONTEXT_ATTRIBUTE);
         if (catalog != null) metadata.put("actionCatalog", catalog);
         if (correlation != null) metadata.put("correlationId", correlation);
         if (serviceAuthorization instanceof String value) metadata.put("serviceAuthorization", value);
-        if (humanAuthorization instanceof String value) metadata.put("humanAuthorization", value);
+        if (oauthAccessToken instanceof String value) metadata.put("oauthAccessToken", value);
         if (oauthContext != null) metadata.put("oauthContext", oauthContext);
         return McpTransportContext.create(metadata);
     }
