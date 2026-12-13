@@ -18,6 +18,9 @@ framework:
     browser:
       allowed-origins: ${FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS:}
       cookie-secure: ${FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE:true}
+    oauth:
+      introspection:
+        allowed-service-client-ids: ${FRAMEWORK_AUTH_OAUTH_INTROSPECTION_ALLOWED_SERVICE_CLIENT_IDS:}
     initial-administrator:
       enabled: ${FRAMEWORK_INITIAL_ADMINISTRATOR_ENABLED:false}
       display-name: ${FRAMEWORK_INITIAL_ADMINISTRATOR_DISPLAY_NAME:}
