@@ -29,3 +29,6 @@
 .output,.schema,.log{background:#f5f7fa;color:#35445a;border-color:#e5eaf1}
 @media(max-width:1100px){.sidebar{width:260px}.main-area{margin-left:260px}}
 @media(max-width:760px){.sidebar{width:auto;padding:12px 12px 10px}.workspace-label{margin:12px 4px 7px}.side-nav{display:flex;overflow-x:auto;gap:5px;margin-top:0}.side-nav a{min-width:155px;min-height:58px;flex:0 0 auto;padding:8px}.chat-avatar{width:34px;height:34px}.chat-copy small{max-width:110px}.main-area{margin-left:0}.topbar{padding-inline:15px}}
+
+/* A single selected conversation occupies the full chat pane. */
+.work-grid{display:block}
