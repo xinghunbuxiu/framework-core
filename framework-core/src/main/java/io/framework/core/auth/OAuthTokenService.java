@@ -34,6 +34,45 @@ public class OAuthTokenService {
         this.mapper = mapper;
     }
 
+    @Transactional(readOnly = true)
+    public TokenIntrospection introspect(String accessToken, String expectedResource) {
+        if (accessToken == null || accessToken.isBlank()
+            || expectedResource == null || expectedResource.isBlank())
+            return TokenIntrospection.inactive();
+
+        Record row = dsl.fetchOne("""
+            SELECT t.client_id,t.human_node_id,t.human_session_id,t.resource_uri,
+                   t.scopes,t.expires_at AS token_expires_at,t.revoked_at,
+                   g.status AS grant_status,g.expires_at AS grant_expires_at,
+                   c.status AS client_status,s.status AS session_status,s.expires_at AS session_expires_at
+            FROM fw_auth_oauth_access_token t
+            JOIN fw_auth_oauth_grant g ON g.id=t.grant_id
+            JOIN fw_auth_oauth_client c ON c.client_id=t.client_id
+            JOIN fw_auth_human_session s ON s.id=t.human_session_id
+              AND s.human_identity_node_id=t.human_node_id
+            WHERE t.token_hash=?
+            """, hash(accessToken));
+        if (row == null) return TokenIntrospection.inactive();
+
+        java.time.OffsetDateTime now = java.time.OffsetDateTime.now();
+        boolean active = row.get("revoked_at", java.time.OffsetDateTime.class) == null
+            && row.get("token_expires_at", java.time.OffsetDateTime.class).isAfter(now)
+            && "ACTIVE".equals(row.get("grant_status", String.class))
+            && row.get("grant_expires_at", java.time.OffsetDateTime.class).isAfter(now)
+            && "ACTIVE".equals(row.get("client_status", String.class))
+            && "ACTIVE".equals(row.get("session_status", String.class))
+            && row.get("session_expires_at", java.time.OffsetDateTime.class).isAfter(now)
+            && expectedResource.equals(row.get("resource_uri", String.class));
+        if (!active) return TokenIntrospection.inactive();
+
+        List<String> scopes = readScopes(row.get("scopes", JSONB.class));
+        return new TokenIntrospection(true, row.get("client_id", String.class),
+            row.get("human_node_id", UUID.class).toString(),
+            row.get("human_session_id", UUID.class).toString(),
+            row.get("resource_uri", String.class), String.join(" ", scopes),
+            row.get("token_expires_at", java.time.OffsetDateTime.class).toEpochSecond());
+    }
+
     @Transactional
     public TokenResponse exchangeAuthorizationCode(TokenRequest request, String authorizationHeader) {
         requireGrantType(request, "authorization_code");
@@ -282,6 +321,20 @@ public class OAuthTokenService {
 
     private ResponseStatusException unauthorized() {
         return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "OAuth token request is invalid");
+    }
+
+    public record TokenIntrospection(
+        boolean active,
+        String clientId,
+        String subject,
+        String sessionId,
+        String resource,
+        String scope,
+        long expiresAt
+    ) {
+        static TokenIntrospection inactive() {
+            return new TokenIntrospection(false, null, null, null, null, null, 0);
+        }
     }
 
     public record TokenRequest(
