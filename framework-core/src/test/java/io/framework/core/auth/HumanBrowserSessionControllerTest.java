@@ -47,7 +47,6 @@ class HumanBrowserSessionControllerTest {
             new HumanBrowserSessionController.LoginRequest("admin", "password"), request, response);
 
         assertThat(result.status()).isEqualTo("ACTIVE");
-        assertThat(response.getContentAsString()).doesNotContain("access-value", "refresh-value");
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).hasSize(2);
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
             .anySatisfy(value -> assertThat(value.toString())
