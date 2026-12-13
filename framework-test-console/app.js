@@ -524,7 +524,7 @@ byId("refreshApps").addEventListener("click", loadApps);
 byId("useRegisteredAppIds").addEventListener("click", () => {
   if (!lastAppRegistration) return;
   document.querySelector("#credentials").scrollIntoView({ behavior: "smooth", block: "start" });
-  byId("serviceCredentialCreate").focus();
+  createServiceCredential();
 });
 byId("serviceIssue").addEventListener("click", serviceIssue);
 byId("loadCatalog").addEventListener("click", loadCatalog);
