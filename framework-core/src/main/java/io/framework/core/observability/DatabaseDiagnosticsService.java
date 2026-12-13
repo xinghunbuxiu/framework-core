@@ -125,7 +125,9 @@ public class DatabaseDiagnosticsService {
                 rs.getBoolean("success")));
     }
 
-    private record MigrationCounts(long successful, long failed) {}\n\n    public record Diagnostics(ConnectionStatus connection, MigrationStatus migrations,
+    private record MigrationCounts(long successful, long failed) {}
+
+    public record Diagnostics(ConnectionStatus connection, MigrationStatus migrations,
                               List<TableInfo> tables, List<RowCount> rowCounts) {
         public Diagnostics {
             tables = List.copyOf(tables);
