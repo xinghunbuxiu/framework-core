@@ -36,7 +36,7 @@ public class OAuthAuthorizationController {
     }
 
     @GetMapping("/authorize")
-    public ResponseEntity<OAuthAuthorizationService.PendingAuthorization> authorize(
+    public ResponseEntity<?> authorize(
         @CookieValue(name = HumanBrowserSessionController.ACCESS_COOKIE, required = false) String accessToken,
         @RequestParam("response_type") String responseType,
         @RequestParam("client_id") String clientId,
