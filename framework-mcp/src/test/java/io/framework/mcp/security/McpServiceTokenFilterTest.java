@@ -77,6 +77,43 @@ class McpServiceTokenFilterTest {
         verifyNoInteractions(gate);
     }
 
+    @Test
+    void protectsNonPostMcpTransportRequestsAsWell() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/mcp");
+        request.setServletPath("/mcp");
+        request.addHeader("Host", "localhost:8080");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter(validator()).doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(response.getHeader("WWW-Authenticate")).contains("oauth-protected-resource");
+        assertThat(chain.getRequest()).isNull();
+        verifyNoInteractions(gate, serviceTokens);
+    }
+
+    @Test
+    void rejectsActiveTokenIssuedForAnotherResource() throws Exception {
+        when(serviceTokens.authorization()).thenReturn(SERVICE);
+        when(gate.catalog(SERVICE)).thenReturn(new ActionCatalog(1, List.of()));
+        when(gate.introspect("oauth-token-for-other-resource", RESOURCE, SERVICE))
+            .thenReturn(new OAuthTokenIntrospection(true, "client-a", "human-a", "session-a",
+                "https://other.example.test/mcp", "mcp:tools", 1_900_000_000L));
+        MockHttpServletRequest request = request();
+        request.addHeader("Host", "localhost:8080");
+        request.addHeader("Authorization", "Bearer oauth-token-for-other-resource");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter(validator()).doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(response.getHeader("WWW-Authenticate")).contains("invalid_token");
+        assertThat(chain.getRequest()).isNull();
+        verify(gate, never()).delegateHuman(anyString(), anyString(), anyString());
+    }
+
     private McpServiceTokenFilter filter(DefaultServerTransportSecurityValidator validator) {
         return new McpServiceTokenFilter(gate, serviceTokens, validator, new ObjectMapper(), RESOURCE);
     }
