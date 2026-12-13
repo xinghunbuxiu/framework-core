@@ -75,14 +75,20 @@ public class HumanBrowserSessionController {
     @PostMapping("/logout")
     public BrowserSessionView logout(
         @CookieValue(name = ACCESS_COOKIE, required = false) String accessToken,
+        @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken,
         HttpServletRequest httpRequest,
         HttpServletResponse response
     ) {
         requireAllowedOrigin(httpRequest);
         if (accessToken != null && !accessToken.isBlank()) {
-            var context = tokens.validate(accessToken);
-            tokens.revokeSession((String) context.attributes().get("sessionId"));
+            try {
+                var context = tokens.validate(accessToken);
+                tokens.revokeSession((String) context.attributes().get("sessionId"));
+            } catch (ResponseStatusException ignored) {
+                // An expired access cookie must not prevent logout through the refresh credential.
+            }
         }
+        tokens.revokeRefreshSession(refreshToken);
         clearCookies(response);
         return new BrowserSessionView("SIGNED_OUT");
     }
