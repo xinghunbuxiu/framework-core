@@ -10,6 +10,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
 import java.util.Arrays;
@@ -46,11 +47,24 @@ public class OAuthAuthorizationController {
         @RequestParam("code_challenge") String codeChallenge,
         @RequestParam("code_challenge_method") String codeChallengeMethod,
         @RequestParam("state") String state,
-        @RequestHeader(value = HttpHeaders.ACCEPT, required = false) String accept
+        @RequestHeader(value = HttpHeaders.ACCEPT, required = false) String accept,
+        HttpServletRequest servletRequest
     ) {
         if (!"code".equals(responseType))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only response_type=code is supported");
-        AuthenticatedContext human = humanTokens.validate(requireAccessToken(accessToken));
+        AuthenticatedContext human;
+        try {
+            if (accessToken == null || accessToken.isBlank())
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "HUMAN browser session is required");
+            human = humanTokens.validate(accessToken);
+        } catch (ResponseStatusException exception) {
+            if (exception.getStatusCode() != HttpStatus.UNAUTHORIZED) throw exception;
+            String returnTo = servletRequest.getRequestURI() + "?" + servletRequest.getQueryString();
+            String login = UriComponentsBuilder.fromPath("/auth/human/browser/login")
+                .queryParam("return_to", returnTo).build().encode().toUriString();
+            return ResponseEntity.status(HttpStatus.FOUND).cacheControl(CacheControl.noStore())
+                .location(URI.create(login)).build();
+        }
         List<String> scopes = Arrays.stream(scope.trim().split("\\s+"))
             .filter(value -> !value.isBlank()).toList();
         var pending = authorizations.begin(human, clientId, redirectUri, resourceUri,
