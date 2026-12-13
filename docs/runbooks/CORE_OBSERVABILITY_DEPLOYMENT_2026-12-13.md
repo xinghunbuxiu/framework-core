@@ -50,7 +50,8 @@ Use the database name and authentication method from the existing server configu
 
 ```bash
 sudo install -d -m 0700 /var/backups/framework-core
-sudo -u postgres pg_dump -Fc --no-owner --no-acl -d <DATABASE_NAME> \
+DATABASE_NAME='replace-with-the-real-database-name'
+sudo -u postgres pg_dump -Fc --no-owner --no-acl -d "$DATABASE_NAME" \
   -f /var/backups/framework-core/pre-observability-$(date -u +%Y%m%dT%H%M%SZ).dump
 sudo -u postgres pg_restore --list /var/backups/framework-core/pre-observability-*.dump >/dev/null
 ```
@@ -106,8 +107,9 @@ mvn -pl framework-core -am clean package
 After verifying the build artifact exists at `framework-core/target/framework-core-0.1.0-SNAPSHOT.jar`, back up the current deployed JAR, install the new JAR to the exact path used by `ExecStart`, and restart the existing service:
 
 ```bash
-sudo systemctl restart <EXISTING_CORE_SYSTEMD_UNIT>
-sudo systemctl status <EXISTING_CORE_SYSTEMD_UNIT> --no-pager
+CORE_UNIT='framework-core.service' # change if the existing unit has a different name
+sudo systemctl restart "$CORE_UNIT"
+sudo systemctl status "$CORE_UNIT" --no-pager
 ```
 
 Do not guess the destination JAR path or systemd unit name.
@@ -117,8 +119,9 @@ Do not guess the destination JAR path or systemd unit name.
 Check service state and recent logs:
 
 ```bash
-sudo systemctl is-active <EXISTING_CORE_SYSTEMD_UNIT>
-sudo journalctl -u <EXISTING_CORE_SYSTEMD_UNIT> -n 200 --no-pager
+CORE_UNIT='framework-core.service' # use the actual existing unit name
+sudo systemctl is-active "$CORE_UNIT"
+sudo journalctl -u "$CORE_UNIT" -n 200 --no-pager
 ```
 
 Confirm all of the following in the startup logs:
