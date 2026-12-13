@@ -1,7 +1,23 @@
-# Copy to /etc/framework/core-deploy.conf and edit for the actual test server.
-# This file contains infrastructure metadata only; never put credentials here.
-FRAMEWORK_CORE_SERVICE="framework-core.service"
+# Copy to /etc/framework/core-deploy.conf and edit for the target host.
+# This file contains paths and runtime metadata only. NEVER put credentials here.
+FRAMEWORK_CORE_MANAGER="systemd" # systemd | process
+
+# Shared health and backup settings
 FRAMEWORK_CORE_HEALTH_URL="http://127.0.0.1:8080/auth/human/login"
 FRAMEWORK_CORE_HEALTH_EXPECTED_CODES="400 401 405 422"
 FRAMEWORK_CORE_HEALTH_TIMEOUT_SECONDS="60"
 FRAMEWORK_CORE_BACKUP_DIR="/var/backups/framework-core"
+
+# systemd manager
+FRAMEWORK_CORE_SERVICE="framework-core.service"
+
+# process manager (nohup java -jar)
+# FRAMEWORK_CORE_JAR="/absolute/path/to/framework-core-0.1.0-SNAPSHOT.jar"
+# FRAMEWORK_CORE_WORKDIR="/absolute/path/to/framework-core"
+# FRAMEWORK_CORE_PID_FILE="/run/framework-core.pid"
+# FRAMEWORK_CORE_LOG_FILE="/var/log/framework-core/core.log"
+# FRAMEWORK_CORE_ENV_FILE="/etc/framework/core.env"
+
+# For process mode, create a root-owned, permission-restricted shell environment file.
+# It may contain the existing SPRING_*, JWT_*, and FRAMEWORK_* exports, but no values
+# should be committed to Git. The deploy scripts source this trusted file at start time.
