@@ -18,7 +18,7 @@ if [[ "$(id -u)" -ne 0 ]]; then
 fi
 
 exec_start="$(systemctl show "$FRAMEWORK_CORE_SERVICE" --property=ExecStart --value)"
-current_jar="$(printf '%s' "$exec_start" | sed -nE 's/.*path=([^ ;]+\.jar).*/\1/p')"
+current_jar="$(printf '%s' "$exec_start" | grep -oE '/[^ ;"]+\.jar' | head -n1 || true)"
 if [[ -z "$current_jar" || "$current_jar" != /* || ! -f "$current_jar" ]]; then
   echo "ERROR: could not safely identify the active JAR from systemd ExecStart." >&2
   exit 2
