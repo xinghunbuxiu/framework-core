@@ -4,15 +4,15 @@ Independent stateless MCP Streamable HTTP resource server for Framework Core.
 
 ## Security contract
 
-- MCP endpoint: `POST /mcp`.
+- MCP endpoint: `/mcp` (Streamable HTTP protocol methods are protected; only CORS preflight `OPTIONS` bypasses bearer validation).
 - Protocol: stateless Streamable HTTP; no MCP session ID.
 - Agent requests carry an OAuth 2.1 Bearer access token, not a Framework SERVICE credential.
 - The adapter obtains its own short-lived SERVICE token using server-side credentials. The SERVICE secret is never sent to the agent.
 - Every incoming OAuth token is introspected by Core against the exact configured protected-resource URI. Inactive, revoked, expired, wrong-issuer-installation, or wrong-resource tokens are rejected.
 - The token must include the `mcp:tools` scope.
-- If the discovered Gate catalog contains HUMAN-required actions, the adapter exchanges the validated OAuth grant for a short-lived HUMAN assertion bound to the original HUMAN session. It never forwards the agent's OAuth token as `X-Human-Authorization`.
+- Only when a HUMAN-required tool is actually invoked, the adapter exchanges the validated OAuth grant for a short-lived HUMAN assertion bound to the original HUMAN session. Tool discovery and SERVICE-only actions do not create delegated HUMAN assertions. It never forwards the agent's OAuth token as `X-Human-Authorization`.
 - Gate remains the final capability authorization authority. OAuth consent does not bypass service permissions, HUMAN roles, app permissions, or action authorization.
-- Tool catalogs are loaded for the current server request; tool calls retain the selected MCP server connection context.
+- Tool catalogs are loaded for the current server request; OAuth identity and resource context are request-scoped. A client host must separately retain the originating MCP connection when routing same-named tools across multiple servers.
 - Origin and Host are validated before Core is called. Responses are no-store.
 - OAuth protected-resource metadata is published by Core at `/.well-known/oauth-protected-resource/mcp`; the bearer challenge advertises that metadata URL.
 
@@ -54,6 +54,6 @@ Deploy the adapter separately from Core. Do not publish it until both Core and M
 
 ## Verification
 
-The Maven test suite covers SDK-client discovery/list/call, Gate-denial mapping, invalid-input schema rejection before Gate dispatch, OAuth introspection/delegation forwarding, inactive OAuth token rejection, and the adapter's server-side SERVICE identity boundary. Full repository CI is the release gate.
+The Maven test suite covers SDK-client discovery/list/call, Gate-denial mapping, invalid-input schema rejection before Gate dispatch, per-tool HUMAN delegation, exact OAuth resource matching, protected non-POST transport requests, inactive OAuth token rejection, and the adapter's server-side SERVICE identity boundary. Full repository CI is the release gate.
 
 Dynamic Client Registration is not enabled by this adapter; OAuth clients are provisioned through Framework Auth administration.
