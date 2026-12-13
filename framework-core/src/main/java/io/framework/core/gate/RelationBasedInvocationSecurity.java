@@ -5,6 +5,7 @@ import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.auth.HumanTokenService;
 import io.framework.core.auth.FrameworkActionAuthorization;
 import io.framework.core.auth.ServiceTokenService;
+import io.framework.core.observability.RuntimeEventRecorder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -19,19 +20,42 @@ public class RelationBasedInvocationSecurity implements InvocationSecurity {
     private final HumanTokenService humanTokens;
     private final AuthPolicyRegistry policies;
     private final FrameworkActionAuthorization actionAuthorization;
+    private final RuntimeEventRecorder runtimeEvents;
 
     @Autowired
     public RelationBasedInvocationSecurity(ServiceTokenService serviceTokens,
         HumanTokenService humanTokens, AuthPolicyRegistry policies,
-        FrameworkActionAuthorization actionAuthorization) {
+        FrameworkActionAuthorization actionAuthorization, RuntimeEventRecorder runtimeEvents) {
         this.serviceTokens = serviceTokens;
         this.humanTokens = humanTokens;
         this.policies = policies;
         this.actionAuthorization = actionAuthorization;
+        this.runtimeEvents = runtimeEvents;
     }
 
     @Override
     public AuthenticatedContext authenticateAndAuthorize(NodeManifest.Entry entry, InvocationRequest request) {
+        long startedAt = System.nanoTime();
+        try {
+            AuthenticatedContext context = authenticateAndAuthorizeInternal(entry, request);
+            if (request != null) runtimeEvents.recordSecurityDecision(request.correlationId(),
+                entry.action(), context, true, null, "SECURITY_CHECKS_PASSED", elapsedMillis(startedAt));
+            return context;
+        } catch (RuntimeException exception) {
+            if (request != null) {
+                Integer status = exception instanceof ResponseStatusException response
+                    ? response.getStatusCode().value() : null;
+                String reason = status == null ? "SECURITY_CHECK_FAILED"
+                    : status == 401 ? "AUTHENTICATION_REJECTED"
+                    : status == 403 ? "AUTHORIZATION_REJECTED" : "SECURITY_CHECK_FAILED";
+                runtimeEvents.recordSecurityDecision(request.correlationId(), entry.action(),
+                    null, false, status, reason, elapsedMillis(startedAt));
+            }
+            throw exception;
+        }
+    }
+
+    private AuthenticatedContext authenticateAndAuthorizeInternal(NodeManifest.Entry entry, InvocationRequest request) {
         AuthPolicyRegistry.Policy policy = policies.find(entry.action());
         if (policy == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN,
             "No Auth policy is registered for this entry");
@@ -87,6 +111,10 @@ public class RelationBasedInvocationSecurity implements InvocationSecurity {
                 serviceRequired, humanRequired, request.correlationId());
         }
         return authenticated;
+    }
+
+    private long elapsedMillis(long startedAt) {
+        return Math.max(0, (System.nanoTime() - startedAt) / 1_000_000);
     }
 
     private boolean hasText(String value) {
