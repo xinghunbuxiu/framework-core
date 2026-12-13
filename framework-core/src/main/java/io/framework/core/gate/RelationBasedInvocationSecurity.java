@@ -13,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 @Component
 public class RelationBasedInvocationSecurity implements InvocationSecurity {
@@ -36,8 +37,9 @@ public class RelationBasedInvocationSecurity implements InvocationSecurity {
     @Override
     public AuthenticatedContext authenticateAndAuthorize(NodeManifest.Entry entry, InvocationRequest request) {
         long startedAt = System.nanoTime();
+        AtomicReference<AuthenticatedContext> authenticatedContext = new AtomicReference<>();
         try {
-            AuthenticatedContext context = authenticateAndAuthorizeInternal(entry, request);
+            AuthenticatedContext context = authenticateAndAuthorizeInternal(entry, request, authenticatedContext);
             if (request != null) runtimeEvents.recordSecurityDecision(request.correlationId(),
                 entry.action(), context, true, null, "SECURITY_CHECKS_PASSED", elapsedMillis(startedAt));
             return context;
@@ -49,13 +51,14 @@ public class RelationBasedInvocationSecurity implements InvocationSecurity {
                     : status == 401 ? "AUTHENTICATION_REJECTED"
                     : status == 403 ? "AUTHORIZATION_REJECTED" : "SECURITY_CHECK_FAILED";
                 runtimeEvents.recordSecurityDecision(request.correlationId(), entry.action(),
-                    null, false, status, reason, elapsedMillis(startedAt));
+                    authenticatedContext.get(), false, status, reason, elapsedMillis(startedAt));
             }
             throw exception;
         }
     }
 
-    private AuthenticatedContext authenticateAndAuthorizeInternal(NodeManifest.Entry entry, InvocationRequest request) {
+    private AuthenticatedContext authenticateAndAuthorizeInternal(NodeManifest.Entry entry,
+        InvocationRequest request, AtomicReference<AuthenticatedContext> authenticatedContext) {
         AuthPolicyRegistry.Policy policy = policies.find(entry.action());
         if (policy == null) throw new ResponseStatusException(HttpStatus.FORBIDDEN,
             "No Auth policy is registered for this entry");
@@ -106,6 +109,7 @@ public class RelationBasedInvocationSecurity implements InvocationSecurity {
                 human.humanNodeId(), attributes);
         }
 
+        authenticatedContext.set(authenticated);
         if (policy.authorization() == NodeManifest.Requirement.REQUIRED) {
             actionAuthorization.authorize(policy.nodeId(), entry.action(), authenticated,
                 serviceRequired, humanRequired, request.correlationId());
