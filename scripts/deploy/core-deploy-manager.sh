@@ -71,11 +71,45 @@ process_pid_matches_jar() {
   return 1
 }
 
+manager_adopt_existing_process() {
+  # One-time adoption for a nohup process started before a PID file was configured.
+  # Only an exact Java executable + "-jar" + configured absolute JAR match is eligible.
+  local proc pid count=0 found=""
+  local -a argv
+  for proc in /proc/[0-9]*/cmdline; do
+    [[ -r "$proc" ]] || continue
+    pid="${proc#/proc/}"
+    pid="${pid%/cmdline}"
+    [[ -e "/proc/$pid/exe" ]] || continue
+    [[ "$(basename "$(readlink -f "/proc/$pid/exe" 2>/dev/null || true)")" == java ]] || continue
+    argv=()
+    mapfile -d '' -t argv < "$proc" 2>/dev/null || true
+    local i
+    for ((i=0; i+1<${#argv[@]}; i++)); do
+      if [[ "${argv[$i]}" == "-jar" && "${argv[$((i+1))]}" == "$FRAMEWORK_CORE_JAR" ]]; then
+        found="$pid"
+        count=$((count + 1))
+        break
+      fi
+    done
+  done
+  if [[ "$count" -ne 1 ]]; then
+    [[ "$count" -eq 0 ]] && echo "ERROR: no process matches configured JAR: $FRAMEWORK_CORE_JAR" >&2
+    [[ "$count" -gt 1 ]] && echo "ERROR: multiple processes match configured JAR; refusing ambiguous adoption." >&2
+    return 1
+  fi
+  mkdir -p "$(dirname "$FRAMEWORK_CORE_PID_FILE")"
+  printf '%s\\n' "$found" > "${FRAMEWORK_CORE_PID_FILE}.tmp"
+  mv -f "${FRAMEWORK_CORE_PID_FILE}.tmp" "$FRAMEWORK_CORE_PID_FILE"
+}
+
 manager_is_active() {
   case "$FRAMEWORK_CORE_MANAGER" in
     systemd) systemctl is-active --quiet "$FRAMEWORK_CORE_SERVICE" ;;
     process)
-      [[ -r "$FRAMEWORK_CORE_PID_FILE" ]] || return 1
+      if [[ ! -r "$FRAMEWORK_CORE_PID_FILE" ]]; then
+        manager_adopt_existing_process || return 1
+      fi
       local pid
       read -r pid < "$FRAMEWORK_CORE_PID_FILE" || return 1
       process_pid_matches_jar "$pid" "$FRAMEWORK_CORE_JAR"
@@ -89,7 +123,12 @@ manager_stop() {
       systemctl stop "$FRAMEWORK_CORE_SERVICE"
       ;;
     process)
-      [[ -e "$FRAMEWORK_CORE_PID_FILE" ]] || { echo "ERROR: PID file missing; refusing to search for or kill Java processes." >&2; return 2; }
+      if [[ ! -e "$FRAMEWORK_CORE_PID_FILE" ]]; then
+        manager_adopt_existing_process || {
+          echo "ERROR: no unique configured Framework Core process could be adopted; no process was signalled." >&2
+          return 2
+        }
+      fi
       local pid
       read -r pid < "$FRAMEWORK_CORE_PID_FILE" || true
       if ! kill -0 "$pid" 2>/dev/null; then
