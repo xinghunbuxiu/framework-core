@@ -7,6 +7,7 @@ import io.framework.api.node.NodeManifest;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.auth.PlatformAdministratorGuard;
 import io.framework.core.observability.RuntimeEventRepository;
+import io.framework.core.observability.DatabaseDiagnosticsService;
 import io.framework.core.gate.GateRegistry;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -33,6 +34,7 @@ public class CoreNodeRegistrar {
     private static final String APP_REGISTER = "core.app.register";
     private static final String APP_LIST = "core.app.list";
     private static final String RUNTIME_EVENT_LIST = "core.runtime-event.list";
+    private static final String DATABASE_DIAGNOSTICS = "core.database.diagnostics";
 
     private static final String TYPE_CREATE = "core.node-type.create";
     private static final String TYPE_GET = "core.node-type.get";
@@ -53,13 +55,14 @@ public class CoreNodeRegistrar {
     private final NodeAttrService attributes;
     private final AppRegistryService apps;
     private final RuntimeEventRepository runtimeEvents;
+    private final DatabaseDiagnosticsService databaseDiagnostics;
     private final PlatformAdministratorGuard administrators;
     private final ObjectMapper mapper;
 
     public CoreNodeRegistrar(GateRegistry gate, NodeAvailability availability,
                              NodeService nodes, NodeTypeService nodeTypes,
                              NodeAttrService attributes, AppRegistryService apps,
-                             RuntimeEventRepository runtimeEvents,
+                             RuntimeEventRepository runtimeEvents, DatabaseDiagnosticsService databaseDiagnostics,
                              PlatformAdministratorGuard administrators, ObjectMapper mapper) {
         this.gate = gate;
         this.availability = availability;
@@ -68,6 +71,7 @@ public class CoreNodeRegistrar {
         this.attributes = attributes;
         this.apps = apps;
         this.runtimeEvents = runtimeEvents;
+        this.databaseDiagnostics = databaseDiagnostics;
         this.administrators = administrators;
         this.mapper = mapper;
     }
@@ -144,6 +148,9 @@ public class CoreNodeRegistrar {
                    "page":{"type":"integer","minimum":0},
                    "size":{"type":"integer","minimum":1,"maximum":100}}}
                 """, runtimeEventPageSchema()),
+            entry(DATABASE_DIAGNOSTICS, """
+                {"type":"object","additionalProperties":false}
+                """, databaseDiagnosticsSchema()),
 
             entry(TYPE_CREATE, """
                 {"type":"object","additionalProperties":false,
@@ -244,6 +251,8 @@ public class CoreNodeRegistrar {
                     optionalText(input, "severity"), optionalText(input, "outcome"),
                     optionalDateTime(input, "occurredFrom"), optionalDateTime(input, "occurredUntil")),
                     requiredInt(input, "page"), requiredInt(input, "size"))))),
+            Map.entry(DATABASE_DIAGNOSTICS, admin((input, context) ->
+                mapper.valueToTree(databaseDiagnostics.inspect()))),
 
             Map.entry(TYPE_CREATE, admin((input, context) -> mapper.valueToTree(nodeTypes.create(
                 new NodeTypeDtos.CreateRequest(requiredText(input, "namespace"), requiredText(input, "code"),
@@ -288,7 +297,7 @@ public class CoreNodeRegistrar {
 
     public static List<String> administrativeActionIds() {
         return List.of(NODE_CREATE, NODE_GET, NODE_UPDATE, NODE_ACTIVATE, NODE_ARCHIVE, NODE_DELETE, NODE_LIST,
-            APP_REGISTER, APP_LIST, RUNTIME_EVENT_LIST, TYPE_CREATE, TYPE_GET, TYPE_UPDATE, TYPE_RETIRE, TYPE_LIST,
+            APP_REGISTER, APP_LIST, RUNTIME_EVENT_LIST, DATABASE_DIAGNOSTICS, TYPE_CREATE, TYPE_GET, TYPE_UPDATE, TYPE_RETIRE, TYPE_LIST,
             ATTR_GET, ATTR_REPLACE, ATTR_PATCH, ATTR_CLEAR, ATTR_BATCH_GET);
     }
 
@@ -356,6 +365,37 @@ public class CoreNodeRegistrar {
             """.formatted(nodeViewSchema());
     }
 
+
+    private String databaseDiagnosticsSchema() {
+        return """
+            {"type":"object","additionalProperties":false,
+             "required":["connection","migrations","tables","rowCounts"],
+             "properties":{
+               "connection":{"type":"object","required":["connected","failureCode"],
+                 "properties":{"connected":{"type":"boolean"},
+                   "databaseProduct":{"type":["string","null"]},
+                   "databaseVersion":{"type":["string","null"]},
+                   "schema":{"type":["string","null"]},
+                   "serverTime":{"type":["string","null"],"format":"date-time"},
+                   "failureCode":{"type":["string","null"]}}},
+               "migrations":{"type":"object","required":["successfulCount","failedCount","recent"],
+                 "properties":{"latestSuccessfulVersion":{"type":["string","null"]},
+                   "successfulCount":{"type":"integer"},"failedCount":{"type":"integer"},
+                   "recent":{"type":"array","items":{"type":"object",
+                     "required":["description","type","script","success"],
+                     "properties":{"version":{"type":["string","null"]},
+                       "description":{"type":"string"},"type":{"type":"string"},
+                       "script":{"type":"string"},
+                       "installedAt":{"type":["string","null"],"format":"date-time"},
+                       "success":{"type":"boolean"}}}}}},
+               "tables":{"type":"array","items":{"type":"object",
+                 "required":["name","indexes"],"properties":{"name":{"type":"string"},
+                   "indexes":{"type":"array","items":{"type":"string"}}}}},
+               "rowCounts":{"type":"array","items":{"type":"object",
+                 "required":["table","count"],"properties":{"table":{"type":"string"},
+                   "count":{"type":"integer"}}}}}}
+            """;
+    }
 
     private String runtimeEventPageSchema() {
         return """
