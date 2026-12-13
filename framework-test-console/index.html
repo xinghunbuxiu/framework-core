@@ -78,9 +78,25 @@
         </section>
 
         <section class="panel" id="apps">
-          <div class="section-heading"><div><span class="step-label">APP REGISTRY</span><h2>应用管理</h2><p>统一管理 APP、APP Instance 与绑定的 SERVICE Identity。</p></div><span class="tag">REGISTRY</span></div>
-          <div class="notice-panel"><span class="notice-mark">i</span><div><strong>应用注册流程尚未接入工作台</strong><p>Core 已提供受保护的 Node 创建、查询与生命周期管理能力，但当前 Gate 尚未提供原子化的 App 注册/身份绑定入口。不能仅创建三个 Node 就视为注册完成；必须同时建立并校验 APP、实例、身份之间的系统关系。</p><p>因此此处暂不提供会产生不完整数据的手工创建按钮。完成后，应用注册将一次性创建完整关系链，并自动生成凭证所需的 Node ID。</p></div></div>
-          <div class="relation-chain"><div><small>APP</small><strong>应用主体</strong><code>SYS/APP</code></div><span>→</span><div><small>APP INSTANCE</small><strong>运行实例</strong><code>SYS/APP_INSTANCE</code></div><span>→</span><div><small>SERVICE IDENTITY</small><strong>服务身份</strong><code>SYS/SERVICE_IDENTITY</code></div></div>
+          <div class="section-heading"><div><span class="step-label">APP REGISTRY</span><h2>应用管理</h2><p>一次注册 APP、运行实例和 SERVICE Identity，并自动建立系统关系。</p></div><span class="tag">REGISTRY</span></div>
+          <div class="app-register-grid">
+            <div class="subpanel">
+              <h3>注册新应用</h3><p class="subpanel-copy">提交后由 Framework 在同一事务中创建三个 Node 并绑定关系。</p>
+              <label>应用名称<input id="appName" type="text" maxlength="200" placeholder="例如：Demo App"></label>
+              <label>实例名称<input id="appInstanceName" type="text" maxlength="200" placeholder="例如：Demo App · Test Instance"></label>
+              <label>SERVICE Identity 名称<input id="appIdentityName" type="text" maxlength="200" placeholder="例如：Demo App · Service Identity"></label>
+              <label>应用描述（可选）<textarea id="appDescription" rows="2" maxlength="1000" placeholder="应用用途与说明"></textarea></label>
+              <button class="button primary" id="appRegister" type="button">创建应用并绑定身份</button>
+              <p class="hint">仅平台 HUMAN 管理员可执行。注册失败时整个事务回滚。</p>
+            </div>
+            <div class="subpanel">
+              <h3>注册结果</h3><p class="subpanel-copy">成功后自动填入下方 SERVICE 凭证所需的 Node ID。</p>
+              <div class="registration-result" id="appRegistrationResult">尚未注册应用。</div>
+              <button class="button secondary" id="useRegisteredAppIds" type="button" disabled>使用这组身份创建凭证</button>
+            </div>
+          </div>
+          <div class="app-list-heading"><div><h3>已注册应用</h3><p class="subpanel-copy">当前页展示最近查询到的 APP Node。</p></div><button class="button secondary" id="refreshApps" type="button">刷新列表</button></div>
+          <pre class="output" id="appListOutput">登录后刷新应用列表。</pre>
         </section>
 
         <section class="panel" id="credentials">
