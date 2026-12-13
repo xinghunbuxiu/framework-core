@@ -57,6 +57,7 @@ class ServiceCredentialPostgresTest {
     @Autowired NodeRelationService relations;
     @Autowired PlatformBootstrap bootstrap;
     @Autowired ServiceCredentialService credentials;
+    @Autowired io.framework.core.auth.OAuthClientService oauthClients;
     @Autowired HumanIdentityService humans;
     @Autowired ServiceTokenService tokens;
     @Autowired GateRegistry gateRegistry;
@@ -141,6 +142,75 @@ class ServiceCredentialPostgresTest {
             .andExpect(status().isOk());
         mockMvc.perform(get("/gate/catalog").header("Authorization", bearer))
             .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void oauthClientRegistryIsManagedThroughProtectedAuthGateAndSecretsAreOneTime() throws Exception {
+        String identifier = "oauth-admin-" + UUID.randomUUID() + "@example.test";
+        var administrator = humans.create("OAuth Client Administrator", identifier, "a-strong-password-123");
+        JsonNode login = objectMapper.readTree(mockMvc.perform(post("/auth/human/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("identifier", identifier, "password", "a-strong-password-123"))))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        String humanToken = login.path("accessToken").asText();
+
+        Map<String, Object> input = Map.of(
+            "clientName", "OAuth Test Public Client",
+            "clientType", "PUBLIC",
+            "redirectUris", java.util.List.of("https://client.example.test/callback"),
+            "allowedScopes", java.util.List.of("mcp:tools"),
+            "allowedResources", java.util.List.of("https://test.tryfreetoolbox.com/mcp"));
+        mockMvc.perform(post("/gate/invoke")
+                .header("X-Human-Authorization", "Bearer " + humanToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("action", "auth.oauth-client.create", "input", input))))
+            .andExpect(status().isForbidden());
+
+        insertAdministratorMembership(administrator.humanIdentityNodeId());
+        JsonNode publicClient = objectMapper.readTree(mockMvc.perform(post("/gate/invoke")
+                .header("X-Human-Authorization", "Bearer " + humanToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("action", "auth.oauth-client.create", "input", input))))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        assertThat(publicClient.path("clientId").asText()).startsWith("fwo_");
+        assertThat(publicClient.path("clientSecret").isNull()).isTrue();
+        assertThat(publicClient.path("tokenEndpointAuthMethod").asText()).isEqualTo("none");
+
+        Map<String, Object> confidentialInput = new java.util.HashMap<>(input);
+        confidentialInput.put("clientName", "OAuth Test Confidential Client");
+        confidentialInput.put("clientType", "CONFIDENTIAL");
+        JsonNode confidential = objectMapper.readTree(mockMvc.perform(post("/gate/invoke")
+                .header("X-Human-Authorization", "Bearer " + humanToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                    "action", "auth.oauth-client.create", "input", confidentialInput))))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        String firstSecret = confidential.path("clientSecret").asText();
+        UUID recordId = UUID.fromString(confidential.path("id").asText());
+        assertThat(firstSecret).startsWith("fws_oauth_");
+        assertThat(jdbc.queryForObject("SELECT client_secret_hash FROM fw_auth_oauth_client WHERE id=?",
+            String.class, recordId)).isNotEqualTo(firstSecret);
+
+        JsonNode rotated = objectMapper.readTree(mockMvc.perform(post("/gate/invoke")
+                .header("X-Human-Authorization", "Bearer " + humanToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("action", "auth.oauth-client.rotate-secret",
+                    "input", Map.of("clientRecordId", recordId, "expectedRevision", 1)))))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        assertThat(rotated.path("clientSecret").asText()).isNotEqualTo(firstSecret);
+        assertThat(rotated.path("revision").asLong()).isEqualTo(2);
+
+        mockMvc.perform(post("/gate/invoke")
+                .header("X-Human-Authorization", "Bearer " + humanToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("action", "auth.oauth-client.revoke",
+                    "input", Map.of("clientRecordId", recordId, "expectedRevision", 2)))))
+            .andExpect(status().isOk());
+        assertThat(oauthClients.get(recordId).status()).isEqualTo("REVOKED");
     }
 
     private void insertAdministratorMembership(UUID humanNodeId) {
