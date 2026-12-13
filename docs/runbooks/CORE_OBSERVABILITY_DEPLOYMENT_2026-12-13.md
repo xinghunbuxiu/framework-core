@@ -133,7 +133,7 @@ Confirm all of the following in the startup logs:
 Check the local HTTP endpoint:
 
 ```bash
-curl -sS -o /dev/null -w 'HTTP %{http_code}\\n' \
+curl -sS -o /dev/null -w 'HTTP %{http_code}\n' \
   http://127.0.0.1:8080/auth/human/login
 ```
 
