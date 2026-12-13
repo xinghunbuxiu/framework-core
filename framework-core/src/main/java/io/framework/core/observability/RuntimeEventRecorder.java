@@ -55,6 +55,33 @@ public class RuntimeEventRecorder {
         }
     }
 
+    public void recordSecurityDecision(UUID correlationId, String actionId,
+                                       AuthenticatedContext context, boolean accepted,
+                                       Integer httpStatus, String reasonCode, long durationMs) {
+        if (correlationId == null) return;
+        try {
+            UUID humanNodeId = context == null ? null : context.humanNodeId();
+            UUID serviceIdentityNodeId = context == null ? null : context.serviceNodeId();
+            UUID appNodeId = appNodeId(context);
+            dsl.execute("""
+                INSERT INTO fw_runtime_event
+                    (id, occurred_at, event_type, severity, correlation_id,
+                     component, operation, outcome, reason_code, http_status, duration_ms,
+                     human_node_id, app_node_id, service_identity_node_id, diagnostic_message)
+                VALUES (?, ?::timestamptz, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                UUID.randomUUID(), OffsetDateTime.now(ZoneOffset.UTC),
+                "SECURITY_DECISION", accepted ? "INFO" : "WARN", correlationId,
+                "AUTH", bounded(actionId, 150), accepted ? "SUCCEEDED" : "REJECTED",
+                bounded(reasonCode, 100), httpStatus, Math.max(0, durationMs),
+                humanNodeId, appNodeId, serviceIdentityNodeId,
+                accepted ? "Gate authentication and authorization accepted"
+                    : "Gate authentication or authorization rejected");
+        } catch (RuntimeException exception) {
+            log.warn("Runtime security event persistence failed; security response is unaffected");
+        }
+    }
+
     private UUID appNodeId(AuthenticatedContext context) {
         if (context == null || context.attributes() == null) return null;
         Object value = context.attributes().get("appNodeId");
@@ -72,6 +99,6 @@ public class RuntimeEventRecorder {
     }
 
     public enum Outcome {
-        SUCCEEDED, FAILED
+        SUCCEEDED, REJECTED, FAILED
     }
 }
