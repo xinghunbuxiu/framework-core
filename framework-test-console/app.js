@@ -72,6 +72,8 @@ function logEntry(method, target, status, correlation) {
 function setStatus(message, ok = false) {
   byId("pageStatus").textContent = message;
   byId("pageStatus").style.color = ok ? "#17613d" : "#42516b";
+  const sidebarStatus = byId("sidebarStatus");
+  if (sidebarStatus) sidebarStatus.textContent = message;
 }
 
 function requireTestEnvironment() {
@@ -287,7 +289,7 @@ async function loginFromGate() {
     byId("humanPassword").value = "";
     byId("loginPassword").value = "";
     byId("loginGate").hidden = true;
-    document.querySelector("main").hidden = false;
+    document.querySelector(".workspace").hidden = false;
     message.textContent = "登录成功。";
     showAuthResult("HUMAN 登录成功。", {
       tokenType: result.tokenType, expiresIn: result.expiresIn, sessionId: result.sessionId
@@ -309,7 +311,7 @@ function lockConsole(message = "请登录后继续。") {
   byId("humanPassword").value = "";
   byId("serviceClientSecret").value = "";
   byId("testEnvironmentConfirmed").checked = false;
-  document.querySelector("main").hidden = true;
+  document.querySelector(".workspace").hidden = true;
   byId("loginGate").hidden = false;
   byId("loginPassword").value = "";
   byId("loginMessage").textContent = message;
@@ -463,3 +465,12 @@ byId("clearTokens").addEventListener("click", () => {
 byId("clearLog").addEventListener("click", () => { byId("requestLog").textContent = "尚无请求。"; });
 
 lockConsole();
+
+
+// Keep the workspace navigation state aligned with the selected section.
+document.querySelectorAll(".side-nav a").forEach((link) => {
+  link.addEventListener("click", () => {
+    document.querySelectorAll(".side-nav a").forEach((item) => item.classList.remove("active"));
+    link.classList.add("active");
+  });
+});
