@@ -55,7 +55,8 @@ public class McpServiceTokenFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !"/mcp".equals(request.getServletPath()) || !"POST".equalsIgnoreCase(request.getMethod());
+        return !"/mcp".equals(request.getServletPath())
+            || "OPTIONS".equalsIgnoreCase(request.getMethod());
     }
 
     @Override
