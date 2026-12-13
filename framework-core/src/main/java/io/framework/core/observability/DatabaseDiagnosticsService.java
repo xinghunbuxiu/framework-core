@@ -43,8 +43,9 @@ public class DatabaseDiagnosticsService {
             Set<String> tableNames = tables.stream().map(TableInfo::name).collect(java.util.stream.Collectors.toSet());
             List<RowCount> counts = readCounts(tableNames);
             List<MigrationInfo> migrations = readMigrations();
-            long successful = migrations.stream().filter(MigrationInfo::success).count();
-            long failed = migrations.size() - successful;
+            MigrationCounts migrationCounts = readMigrationCounts();
+            long successful = migrationCounts.successful();
+            long failed = migrationCounts.failed();
             String latestVersion = migrations.stream().filter(MigrationInfo::success)
                 .map(MigrationInfo::version).filter(v -> v != null && !v.isBlank()).findFirst().orElse(null);
             return new Diagnostics(
@@ -66,9 +67,10 @@ public class DatabaseDiagnosticsService {
     private List<TableInfo> readTables(DatabaseMetaData metadata, String catalog, String schema)
         throws SQLException {
         List<TableInfo> result = new ArrayList<>();
-        try (ResultSet rows = metadata.getTables(catalog, schema, "fw_%", new String[]{"TABLE"})) {
+        try (ResultSet rows = metadata.getTables(catalog, schema, null, new String[]{"TABLE"})) {
             while (rows.next() && result.size() < 200) {
                 String tableName = rows.getString("TABLE_NAME");
+                if (!tableName.startsWith("fw_")) continue;
                 List<String> indexes = readIndexes(metadata, catalog, schema, tableName);
                 result.add(new TableInfo(tableName, indexes));
             }
@@ -96,6 +98,18 @@ public class DatabaseDiagnosticsService {
             .toList();
     }
 
+    private MigrationCounts readMigrationCounts() {
+        Boolean historyExists = jdbc.queryForObject(
+            "SELECT to_regclass('flyway_schema_history') IS NOT NULL", Boolean.class);
+        if (!Boolean.TRUE.equals(historyExists)) return new MigrationCounts(0, 0);
+        return jdbc.queryForObject("""
+            SELECT COUNT(*) FILTER (WHERE success) AS successful_count,
+                   COUNT(*) FILTER (WHERE NOT success) AS failed_count
+            FROM flyway_schema_history
+            """, (rs, row) -> new MigrationCounts(
+                rs.getLong("successful_count"), rs.getLong("failed_count")));
+    }
+
     private List<MigrationInfo> readMigrations() {
         Boolean historyExists = jdbc.queryForObject(
             "SELECT to_regclass('flyway_schema_history') IS NOT NULL", Boolean.class);
@@ -111,7 +125,7 @@ public class DatabaseDiagnosticsService {
                 rs.getBoolean("success")));
     }
 
-    public record Diagnostics(ConnectionStatus connection, MigrationStatus migrations,
+    private record MigrationCounts(long successful, long failed) {}\n\n    public record Diagnostics(ConnectionStatus connection, MigrationStatus migrations,
                               List<TableInfo> tables, List<RowCount> rowCounts) {
         public Diagnostics {
             tables = List.copyOf(tables);
