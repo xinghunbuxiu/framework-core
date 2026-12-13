@@ -130,6 +130,12 @@ class CoreManagementGateIntegrationTest {
               AND human_node_id=? AND decision='DENY'
             """, Integer.class, deniedCorrelation, PlatformBootstrap.PLATFORM_NODE_ID,
             "core.node.list", administrator.humanIdentityNodeId())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM fw_runtime_event
+            WHERE correlation_id=? AND event_type='SECURITY_DECISION'
+              AND outcome='REJECTED' AND reason_code='AUTHORIZATION_REJECTED'
+              AND human_node_id=?
+            """, Integer.class, deniedCorrelation, administrator.humanIdentityNodeId())).isEqualTo(1);
 
         insertAdministratorMembership(administrator.humanIdentityNodeId());
 
