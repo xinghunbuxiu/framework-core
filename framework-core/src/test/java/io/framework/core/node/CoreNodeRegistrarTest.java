@@ -5,6 +5,7 @@ import io.framework.api.node.NodeHandler;
 import io.framework.api.node.NodeManifest;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.auth.PlatformAdministratorGuard;
+import io.framework.core.observability.RuntimeEventRepository;
 import io.framework.core.gate.GateRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -27,13 +28,14 @@ class CoreNodeRegistrarTest {
     @Mock NodeTypeService nodeTypes;
     @Mock NodeAttrService attributes;
     @Mock AppRegistryService apps;
+    @Mock RuntimeEventRepository runtimeEvents;
     @Mock PlatformAdministratorGuard administrators;
 
     @Test
     void everyCoreManagementActionRequiresHumanAndFrameworkAuthorization() {
         when(availability.isActive(PlatformBootstrap.PLATFORM_NODE_ID)).thenReturn(true);
         CoreNodeRegistrar registrar = new CoreNodeRegistrar(gate, availability, nodes, nodeTypes,
-            attributes, apps, administrators, new ObjectMapper());
+            attributes, apps, runtimeEvents, administrators, new ObjectMapper());
 
         registrar.register();
 
