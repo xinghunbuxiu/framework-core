@@ -63,7 +63,7 @@ public class OAuthAuthorizationController {
             String login = UriComponentsBuilder.fromPath("/auth/human/browser/login")
                 .queryParam("return_to", returnTo).build().encode().toUriString();
             return ResponseEntity.status(HttpStatus.FOUND).cacheControl(CacheControl.noStore())
-                .location(URI.create(login)).build();
+                .location(URI.create(login)).<Object>build();
         }
         List<String> scopes = Arrays.stream(scope.trim().split("\\s+"))
             .filter(value -> !value.isBlank()).toList();
@@ -76,7 +76,7 @@ public class OAuthAuthorizationController {
                 .header("X-Frame-Options", "DENY")
                 .header("Content-Security-Policy",
                     "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
-                .body(renderConsentPage(pending));
+                .body((Object) renderConsentPage(pending));
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(pending);
     }
