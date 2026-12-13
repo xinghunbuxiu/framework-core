@@ -391,6 +391,71 @@ async function humanLogout() {
 }
 
 
+let lastAppRegistration = null;
+
+async function invokeHumanGate(action, input) {
+  requireTestEnvironment();
+  const correlation = correlationId();
+  const response = await fetch(coreUrl("/gate/invoke"), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+      "X-Human-Authorization": requireHumanToken(),
+      "X-Correlation-ID": correlation
+    },
+    body: JSON.stringify({ action, input }),
+    credentials: "omit",
+    cache: "no-store"
+  });
+  const body = await readBody(response);
+  logEntry("POST", "/gate/invoke · " + action, response.status, correlation);
+  if (!response.ok) throw new Error("HTTP " + response.status + ": " + JSON.stringify(body));
+  return body;
+}
+
+async function registerApp() {
+  const button = byId("appRegister");
+  button.disabled = true;
+  try {
+    const result = await invokeHumanGate("core.app.register", {
+      appName: byId("appName").value.trim(),
+      instanceName: byId("appInstanceName").value.trim(),
+      identityName: byId("appIdentityName").value.trim(),
+      description: byId("appDescription").value.trim() || null
+    });
+    lastAppRegistration = result;
+    byId("serviceInstanceNodeId").value = result.instanceNodeId || "";
+    byId("serviceIdentityNodeId").value = result.identityNodeId || "";
+    byId("useRegisteredAppIds").disabled = !result.instanceNodeId || !result.identityNodeId;
+    show("appRegistrationResult", {
+      status: "REGISTERED",
+      app: { name: result.appName, nodeId: result.appNodeId },
+      instance: { name: result.instanceName, nodeId: result.instanceNodeId },
+      serviceIdentity: { name: result.identityName, nodeId: result.identityNodeId },
+      systemRelations: result.relationIds
+    });
+    setStatus("应用注册完成，三个 Node 与系统关系已创建", true);
+    await loadApps();
+  } catch (error) {
+    lastAppRegistration = null;
+    byId("useRegisteredAppIds").disabled = true;
+    show("appRegistrationResult", "注册失败，事务未完成：\n" + error.message);
+    setStatus("应用注册失败");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function loadApps() {
+  try {
+    const result = await invokeHumanGate("core.app.list", { page: 0, size: 50 });
+    show("appListOutput", result);
+  } catch (error) {
+    show("appListOutput", "读取应用列表失败：" + error.message);
+  }
+}
+
 async function createServiceCredential() {
   try {
     requireTestEnvironment();
@@ -453,6 +518,13 @@ byId("humanLogin").addEventListener("click", humanLogin);
 byId("humanRefresh").addEventListener("click", humanRefresh);
 byId("humanLogout").addEventListener("click", humanLogout);
 byId("serviceCredentialCreate").addEventListener("click", createServiceCredential);
+byId("appRegister").addEventListener("click", registerApp);
+byId("refreshApps").addEventListener("click", loadApps);
+byId("useRegisteredAppIds").addEventListener("click", () => {
+  if (!lastAppRegistration) return;
+  document.querySelector("#credentials").scrollIntoView({ behavior: "smooth", block: "start" });
+  byId("serviceCredentialCreate").focus();
+});
 byId("serviceIssue").addEventListener("click", serviceIssue);
 byId("loadCatalog").addEventListener("click", loadCatalog);
 byId("invokeRest").addEventListener("click", invokeRest);
