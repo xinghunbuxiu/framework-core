@@ -1,7 +1,9 @@
 package io.framework.mcp.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.mcp.gate.ActionCatalog;
 import io.framework.mcp.gate.GateClient;
+import io.framework.mcp.gate.OAuthTokenIntrospection;
 import io.modelcontextprotocol.server.transport.DefaultServerTransportSecurityValidator;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -17,17 +19,17 @@ import static org.mockito.Mockito.*;
 
 class McpServiceTokenFilterTest {
     private final GateClient gate = mock(GateClient.class);
+    private final FrameworkServiceTokenProvider serviceTokens = mock(FrameworkServiceTokenProvider.class);
+    private static final String RESOURCE = "https://mcp.example.test/mcp";
+    private static final String SERVICE = "Bearer internal-service-token";
 
     @Test
-    void rejectsInvalidHostBeforeCallingFramework() throws Exception {
-        var validator = DefaultServerTransportSecurityValidator.builder()
-            .allowedOrigins(List.of("https://console.example.test"))
-            .allowedHosts(List.of("mcp.example.test"))
-            .build();
-        var filter = new McpServiceTokenFilter(gate, validator, new ObjectMapper());
+    void rejectsInvalidHostBeforeObtainingServerIdentity() throws Exception {
+        var validator = validator();
+        var filter = filter(validator);
         MockHttpServletRequest request = request();
         request.addHeader("Host", "evil.example.test");
-        request.addHeader("Authorization", "Bearer service-token");
+        request.addHeader("Authorization", "Bearer oauth-token");
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
 
@@ -35,27 +37,55 @@ class McpServiceTokenFilterTest {
 
         assertThat(response.getStatus()).isEqualTo(421);
         assertThat(chain.getRequest()).isNull();
-        verifyNoInteractions(gate);
+        verifyNoInteractions(gate, serviceTokens);
     }
 
     @Test
-    void rejectsInvalidServiceTokenBeforeMcpDispatch() throws Exception {
-        var validator = DefaultServerTransportSecurityValidator.builder()
-            .allowedOrigins(List.of("https://console.example.test"))
-            .allowedHosts(List.of("localhost:*"))
-            .build();
-        when(gate.catalog("Bearer invalid")).thenThrow(new HttpClientErrorException(HttpStatus.UNAUTHORIZED));
-        var filter = new McpServiceTokenFilter(gate, validator, new ObjectMapper());
+    void rejectsInactiveOAuthTokenBeforeMcpDispatch() throws Exception {
+        when(serviceTokens.authorization()).thenReturn(SERVICE);
+        when(gate.catalog(SERVICE)).thenReturn(new ActionCatalog(1, List.of()));
+        when(gate.introspect("invalid-oauth-token", RESOURCE, SERVICE))
+            .thenReturn(new OAuthTokenIntrospection(false, null, null, null, null, null, 0));
+        var filter = filter(validator());
         MockHttpServletRequest request = request();
         request.addHeader("Host", "localhost:8080");
-        request.addHeader("Authorization", "Bearer invalid");
+        request.addHeader("Authorization", "Bearer invalid-oauth-token");
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
 
         filter.doFilter(request, response, chain);
 
         assertThat(response.getStatus()).isEqualTo(401);
+        assertThat(response.getHeader("WWW-Authenticate")).contains("invalid_token");
         assertThat(chain.getRequest()).isNull();
+    }
+
+    @Test
+    void failsClosedWhenFrameworkServiceIdentityCannotBeObtained() throws Exception {
+        when(serviceTokens.authorization()).thenThrow(new IllegalStateException("missing server credential"));
+        var filter = filter(validator());
+        MockHttpServletRequest request = request();
+        request.addHeader("Host", "localhost:8080");
+        request.addHeader("Authorization", "Bearer oauth-token");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(502);
+        assertThat(chain.getRequest()).isNull();
+        verifyNoInteractions(gate);
+    }
+
+    private McpServiceTokenFilter filter(DefaultServerTransportSecurityValidator validator) {
+        return new McpServiceTokenFilter(gate, serviceTokens, validator, new ObjectMapper(), RESOURCE);
+    }
+
+    private DefaultServerTransportSecurityValidator validator() {
+        return DefaultServerTransportSecurityValidator.builder()
+            .allowedOrigins(List.of("https://console.example.test"))
+            .allowedHosts(List.of("localhost:*"))
+            .build();
     }
 
     private MockHttpServletRequest request() {
