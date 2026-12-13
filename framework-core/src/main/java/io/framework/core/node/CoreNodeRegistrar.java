@@ -386,7 +386,7 @@ public class CoreNodeRegistrar {
                      "properties":{"version":{"type":["string","null"]},
                        "description":{"type":"string"},"type":{"type":"string"},
                        "script":{"type":"string"},
-                       "installedAt":{"type":["string","null"],"format":"date-time"},
+                       "installedAt":{"type":["string","null"]},
                        "success":{"type":"boolean"}}}}}},
                "tables":{"type":"array","items":{"type":"object",
                  "required":["name","indexes"],"properties":{"name":{"type":"string"},
