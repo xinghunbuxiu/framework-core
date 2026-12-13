@@ -7,6 +7,15 @@
   text-rendering: optimizeLegibility;
 }
 * { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+.login-shell { width: min(520px, calc(100% - 32px)); margin: 7vh auto 40px; }
+.login-panel { padding: 30px; }
+.login-panel h2 { margin-bottom: 8px; font-size: 24px; }
+.login-panel .subtitle { margin: 0 0 24px; }
+.login-panel .button { width: 100%; min-height: 44px; }
+.login-panel .environment-confirmation { margin: 4px 0 18px; }
+
 body { margin: 0; min-width: 320px; }
 .page-header, main, footer { width: min(1180px, calc(100% - 32px)); margin-inline: auto; }
 .page-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding: 42px 0 24px; }
