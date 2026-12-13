@@ -70,6 +70,12 @@ if [[ ! -s "$TARGET_JAR" ]]; then
   exit 1
 fi
 
+read -r -p "Confirm a PostgreSQL backup has completed. Type DB_BACKUP_DONE: " db_backup_confirmation
+if [[ "$db_backup_confirmation" != "DB_BACKUP_DONE" ]]; then
+  echo "Cancelled: database backup confirmation was not provided." >&2
+  exit 1
+fi
+
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
 backup_jar="$BACKUP_DIR/framework-core-$timestamp.jar"
 install -m 0640 "$current_jar" "$backup_jar"
