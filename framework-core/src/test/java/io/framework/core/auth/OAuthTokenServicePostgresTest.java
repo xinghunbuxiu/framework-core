@@ -143,7 +143,7 @@ class OAuthTokenServicePostgresTest {
             .isInstanceOf(ResponseStatusException.class);
         assertThat(dsl.fetchOne("""
             SELECT status FROM fw_auth_oauth_grant WHERE id=?
-            """, GRANT_ID, String.class)).isEqualTo("REVOKED");
+            """, GRANT_ID).get("status", String.class)).isEqualTo("REVOKED");
     }
 
     @Test
