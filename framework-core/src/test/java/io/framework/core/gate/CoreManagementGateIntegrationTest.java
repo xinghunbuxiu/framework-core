@@ -181,6 +181,20 @@ class CoreManagementGateIntegrationTest {
               AND human_node_id=? AND decision='ALLOW'
             """, Integer.class, allowCorrelation, PlatformBootstrap.PLATFORM_NODE_ID,
             "core.node.list", administrator.humanIdentityNodeId())).isEqualTo(1);
+
+        assertThat(gate.find("core.runtime-event.list")).isNotNull();
+        JsonNode runtimeEvents = mapper.readTree(mockMvc.perform(post("/gate/invoke")
+                .header("X-Human-Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(Map.of(
+                    "action", "core.runtime-event.list",
+                    "input", Map.of("correlationId", allowCorrelation.toString(), "page", 0, "size", 20)))))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        assertThat(runtimeEvents.path("items").isArray()).isTrue();
+        assertThat(runtimeEvents.path("items").toString()).contains("SECURITY_DECISION");
+        assertThat(runtimeEvents.path("items").toString()).contains("GATE_INVOCATION");
+        assertThat(runtimeEvents.path("total").asLong()).isGreaterThanOrEqualTo(2);
     }
 
 
