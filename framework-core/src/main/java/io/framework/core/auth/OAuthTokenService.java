@@ -203,9 +203,11 @@ public class OAuthTokenService {
         dsl.execute("""
             INSERT INTO fw_auth_oauth_refresh_token
               (id,token_hash,family_id,grant_id,client_id,human_node_id,human_session_id,expires_at)
-            VALUES (?,?,?,?,?,?,?,?)
+            SELECT ?,?,?,?,?,?,?,g.expires_at
+            FROM fw_auth_oauth_grant g
+            WHERE g.id=? AND g.status='ACTIVE'
             """, refreshId, hash(refreshToken), familyId, grant.grantId(), grant.clientId(),
-            grant.humanNodeId(), grant.humanSessionId(), grant.grantExpiresAt());
+            grant.humanNodeId(), grant.humanSessionId(), grant.grantId());
 
         return new TokenResponse(accessToken, "Bearer", expiresIn, refreshToken,
             String.join(" ", scopes), grant.resourceUri());
