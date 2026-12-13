@@ -540,31 +540,43 @@ byId("clearLog").addEventListener("click", () => { byId("requestLog").textConten
 lockConsole();
 
 
-// Keep the fixed conversation list aligned with the visible workspace section.
+// Fixed conversations behave like separate chat windows.
 const conversationLinks = [...document.querySelectorAll(".side-nav a")];
 const conversationTargets = conversationLinks
   .map((link) => document.querySelector(link.getAttribute("href")))
   .filter(Boolean);
+const conversationTitles = {
+  overview: "工作台总览",
+  apps: "应用注册",
+  credentials: "身份与凭证",
+  rest: "Gate REST",
+  mcp: "MCP 服务",
+  logs: "请求审计"
+};
 
 function activateConversation(targetId) {
+  const viewId = targetId === "overview" ? "overview" : targetId;
+  document.querySelectorAll("[data-chat-view]").forEach((view) => {
+    view.hidden = view.dataset.chatView !== viewId;
+  });
   conversationLinks.forEach((link) => {
     const active = link.getAttribute("href") === "#" + targetId;
     link.classList.toggle("active", active);
     if (active) link.setAttribute("aria-current", "location");
     else link.removeAttribute("aria-current");
   });
+  const title = byId("conversationTitle");
+  if (title) title.textContent = conversationTitles[viewId] || "工作台";
 }
 
 conversationLinks.forEach((link) => {
-  link.addEventListener("click", () => activateConversation(link.getAttribute("href").slice(1)));
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    const targetId = link.getAttribute("href").slice(1);
+    activateConversation(targetId);
+    window.history.replaceState(null, "", "#" + targetId);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
 });
 
-if ("IntersectionObserver" in window) {
-  const conversationObserver = new IntersectionObserver((entries) => {
-    const visible = entries
-      .filter((entry) => entry.isIntersecting)
-      .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-    if (visible) activateConversation(visible.target.id);
-  }, { rootMargin: "-18% 0px -62% 0px", threshold: [0, 0.15, 0.35] });
-  conversationTargets.forEach((target) => conversationObserver.observe(target));
-}
+activateConversation(location.hash.slice(1) || "overview");
