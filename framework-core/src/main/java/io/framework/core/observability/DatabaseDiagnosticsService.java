@@ -9,6 +9,7 @@ import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -41,7 +42,7 @@ public class DatabaseDiagnosticsService {
             List<TableInfo> tables = readTables(metadata, connection.getCatalog(), schema);
             Set<String> tableNames = tables.stream().map(TableInfo::name).collect(java.util.stream.Collectors.toSet());
             List<RowCount> counts = readCounts(tableNames);
-            List<MigrationInfo> migrations = readMigrations(tableNames);
+            List<MigrationInfo> migrations = readMigrations();
             long successful = migrations.stream().filter(MigrationInfo::success).count();
             long failed = migrations.size() - successful;
             String latestVersion = migrations.stream().filter(MigrationInfo::success)
@@ -95,8 +96,10 @@ public class DatabaseDiagnosticsService {
             .toList();
     }
 
-    private List<MigrationInfo> readMigrations(Set<String> tableNames) {
-        if (!tableNames.contains("flyway_schema_history")) return List.of();
+    private List<MigrationInfo> readMigrations() {
+        Boolean historyExists = jdbc.queryForObject(
+            "SELECT to_regclass('flyway_schema_history') IS NOT NULL", Boolean.class);
+        if (!Boolean.TRUE.equals(historyExists)) return List.of();
         return jdbc.query("""
             SELECT version, description, type, script, installed_on, success
             FROM flyway_schema_history
@@ -104,7 +107,7 @@ public class DatabaseDiagnosticsService {
             LIMIT 50
             """, (rs, row) -> new MigrationInfo(
                 rs.getString("version"), rs.getString("description"), rs.getString("type"),
-                rs.getString("script"), rs.getObject("installed_on", OffsetDateTime.class),
+                rs.getString("script"), rs.getObject("installed_on", LocalDateTime.class),
                 rs.getBoolean("success")));
     }
 
@@ -125,7 +128,7 @@ public class DatabaseDiagnosticsService {
     }
 
     public record MigrationInfo(String version, String description, String type,
-        String script, OffsetDateTime installedAt, boolean success) {}
+        String script, LocalDateTime installedAt, boolean success) {}
 
     public record TableInfo(String name, List<String> indexes) {
         public TableInfo { indexes = List.copyOf(indexes); }
