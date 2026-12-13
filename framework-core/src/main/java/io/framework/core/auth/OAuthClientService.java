@@ -103,6 +103,48 @@ public class OAuthClientService {
     }
 
     @Transactional(readOnly = true)
+    public OAuthClientDtos.ClientView findActiveByClientId(String clientId) {
+        Record row = findByClientId(clientId);
+        if (row == null || !"ACTIVE".equals(row.get("status", String.class)))
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "OAuth client is invalid or inactive");
+        return view(row);
+    }
+
+    @Transactional(readOnly = true)
+    public OAuthClientDtos.ClientView authenticateTokenEndpointClient(String clientId, String clientSecret) {
+        Record row = findByClientId(clientId);
+        if (row == null || !"ACTIVE".equals(row.get("status", String.class)))
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "OAuth client authentication failed");
+
+        String type = row.get("client_type", String.class);
+        String storedHash = row.get("client_secret_hash", String.class);
+        if ("PUBLIC".equals(type)) {
+            if (clientSecret != null && !clientSecret.isBlank())
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Public OAuth clients do not authenticate with a secret");
+        } else if ("CONFIDENTIAL".equals(type)) {
+            if (clientSecret == null || clientSecret.isBlank() || storedHash == null
+                || !MessageDigest.isEqual(
+                    storedHash.getBytes(StandardCharsets.US_ASCII),
+                    hash(clientSecret).getBytes(StandardCharsets.US_ASCII))) {
+                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "OAuth client authentication failed");
+            }
+        } else {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "OAuth client authentication failed");
+        }
+        return view(row);
+    }
+
+    private Record findByClientId(String clientId) {
+        if (clientId == null || clientId.isBlank()) return null;
+        return dsl.fetchOne("""
+            SELECT id,client_id,client_secret_hash,client_name,client_type,token_endpoint_auth_method,
+                   redirect_uris,grant_types,response_types,allowed_scopes,allowed_resources,
+                   status,revision,created_by_human_node_id,created_at,updated_at
+            FROM fw_auth_oauth_client WHERE client_id=?
+            """, clientId);
+    }
+
+    @Transactional(readOnly = true)
     public List<OAuthClientDtos.ClientView> list() {
         return dsl.fetch("""
             SELECT id,client_id,client_name,client_type,token_endpoint_auth_method,
