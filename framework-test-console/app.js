@@ -79,6 +79,12 @@ function requireTestEnvironment() {
     throw new Error("请先确认目标地址属于专用测试/验收环境；测试台不会默认对生产环境发起调用。");
 }
 
+function requireHumanToken() {
+  const token = humanToken();
+  if (!token) throw new Error("请先使用 HUMAN 账号登录");
+  return token;
+}
+
 function requireServiceToken() {
   const token = serviceToken();
   if (!token) throw new Error("请先填写 SERVICE Bearer Token");
@@ -88,6 +94,7 @@ function requireServiceToken() {
 async function loadCatalog() {
   try {
     requireTestEnvironment();
+    requireHumanToken();
     const token = requireServiceToken();
     const url = coreUrl("/gate/catalog");
     const response = await fetch(url, {
@@ -131,12 +138,8 @@ async function invokeRest() {
       "Accept": "application/json",
       "X-Correlation-ID": correlation
     };
+    headers["X-Human-Authorization"] = requireHumanToken();
     if (action.requiresService) headers.Authorization = requireServiceToken();
-    if (action.requiresHuman) {
-      const token = humanToken();
-      if (!token) throw new Error("该 Action 需要 HUMAN Bearer Token");
-      headers["X-Human-Authorization"] = token;
-    }
     const response = await fetch(coreUrl("/gate/invoke"), {
       method: "POST",
       headers,
@@ -156,6 +159,7 @@ async function invokeRest() {
 async function mcpRequest(method, params = {}, name = null) {
   requireTestEnvironment();
   const token = requireServiceToken();
+  const human = requireHumanToken();
   const correlation = correlationId();
   const meta = {
     "io.modelcontextprotocol/protocolVersion": MCP_PROTOCOL_VERSION,
@@ -180,8 +184,7 @@ async function mcpRequest(method, params = {}, name = null) {
     "X-Correlation-ID": correlation
   };
   if (name) headers["Mcp-Name"] = name;
-  const human = humanToken();
-  if (human) headers["X-Human-Authorization"] = human;
+  headers["X-Human-Authorization"] = human;
 
   const response = await fetch(mcpUrl(), {
     method: "POST",
@@ -261,6 +264,57 @@ byId("mcpTool").addEventListener("change", () => {
 });
 
 
+async function loginFromGate() {
+  const button = byId("loginSubmit");
+  const message = byId("loginMessage");
+  try {
+    const core = byId("loginCoreBase").value.trim();
+    const identifier = byId("loginIdentifier").value.trim();
+    const password = byId("loginPassword").value;
+    if (!core || !identifier || !password) throw new Error("请填写 Core 地址、账号和密码。");
+    if (!byId("loginTestConfirmed").checked) throw new Error("请先确认这是专用测试/验收环境。");
+    secureUrl(core, "Framework URL");
+    byId("coreBase").value = core;
+    byId("testEnvironmentConfirmed").checked = true;
+    button.disabled = true;
+    message.textContent = "正在验证账号…";
+    const result = await authPost("/auth/human/login", { identifier, password });
+    if (!result || !result.accessToken) throw new Error("登录响应缺少 Access Token。");
+    byId("humanToken").value = result.accessToken;
+    byId("humanRefreshToken").value = result.refreshToken || "";
+    byId("humanIdentifier").value = identifier;
+    byId("humanPassword").value = "";
+    byId("loginPassword").value = "";
+    byId("loginGate").hidden = true;
+    document.querySelector("main").hidden = false;
+    message.textContent = "登录成功。";
+    showAuthResult("HUMAN 登录成功。", {
+      tokenType: result.tokenType, expiresIn: result.expiresIn, sessionId: result.sessionId
+    });
+    setStatus("已登录", true);
+  } catch (error) {
+    byId("loginPassword").value = "";
+    message.textContent = "登录失败：" + error.message;
+    setStatus("登录失败");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function lockConsole(message = "请登录后继续。") {
+  byId("serviceToken").value = "";
+  byId("humanToken").value = "";
+  byId("humanRefreshToken").value = "";
+  byId("humanPassword").value = "";
+  byId("serviceClientSecret").value = "";
+  byId("testEnvironmentConfirmed").checked = false;
+  document.querySelector("main").hidden = true;
+  byId("loginGate").hidden = false;
+  byId("loginPassword").value = "";
+  byId("loginMessage").textContent = message;
+  setStatus("未登录");
+}
+
 async function authPost(path, payload, authorization = "") {
   requireTestEnvironment();
   const correlation = correlationId();
@@ -325,10 +379,8 @@ async function humanLogout() {
     const token = humanToken();
     if (!token) throw new Error("当前没有 HUMAN Access Token");
     await authPost("/auth/human/logout", null, token);
-    byId("humanToken").value = "";
-    byId("humanRefreshToken").value = "";
+    lockConsole("已退出登录。");
     showAuthResult("HUMAN 会话已撤销，Access Token 与 Refresh Token 已清空。");
-    setStatus("HUMAN 已退出", true);
   } catch (error) {
     showAuthResult("HUMAN 退出失败：" + error.message);
     setStatus("HUMAN 退出失败");
@@ -392,6 +444,8 @@ async function serviceIssue() {
   }
 }
 
+byId("loginSubmit").addEventListener("click", loginFromGate);
+byId("loginPassword").addEventListener("keydown", (event) => { if (event.key === "Enter") loginFromGate(); });
 byId("humanLogin").addEventListener("click", humanLogin);
 byId("humanRefresh").addEventListener("click", humanRefresh);
 byId("humanLogout").addEventListener("click", humanLogout);
@@ -403,14 +457,8 @@ byId("discoverMcp").addEventListener("click", discoverMcp);
 byId("listTools").addEventListener("click", listTools);
 byId("callTool").addEventListener("click", callTool);
 byId("clearTokens").addEventListener("click", () => {
-  byId("serviceToken").value = "";
-  byId("humanToken").value = "";
-  byId("humanRefreshToken").value = "";
-  byId("humanPassword").value = "";
-  byId("serviceClientSecret").value = "";
-  byId("testEnvironmentConfirmed").checked = false;
-  setStatus("凭据已从当前页面清空");
+  lockConsole("凭据已清空，请重新登录。");
 });
 byId("clearLog").addEventListener("click", () => { byId("requestLog").textContent = "尚无请求。"; });
 
-setStatus("未连接");
+lockConsole();
