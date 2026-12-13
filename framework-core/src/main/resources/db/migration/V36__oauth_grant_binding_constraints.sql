@@ -8,6 +8,10 @@ ALTER TABLE fw_auth_oauth_grant
       UNIQUE (id, client_id, human_node_id, human_session_id, resource_uri);
 
 ALTER TABLE fw_auth_oauth_grant
+    ADD CONSTRAINT uq_fw_auth_oauth_grant_client_resource
+      UNIQUE (id, client_id, resource_uri);
+
+ALTER TABLE fw_auth_oauth_grant
     ADD CONSTRAINT uq_fw_auth_oauth_grant_identity
       UNIQUE (id, client_id, human_node_id, human_session_id);
 
