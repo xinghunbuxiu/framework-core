@@ -540,10 +540,31 @@ byId("clearLog").addEventListener("click", () => { byId("requestLog").textConten
 lockConsole();
 
 
-// Keep the workspace navigation state aligned with the selected section.
-document.querySelectorAll(".side-nav a").forEach((link) => {
-  link.addEventListener("click", () => {
-    document.querySelectorAll(".side-nav a").forEach((item) => item.classList.remove("active"));
-    link.classList.add("active");
+// Keep the fixed conversation list aligned with the visible workspace section.
+const conversationLinks = [...document.querySelectorAll(".side-nav a")];
+const conversationTargets = conversationLinks
+  .map((link) => document.querySelector(link.getAttribute("href")))
+  .filter(Boolean);
+
+function activateConversation(targetId) {
+  conversationLinks.forEach((link) => {
+    const active = link.getAttribute("href") === "#" + targetId;
+    link.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
   });
+}
+
+conversationLinks.forEach((link) => {
+  link.addEventListener("click", () => activateConversation(link.getAttribute("href").slice(1)));
 });
+
+if ("IntersectionObserver" in window) {
+  const conversationObserver = new IntersectionObserver((entries) => {
+    const visible = entries
+      .filter((entry) => entry.isIntersecting)
+      .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+    if (visible) activateConversation(visible.target.id);
+  }, { rootMargin: "-18% 0px -62% 0px", threshold: [0, 0.15, 0.35] });
+  conversationTargets.forEach((target) => conversationObserver.observe(target));
+}
