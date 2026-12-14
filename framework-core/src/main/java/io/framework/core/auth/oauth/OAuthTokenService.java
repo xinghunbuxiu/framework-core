@@ -186,8 +186,8 @@ public class OAuthTokenService {
 
         List<String> scopes = readScopes(row.get(tScopes));
         return new TokenIntrospection(true, row.get(tClientId),
-            row.get(tHumanNodeId).function toString() { [native code] }(),
-            row.get(tHumanSessionId).function toString() { [native code] }(),
+            row.get(tHumanNodeId).toString(),
+            row.get(tHumanSessionId).toString(),
             row.get(tResourceUri), String.join(" ", scopes),
             row.get("token_expires_at", OffsetDateTime.class).toEpochSecond());
     }
@@ -312,7 +312,7 @@ public class OAuthTokenService {
             .values(
                 UUID.randomUUID(), hash(accessToken), grant.grantId(), grant.clientId(),
                 grant.humanNodeId(), grant.humanSessionId(), grant.resourceUri(),
-                JSONB.function valueOf() { [native code] }(json(scopes)),
+                JSONB.valueOf(json(scopes)),
                 OffsetDateTime.now().plusSeconds(expiresIn))
             .execute();
 
