@@ -9,6 +9,7 @@ import io.framework.core.jooq.Indexes;
 import io.framework.core.jooq.Keys;
 import io.framework.core.jooq.tables.FwAuthOauthAccessToken.FwAuthOauthAccessTokenPath;
 import io.framework.core.jooq.tables.FwAuthOauthAuthorizationCode.FwAuthOauthAuthorizationCodePath;
+import io.framework.core.jooq.tables.FwAuthOauthClientAuditEvent.FwAuthOauthClientAuditEventPath;
 import io.framework.core.jooq.tables.FwAuthOauthGrant.FwAuthOauthGrantPath;
 import io.framework.core.jooq.tables.FwAuthOauthPendingAuthorization.FwAuthOauthPendingAuthorizationPath;
 import io.framework.core.jooq.tables.FwAuthOauthRefreshToken.FwAuthOauthRefreshTokenPath;
@@ -258,6 +259,19 @@ public class FwAuthOauthClient extends TableImpl<FwAuthOauthClientRecord> {
             _fwAuthOauthAuthorizationCode = new FwAuthOauthAuthorizationCodePath(this, null, Keys.FW_AUTH_OAUTH_AUTHORIZATION_CODE__FW_AUTH_OAUTH_AUTHORIZATION_CODE_CLIENT_ID_FKEY.getInverseKey());
 
         return _fwAuthOauthAuthorizationCode;
+    }
+
+    private transient FwAuthOauthClientAuditEventPath _fwAuthOauthClientAuditEvent;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_oauth_client_audit_event</code> table
+     */
+    public FwAuthOauthClientAuditEventPath fwAuthOauthClientAuditEvent() {
+        if (_fwAuthOauthClientAuditEvent == null)
+            _fwAuthOauthClientAuditEvent = new FwAuthOauthClientAuditEventPath(this, null, Keys.FW_AUTH_OAUTH_CLIENT_AUDIT_EVENT__FW_AUTH_OAUTH_CLIENT_AUDIT_EVENT_CLIENT_RECORD_ID_FKEY.getInverseKey());
+
+        return _fwAuthOauthClientAuditEvent;
     }
 
     private transient FwAuthOauthGrantPath _fwAuthOauthGrant;

@@ -206,6 +206,32 @@ CREATE TABLE public.fw_auth_oauth_client (
 
 
 --
+-- Name: fw_auth_oauth_client_audit_event; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_auth_oauth_client_audit_event (
+    id uuid NOT NULL,
+    client_record_id uuid NOT NULL,
+    client_id character varying(96) NOT NULL,
+    actor_type character varying(16) NOT NULL,
+    actor_node_id uuid NOT NULL,
+    operation character varying(24) NOT NULL,
+    before_status character varying(16),
+    after_status character varying(16) NOT NULL,
+    before_revision bigint,
+    after_revision bigint NOT NULL,
+    reason_code character varying(64) NOT NULL,
+    correlation_id uuid,
+    occurred_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_auth_oauth_client_audit_actor CHECK (((actor_type)::text = 'HUMAN'::text)),
+    CONSTRAINT ck_fw_auth_oauth_client_audit_operation CHECK (((operation)::text = ANY ((ARRAY['CREATE'::character varying, 'ROTATE_SECRET'::character varying, 'REVOKE'::character varying])::text[]))),
+    CONSTRAINT ck_fw_auth_oauth_client_audit_reason CHECK (((((operation)::text = 'CREATE'::text) AND ((reason_code)::text = 'ADMIN_CREATED'::text)) OR (((operation)::text = 'ROTATE_SECRET'::text) AND ((reason_code)::text = 'ADMIN_ROTATED_SECRET'::text)) OR (((operation)::text = 'REVOKE'::text) AND ((reason_code)::text = 'ADMIN_REVOKED'::text)))),
+    CONSTRAINT ck_fw_auth_oauth_client_audit_revision CHECK (((((operation)::text = 'CREATE'::text) AND (before_status IS NULL) AND ((after_status)::text = 'ACTIVE'::text) AND (before_revision IS NULL) AND (after_revision = 1)) OR (((operation)::text = 'ROTATE_SECRET'::text) AND ((before_status)::text = 'ACTIVE'::text) AND ((after_status)::text = 'ACTIVE'::text) AND (before_revision > 0) AND (after_revision = (before_revision + 1))) OR (((operation)::text = 'REVOKE'::text) AND ((before_status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'SUSPENDED'::character varying])::text[])) AND ((after_status)::text = 'REVOKED'::text) AND (before_revision > 0) AND (after_revision = (before_revision + 1))))),
+    CONSTRAINT ck_fw_auth_oauth_client_audit_status CHECK ((((before_status IS NULL) OR ((before_status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'SUSPENDED'::character varying, 'REVOKED'::character varying])::text[]))) AND ((after_status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'SUSPENDED'::character varying, 'REVOKED'::character varying])::text[]))))
+);
+
+
+--
 -- Name: fw_auth_oauth_code_exchange_audit_event; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -669,6 +695,14 @@ ALTER TABLE ONLY public.fw_auth_oauth_authorization_code
 
 
 --
+-- Name: fw_auth_oauth_client_audit_event fw_auth_oauth_client_audit_event_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_oauth_client_audit_event
+    ADD CONSTRAINT fw_auth_oauth_client_audit_event_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: fw_auth_oauth_client fw_auth_oauth_client_client_id_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1002,6 +1036,27 @@ CREATE INDEX ix_fw_auth_oauth_access_session ON public.fw_auth_oauth_access_toke
 
 
 --
+-- Name: ix_fw_auth_oauth_client_audit_actor_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_oauth_client_audit_actor_time ON public.fw_auth_oauth_client_audit_event USING btree (actor_node_id, occurred_at DESC);
+
+
+--
+-- Name: ix_fw_auth_oauth_client_audit_client_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_oauth_client_audit_client_time ON public.fw_auth_oauth_client_audit_event USING btree (client_record_id, occurred_at DESC);
+
+
+--
+-- Name: ix_fw_auth_oauth_client_audit_public_id_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_oauth_client_audit_public_id_time ON public.fw_auth_oauth_client_audit_event USING btree (client_id, occurred_at DESC);
+
+
+--
 -- Name: ix_fw_auth_oauth_client_creator; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1312,6 +1367,22 @@ ALTER TABLE ONLY public.fw_auth_oauth_authorization_code
 
 ALTER TABLE ONLY public.fw_auth_oauth_authorization_code
     ADD CONSTRAINT fw_auth_oauth_authorization_code_grant_id_fkey FOREIGN KEY (grant_id) REFERENCES public.fw_auth_oauth_grant(id);
+
+
+--
+-- Name: fw_auth_oauth_client_audit_event fw_auth_oauth_client_audit_event_actor_node_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_oauth_client_audit_event
+    ADD CONSTRAINT fw_auth_oauth_client_audit_event_actor_node_id_fkey FOREIGN KEY (actor_node_id) REFERENCES public.fw_node(id);
+
+
+--
+-- Name: fw_auth_oauth_client_audit_event fw_auth_oauth_client_audit_event_client_record_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_oauth_client_audit_event
+    ADD CONSTRAINT fw_auth_oauth_client_audit_event_client_record_id_fkey FOREIGN KEY (client_record_id) REFERENCES public.fw_auth_oauth_client(id);
 
 
 --
