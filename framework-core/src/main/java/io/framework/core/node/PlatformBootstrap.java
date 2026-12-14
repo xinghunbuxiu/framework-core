@@ -1,5 +1,6 @@
 package io.framework.core.node;
 
+import io.framework.core.jooq.Tables;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.beans.factory.annotation.Value;
@@ -10,30 +11,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
-import static io.framework.core.node.NodeTables.NODE;
-import static io.framework.core.node.NodeTables.NODE_DESCRIPTION;
-import static io.framework.core.node.NodeTables.NODE_ID;
-import static io.framework.core.node.NodeTables.NODE_NAME;
-import static io.framework.core.node.NodeTables.NODE_OWNER_NODE_ID;
-import static io.framework.core.node.NodeTables.NODE_PARENT_NODE_ID;
-import static io.framework.core.node.NodeTables.NODE_STATUS;
-import static io.framework.core.node.NodeTables.NODE_TYPE;
-import static io.framework.core.node.NodeTables.NODE_TYPE_ID;
-import static io.framework.core.node.NodeTables.RELATION;
-import static io.framework.core.node.NodeTables.RELATION_SOURCE_NODE_ID;
-import static io.framework.core.node.NodeTables.RELATION_TARGET_NODE_ID;
-import static io.framework.core.node.NodeTables.RELATION_TYPE;
-import static io.framework.core.node.NodeTables.TYPE_ATTRIBUTES_SCHEMA;
-import static io.framework.core.node.NodeTables.TYPE_CODE;
-import static io.framework.core.node.NodeTables.TYPE_DESCRIPTION;
-import static io.framework.core.node.NodeTables.TYPE_ID;
-import static io.framework.core.node.NodeTables.TYPE_LIFECYCLE_RULES;
-import static io.framework.core.node.NodeTables.TYPE_NAME;
-import static io.framework.core.node.NodeTables.TYPE_NAMESPACE;
-import static io.framework.core.node.NodeTables.TYPE_PARENT_RULES;
-import static io.framework.core.node.NodeTables.TYPE_REGISTERED_BY_NODE_ID;
-import static io.framework.core.node.NodeTables.TYPE_RELATION_RULES;
-import static io.framework.core.node.NodeTables.TYPE_STATUS;
 import static org.jooq.impl.DSL.condition;
 import static org.jooq.impl.DSL.val;
 
@@ -97,24 +74,24 @@ public class PlatformBootstrap implements ApplicationRunner {
 
     @Transactional
     public void initialize() {
-        dsl.insertInto(NODE_TYPE)
-            .columns(TYPE_ID, TYPE_NAMESPACE, TYPE_CODE, TYPE_NAME, TYPE_REGISTERED_BY_NODE_ID,
-                TYPE_STATUS, TYPE_ATTRIBUTES_SCHEMA, TYPE_RELATION_RULES,
-                TYPE_LIFECYCLE_RULES, TYPE_PARENT_RULES, TYPE_DESCRIPTION)
+        dsl.insertInto(Tables.FW_NODE_TYPE)
+            .columns(Tables.FW_NODE_TYPE.ID, Tables.FW_NODE_TYPE.NAMESPACE, Tables.FW_NODE_TYPE.CODE, Tables.FW_NODE_TYPE.NAME, Tables.FW_NODE_TYPE.REGISTERED_BY_NODE_ID,
+                Tables.FW_NODE_TYPE.STATUS, Tables.FW_NODE_TYPE.ATTRIBUTES_SCHEMA, Tables.FW_NODE_TYPE.RELATION_RULES,
+                Tables.FW_NODE_TYPE.LIFECYCLE_RULES, Tables.FW_NODE_TYPE.PARENT_RULES, Tables.FW_NODE_TYPE.DESCRIPTION)
             .values(PLATFORM_TYPE_ID, NodeCodes.NAMESPACE_SYS, NodeCodes.TYPE_PLATFORM, "Platform",
                 PLATFORM_NODE_ID, NodeTypeStatus.ACTIVE.code(), EMPTY_OBJECT_SCHEMA,
                 EMPTY_RELATION_RULES, EMPTY_OBJECT, EMPTY_OBJECT,
                 "Framework platform root type")
-            .onConflict(TYPE_ID)
+            .onConflict(Tables.FW_NODE_TYPE.ID)
             .doNothing()
             .execute();
 
-        dsl.insertInto(NODE)
-            .columns(NODE_ID, NODE_TYPE_ID, NODE_NAME, NODE_STATUS, NODE_OWNER_NODE_ID,
-                NODE_PARENT_NODE_ID, NODE_DESCRIPTION)
+        dsl.insertInto(Tables.FW_NODE)
+            .columns(Tables.FW_NODE.ID, Tables.FW_NODE.TYPE_ID, Tables.FW_NODE.NAME, Tables.FW_NODE.STATUS, Tables.FW_NODE.OWNER_NODE_ID,
+                Tables.FW_NODE.PARENT_NODE_ID, Tables.FW_NODE.DESCRIPTION)
             .values(PLATFORM_NODE_ID, PLATFORM_TYPE_ID, "Platform Root", NodeStatus.ACTIVE.code(),
                 PLATFORM_NODE_ID, null, "Framework platform root node")
-            .onConflict(NODE_ID)
+            .onConflict(Tables.FW_NODE.ID)
             .doNothing()
             .execute();
 
@@ -187,23 +164,23 @@ public class PlatformBootstrap implements ApplicationRunner {
             ]}
             """, "Framework-managed authorization role type");
 
-        dsl.insertInto(NODE)
-            .columns(NODE_ID, NODE_TYPE_ID, NODE_NAME, NODE_STATUS, NODE_OWNER_NODE_ID,
-                NODE_PARENT_NODE_ID, NODE_DESCRIPTION)
+        dsl.insertInto(Tables.FW_NODE)
+            .columns(Tables.FW_NODE.ID, Tables.FW_NODE.TYPE_ID, Tables.FW_NODE.NAME, Tables.FW_NODE.STATUS, Tables.FW_NODE.OWNER_NODE_ID,
+                Tables.FW_NODE.PARENT_NODE_ID, Tables.FW_NODE.DESCRIPTION)
             .values(AUTH_NODE_ID, AUTH_TYPE_ID, "Framework Authorization", NodeStatus.ACTIVE.code(),
                 PLATFORM_NODE_ID, PLATFORM_NODE_ID,
                 "Framework-owned Auth administration entry Node")
-            .onConflict(NODE_ID)
+            .onConflict(Tables.FW_NODE.ID)
             .doNothing()
             .execute();
 
-        int authNodeCount = dsl.fetchCount(NODE,
-            NODE_ID.eq(AUTH_NODE_ID)
-                .and(NODE_TYPE_ID.eq(AUTH_TYPE_ID))
-                .and(NODE_NAME.eq("Framework Authorization"))
-                .and(NODE_STATUS.eq(NodeStatus.ACTIVE.code()))
-                .and(NODE_OWNER_NODE_ID.eq(PLATFORM_NODE_ID))
-                .and(NODE_PARENT_NODE_ID.eq(PLATFORM_NODE_ID)));
+        int authNodeCount = dsl.fetchCount(Tables.FW_NODE,
+            Tables.FW_NODE.ID.eq(AUTH_NODE_ID)
+                .and(Tables.FW_NODE.TYPE_ID.eq(AUTH_TYPE_ID))
+                .and(Tables.FW_NODE.NAME.eq("Framework Authorization"))
+                .and(Tables.FW_NODE.STATUS.eq(NodeStatus.ACTIVE.code()))
+                .and(Tables.FW_NODE.OWNER_NODE_ID.eq(PLATFORM_NODE_ID))
+                .and(Tables.FW_NODE.PARENT_NODE_ID.eq(PLATFORM_NODE_ID)));
         if (authNodeCount != 1) {
             throw new IllegalStateException("Reserved Framework Authorization Node conflicts with existing identity");
         }
@@ -213,17 +190,17 @@ public class PlatformBootstrap implements ApplicationRunner {
             relations.ensurePlatformAdministratorActionGrant(PLATFORM_NODE_ID, action);
         enrollInitialAdministratorIfConfigured();
 
-        int typeCount = dsl.fetchCount(NODE_TYPE,
-            TYPE_ID.eq(PLATFORM_TYPE_ID)
-                .and(TYPE_NAMESPACE.eq(NodeCodes.NAMESPACE_SYS))
-                .and(TYPE_CODE.eq(NodeCodes.TYPE_PLATFORM))
-                .and(TYPE_STATUS.eq(NodeTypeStatus.ACTIVE.code())));
-        int nodeCount = dsl.fetchCount(NODE,
-            NODE_ID.eq(PLATFORM_NODE_ID)
-                .and(NODE_TYPE_ID.eq(PLATFORM_TYPE_ID))
-                .and(NODE_STATUS.eq(NodeStatus.ACTIVE.code()))
-                .and(NODE_OWNER_NODE_ID.eq(PLATFORM_NODE_ID))
-                .and(NODE_PARENT_NODE_ID.isNull()));
+        int typeCount = dsl.fetchCount(Tables.FW_NODE_TYPE,
+            Tables.FW_NODE_TYPE.ID.eq(PLATFORM_TYPE_ID)
+                .and(Tables.FW_NODE_TYPE.NAMESPACE.eq(NodeCodes.NAMESPACE_SYS))
+                .and(Tables.FW_NODE_TYPE.CODE.eq(NodeCodes.TYPE_PLATFORM))
+                .and(Tables.FW_NODE_TYPE.STATUS.eq(NodeTypeStatus.ACTIVE.code())));
+        int nodeCount = dsl.fetchCount(Tables.FW_NODE,
+            Tables.FW_NODE.ID.eq(PLATFORM_NODE_ID)
+                .and(Tables.FW_NODE.TYPE_ID.eq(PLATFORM_TYPE_ID))
+                .and(Tables.FW_NODE.STATUS.eq(NodeStatus.ACTIVE.code()))
+                .and(Tables.FW_NODE.OWNER_NODE_ID.eq(PLATFORM_NODE_ID))
+                .and(Tables.FW_NODE.PARENT_NODE_ID.isNull()));
         if (typeCount != 1 || nodeCount != 1) {
             throw new IllegalStateException("Existing platform root records conflict with reserved platform identity");
         }
@@ -243,17 +220,17 @@ public class PlatformBootstrap implements ApplicationRunner {
             throw new IllegalStateException(
                 "framework.auth.bootstrap-administrator-human-node-id must be a UUID", exception);
         }
-        int humanCount = dsl.fetchCount(NODE,
-            NODE_ID.eq(humanNodeId)
-                .and(NODE_TYPE_ID.eq(HUMAN_IDENTITY_TYPE_ID))
-                .and(NODE_STATUS.eq(NodeStatus.ACTIVE.code())));
+        int humanCount = dsl.fetchCount(Tables.FW_NODE,
+            Tables.FW_NODE.ID.eq(humanNodeId)
+                .and(Tables.FW_NODE.TYPE_ID.eq(HUMAN_IDENTITY_TYPE_ID))
+                .and(Tables.FW_NODE.STATUS.eq(NodeStatus.ACTIVE.code())));
         if (humanCount != 1)
             throw new IllegalStateException("Configured bootstrap administrator must be an active HUMAN Node");
 
-        int existingHistory = dsl.fetchCount(RELATION,
-            RELATION_SOURCE_NODE_ID.eq(humanNodeId)
-                .and(RELATION_TARGET_NODE_ID.eq(PLATFORM_ADMINISTRATOR_ROLE_ID))
-                .and(RELATION_TYPE.eq(NodeCodes.AUTH_MEMBER_OF)));
+        int existingHistory = dsl.fetchCount(Tables.FW_NODE_RELATION,
+            Tables.FW_NODE_RELATION.SOURCE_NODE_ID.eq(humanNodeId)
+                .and(Tables.FW_NODE_RELATION.TARGET_NODE_ID.eq(PLATFORM_ADMINISTRATOR_ROLE_ID))
+                .and(Tables.FW_NODE_RELATION.RELATION_TYPE.eq(NodeCodes.AUTH_MEMBER_OF)));
         if (existingHistory > 0) return;
 
         try {
@@ -266,33 +243,33 @@ public class PlatformBootstrap implements ApplicationRunner {
     }
 
     private void assertAppSuspensionRelationRule() {
-        int count = dsl.fetchCount(NODE_TYPE,
-            TYPE_ID.eq(APP_TYPE_ID)
-                .and(TYPE_NAMESPACE.eq(NodeCodes.NAMESPACE_SYS))
-                .and(TYPE_CODE.eq(NodeCodes.TYPE_APP))
+        int count = dsl.fetchCount(Tables.FW_NODE_TYPE,
+            Tables.FW_NODE_TYPE.ID.eq(APP_TYPE_ID)
+                .and(Tables.FW_NODE_TYPE.NAMESPACE.eq(NodeCodes.NAMESPACE_SYS))
+                .and(Tables.FW_NODE_TYPE.CODE.eq(NodeCodes.TYPE_APP))
                 .and(condition("{0}->'outgoing' @> {1}",
-                    TYPE_RELATION_RULES, val(JSONB.valueOf(APP_SUSPENDED_RULE_FRAGMENT.trim())))));
+                    Tables.FW_NODE_TYPE.RELATION_RULES, val(JSONB.valueOf(APP_SUSPENDED_RULE_FRAGMENT.trim())))));
         if (count != 1)
             throw new IllegalStateException("APP NodeType must declare the reserved APP.SUSPENDED relation rule");
     }
 
     private void insertSystemType(UUID id, String code, String name, String relationRules, String description) {
-        dsl.insertInto(NODE_TYPE)
-            .columns(TYPE_ID, TYPE_NAMESPACE, TYPE_CODE, TYPE_NAME, TYPE_REGISTERED_BY_NODE_ID,
-                TYPE_STATUS, TYPE_ATTRIBUTES_SCHEMA, TYPE_RELATION_RULES,
-                TYPE_LIFECYCLE_RULES, TYPE_PARENT_RULES, TYPE_DESCRIPTION)
+        dsl.insertInto(Tables.FW_NODE_TYPE)
+            .columns(Tables.FW_NODE_TYPE.ID, Tables.FW_NODE_TYPE.NAMESPACE, Tables.FW_NODE_TYPE.CODE, Tables.FW_NODE_TYPE.NAME, Tables.FW_NODE_TYPE.REGISTERED_BY_NODE_ID,
+                Tables.FW_NODE_TYPE.STATUS, Tables.FW_NODE_TYPE.ATTRIBUTES_SCHEMA, Tables.FW_NODE_TYPE.RELATION_RULES,
+                Tables.FW_NODE_TYPE.LIFECYCLE_RULES, Tables.FW_NODE_TYPE.PARENT_RULES, Tables.FW_NODE_TYPE.DESCRIPTION)
             .values(id, NodeCodes.NAMESPACE_SYS, code, name, PLATFORM_NODE_ID,
                 NodeTypeStatus.ACTIVE.code(), EMPTY_OBJECT_SCHEMA,
                 JSONB.valueOf(relationRules), EMPTY_OBJECT, EMPTY_OBJECT, description)
-            .onConflict(TYPE_ID)
+            .onConflict(Tables.FW_NODE_TYPE.ID)
             .doNothing()
             .execute();
-        int count = dsl.fetchCount(NODE_TYPE,
-            TYPE_ID.eq(id)
-                .and(TYPE_NAMESPACE.eq(NodeCodes.NAMESPACE_SYS))
-                .and(TYPE_CODE.eq(code))
-                .and(TYPE_STATUS.eq(NodeTypeStatus.ACTIVE.code()))
-                .and(TYPE_REGISTERED_BY_NODE_ID.eq(PLATFORM_NODE_ID)));
+        int count = dsl.fetchCount(Tables.FW_NODE_TYPE,
+            Tables.FW_NODE_TYPE.ID.eq(id)
+                .and(Tables.FW_NODE_TYPE.NAMESPACE.eq(NodeCodes.NAMESPACE_SYS))
+                .and(Tables.FW_NODE_TYPE.CODE.eq(code))
+                .and(Tables.FW_NODE_TYPE.STATUS.eq(NodeTypeStatus.ACTIVE.code()))
+                .and(Tables.FW_NODE_TYPE.REGISTERED_BY_NODE_ID.eq(PLATFORM_NODE_ID)));
         if (count != 1) {
             throw new IllegalStateException("Existing system NodeType conflicts with reserved identity: SYS/" + code);
         }
