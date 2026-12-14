@@ -1,20 +1,11 @@
 package io.framework.core.plugin;
 
+import io.framework.core.jooq.Tables;
 import org.jooq.DSLContext;
 import org.jooq.UpdateSetMoreStep;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import static io.framework.core.plugin.PluginTables.INSTALLATION;
-import static io.framework.core.plugin.PluginTables.INSTALLATION_ARTIFACT_KEY;
-import static io.framework.core.plugin.PluginTables.INSTALLATION_ARTIFACT_SHA256;
-import static io.framework.core.plugin.PluginTables.INSTALLATION_FAILURE_CODE;
-import static io.framework.core.plugin.PluginTables.INSTALLATION_INSTALLED_AT;
-import static io.framework.core.plugin.PluginTables.INSTALLATION_PLUGIN_ID;
-import static io.framework.core.plugin.PluginTables.INSTALLATION_PLUGIN_VERSION;
-import static io.framework.core.plugin.PluginTables.INSTALLATION_REVISION;
-import static io.framework.core.plugin.PluginTables.INSTALLATION_STATUS;
-import static io.framework.core.plugin.PluginTables.INSTALLATION_UPDATED_AT;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
@@ -36,12 +27,12 @@ public class PluginInstallationService {
     public Installation registerStaged(String pluginId, String pluginVersion,
                                        String artifactSha256, String artifactKey) {
         validateIdentity(pluginId, pluginVersion, artifactSha256, artifactKey);
-        int inserted = dsl.insertInto(INSTALLATION)
-            .columns(INSTALLATION_PLUGIN_ID, INSTALLATION_PLUGIN_VERSION,
-                INSTALLATION_ARTIFACT_SHA256, INSTALLATION_ARTIFACT_KEY, INSTALLATION_STATUS)
+        int inserted = dsl.insertInto(Tables.FW_PLUGIN_INSTALLATION)
+            .columns(Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID, Tables.FW_PLUGIN_INSTALLATION.PLUGIN_VERSION,
+                Tables.FW_PLUGIN_INSTALLATION.ARTIFACT_SHA256, Tables.FW_PLUGIN_INSTALLATION.ARTIFACT_KEY, Tables.FW_PLUGIN_INSTALLATION.STATUS)
             .values(pluginId, pluginVersion, artifactSha256, artifactKey,
                 PluginInstallationStatus.STAGED.code())
-            .onConflict(INSTALLATION_PLUGIN_ID)
+            .onConflict(Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID)
             .doNothing()
             .execute();
         if (inserted != 1) {
@@ -68,18 +59,18 @@ public class PluginInstallationService {
                 "Illegal plugin installation transition: " + current.status() + " -> " + targetStatus);
         PluginInstallationStatus target = PluginInstallationStatus.valueOf(targetStatus);
 
-        UpdateSetMoreStep<?> update = dsl.update(INSTALLATION)
-            .set(INSTALLATION_STATUS, target.code())
-            .set(INSTALLATION_FAILURE_CODE, (String) null)
-            .set(INSTALLATION_REVISION, INSTALLATION_REVISION.plus(1))
-            .set(INSTALLATION_UPDATED_AT, currentOffsetDateTime());
+        UpdateSetMoreStep<?> update = dsl.update(Tables.FW_PLUGIN_INSTALLATION)
+            .set(Tables.FW_PLUGIN_INSTALLATION.STATUS, target.code())
+            .set(Tables.FW_PLUGIN_INSTALLATION.FAILURE_CODE, (String) null)
+            .set(Tables.FW_PLUGIN_INSTALLATION.REVISION, Tables.FW_PLUGIN_INSTALLATION.REVISION.plus(1))
+            .set(Tables.FW_PLUGIN_INSTALLATION.UPDATED_AT, currentOffsetDateTime());
         if (target == PluginInstallationStatus.ACTIVE) {
-            update = update.set(INSTALLATION_INSTALLED_AT, currentOffsetDateTime());
+            update = update.set(Tables.FW_PLUGIN_INSTALLATION.INSTALLED_AT, currentOffsetDateTime());
         }
         int updated = update
-            .where(INSTALLATION_PLUGIN_ID.eq(pluginId)
-                .and(INSTALLATION_REVISION.eq(expectedRevision))
-                .and(INSTALLATION_STATUS.eq(current.status())))
+            .where(Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID.eq(pluginId)
+                .and(Tables.FW_PLUGIN_INSTALLATION.REVISION.eq(expectedRevision))
+                .and(Tables.FW_PLUGIN_INSTALLATION.STATUS.eq(current.status())))
             .execute();
         if (updated != 1)
             throw new PluginInstallationConflictException("Plugin installation changed concurrently");
@@ -97,14 +88,14 @@ public class PluginInstallationService {
         if (!from.canTransitionTo(PluginInstallationStatus.FAILED))
             throw new PluginInstallationConflictException(
                 "Plugin installation cannot fail from state: " + current.status());
-        int updated = dsl.update(INSTALLATION)
-            .set(INSTALLATION_STATUS, PluginInstallationStatus.FAILED.code())
-            .set(INSTALLATION_FAILURE_CODE, failureCode)
-            .set(INSTALLATION_REVISION, INSTALLATION_REVISION.plus(1))
-            .set(INSTALLATION_UPDATED_AT, currentOffsetDateTime())
-            .where(INSTALLATION_PLUGIN_ID.eq(pluginId)
-                .and(INSTALLATION_REVISION.eq(expectedRevision))
-                .and(INSTALLATION_STATUS.eq(current.status())))
+        int updated = dsl.update(Tables.FW_PLUGIN_INSTALLATION)
+            .set(Tables.FW_PLUGIN_INSTALLATION.STATUS, PluginInstallationStatus.FAILED.code())
+            .set(Tables.FW_PLUGIN_INSTALLATION.FAILURE_CODE, failureCode)
+            .set(Tables.FW_PLUGIN_INSTALLATION.REVISION, Tables.FW_PLUGIN_INSTALLATION.REVISION.plus(1))
+            .set(Tables.FW_PLUGIN_INSTALLATION.UPDATED_AT, currentOffsetDateTime())
+            .where(Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID.eq(pluginId)
+                .and(Tables.FW_PLUGIN_INSTALLATION.REVISION.eq(expectedRevision))
+                .and(Tables.FW_PLUGIN_INSTALLATION.STATUS.eq(current.status())))
             .execute();
         if (updated != 1)
             throw new PluginInstallationConflictException("Plugin installation changed concurrently");
@@ -114,11 +105,11 @@ public class PluginInstallationService {
     @Transactional(readOnly = true)
     public Installation findRequired(String pluginId) {
         var row = dsl.select(
-                INSTALLATION_PLUGIN_ID, INSTALLATION_PLUGIN_VERSION, INSTALLATION_ARTIFACT_SHA256,
-                INSTALLATION_ARTIFACT_KEY, INSTALLATION_STATUS, INSTALLATION_FAILURE_CODE,
-                INSTALLATION_REVISION, INSTALLATION_INSTALLED_AT, INSTALLATION_UPDATED_AT)
-            .from(INSTALLATION)
-            .where(INSTALLATION_PLUGIN_ID.eq(pluginId))
+                Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID, Tables.FW_PLUGIN_INSTALLATION.PLUGIN_VERSION, Tables.FW_PLUGIN_INSTALLATION.ARTIFACT_SHA256,
+                Tables.FW_PLUGIN_INSTALLATION.ARTIFACT_KEY, Tables.FW_PLUGIN_INSTALLATION.STATUS, Tables.FW_PLUGIN_INSTALLATION.FAILURE_CODE,
+                Tables.FW_PLUGIN_INSTALLATION.REVISION, Tables.FW_PLUGIN_INSTALLATION.INSTALLED_AT, Tables.FW_PLUGIN_INSTALLATION.UPDATED_AT)
+            .from(Tables.FW_PLUGIN_INSTALLATION)
+            .where(Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID.eq(pluginId))
             .fetchOne();
         if (row == null) throw new PluginInstallationNotFoundException(pluginId);
         return map(row);
@@ -129,22 +120,22 @@ public class PluginInstallationService {
         if (!PluginInstallationStatus.isKnown(status))
             throw new IllegalArgumentException("Unknown plugin installation status");
         return dsl.select(
-                INSTALLATION_PLUGIN_ID, INSTALLATION_PLUGIN_VERSION, INSTALLATION_ARTIFACT_SHA256,
-                INSTALLATION_ARTIFACT_KEY, INSTALLATION_STATUS, INSTALLATION_FAILURE_CODE,
-                INSTALLATION_REVISION, INSTALLATION_INSTALLED_AT, INSTALLATION_UPDATED_AT)
-            .from(INSTALLATION)
-            .where(INSTALLATION_STATUS.eq(status))
-            .orderBy(INSTALLATION_PLUGIN_ID)
+                Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID, Tables.FW_PLUGIN_INSTALLATION.PLUGIN_VERSION, Tables.FW_PLUGIN_INSTALLATION.ARTIFACT_SHA256,
+                Tables.FW_PLUGIN_INSTALLATION.ARTIFACT_KEY, Tables.FW_PLUGIN_INSTALLATION.STATUS, Tables.FW_PLUGIN_INSTALLATION.FAILURE_CODE,
+                Tables.FW_PLUGIN_INSTALLATION.REVISION, Tables.FW_PLUGIN_INSTALLATION.INSTALLED_AT, Tables.FW_PLUGIN_INSTALLATION.UPDATED_AT)
+            .from(Tables.FW_PLUGIN_INSTALLATION)
+            .where(Tables.FW_PLUGIN_INSTALLATION.STATUS.eq(status))
+            .orderBy(Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID)
             .fetch(this::map);
     }
 
     private Installation findRequiredForUpdate(String pluginId) {
         var row = dsl.select(
-                INSTALLATION_PLUGIN_ID, INSTALLATION_PLUGIN_VERSION, INSTALLATION_ARTIFACT_SHA256,
-                INSTALLATION_ARTIFACT_KEY, INSTALLATION_STATUS, INSTALLATION_FAILURE_CODE,
-                INSTALLATION_REVISION, INSTALLATION_INSTALLED_AT, INSTALLATION_UPDATED_AT)
-            .from(INSTALLATION)
-            .where(INSTALLATION_PLUGIN_ID.eq(pluginId))
+                Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID, Tables.FW_PLUGIN_INSTALLATION.PLUGIN_VERSION, Tables.FW_PLUGIN_INSTALLATION.ARTIFACT_SHA256,
+                Tables.FW_PLUGIN_INSTALLATION.ARTIFACT_KEY, Tables.FW_PLUGIN_INSTALLATION.STATUS, Tables.FW_PLUGIN_INSTALLATION.FAILURE_CODE,
+                Tables.FW_PLUGIN_INSTALLATION.REVISION, Tables.FW_PLUGIN_INSTALLATION.INSTALLED_AT, Tables.FW_PLUGIN_INSTALLATION.UPDATED_AT)
+            .from(Tables.FW_PLUGIN_INSTALLATION)
+            .where(Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID.eq(pluginId))
             .forUpdate()
             .fetchOne();
         if (row == null) throw new PluginInstallationNotFoundException(pluginId);
@@ -164,15 +155,15 @@ public class PluginInstallationService {
 
     private Installation map(org.jooq.Record row) {
         return new Installation(
-            row.get(INSTALLATION_PLUGIN_ID),
-            row.get(INSTALLATION_PLUGIN_VERSION),
-            row.get(INSTALLATION_ARTIFACT_SHA256),
-            row.get(INSTALLATION_ARTIFACT_KEY),
-            row.get(INSTALLATION_STATUS),
-            row.get(INSTALLATION_FAILURE_CODE),
-            row.get(INSTALLATION_REVISION),
-            row.get(INSTALLATION_INSTALLED_AT),
-            row.get(INSTALLATION_UPDATED_AT)
+            row.get(Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID),
+            row.get(Tables.FW_PLUGIN_INSTALLATION.PLUGIN_VERSION),
+            row.get(Tables.FW_PLUGIN_INSTALLATION.ARTIFACT_SHA256),
+            row.get(Tables.FW_PLUGIN_INSTALLATION.ARTIFACT_KEY),
+            row.get(Tables.FW_PLUGIN_INSTALLATION.STATUS),
+            row.get(Tables.FW_PLUGIN_INSTALLATION.FAILURE_CODE),
+            row.get(Tables.FW_PLUGIN_INSTALLATION.REVISION),
+            row.get(Tables.FW_PLUGIN_INSTALLATION.INSTALLED_AT),
+            row.get(Tables.FW_PLUGIN_INSTALLATION.UPDATED_AT)
         );
     }
 
