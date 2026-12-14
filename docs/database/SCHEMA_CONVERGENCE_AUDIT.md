@@ -352,3 +352,56 @@ Token Endpoint 按 Code Hash 查询并行级锁定记录，校验未消费、未
 ### 最终判定
 
 `fw_platform_role_catalog_entry`：**保留**，属于平台发布目录的持久化注册与 Node 保护索引。P3 判定完成；不新增迁移、不删表、不改变角色授权模型。
+
+## 14. Auth 生命周期事件覆盖审计（2026-12-14）
+
+### 审计边界
+
+本节是对当前 main 的代码静态审计，不代表已完成生命周期审计实现。生命周期事件继续写入运行观测设施，但其语义与 Gate 授权决策不同：
+
+- SECURITY_DECISION：一次具体 Gate Action 的身份验证/授权结果。
+- AUTH_LIFECYCLE：HUMAN、SERVICE、OAuth 等安全资源的创建、状态变更、轮换、撤销或凭证消费事件。
+- fw_node_relation_audit_event：NodeRelation 的关系事实变更历史。
+
+不得用其中一种事件替代另一种。
+
+### 已确认的实现缺口
+
+1. RuntimeEventRecorder.recordAuthEvent 接受自由文本 diagnosticMessage。方法注释虽要求不传 Secret、密码和 Token，但类型系统没有约束调用方；任意异常消息、请求值或凭证内容都可能被误传。应将 Auth 生命周期事件改为固定字段/受控代码，不接受自由文本诊断。
+2. recordAuthEvent 在 correlationId == null 时直接丢弃事件。Correlation ID 是关联字段，不是事件成立的前提。缺少关联 ID 的后台操作或入口外认证失败仍应能留下生命周期记录；允许 correlation_id 为空，或由可信入口创建新的关联 ID，不得伪造与其他请求的关联。
+3. ServiceCredentialService 未注入或调用 RuntimeEventRecorder。创建、轮换、暂停、恢复、撤销均有状态转换，但当前服务没有对应的生命周期事件。
+4. OAuthTokenService.exchangeAuthorizationCode 执行 Code Hash 查询、行锁、PKCE/Client/Redirect/Resource/Grant 检查及一次性消费，但当前没有独立的 OAUTH_CODE_EXCHANGE 成功/拒绝事件。不得记录原始 Code、PKCE Verifier、Client Secret 或 Token。
+5. HUMAN Browser Login 已记录成功/拒绝事件；Refresh Token reuse 与 Session family revoke 已有部分事件。事件主体、Session/凭证资源 ID 和所有退出/过期路径仍需继续核验，不能把“已有一条事件”标记为全覆盖。
+6. OAuth Consent 有批准/拒绝事件；Grant 因 HUMAN Session teardown 撤销有部分事件。主动 Grant revoke、OAuth Client/Client Secret 创建和轮换等管理生命周期仍需逐项核验。
+
+### 事件字段约束
+
+生命周期事件至少需要稳定的 component、operation、outcome、reasonCode、occurredAt，以及可用时的可信 HUMAN Node / SERVICE Identity Node / App Node / 资源记录 ID / correlation ID / HTTP status。资源 ID 应明确类型，不得将不同类型的 Node ID 混作同一个主体字段。
+
+以下内容一律不得写入 Runtime Event、普通应用日志或审计诊断字段：
+
+- 密码、Client Secret、OAuth Client Secret；
+- Access Token、Refresh Token、SERVICE Token、HUMAN Token；
+- 原始 OAuth Authorization Code；
+- PKCE Verifier、CSRF Token、Authorization Header、Cookie；
+- 未经脱敏的异常消息、请求体或用户提交字段。
+
+原因和结果应使用稳定代码，不用自由文本承载安全事实。必要的展示文案应由读取端按代码映射生成。
+
+### 事务与失败语义
+
+- 状态变更与其生命周期审计事件应在同一数据库事务中提交；若审计是该状态变更的合规事实，则审计写入失败必须回滚状态变更，不能静默丢失。
+- 登录失败、无效 Token、无效 Code 等认证拒绝路径，不能为了写审计而改变原有认证拒绝结果。审计写入失败需通过独立健康指标/告警暴露，且不得输出敏感异常内容。
+- 不应简单把所有 Auth 事件都设为 best-effort。需要先区分“与状态变更同事务的审计事实”和“对外部无效请求的观测事件”。
+- 生命周期事件不能代替当前 Gate 授权决策审计的 fail-closed 规则。
+
+### 下一阶段执行顺序
+
+1. 收紧 recordAuthEvent API，去掉自由文本诊断参数；允许缺少 correlation ID 的事件被记录，并增加防敏感数据测试。
+2. 为 SERVICE Credential 状态转换增加可信操作者和资源标识事件，覆盖 create/rotate/suspend/resume/revoke。
+3. 为 OAuth Authorization Code 兑换增加成功、拒绝和重放事件；只记录 Client ID/Grant ID/Code record ID 等允许的标识，不记录任何凭证原文。
+4. 审核 OAuth Client/Secret 与 Grant 主动撤销路径。
+5. 审核 HUMAN Session 创建、撤销、自然过期及 Identity 凭证停用/撤销路径。
+6. 为每类事件补充 PostgreSQL 集成测试，验证事件与状态事务的一致性、操作者可信来源和敏感字段不落库。
+
+当前阶段只完成缺口识别和事件边界定义；以上实现项不得标记为 DONE。未执行数据库迁移或状态变更。
