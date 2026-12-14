@@ -8,7 +8,6 @@ import static io.framework.core.jooq.Tables.FW_NODE;
 
 import org.jooq.DSLContext;
 import org.jooq.Record;
-import org.jooq.Table;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,8 +18,6 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 import static org.jooq.impl.DSL.currentOffsetDateTime;
-import static org.jooq.impl.DSL.field;
-import static org.jooq.impl.DSL.name;
 
 @Service
 public class HumanSessionService {
@@ -59,36 +56,24 @@ public class HumanSessionService {
 
     @Transactional(readOnly = true, noRollbackFor = ResponseStatusException.class)
     public HumanCredentialDtos.HumanPrincipal validate(UUID sessionId) {
-        Table<?> s = FW_AUTH_HUMAN_SESSION.as("s");
-        Table<?> c = FW_AUTH_HUMAN_CREDENTIAL.as("c");
-        Table<?> n = FW_NODE.as("n");
-
-        var sIdentityNodeId = field(name("s", "human_identity_node_id"), UUID.class);
-        var sCredentialId = field(name("s", "human_credential_id"), UUID.class);
-        var sIdentityRevision = field(name("s", "identity_revision"), Long.class);
-        var sCredentialRevision = field(name("s", "credential_revision"), Long.class);
-        var sStatus = field(name("s", "status"), String.class);
-        var sExpiresAt = field(name("s", "expires_at"), OffsetDateTime.class);
-        var cRevision = field(name("c", "revision"), Long.class);
-        var cStatus = field(name("c", "status"), String.class);
-        var cIdentityNodeId = field(name("c", "human_identity_node_id"), UUID.class);
-        var nRevision = field(name("n", "revision"), Long.class);
-        var nStatus = field(name("n", "status"), String.class);
+        var s = FW_AUTH_HUMAN_SESSION.as("s");
+        var c = FW_AUTH_HUMAN_CREDENTIAL.as("c");
+        var n = FW_NODE.as("n");
 
         Record row = dsl.select(
-                sIdentityNodeId, sCredentialId, sIdentityRevision, sCredentialRevision,
-                cRevision.as("current_credential_revision"),
-                cStatus.as("credential_status"),
-                nRevision.as("current_identity_revision"),
-                nStatus.as("identity_status"))
+                s.HUMAN_IDENTITY_NODE_ID, s.HUMAN_CREDENTIAL_ID, s.IDENTITY_REVISION, s.CREDENTIAL_REVISION,
+                c.REVISION.as("current_credential_revision"),
+                c.STATUS.as("credential_status"),
+                n.REVISION.as("current_identity_revision"),
+                n.STATUS.as("identity_status"))
             .from(s)
-            .join(c).on(field(name("c", "id"), UUID.class).eq(sCredentialId))
-            .join(n).on(field(name("n", "id"), UUID.class).eq(sIdentityNodeId))
-            .where(field(name("s", "id"), UUID.class).eq(sessionId)
-                .and(sStatus.eq(HumanSessionStatus.ACTIVE.code()))
-                .and(sExpiresAt.gt(currentOffsetDateTime()))
-                .and(cIdentityNodeId.eq(sIdentityNodeId)))
-            .fetchOne();
+            .join(c).on(c.ID.eq(s.HUMAN_CREDENTIAL_ID))
+            .join(n).on(n.ID.eq(s.HUMAN_IDENTITY_NODE_ID))
+            .where(s.ID.eq(sessionId)
+                .and(s.STATUS.eq(HumanSessionStatus.ACTIVE.code()))
+                .and(s.EXPIRES_AT.gt(currentOffsetDateTime()))
+                .and(c.HUMAN_IDENTITY_NODE_ID.eq(s.HUMAN_IDENTITY_NODE_ID)))
+            .fetchOne();.fetchOne();
         if (row == null
             || !HumanCredentialStatus.ACTIVE.matches(row.get("credential_status", String.class))
             || !NodeStatus.ACTIVE.code().equals(row.get("identity_status", String.class))
