@@ -6,6 +6,9 @@ on:
     branches: [main]
 permissions:
   contents: write
+concurrency:
+  group: framework-core-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -33,7 +36,18 @@ jobs:
             echo "Generated schema sources are already current."
           else
             git commit -m "chore(db): sync generated schema baseline [skip ci]"
-            git push origin HEAD:main
+            pushed=0
+            for attempt in 1 2 3 4 5; do
+              git fetch origin main
+              git rebase origin/main
+              if git push origin HEAD:main; then
+                pushed=1
+                break
+              fi
+              echo "Generated schema push raced with another main update (attempt $attempt/5)."
+              sleep $((attempt * 2))
+            done
+            test "$pushed" -eq 1
           fi
       - name: Verify
         run: mvn --batch-mode --no-transfer-progress verify
