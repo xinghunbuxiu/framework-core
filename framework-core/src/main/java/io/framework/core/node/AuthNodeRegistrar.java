@@ -330,27 +330,19 @@ public class AuthNodeRegistrar {
                 administrators.requireHumanAdministrator(context);
                 return mapper.valueToTree(serviceCredentials.get(requiredUuid(input, "credentialId")));
             }),
-            Map.entry(OAUTH_CLIENT_CREATE, (NodeHandler) (input, context) -> {
-                UUID actor = administrators.requireHumanAdministrator(context);
-                return mapper.valueToTree(oauthClients.create(new OAuthClientDtos.CreateRequest(
+            Map.entry(OAUTH_CLIENT_CREATE, (NodeHandler) (input, context) ->
+                mapper.valueToTree(oauthClients.create(context, new OAuthClientDtos.CreateRequest(
                     requiredText(input, "clientName"), requiredText(input, "clientType"),
                     textList(input, "redirectUris"), textList(input, "allowedScopes"),
-                    textList(input, "allowedResources")), actor));
-            }),
-            Map.entry(OAUTH_CLIENT_LIST, (NodeHandler) (input, context) -> {
-                administrators.requireHumanAdministrator(context);
-                return mapper.valueToTree(oauthClients.list());
-            }),
-            Map.entry(OAUTH_CLIENT_ROTATE, (NodeHandler) (input, context) -> {
-                administrators.requireHumanAdministrator(context);
-                return mapper.valueToTree(oauthClients.rotateSecret(
-                    requiredUuid(input, "clientRecordId"), requiredLong(input, "expectedRevision")));
-            }),
-            Map.entry(OAUTH_CLIENT_REVOKE, (NodeHandler) (input, context) -> {
-                administrators.requireHumanAdministrator(context);
-                return mapper.valueToTree(oauthClients.revoke(
-                    requiredUuid(input, "clientRecordId"), requiredLong(input, "expectedRevision")));
-            })
+                    textList(input, "allowedResources"))))),
+            Map.entry(OAUTH_CLIENT_LIST, (NodeHandler) (input, context) ->
+                mapper.valueToTree(oauthClients.list(context))),
+            Map.entry(OAUTH_CLIENT_ROTATE, (NodeHandler) (input, context) ->
+                mapper.valueToTree(oauthClients.rotateSecret(context,
+                    requiredUuid(input, "clientRecordId"), requiredLong(input, "expectedRevision")))),
+            Map.entry(OAUTH_CLIENT_REVOKE, (NodeHandler) (input, context) ->
+                mapper.valueToTree(oauthClients.revoke(context,
+                    requiredUuid(input, "clientRecordId"), requiredLong(input, "expectedRevision"))))
         );
         gate.register(new NodeManifest("1", PlatformBootstrap.AUTH_NODE_ID, "SYS/AUTH", entries), handlers);
         try {
