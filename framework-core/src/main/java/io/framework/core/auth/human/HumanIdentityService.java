@@ -9,7 +9,6 @@ import io.framework.core.node.PlatformBootstrap;
 import io.framework.core.node.NodeStatus;
 import org.jooq.DSLContext;
 import org.jooq.Record;
-import org.jooq.Table;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -22,8 +21,6 @@ import java.util.Locale;
 import java.util.UUID;
 
 import static org.jooq.impl.DSL.currentOffsetDateTime;
-import static org.jooq.impl.DSL.field;
-import static org.jooq.impl.DSL.name;
 
 @Service
 public class HumanIdentityService {
@@ -85,29 +82,19 @@ public class HumanIdentityService {
         if (identifier == null || password == null || identifier.isBlank() || password.isBlank()) {
             throw unauthorized();
         }
-        Table<?> c = FW_AUTH_HUMAN_CREDENTIAL.as("c");
-        Table<?> n = FW_NODE.as("n");
-        var cId = field(name("c", "id"), UUID.class);
-        var cIdentityNodeId = field(name("c", "human_identity_node_id"), UUID.class);
-        var cPasswordHash = field(name("c", "password_hash"), String.class);
-        var cStatus = field(name("c", "status"), String.class);
-        var cRevision = field(name("c", "revision"), Long.class);
-        var cFailedAttempts = field(name("c", "failed_attempts"), Integer.class);
-        var cLockedUntil = field(name("c", "locked_until"), OffsetDateTime.class);
-        var cCredentialType = field(name("c", "credential_type"), String.class);
-        var cNormalizedIdentifier = field(name("c", "normalized_identifier"), String.class);
-        var nStatus = field(name("n", "status"), String.class);
-        var nRevision = field(name("n", "revision"), Long.class);
+        var c = FW_AUTH_HUMAN_CREDENTIAL.as("c");
+        var n = FW_NODE.as("n");
 
         Record row = dsl.select(
-                cId, cIdentityNodeId, cPasswordHash, cStatus, cRevision, cFailedAttempts, cLockedUntil,
-                nStatus.as("identity_status"), nRevision.as("identity_revision"))
+                c.ID, c.HUMAN_IDENTITY_NODE_ID, c.PASSWORD_HASH, c.STATUS, c.REVISION,
+                c.FAILED_ATTEMPTS, c.LOCKED_UNTIL,
+                n.STATUS.as("identity_status"), n.REVISION.as("identity_revision"))
             .from(c)
-            .join(n).on(field(name("n", "id"), UUID.class).eq(cIdentityNodeId))
-            .where(cCredentialType.eq(HumanCredentialType.PASSWORD.code())
-                .and(cNormalizedIdentifier.eq(normalize(identifier))))
+            .join(n).on(n.ID.eq(c.HUMAN_IDENTITY_NODE_ID))
+            .where(c.CREDENTIAL_TYPE.eq(HumanCredentialType.PASSWORD.code())
+                .and(c.NORMALIZED_IDENTIFIER.eq(normalize(identifier))))
             .forUpdate().of(c, n)
-            .fetchOne();
+            .fetchOne();.fetchOne();
         if (row == null) throw unauthorized();
 
         OffsetDateTime now = OffsetDateTime.now(clock);
