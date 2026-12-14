@@ -130,7 +130,6 @@ class OAuthTokenServicePostgresTest {
         executeMigration("V37__oauth_pending_authorization.sql");
         executeMigration("V41__oauth_authorization_code_exchange_audit.sql");
         executeMigration("V42__oauth_client_lifecycle_audit.sql");
-        executeMigration("V42__oauth_client_lifecycle_audit.sql");
 
         try (var statement = connection.createStatement()) {
             statement.execute("""
