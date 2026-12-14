@@ -6,7 +6,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.UUID;
 
 /** Safe failure metadata for recording OAuth code exchange rejection after rollback. */
-public class OAuthAuthorizationCodeExchangeException extends ResponseStatusException {
+final class OAuthAuthorizationCodeExchangeException extends ResponseStatusException {
     private final UUID authorizationCodeId;
     private final UUID grantId;
     private final String clientId;
