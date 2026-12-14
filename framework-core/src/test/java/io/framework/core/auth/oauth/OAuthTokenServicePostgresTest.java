@@ -409,6 +409,19 @@ class OAuthTokenServicePostgresTest {
         assertThatThrownBy(() -> codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", "missing-client", secondCode, REDIRECT, VERIFIER, null, RESOURCE), null))
             .isInstanceOf(ResponseStatusException.class);
+        UUID secondCodeId = dsl.fetchOne("""
+            SELECT id FROM fw_auth_oauth_authorization_code WHERE code_hash=?
+            """, hash(secondCode)).get("id", UUID.class);
+        assertThat(dsl.fetchOne("""
+            SELECT count(*) AS event_count FROM fw_auth_oauth_code_exchange_audit_event
+            WHERE authorization_code_id=? AND outcome='REJECTED'
+              AND reason_code='REDIRECT_URI_MISMATCH'
+            """, secondCodeId).get("event_count", Integer.class)).isEqualTo(1);
+        assertThat(dsl.fetchOne("""
+            SELECT count(*) AS event_count FROM fw_auth_oauth_code_exchange_audit_event
+            WHERE client_id='missing-client' AND authorization_code_id IS NULL
+              AND outcome='REJECTED' AND reason_code='CLIENT_AUTHENTICATION_FAILED'
+            """).get("event_count", Integer.class)).isEqualTo(1);
         assertThat(dsl.fetchOne("""
             SELECT consumed_at FROM fw_auth_oauth_authorization_code WHERE code_hash=?
             """, hash(secondCode)).get("consumed_at")).isNull();
@@ -561,6 +574,11 @@ class OAuthTokenServicePostgresTest {
         assertThatThrownBy(() -> codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", confidential.clientId(), rawCode, REDIRECT, VERIFIER, null, RESOURCE), null))
             .isInstanceOf(ResponseStatusException.class);
+        assertThat(dsl.fetchOne("""
+            SELECT count(*) AS event_count FROM fw_auth_oauth_code_exchange_audit_event
+            WHERE client_id=? AND authorization_code_id IS NULL
+              AND outcome='REJECTED' AND reason_code='CLIENT_AUTHENTICATION_FAILED'
+            """, confidential.clientId()).get("event_count", Integer.class)).isEqualTo(1);
 
         String basic = "Basic " + Base64.getEncoder().encodeToString(
             (confidential.clientId() + ":" + confidential.clientSecret())
