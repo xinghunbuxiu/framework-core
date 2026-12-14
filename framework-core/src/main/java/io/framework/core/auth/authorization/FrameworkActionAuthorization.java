@@ -1,5 +1,10 @@
 package io.framework.core.auth.authorization;
 
+import static io.framework.core.jooq.Tables.FW_NODE;
+import static io.framework.core.jooq.Tables.FW_NODE_RELATION;
+import static io.framework.core.jooq.JooqExpressions.attrText;
+import static io.framework.core.jooq.JooqExpressions.uuidText;
+
 import io.framework.api.app.AppManifestSnapshot;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.auth.audit.AuthorizationDecision;
@@ -17,10 +22,6 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-import static io.framework.core.auth.authorization.AuthorizationAuthTables.NODE;
-import static io.framework.core.auth.authorization.AuthorizationAuthTables.RELATION;
-import static io.framework.core.auth.authorization.AuthorizationAuthTables.attrText;
-import static io.framework.core.auth.authorization.AuthorizationAuthTables.uuidText;
 import static io.framework.core.auth.authorization.AuthorizationCodes.APP_GRANTS_ACTION;
 import static io.framework.core.auth.authorization.AuthorizationCodes.APP_REQUESTS_ACTION;
 import static io.framework.core.auth.authorization.AuthorizationCodes.APP_SUSPENDED;
@@ -104,11 +105,11 @@ public class FrameworkActionAuthorization {
     private boolean hasHumanGrant(UUID humanNodeId, UUID targetNodeId, String action, OffsetDateTime now) {
         if (humanNodeId == null) return false;
 
-        Table<?> human = NODE.as("human");
-        Table<?> membership = RELATION.as("membership");
-        Table<?> role = NODE.as("role");
-        Table<?> grantRelation = RELATION.as("grant_relation");
-        Table<?> target = NODE.as("target");
+        Table<?> human = FW_NODE.as("human");
+        Table<?> membership = FW_NODE_RELATION.as("membership");
+        Table<?> role = FW_NODE.as("role");
+        Table<?> grantRelation = FW_NODE_RELATION.as("grant_relation");
+        Table<?> target = FW_NODE.as("target");
 
         Field<UUID> humanId = field(name("human", "id"), UUID.class);
         Field<UUID> humanTypeId = field(name("human", "type_id"), UUID.class);
@@ -201,11 +202,11 @@ public class FrameworkActionAuthorization {
         if (context.serviceNodeId() == null || context.clientId() == null
             || appNodeId == null || manifestVersion == null || manifestHash == null) return false;
 
-        Table<?> app = NODE.as("app");
-        Table<?> grantRelation = RELATION.as("grant_relation");
-        Table<?> requestRelation = RELATION.as("request_relation");
-        Table<?> target = NODE.as("target");
-        Table<?> suspension = RELATION.as("suspension");
+        Table<?> app = FW_NODE.as("app");
+        Table<?> grantRelation = FW_NODE_RELATION.as("grant_relation");
+        Table<?> requestRelation = FW_NODE_RELATION.as("request_relation");
+        Table<?> target = FW_NODE.as("target");
+        Table<?> suspension = FW_NODE_RELATION.as("suspension");
 
         Field<UUID> appId = field(name("app", "id"), UUID.class);
         Field<UUID> appTypeId = field(name("app", "type_id"), UUID.class);
