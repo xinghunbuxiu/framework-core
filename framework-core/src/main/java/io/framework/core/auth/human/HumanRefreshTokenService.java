@@ -146,7 +146,7 @@ public class HumanRefreshTokenService {
                           String reasonCode, Integer httpStatus, String diagnostic) {
         if (runtimeEvents == null) return;
         runtimeEvents.recordAuthEvent(CorrelationContext.current(), "AUTH", operation, outcome,
-            reasonCode, null, null, httpStatus, diagnostic);
+            reasonCode, null, null, httpStatus);
     }
 
     private String generateToken() {
