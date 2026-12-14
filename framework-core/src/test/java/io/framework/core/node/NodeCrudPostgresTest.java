@@ -587,7 +587,7 @@ class NodeCrudPostgresTest {
         try {
             var imported = nodeRelationService.importLegacyRoleActionGrant(
                 legacyPermissionId, roleId, target.id(), "legacy.documents.read", grantor.id(),
-                "REVOKED", 9, validFrom, validUntil, createdAt, updatedAt, OffsetDateTime.now(clock));
+                "REVOKED", 9, validFrom, validUntil, createdAt.plusDays(1), createdAt, updatedAt, OffsetDateTime.now(clock));
 
             assertThat(imported.id()).isEqualTo(legacyPermissionId);
             assertThat(imported.sourceNodeId()).isEqualTo(roleId);
