@@ -72,6 +72,7 @@ class HumanGateIntegrationTest {
     @Autowired JdbcTemplate jdbc;
 
     private UUID businessNodeId;
+    private UUID administratorHumanNodeId;
     private long businessNodeRevision;
     private static final String ACTION = "test.human.profile";
     private static final String OTHER_ACTION = "test.human.other";
@@ -99,6 +100,11 @@ class HumanGateIntegrationTest {
             PlatformBootstrap.APP_INSTANCE_TYPE_ID, PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID,
             PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, PlatformBootstrap.AUTH_ROLE_TYPE_ID);
         bootstrap.initialize();
+        var administrator = humans.create("Gate Credential Administrator",
+            "gate-credential-admin-" + UUID.randomUUID() + "@example.test", "a-strong-password-123");
+        administratorHumanNodeId = administrator.humanIdentityNodeId();
+        insertAuthorizationRelation(administratorHumanNodeId, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID,
+            "AUTH.MEMBER_OF", PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, "{}");
         var type = nodeTypes.create(new NodeTypeDtos.CreateRequest("APP.test", "BUSINESS_PROFILE",
             "Business Profile", PlatformBootstrap.PLATFORM_NODE_ID, null, null, null, null, null));
         var businessNode = nodes.create(new NodeDtos.CreateRequest(type.id(),
@@ -382,7 +388,7 @@ class HumanGateIntegrationTest {
             instance, "SYS.INSTANCE_USES_IDENTITY", serviceIdentity,
             PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
 
-        var credential = serviceCredentials.create(instance, serviceIdentity, null);
+        var credential = serviceCredentials.create(adminContext(), instance, serviceIdentity, null);
         JsonNode serviceLogin = mapper.readTree(mockMvc.perform(post("/auth/service/token")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(Map.of(
@@ -697,7 +703,7 @@ class HumanGateIntegrationTest {
                         """))
                 .andExpect(status().isUnauthorized());
 
-            serviceCredentials.revoke(credential.id(), credential.revision());
+            serviceCredentials.revoke(adminContext(), credential.id(), credential.revision());
             mockMvc.perform(post("/gate/invoke")
                     .header("Authorization", "Bearer " + firstServiceToken)
                     .contentType(MediaType.APPLICATION_JSON)
@@ -1302,6 +1308,10 @@ class HumanGateIntegrationTest {
                      "input":{"page":0,"size":20,"appNodeId":"00000000-0000-4000-8000-000000000002"}}
                     """))
             .andExpect(status().isBadRequest());
+    }
+
+    private AuthenticatedContext adminContext() {
+        return new AuthenticatedContext(null, null, administratorHumanNodeId, Map.of());
     }
 
     private UUID createActiveNode(UUID typeId, String name) {
