@@ -321,3 +321,34 @@ Token Endpoint 按 Code Hash 查询并行级锁定记录，校验未消费、未
 - `fw_auth_oauth_authorization_code`：**保留**，一次性 Token 兑换凭证。
 - `fw_auth_oauth_grant`：**保留**，持续授权记录。
 - P2 合并评估完成；不新增迁移、不删表、不改变 OAuth 状态机。
+
+## 13. Platform Role Catalog 表的保留判定（2026-12-14）
+
+### 结论
+
+`fw_platform_role_catalog_entry` **保留**。它不是第二份角色定义、成员关系或权限表，而是受审查的 Framework 平台角色声明与 Node 身份之间的持久化注册/防漂移约束。
+
+### 证据与职责
+
+- 角色的声明来源是版本控制下的 `platform-role-catalog.json`，当前仅定义 Platform Administrator 与 Developer 的稳定 Node ID、名称、描述和 catalogVersion；不声明成员、权限或 Action Grant。
+- `PlatformRoleCatalogRegistrar` 在启动时校验 catalog schema、固定角色集合、键与 Node ID 唯一性，并在单个事务级 advisory lock 下执行 reconciliation。
+- 已登记条目必须同时按 roleKey 和 Node ID 命中同一映射，且 catalogVersion 一致；缺失、重映射或版本漂移会阻止启动，不会自动覆盖。
+- Node 的实际身份、类型、生命周期和属性仍由 `fw_node` / NodeService 管理；角色成员和授权仍只由 `fw_node_relation` 表达。
+- `fw_platform_role_catalog_entry` 通过唯一 Node ID 和 FK 固定声明键到实际 Node 的映射，并作为 NodeService 阻止普通更新/归档平台目录 Node 的受保护登记依据。
+
+### 为什么不删除或改成 Node 属性
+
+单独的 JSON 声明只说明“代码希望存在什么”，不能证明数据库中哪个 Node 已被正式登记为受保护的目录 Node，也不能独立阻止角色键/Node ID 重映射。把标记放进普通 Node attributes 会把安全边界寄托在可变业务 JSON 上，并弱化数据库唯一约束和 FK。
+
+将 catalog entry 建成 NodeRelation 也不合适：catalog entry 不是两个业务 Node 之间的关系，而是平台发布声明与 Node 主键之间的注册映射。
+
+### 边界
+
+- 目录表不得保存角色权限、成员、Action Grant 或业务角色定义。
+- 新增平台角色必须通过受审查的版本化声明和显式目录版本变更；不能开放任意运行时自助注册。
+- 目录表和 JSON 的内容必须保持严格一致；冲突失败关闭，不允许静默修复。
+- App 自有业务角色不进入此表。
+
+### 最终判定
+
+`fw_platform_role_catalog_entry`：**保留**，属于平台发布目录的持久化注册与 Node 保护索引。P3 判定完成；不新增迁移、不删表、不改变角色授权模型。
