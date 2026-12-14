@@ -35,7 +35,7 @@ Status meanings:
 | HUMAN identity and credentials | DONE | Normalized identity, password hashing, lockout and lifecycle |
 | HUMAN sessions and access tokens | DONE | Online validation against current identity, credential, session and revision state; logout revokes the session |
 | HUMAN refresh tokens | DONE | Opaque hashed tokens, rotation, replay detection and token-family/session revocation |
-| SERVICE credentials and tokens | DONE | Platform-Administrator-only Auth Gate actions create/rotate/suspend/resume/revoke/get credentials; Client Credentials token issuance; signed 300-second SERVICE access token with online credential and identity validation. Secret is returned only on create/rotate. |
+| SERVICE credentials and tokens | DONE (runtime); lifecycle audit PARTIAL | Platform-Administrator-only Auth Gate actions create/rotate/suspend/resume/revoke/get credentials; Client Credentials token issuance; signed 300-second SERVICE access token with online credential and identity validation. Secret is returned only on create/rotate. Credential lifecycle mutations, expiry transitions and authentication failures are not yet comprehensively audited with trusted actor provenance. |
 | Dual-principal Gate authentication | DONE | SERVICE and HUMAN tokens remain independent; required principals are enforced separately and cannot substitute for one another |
 | AUTH_ROLE Nodes and memberships | DONE | Protected role catalog; HUMAN membership and exact action grants use the shared Relation model |
 | Framework action authorization | DONE | Exact target Node + exact action checks; App grant and HUMAN role grant are independent; current validity and Node/App lifecycle are checked; App actions additionally require the current trusted Manifest declaration and a grant bound to the same Manifest version + SHA-256 |
@@ -55,6 +55,7 @@ Status meanings:
 | In-process invocation draining | DONE | Per-Node admission closure and in-flight leases; plugin provider close waits for local drain |
 | Multi-instance Gate/runtime consistency | PARTIAL | Gate registry and invocation leases are process-local. No durable peer propagation, per-instance participation or distributed invocation drain. Multi-instance runtime is unsupported. |
 | Authorization decision audit | DONE | ALLOW/DENY events, correlation ID, SQL-scoped HUMAN/App/admin reads, bounded pagination and stable ordering |
+| Auth identity/credential lifecycle audit | PARTIAL | Browser login/logout, OAuth consent, refresh-token reuse, session-bound OAuth grant revocation, inactive introspection and delegated HUMAN issuance emit best-effort runtime events. SERVICE credential mutations/expiry, OAuth Client create/secret rotation/revoke, authorization-code exchange and normal refresh issuance are not fully covered. Mutating SERVICE/OAuth Client services lack a validated actor parameter; free-form diagnostic text is still accepted by `RuntimeEventRecorder`. |
 | Relation mutation audit | DONE | Successful relation mutation actor/declarer provenance is recorded transactionally |
 | General audit retention/export/WORM | NOT STARTED | No general event-retention, immutable export or WORM policy. These are not implied by the current authorization-decision audit. |
 
