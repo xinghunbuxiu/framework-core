@@ -20,8 +20,18 @@ jobs:
         run: |
           node --check framework-test-console/app.js
           sh -n scripts/build-test-plugin.sh
+      - name: Regenerate jOOQ from the migrated schema
+        run: JOOQ_CODEGEN_USE_DOCKER=1 sh scripts/jooq-codegen.sh
       - name: Verify
         run: mvn --batch-mode --no-transfer-progress verify
+      - name: Upload generated schema baseline and jOOQ sources
+        uses: actions/upload-artifact@v4
+        with:
+          name: framework-schema-codegen-${{ github.sha }}
+          path: |
+            framework-core/src/main/java/io/framework/core/jooq/
+            framework-core/src/main/resources/db/baseline/framework-schema.sql
+          if-no-files-found: error
       - name: Build test fixture artifact and checksum
         run: |
           sh scripts/build-test-plugin.sh "$RUNNER_TEMP/framework-test-fixture/plugins"
