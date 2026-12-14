@@ -15,7 +15,6 @@ import io.framework.core.observability.context.CorrelationContext;
 import org.jooq.DSLContext;
 import org.jooq.JSONB;
 import org.jooq.Record;
-import org.jooq.Table;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -34,8 +33,6 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.jooq.impl.DSL.currentOffsetDateTime;
-import static org.jooq.impl.DSL.field;
-import static org.jooq.impl.DSL.name;
 import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.val;
 
@@ -62,68 +59,68 @@ public class OAuthTokenService {
             || expectedResource == null || expectedResource.isBlank())
             return TokenIntrospection.inactive();
 
-        Table<?> t = Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.as("t");
-        Table<?> g = Tables.FW_AUTH_OAUTH_GRANT.as("g");
-        Table<?> c = Tables.FW_AUTH_OAUTH_CLIENT.as("c");
-        Table<?> s = FW_AUTH_HUMAN_SESSION.as("s");
-        Table<?> hc = FW_AUTH_HUMAN_CREDENTIAL.as("hc");
-        Table<?> n = FW_NODE.as("n");
+        var t = Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.as("t");
+        var g = Tables.FW_AUTH_OAUTH_GRANT.as("g");
+        var c = Tables.FW_AUTH_OAUTH_CLIENT.as("c");
+        var s = FW_AUTH_HUMAN_SESSION.as("s");
+        var hc = FW_AUTH_HUMAN_CREDENTIAL.as("hc");
+        var n = FW_NODE.as("n");
 
-        var tClientId = field(name("t", "client_id"), String.class);
-        var tHumanNodeId = field(name("t", "human_node_id"), UUID.class);
-        var tHumanSessionId = field(name("t", "human_session_id"), UUID.class);
-        var tResourceUri = field(name("t", "resource_uri"), String.class);
-        var tScopes = field(name("t", "scopes"), JSONB.class);
-        var tExpiresAt = field(name("t", "expires_at"), OffsetDateTime.class);
-        var tRevokedAt = field(name("t", "revoked_at"), OffsetDateTime.class);
-        var tTokenHash = field(name("t", "token_hash"), String.class);
-        var tGrantId = field(name("t", "grant_id"), UUID.class);
+        
+        
+        
+        
+        
+        
+        
+        
+        
 
-        var gId = field(name("g", "id"), UUID.class);
-        var gStatus = field(name("g", "status"), String.class);
-        var gExpiresAt = field(name("g", "expires_at"), OffsetDateTime.class);
+        
+        
+        
 
-        var cClientId = field(name("c", "client_id"), String.class);
-        var cStatus = field(name("c", "status"), String.class);
+        
+        
 
-        var sId = field(name("s", "id"), UUID.class);
-        var sIdentityNodeId = field(name("s", "human_identity_node_id"), UUID.class);
-        var sCredentialId = field(name("s", "human_credential_id"), UUID.class);
-        var sStatus = field(name("s", "status"), String.class);
-        var sExpiresAt = field(name("s", "expires_at"), OffsetDateTime.class);
-        var sCredentialRevision = field(name("s", "credential_revision"), Long.class);
-        var sIdentityRevision = field(name("s", "identity_revision"), Long.class);
+        
+        
+        
+        
+        
+        
+        
 
-        var hcId = field(name("hc", "id"), UUID.class);
-        var hcIdentityNodeId = field(name("hc", "human_identity_node_id"), UUID.class);
-        var hcStatus = field(name("hc", "status"), String.class);
-        var hcRevision = field(name("hc", "revision"), Long.class);
+        
+        
+        
+        
 
-        var nId = field(name("n", "id"), UUID.class);
-        var nStatus = field(name("n", "status"), String.class);
-        var nRevision = field(name("n", "revision"), Long.class);
+        
+        
+        
 
         Record row = dsl.select(
-                tClientId, tHumanNodeId, tHumanSessionId, tResourceUri, tScopes,
-                tExpiresAt.as("token_expires_at"), tRevokedAt,
-                gStatus.as("grant_status"), gExpiresAt.as("grant_expires_at"),
-                cStatus.as("client_status"), sStatus.as("session_status"),
-                sExpiresAt.as("session_expires_at"),
-                hcStatus.as("credential_status"), hcRevision.as("current_credential_revision"),
-                nStatus.as("identity_status"), nRevision.as("current_identity_revision"),
-                sCredentialRevision, sIdentityRevision)
+                t.CLIENT_ID, t.HUMAN_NODE_ID, t.HUMAN_SESSION_ID, t.RESOURCE_URI, t.SCOPES,
+                t.EXPIRES_AT.as("token_expires_at"), t.REVOKED_AT,
+                g.STATUS.as("grant_status"), g.EXPIRES_AT.as("grant_expires_at"),
+                c.STATUS.as("client_status"), s.STATUS.as("session_status"),
+                s.EXPIRES_AT.as("session_expires_at"),
+                hc.STATUS.as("credential_status"), hc.REVISION.as("current_credential_revision"),
+                n.STATUS.as("identity_status"), n.REVISION.as("current_identity_revision"),
+                s.CREDENTIAL_REVISION, s.IDENTITY_REVISION)
             .from(t)
-            .join(g).on(gId.eq(tGrantId))
-            .join(c).on(cClientId.eq(tClientId))
-            .join(s).on(sId.eq(tHumanSessionId).and(sIdentityNodeId.eq(tHumanNodeId)))
-            .join(hc).on(hcId.eq(sCredentialId).and(hcIdentityNodeId.eq(sIdentityNodeId)))
-            .join(n).on(nId.eq(sIdentityNodeId))
-            .where(tTokenHash.eq(hash(accessToken)))
+            .join(g).on(g.ID.eq(t.GRANT_ID))
+            .join(c).on(c.CLIENT_ID.eq(t.CLIENT_ID))
+            .join(s).on(s.ID.eq(t.HUMAN_SESSION_ID).and(s.HUMAN_IDENTITY_NODE_ID.eq(t.HUMAN_NODE_ID)))
+            .join(hc).on(hc.ID.eq(s.HUMAN_CREDENTIAL_ID).and(hc.HUMAN_IDENTITY_NODE_ID.eq(s.HUMAN_IDENTITY_NODE_ID)))
+            .join(n).on(n.ID.eq(s.HUMAN_IDENTITY_NODE_ID))
+            .where(t.TOKEN_HASH.eq(hash(accessToken)))
             .fetchOne();
         if (row == null) return TokenIntrospection.inactive();
 
         OffsetDateTime now = OffsetDateTime.now();
-        boolean active = row.get(tRevokedAt) == null
+        boolean active = row.get(t.REVOKED_AT) == null
             && row.get("token_expires_at", OffsetDateTime.class).isAfter(now)
             && OAuthGrantStatus.ACTIVE.matches(row.get("grant_status", String.class))
             && row.get("grant_expires_at", OffsetDateTime.class).isAfter(now)
@@ -132,18 +129,18 @@ public class OAuthTokenService {
             && row.get("session_expires_at", OffsetDateTime.class).isAfter(now)
             && HumanCredentialStatus.ACTIVE.matches(row.get("credential_status", String.class))
             && NodeStatus.ACTIVE.code().equals(row.get("identity_status", String.class))
-            && row.get(sCredentialRevision).longValue()
+            && row.get(s.CREDENTIAL_REVISION).longValue()
                 == row.get("current_credential_revision", Long.class).longValue()
-            && row.get(sIdentityRevision).longValue()
+            && row.get(s.IDENTITY_REVISION).longValue()
                 == row.get("current_identity_revision", Long.class).longValue()
-            && expectedResource.equals(row.get(tResourceUri));
+            && expectedResource.equals(row.get(t.RESOURCE_URI));
         if (!active) return TokenIntrospection.inactive();
 
-        List<String> scopes = readScopes(row.get(tScopes));
-        return new TokenIntrospection(true, row.get(tClientId),
-            row.get(tHumanNodeId).toString(),
-            row.get(tHumanSessionId).toString(),
-            row.get(tResourceUri), String.join(" ", scopes),
+        List<String> scopes = readScopes(row.get(t.SCOPES));
+        return new TokenIntrospection(true, row.get(t.CLIENT_ID),
+            row.get(t.HUMAN_NODE_ID).toString(),
+            row.get(t.HUMAN_SESSION_ID).toString(),
+            row.get(t.RESOURCE_URI), String.join(" ", scopes),
             row.get("token_expires_at", OffsetDateTime.class).toEpochSecond());
     }
 
@@ -284,10 +281,10 @@ public class OAuthTokenService {
             familyId = replacement.familyId();
         }
 
-        Table<?> g = Tables.FW_AUTH_OAUTH_GRANT.as("g");
-        var gId = field(name("g", "id"), UUID.class);
-        var gExpiresAt = field(name("g", "expires_at"), OffsetDateTime.class);
-        var gStatus = field(name("g", "status"), String.class);
+        var g = Tables.FW_AUTH_OAUTH_GRANT.as("g");
+        
+        
+        
         int refreshInserted = dsl.insertInto(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
             .columns(
                 Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.TOKEN_HASH, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.FAMILY_ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID,
@@ -300,10 +297,10 @@ public class OAuthTokenService {
                     val(grant.clientId()),
                     val(grant.humanNodeId()),
                     val(grant.humanSessionId()),
-                    gExpiresAt)
+                    g.EXPIRES_AT)
                 .from(g)
-                .where(gId.eq(grant.grantId())
-                    .and(gStatus.eq(OAuthGrantStatus.ACTIVE.code()))))
+                .where(g.ID.eq(grant.grantId())
+                    .and(g.STATUS.eq(OAuthGrantStatus.ACTIVE.code()))))
             .execute();
         if (refreshInserted != 1)
             throw new IllegalStateException("OAuth refresh token could not be persisted for the active grant");
@@ -313,39 +310,39 @@ public class OAuthTokenService {
     }
 
     private GrantContext activeGrant(UUID grantId, String clientId, String resourceUri) {
-        Table<?> g = Tables.FW_AUTH_OAUTH_GRANT.as("g");
-        Table<?> s = FW_AUTH_HUMAN_SESSION.as("s");
-        var gId = field(name("g", "id"), UUID.class);
-        var gClientId = field(name("g", "client_id"), String.class);
-        var gHumanNodeId = field(name("g", "human_node_id"), UUID.class);
-        var gHumanSessionId = field(name("g", "human_session_id"), UUID.class);
-        var gResourceUri = field(name("g", "resource_uri"), String.class);
-        var gScopes = field(name("g", "scopes"), JSONB.class);
-        var gExpiresAt = field(name("g", "expires_at"), OffsetDateTime.class);
-        var gStatus = field(name("g", "status"), String.class);
-        var sId = field(name("s", "id"), UUID.class);
-        var sIdentityNodeId = field(name("s", "human_identity_node_id"), UUID.class);
-        var sStatus = field(name("s", "status"), String.class);
-        var sExpiresAt = field(name("s", "expires_at"), OffsetDateTime.class);
+        var g = Tables.FW_AUTH_OAUTH_GRANT.as("g");
+        var s = FW_AUTH_HUMAN_SESSION.as("s");
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
+        
 
         Record row = dsl.select(
-                gId, gClientId, gHumanNodeId, gHumanSessionId, gResourceUri, gScopes, gExpiresAt)
+                g.ID, g.CLIENT_ID, g.HUMAN_NODE_ID, g.HUMAN_SESSION_ID, g.RESOURCE_URI, g.SCOPES, g.EXPIRES_AT)
             .from(g)
-            .join(s).on(sId.eq(gHumanSessionId).and(sIdentityNodeId.eq(gHumanNodeId)))
-            .where(gId.eq(grantId)
-                .and(gClientId.eq(clientId))
-                .and(gResourceUri.eq(resourceUri))
-                .and(gStatus.eq(OAuthGrantStatus.ACTIVE.code()))
-                .and(gExpiresAt.gt(currentOffsetDateTime()))
-                .and(sStatus.eq(HumanSessionStatus.ACTIVE.code()))
-                .and(sExpiresAt.gt(currentOffsetDateTime())))
+            .join(s).on(s.ID.eq(g.HUMAN_SESSION_ID).and(s.HUMAN_IDENTITY_NODE_ID.eq(g.HUMAN_NODE_ID)))
+            .where(g.ID.eq(grantId)
+                .and(g.CLIENT_ID.eq(clientId))
+                .and(g.RESOURCE_URI.eq(resourceUri))
+                .and(g.STATUS.eq(OAuthGrantStatus.ACTIVE.code()))
+                .and(g.EXPIRES_AT.gt(currentOffsetDateTime()))
+                .and(s.STATUS.eq(HumanSessionStatus.ACTIVE.code()))
+                .and(s.EXPIRES_AT.gt(currentOffsetDateTime())))
             .fetchOne();
         if (row == null) throw unauthorized();
-        OffsetDateTime expiresAt = row.get(gExpiresAt);
+        OffsetDateTime expiresAt = row.get(g.EXPIRES_AT);
         long remainingSeconds = Duration.between(OffsetDateTime.now(), expiresAt).getSeconds();
-        return new GrantContext(row.get(gId), row.get(gClientId),
-            row.get(gHumanNodeId), row.get(gHumanSessionId),
-            row.get(gResourceUri), row.get(gScopes),
+        return new GrantContext(row.get(g.ID), row.get(g.CLIENT_ID),
+            row.get(g.HUMAN_NODE_ID), row.get(g.HUMAN_SESSION_ID),
+            row.get(g.RESOURCE_URI), row.get(g.SCOPES),
             expiresAt, remainingSeconds);
     }
 
