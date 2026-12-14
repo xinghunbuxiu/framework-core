@@ -1,9 +1,7 @@
 package io.framework.core.auth.human;
 
-import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_CREDENTIAL;
 import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_SESSION;
 import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_REFRESH_TOKEN;
-import static io.framework.core.jooq.Tables.FW_NODE;
 
 import io.framework.core.auth.oauth.OAuthTokenService;
 import io.framework.core.observability.RuntimeEventRecorder;
