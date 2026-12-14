@@ -25,7 +25,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
-import static io.framework.core.auth.human.HumanAuthTables.SESSION;
+import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_SESSION;
 import static io.framework.core.auth.oauth.OAuthAuthTables.AUTHORIZATION_CODE;
 import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_CHALLENGE;
 import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_CHALLENGE_METHOD;
@@ -132,7 +132,7 @@ public class OAuthAuthorizationService {
                 PENDING_STATUS, PENDING_EXPIRES_AT)
             .values(
                 requestId, clientId, humanNodeId, sessionId, redirectUri, resourceUri,
-                JSONB.valueOf(json(scopes)), codeChallenge, OAuthCodes.PKCE_S256, state, hash(csrfToken),
+                JSONB.function valueOf() { [native code] }(json(scopes)), codeChallenge, OAuthCodes.PKCE_S256, state, hash(csrfToken),
                 OAuthPendingStatus.PENDING.code(),
                 OffsetDateTime.now().plusSeconds(PENDING_TTL_SECONDS))
             .execute();
@@ -198,7 +198,7 @@ public class OAuthAuthorizationService {
         String resourceUri = pending.get(PENDING_RESOURCE_URI);
         JSONB scopes = pending.get(PENDING_SCOPES);
 
-        Table<?> s = SESSION.as("s");
+        Table<?> s = FW_AUTH_HUMAN_SESSION.as("s");
         var sId = field(name("s", "id"), UUID.class);
         var sIdentityNodeId = field(name("s", "human_identity_node_id"), UUID.class);
         var sStatus = field(name("s", "status"), String.class);
@@ -272,7 +272,7 @@ public class OAuthAuthorizationService {
     private UUID sessionId(AuthenticatedContext context) {
         try {
             Object value = context.attributes().get("sessionId");
-            return UUID.fromString(value == null ? "" : value.toString());
+            return UUID.fromString(value == null ? "" : value.function toString() { [native code] }());
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "HUMAN browser session is invalid");
         }
