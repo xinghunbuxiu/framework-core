@@ -7,6 +7,7 @@ package io.framework.core.jooq.tables;
 import io.framework.core.jooq.DefaultSchema;
 import io.framework.core.jooq.Indexes;
 import io.framework.core.jooq.Keys;
+import io.framework.core.jooq.tables.FwAuthServiceCredentialAuditEvent.FwAuthServiceCredentialAuditEventPath;
 import io.framework.core.jooq.tables.records.FwAuthClientCredentialRecord;
 
 import java.time.OffsetDateTime;
@@ -18,10 +19,14 @@ import java.util.UUID;
 import org.jooq.Check;
 import org.jooq.Condition;
 import org.jooq.Field;
+import org.jooq.ForeignKey;
 import org.jooq.Index;
+import org.jooq.InverseForeignKey;
 import org.jooq.Name;
+import org.jooq.Path;
 import org.jooq.PlainSQL;
 import org.jooq.QueryPart;
+import org.jooq.Record;
 import org.jooq.SQL;
 import org.jooq.Schema;
 import org.jooq.Select;
@@ -161,6 +166,39 @@ public class FwAuthClientCredential extends TableImpl<FwAuthClientCredentialReco
         this(DSL.name("fw_auth_client_credential"), null);
     }
 
+    public <O extends Record> FwAuthClientCredential(Table<O> path, ForeignKey<O, FwAuthClientCredentialRecord> childPath, InverseForeignKey<O, FwAuthClientCredentialRecord> parentPath) {
+        super(path, childPath, parentPath, FW_AUTH_CLIENT_CREDENTIAL);
+    }
+
+    /**
+     * A subtype implementing {@link Path} for simplified path-based joins.
+     */
+    public static class FwAuthClientCredentialPath extends FwAuthClientCredential implements Path<FwAuthClientCredentialRecord> {
+
+        private static final long serialVersionUID = 1L;
+        public <O extends Record> FwAuthClientCredentialPath(Table<O> path, ForeignKey<O, FwAuthClientCredentialRecord> childPath, InverseForeignKey<O, FwAuthClientCredentialRecord> parentPath) {
+            super(path, childPath, parentPath);
+        }
+        private FwAuthClientCredentialPath(Name alias, Table<FwAuthClientCredentialRecord> aliased) {
+            super(alias, aliased);
+        }
+
+        @Override
+        public FwAuthClientCredentialPath as(String alias) {
+            return new FwAuthClientCredentialPath(DSL.name(alias), this);
+        }
+
+        @Override
+        public FwAuthClientCredentialPath as(Name alias) {
+            return new FwAuthClientCredentialPath(alias, this);
+        }
+
+        @Override
+        public FwAuthClientCredentialPath as(Table<?> alias) {
+            return new FwAuthClientCredentialPath(alias.getQualifiedName(), this);
+        }
+    }
+
     @Override
     public Schema getSchema() {
         return aliased() ? null : DefaultSchema.DEFAULT_SCHEMA;
@@ -179,6 +217,36 @@ public class FwAuthClientCredential extends TableImpl<FwAuthClientCredentialReco
     @Override
     public List<UniqueKey<FwAuthClientCredentialRecord>> getUniqueKeys() {
         return Arrays.asList(Keys.FW_AUTH_CLIENT_CREDENTIAL_CLIENT_ID_KEY);
+    }
+
+    private transient FwAuthServiceCredentialAuditEventPath _fwAuthServiceCredentialAuditEveRelatedCredentialIdFkey;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_service_credential_audit_event</code> table, via the
+     * <code>fw_auth_service_credential_audit_eve_related_credential_id_fkey</code>
+     * key
+     */
+    public FwAuthServiceCredentialAuditEventPath fwAuthServiceCredentialAuditEveRelatedCredentialIdFkey() {
+        if (_fwAuthServiceCredentialAuditEveRelatedCredentialIdFkey == null)
+            _fwAuthServiceCredentialAuditEveRelatedCredentialIdFkey = new FwAuthServiceCredentialAuditEventPath(this, null, Keys.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT__FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVE_RELATED_CREDENTIAL_ID_FKEY.getInverseKey());
+
+        return _fwAuthServiceCredentialAuditEveRelatedCredentialIdFkey;
+    }
+
+    private transient FwAuthServiceCredentialAuditEventPath _fwAuthServiceCredentialAuditEventCredentialIdFkey;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_service_credential_audit_event</code> table, via the
+     * <code>fw_auth_service_credential_audit_event_credential_id_fkey</code>
+     * key
+     */
+    public FwAuthServiceCredentialAuditEventPath fwAuthServiceCredentialAuditEventCredentialIdFkey() {
+        if (_fwAuthServiceCredentialAuditEventCredentialIdFkey == null)
+            _fwAuthServiceCredentialAuditEventCredentialIdFkey = new FwAuthServiceCredentialAuditEventPath(this, null, Keys.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT__FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT_CREDENTIAL_ID_FKEY.getInverseKey());
+
+        return _fwAuthServiceCredentialAuditEventCredentialIdFkey;
     }
 
     @Override

@@ -278,6 +278,35 @@ CREATE TABLE public.fw_auth_oauth_refresh_token (
 
 
 --
+-- Name: fw_auth_service_credential_audit_event; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_auth_service_credential_audit_event (
+    id uuid NOT NULL,
+    credential_id uuid NOT NULL,
+    related_credential_id uuid,
+    actor_type character varying(16) NOT NULL,
+    actor_node_id uuid,
+    actor_system_code character varying(64),
+    operation character varying(24) NOT NULL,
+    before_status character varying(24),
+    after_status character varying(24) NOT NULL,
+    reason_code character varying(64) NOT NULL,
+    app_node_id uuid NOT NULL,
+    instance_node_id uuid NOT NULL,
+    identity_node_id uuid NOT NULL,
+    correlation_id uuid,
+    occurred_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_auth_service_credential_audit_actor CHECK (((((actor_type)::text = 'HUMAN'::text) AND (actor_node_id IS NOT NULL) AND (actor_system_code IS NULL)) OR (((actor_type)::text = 'SYSTEM'::text) AND (actor_node_id IS NULL) AND (actor_system_code IS NOT NULL)))),
+    CONSTRAINT ck_fw_auth_service_credential_audit_after_status CHECK (((after_status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'SUSPENDED'::character varying, 'REVOKED'::character varying, 'EXPIRED'::character varying])::text[]))),
+    CONSTRAINT ck_fw_auth_service_credential_audit_before_status CHECK (((before_status IS NULL) OR ((before_status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'SUSPENDED'::character varying, 'REVOKED'::character varying, 'EXPIRED'::character varying])::text[])))),
+    CONSTRAINT ck_fw_auth_service_credential_audit_operation CHECK (((operation)::text = ANY ((ARRAY['CREATE'::character varying, 'ROTATE'::character varying, 'SUSPEND'::character varying, 'RESUME'::character varying, 'REVOKE'::character varying, 'EXPIRE'::character varying])::text[]))),
+    CONSTRAINT ck_fw_auth_service_credential_audit_reason CHECK (((length((reason_code)::text) >= 1) AND (length((reason_code)::text) <= 64))),
+    CONSTRAINT ck_fw_auth_service_credential_audit_related CHECK ((((operation)::text = 'ROTATE'::text) = (related_credential_id IS NOT NULL)))
+);
+
+
+--
 -- Name: fw_authz_decision_event; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -666,6 +695,14 @@ ALTER TABLE ONLY public.fw_auth_oauth_refresh_token
 
 
 --
+-- Name: fw_auth_service_credential_audit_event fw_auth_service_credential_audit_event_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_service_credential_audit_event
+    ADD CONSTRAINT fw_auth_service_credential_audit_event_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: fw_authz_decision_event fw_authz_decision_event_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -998,6 +1035,27 @@ CREATE INDEX ix_fw_auth_oauth_refresh_grant ON public.fw_auth_oauth_refresh_toke
 
 
 --
+-- Name: ix_fw_auth_service_credential_audit_actor_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_service_credential_audit_actor_time ON public.fw_auth_service_credential_audit_event USING btree (actor_node_id, occurred_at DESC) WHERE (actor_node_id IS NOT NULL);
+
+
+--
+-- Name: ix_fw_auth_service_credential_audit_credential_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_service_credential_audit_credential_time ON public.fw_auth_service_credential_audit_event USING btree (credential_id, occurred_at DESC);
+
+
+--
+-- Name: ix_fw_auth_service_credential_audit_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_service_credential_audit_time ON public.fw_auth_service_credential_audit_event USING btree (occurred_at DESC);
+
+
+--
 -- Name: ix_fw_node_owner_status; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1243,6 +1301,54 @@ ALTER TABLE ONLY public.fw_auth_oauth_refresh_token
 
 ALTER TABLE ONLY public.fw_auth_oauth_refresh_token
     ADD CONSTRAINT fw_auth_oauth_refresh_token_replaced_by_id_fkey FOREIGN KEY (replaced_by_id) REFERENCES public.fw_auth_oauth_refresh_token(id);
+
+
+--
+-- Name: fw_auth_service_credential_audit_event fw_auth_service_credential_audit_eve_related_credential_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_service_credential_audit_event
+    ADD CONSTRAINT fw_auth_service_credential_audit_eve_related_credential_id_fkey FOREIGN KEY (related_credential_id) REFERENCES public.fw_auth_client_credential(id);
+
+
+--
+-- Name: fw_auth_service_credential_audit_event fw_auth_service_credential_audit_event_actor_node_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_service_credential_audit_event
+    ADD CONSTRAINT fw_auth_service_credential_audit_event_actor_node_id_fkey FOREIGN KEY (actor_node_id) REFERENCES public.fw_node(id);
+
+
+--
+-- Name: fw_auth_service_credential_audit_event fw_auth_service_credential_audit_event_app_node_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_service_credential_audit_event
+    ADD CONSTRAINT fw_auth_service_credential_audit_event_app_node_id_fkey FOREIGN KEY (app_node_id) REFERENCES public.fw_node(id);
+
+
+--
+-- Name: fw_auth_service_credential_audit_event fw_auth_service_credential_audit_event_credential_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_service_credential_audit_event
+    ADD CONSTRAINT fw_auth_service_credential_audit_event_credential_id_fkey FOREIGN KEY (credential_id) REFERENCES public.fw_auth_client_credential(id);
+
+
+--
+-- Name: fw_auth_service_credential_audit_event fw_auth_service_credential_audit_event_identity_node_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_service_credential_audit_event
+    ADD CONSTRAINT fw_auth_service_credential_audit_event_identity_node_id_fkey FOREIGN KEY (identity_node_id) REFERENCES public.fw_node(id);
+
+
+--
+-- Name: fw_auth_service_credential_audit_event fw_auth_service_credential_audit_event_instance_node_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_service_credential_audit_event
+    ADD CONSTRAINT fw_auth_service_credential_audit_event_instance_node_id_fkey FOREIGN KEY (instance_node_id) REFERENCES public.fw_node(id);
 
 
 --

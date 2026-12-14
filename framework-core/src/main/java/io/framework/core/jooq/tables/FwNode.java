@@ -8,6 +8,7 @@ import io.framework.core.jooq.DefaultSchema;
 import io.framework.core.jooq.Indexes;
 import io.framework.core.jooq.Keys;
 import io.framework.core.jooq.tables.FwAppActionRequestReview.FwAppActionRequestReviewPath;
+import io.framework.core.jooq.tables.FwAuthServiceCredentialAuditEvent.FwAuthServiceCredentialAuditEventPath;
 import io.framework.core.jooq.tables.FwAuthzDecisionEvent.FwAuthzDecisionEventPath;
 import io.framework.core.jooq.tables.FwNodeRelationAuditEvent.FwNodeRelationAuditEventPath;
 import io.framework.core.jooq.tables.FwPlatformRoleCatalogEntry.FwPlatformRoleCatalogEntryPath;
@@ -232,6 +233,65 @@ public class FwNode extends TableImpl<FwNodeRecord> {
             _fwAppActionRequestReview = new FwAppActionRequestReviewPath(this, null, Keys.FW_APP_ACTION_REQUEST_REVIEW__FW_APP_ACTION_REQUEST_REVIEW_REVIEWED_BY_HUMAN_NODE_ID_FKEY.getInverseKey());
 
         return _fwAppActionRequestReview;
+    }
+
+    private transient FwAuthServiceCredentialAuditEventPath _fwAuthServiceCredentialAuditEventActorNodeIdFkey;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_service_credential_audit_event</code> table, via the
+     * <code>fw_auth_service_credential_audit_event_actor_node_id_fkey</code>
+     * key
+     */
+    public FwAuthServiceCredentialAuditEventPath fwAuthServiceCredentialAuditEventActorNodeIdFkey() {
+        if (_fwAuthServiceCredentialAuditEventActorNodeIdFkey == null)
+            _fwAuthServiceCredentialAuditEventActorNodeIdFkey = new FwAuthServiceCredentialAuditEventPath(this, null, Keys.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT__FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT_ACTOR_NODE_ID_FKEY.getInverseKey());
+
+        return _fwAuthServiceCredentialAuditEventActorNodeIdFkey;
+    }
+
+    private transient FwAuthServiceCredentialAuditEventPath _fwAuthServiceCredentialAuditEventAppNodeIdFkey;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_service_credential_audit_event</code> table, via the
+     * <code>fw_auth_service_credential_audit_event_app_node_id_fkey</code> key
+     */
+    public FwAuthServiceCredentialAuditEventPath fwAuthServiceCredentialAuditEventAppNodeIdFkey() {
+        if (_fwAuthServiceCredentialAuditEventAppNodeIdFkey == null)
+            _fwAuthServiceCredentialAuditEventAppNodeIdFkey = new FwAuthServiceCredentialAuditEventPath(this, null, Keys.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT__FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT_APP_NODE_ID_FKEY.getInverseKey());
+
+        return _fwAuthServiceCredentialAuditEventAppNodeIdFkey;
+    }
+
+    private transient FwAuthServiceCredentialAuditEventPath _fwAuthServiceCredentialAuditEventIdentityNodeIdFkey;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_service_credential_audit_event</code> table, via the
+     * <code>fw_auth_service_credential_audit_event_identity_node_id_fkey</code>
+     * key
+     */
+    public FwAuthServiceCredentialAuditEventPath fwAuthServiceCredentialAuditEventIdentityNodeIdFkey() {
+        if (_fwAuthServiceCredentialAuditEventIdentityNodeIdFkey == null)
+            _fwAuthServiceCredentialAuditEventIdentityNodeIdFkey = new FwAuthServiceCredentialAuditEventPath(this, null, Keys.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT__FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT_IDENTITY_NODE_ID_FKEY.getInverseKey());
+
+        return _fwAuthServiceCredentialAuditEventIdentityNodeIdFkey;
+    }
+
+    private transient FwAuthServiceCredentialAuditEventPath _fwAuthServiceCredentialAuditEventInstanceNodeIdFkey;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_service_credential_audit_event</code> table, via the
+     * <code>fw_auth_service_credential_audit_event_instance_node_id_fkey</code>
+     * key
+     */
+    public FwAuthServiceCredentialAuditEventPath fwAuthServiceCredentialAuditEventInstanceNodeIdFkey() {
+        if (_fwAuthServiceCredentialAuditEventInstanceNodeIdFkey == null)
+            _fwAuthServiceCredentialAuditEventInstanceNodeIdFkey = new FwAuthServiceCredentialAuditEventPath(this, null, Keys.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT__FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT_INSTANCE_NODE_ID_FKEY.getInverseKey());
+
+        return _fwAuthServiceCredentialAuditEventInstanceNodeIdFkey;
     }
 
     private transient FwAuthzDecisionEventPath _fwAuthzDecisionEventAppNodeIdFkey;

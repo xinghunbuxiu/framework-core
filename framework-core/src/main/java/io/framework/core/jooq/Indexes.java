@@ -15,6 +15,7 @@ import io.framework.core.jooq.tables.FwAuthOauthClient;
 import io.framework.core.jooq.tables.FwAuthOauthGrant;
 import io.framework.core.jooq.tables.FwAuthOauthPendingAuthorization;
 import io.framework.core.jooq.tables.FwAuthOauthRefreshToken;
+import io.framework.core.jooq.tables.FwAuthServiceCredentialAuditEvent;
 import io.framework.core.jooq.tables.FwAuthzDecisionEvent;
 import io.framework.core.jooq.tables.FwNode;
 import io.framework.core.jooq.tables.FwNodeRelation;
@@ -69,6 +70,9 @@ public class Indexes {
     public static final Index IX_FW_AUTH_OAUTH_PENDING_SESSION = Internal.createIndex(DSL.name("ix_fw_auth_oauth_pending_session"), FwAuthOauthPendingAuthorization.FW_AUTH_OAUTH_PENDING_AUTHORIZATION, new OrderField[] { FwAuthOauthPendingAuthorization.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.HUMAN_SESSION_ID, FwAuthOauthPendingAuthorization.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.STATUS, FwAuthOauthPendingAuthorization.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.EXPIRES_AT }, false);
     public static final Index IX_FW_AUTH_OAUTH_REFRESH_FAMILY = Internal.createIndex(DSL.name("ix_fw_auth_oauth_refresh_family"), FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN, new OrderField[] { FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN.FAMILY_ID }, false);
     public static final Index IX_FW_AUTH_OAUTH_REFRESH_GRANT = Internal.createIndex(DSL.name("ix_fw_auth_oauth_refresh_grant"), FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN, new OrderField[] { FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID, FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN.EXPIRES_AT }, false);
+    public static final Index IX_FW_AUTH_SERVICE_CREDENTIAL_AUDIT_ACTOR_TIME = Internal.createIndex(DSL.name("ix_fw_auth_service_credential_audit_actor_time"), FwAuthServiceCredentialAuditEvent.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT, new OrderField[] { FwAuthServiceCredentialAuditEvent.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT.ACTOR_NODE_ID, FwAuthServiceCredentialAuditEvent.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT.OCCURRED_AT.desc() }, false);
+    public static final Index IX_FW_AUTH_SERVICE_CREDENTIAL_AUDIT_CREDENTIAL_TIME = Internal.createIndex(DSL.name("ix_fw_auth_service_credential_audit_credential_time"), FwAuthServiceCredentialAuditEvent.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT, new OrderField[] { FwAuthServiceCredentialAuditEvent.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT.CREDENTIAL_ID, FwAuthServiceCredentialAuditEvent.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT.OCCURRED_AT.desc() }, false);
+    public static final Index IX_FW_AUTH_SERVICE_CREDENTIAL_AUDIT_TIME = Internal.createIndex(DSL.name("ix_fw_auth_service_credential_audit_time"), FwAuthServiceCredentialAuditEvent.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT, new OrderField[] { FwAuthServiceCredentialAuditEvent.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT.OCCURRED_AT.desc() }, false);
     public static final Index IX_FW_NODE_OWNER_STATUS = Internal.createIndex(DSL.name("ix_fw_node_owner_status"), FwNode.FW_NODE, new OrderField[] { FwNode.FW_NODE.OWNER_NODE_ID, FwNode.FW_NODE.STATUS }, false);
     public static final Index IX_FW_NODE_PARENT_STATUS = Internal.createIndex(DSL.name("ix_fw_node_parent_status"), FwNode.FW_NODE, new OrderField[] { FwNode.FW_NODE.PARENT_NODE_ID, FwNode.FW_NODE.STATUS }, false);
     public static final Index IX_FW_NODE_RELATION_DECLARER_STATUS = Internal.createIndex(DSL.name("ix_fw_node_relation_declarer_status"), FwNodeRelation.FW_NODE_RELATION, new OrderField[] { FwNodeRelation.FW_NODE_RELATION.DECLARED_BY_NODE_ID, FwNodeRelation.FW_NODE_RELATION.STATUS }, false);

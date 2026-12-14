@@ -15,6 +15,7 @@ import io.framework.core.jooq.tables.FwAuthOauthClient;
 import io.framework.core.jooq.tables.FwAuthOauthGrant;
 import io.framework.core.jooq.tables.FwAuthOauthPendingAuthorization;
 import io.framework.core.jooq.tables.FwAuthOauthRefreshToken;
+import io.framework.core.jooq.tables.FwAuthServiceCredentialAuditEvent;
 import io.framework.core.jooq.tables.FwAuthzDecisionEvent;
 import io.framework.core.jooq.tables.FwNode;
 import io.framework.core.jooq.tables.FwNodeAttr;
@@ -88,6 +89,11 @@ public class Tables {
      * The table <code>fw_auth_oauth_refresh_token</code>.
      */
     public static final FwAuthOauthRefreshToken FW_AUTH_OAUTH_REFRESH_TOKEN = FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN;
+
+    /**
+     * The table <code>fw_auth_service_credential_audit_event</code>.
+     */
+    public static final FwAuthServiceCredentialAuditEvent FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT = FwAuthServiceCredentialAuditEvent.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT;
 
     /**
      * The table <code>fw_authz_decision_event</code>.

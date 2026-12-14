@@ -15,6 +15,7 @@ import io.framework.core.jooq.tables.FwAuthOauthClient;
 import io.framework.core.jooq.tables.FwAuthOauthGrant;
 import io.framework.core.jooq.tables.FwAuthOauthPendingAuthorization;
 import io.framework.core.jooq.tables.FwAuthOauthRefreshToken;
+import io.framework.core.jooq.tables.FwAuthServiceCredentialAuditEvent;
 import io.framework.core.jooq.tables.FwAuthzDecisionEvent;
 import io.framework.core.jooq.tables.FwNode;
 import io.framework.core.jooq.tables.FwNodeAttr;
@@ -104,6 +105,11 @@ public class DefaultSchema extends SchemaImpl {
     public final FwAuthOauthRefreshToken FW_AUTH_OAUTH_REFRESH_TOKEN = FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN;
 
     /**
+     * The table <code>fw_auth_service_credential_audit_event</code>.
+     */
+    public final FwAuthServiceCredentialAuditEvent FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT = FwAuthServiceCredentialAuditEvent.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT;
+
+    /**
      * The table <code>fw_authz_decision_event</code>.
      */
     public final FwAuthzDecisionEvent FW_AUTHZ_DECISION_EVENT = FwAuthzDecisionEvent.FW_AUTHZ_DECISION_EVENT;
@@ -185,6 +191,7 @@ public class DefaultSchema extends SchemaImpl {
             FwAuthOauthGrant.FW_AUTH_OAUTH_GRANT,
             FwAuthOauthPendingAuthorization.FW_AUTH_OAUTH_PENDING_AUTHORIZATION,
             FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN,
+            FwAuthServiceCredentialAuditEvent.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT,
             FwAuthzDecisionEvent.FW_AUTHZ_DECISION_EVENT,
             FwNode.FW_NODE,
             FwNodeAttr.FW_NODE_ATTR,
