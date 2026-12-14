@@ -1,5 +1,6 @@
 package io.framework.core.auth.oauth;
 
+import io.framework.core.jooq.Tables;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.security.AuthenticatedContext;
 import org.jooq.DSLContext;
@@ -154,17 +155,17 @@ class OAuthTokenServicePostgresTest {
         assertThat(first.resource()).isEqualTo(RESOURCE);
         assertThat(tokens.introspect(first.accessToken(), RESOURCE).active()).isTrue();
         assertThat(tokens.introspect(first.accessToken(), "https://b.example/mcp").active()).isFalse();
-        assertThat(dsl.fetchExists(dsl.selectOne().from("fw_auth_oauth_access_token")
-            .where(org.jooq.impl.DSL.field("token_hash").eq(hash(first.accessToken()))))).isTrue();
-        assertThat(dsl.fetchExists(dsl.selectOne().from("fw_auth_oauth_access_token")
-            .where(org.jooq.impl.DSL.field("token_hash").eq(first.accessToken())))).isFalse();
+        assertThat(dsl.fetchExists(dsl.selectOne().from(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
+            .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.TOKEN_HASH.eq(hash(first.accessToken()))))).isTrue();
+        assertThat(dsl.fetchExists(dsl.selectOne().from(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
+            .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.TOKEN_HASH.eq(first.accessToken())))).isFalse();
 
         var second = tokens.refresh(new OAuthTokenService.TokenRequest(
             "refresh_token", CLIENT_ID, null, null, null, first.refreshToken(), RESOURCE), null);
         assertThat(second.accessToken()).isNotEqualTo(first.accessToken());
         assertThat(second.refreshToken()).isNotEqualTo(first.refreshToken());
-        assertThat(dsl.fetchExists(dsl.selectOne().from("fw_auth_oauth_refresh_token")
-            .where(org.jooq.impl.DSL.field("token_hash").eq(hash(second.refreshToken()))))).isTrue();
+        assertThat(dsl.fetchExists(dsl.selectOne().from(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
+            .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.TOKEN_HASH.eq(hash(second.refreshToken()))))).isTrue();
 
         assertThatThrownBy(() -> tokens.refresh(new OAuthTokenService.TokenRequest(
             "refresh_token", CLIENT_ID, null, null, null, first.refreshToken(), RESOURCE), null))
@@ -408,8 +409,8 @@ class OAuthTokenServicePostgresTest {
             WHERE token_hash=?
             """, hash(expiryToken.accessToken()));
         assertThat(tokens.introspect(expiryToken.accessToken(), RESOURCE).active()).isFalse();
-        assertThat(dsl.fetchExists(dsl.selectOne().from("fw_auth_oauth_access_token")
-            .where(org.jooq.impl.DSL.field("token_hash").eq(expiryToken.accessToken())))).isFalse();
+        assertThat(dsl.fetchExists(dsl.selectOne().from(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
+            .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.TOKEN_HASH.eq(expiryToken.accessToken())))).isFalse();
     }
 
     @Test
