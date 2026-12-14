@@ -12,7 +12,6 @@ PG_USER=${JOOQ_CODEGEN_USER:-framework}
 PG_PASSWORD=${JOOQ_CODEGEN_PASSWORD:-framework}
 PG_HOST=${JOOQ_CODEGEN_HOST:-localhost}
 PG_PORT=${JOOQ_CODEGEN_PORT:-5432}
-FLYWAY_VERSION=${JOOQ_CODEGEN_FLYWAY_VERSION:-10.17.3}
 
 cleanup_docker() {
   if [ -n "${CONTAINER_NAME:-}" ]; then
@@ -87,7 +86,7 @@ mvn -pl framework-api -am -q install -DskipTests
 
 echo "Running Flyway migrate..."
 mvn -pl framework-core -q \
-  org.flywaydb:flyway-maven-plugin:${FLYWAY_VERSION}:migrate \
+  flyway:migrate \
   -Dflyway.url="$JDBC_URL" \
   -Dflyway.user="$PG_USER" \
   -Dflyway.password="$PG_PASSWORD" \
