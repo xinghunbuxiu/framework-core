@@ -73,4 +73,33 @@ class HumanBrowserSessionControllerTest {
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
             .allSatisfy(value -> assertThat(value.toString()).contains("Max-Age=0"));
     }
+
+    @Test
+    void loginPagePreservesOnlyLocalOAuthAuthorizationReturnPath() {
+        var result = controller.loginPage(
+            "/oauth/authorize?client_id=client-a&state=opaque");
+
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(result.getHeaders().getCacheControl()).contains("no-store");
+        assertThat(result.getBody())
+            .contains("name=\"return_to\"")
+            .contains("/oauth/authorize?client_id=client-a&amp;state=opaque")
+            .contains("Content-Security-Policy");
+    }
+
+    @Test
+    void loginPageRejectsExternalAndNonAuthorizationReturnPaths() {
+        assertThatThrownBy(() -> controller.loginPage("https://attacker.example/"))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST));
+
+        assertThatThrownBy(() -> controller.loginPage("/somewhere-else"))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST));
+
+        assertThatThrownBy(() -> controller.loginPage("//attacker.example/oauth/authorize"))
+            .isInstanceOf(ResponseStatusException.class);
+    }
 }
