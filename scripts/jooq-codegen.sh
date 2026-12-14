@@ -114,7 +114,7 @@ if [ "${JOOQ_CODEGEN_USE_DOCKER:-0}" = "1" ]; then
   if docker exec -e PGPASSWORD="$PG_PASSWORD" "$CONTAINER_NAME" \
       pg_dump -U "$PG_USER" -d "$PG_DB" --schema-only --no-owner --no-privileges \
         --no-comments --exclude-table=public.flyway_schema_history > "$DUMP_FILE"; then
-    sed '/^-- Dumped from database version /d; /^-- Dumped by pg_dump version /d; /^-- Started on /d; /^-- Completed on /d' \
+    sed '/^\\restrict /d; /^\\unrestrict /d; /^-- Dumped from database version /d; /^-- Dumped by pg_dump version /d; /^-- Started on /d; /^-- Completed on /d' \
       "$DUMP_FILE" > "$BASELINE_FILE"
     rm -f "$DUMP_FILE"
   else
@@ -130,7 +130,7 @@ else
   if PGPASSWORD="$PG_PASSWORD" pg_dump -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" \
       -d "$PG_DB" --schema-only --no-owner --no-privileges --no-comments \
       --exclude-table=public.flyway_schema_history > "$DUMP_FILE"; then
-    sed '/^-- Dumped from database version /d; /^-- Dumped by pg_dump version /d; /^-- Started on /d; /^-- Completed on /d' \
+    sed '/^\\restrict /d; /^\\unrestrict /d; /^-- Dumped from database version /d; /^-- Dumped by pg_dump version /d; /^-- Started on /d; /^-- Completed on /d' \
       "$DUMP_FILE" > "$BASELINE_FILE"
     rm -f "$DUMP_FILE"
   else
