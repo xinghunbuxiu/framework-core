@@ -1,5 +1,6 @@
 package io.framework.core.node;
 
+import io.framework.core.node.NodeSqlExpressions;
 import io.framework.core.jooq.Tables;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -121,7 +122,7 @@ public class NodeRelationRepository {
                 .and(Tables.FW_NODE_RELATION.RELATION_TYPE.eq(AUTH_GRANTS_ACTION))
                 .and(Tables.FW_NODE_RELATION.TARGET_NODE_ID.eq(targetNodeId))
                 .and(Tables.FW_NODE_RELATION.DECLARED_BY_NODE_ID.eq(PlatformBootstrap.PLATFORM_NODE_ID))
-                .and(attrText(Tables.FW_NODE_RELATION.ATTRIBUTES, ATTR_ACTION_ID).eq(actionId)))
+                .and(NodeSqlExpressions.attrText(Tables.FW_NODE_RELATION.ATTRIBUTES, ATTR_ACTION_ID).eq(actionId)))
             .orderBy(Tables.FW_NODE_RELATION.CREATED_AT.desc(), Tables.FW_NODE_RELATION.ID.desc())
             .limit(1)
             .fetchOne();
@@ -136,7 +137,7 @@ public class NodeRelationRepository {
                     .and(Tables.FW_NODE_RELATION.RELATION_TYPE.eq(AUTH_GRANTS_ACTION))
                     .and(Tables.FW_NODE_RELATION.TARGET_NODE_ID.eq(targetNodeId))
                     .and(Tables.FW_NODE_RELATION.DECLARED_BY_NODE_ID.eq(PlatformBootstrap.PLATFORM_NODE_ID))
-                    .and(attrText(Tables.FW_NODE_RELATION.ATTRIBUTES, ATTR_ACTION_ID).eq(actionId))
+                    .and(NodeSqlExpressions.attrText(Tables.FW_NODE_RELATION.ATTRIBUTES, ATTR_ACTION_ID).eq(actionId))
                     .and(Tables.FW_NODE_RELATION.STATUS.eq(NodeRelationStatus.ACTIVE.code()))
                     .and(Tables.FW_NODE_RELATION.VALID_FROM.le(now))
                     .and(Tables.FW_NODE_RELATION.VALID_UNTIL.isNull().or(Tables.FW_NODE_RELATION.VALID_UNTIL.gt(now))))))
