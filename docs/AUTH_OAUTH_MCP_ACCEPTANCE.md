@@ -1,7 +1,7 @@
 # Auth / OAuth / MCP Acceptance Report
 
 **Baseline:** `e9159f0`  
-**HEAD:** `3748b9c`  
+**HEAD:** `279bde3`  
 **Branch:** `main`  
 **Date:** 2026-12-14
 
@@ -21,9 +21,10 @@
 
 | Check | Result |
 |---|---|
-| Focused auth/OAuth/MCP suites for this change | Passed on build host |
+| Focused auth/OAuth/MCP suites for grant-revoke + auth events | Passed on build host |
 | Prior `mvn verify` @ `c2f62a2` | **332 tests, 0 failures** |
-| GitHub Actions | Recorded after push for HEAD |
+| GitHub Actions @ `279bde3` | success — https://github.com/xinghunbuxiu/framework-core/actions/runs/49224634164 |
+| GitHub Actions @ `3748b9c` parent | covered by tip run after docs commit |
 
 ## Coverage closed in this phase
 
