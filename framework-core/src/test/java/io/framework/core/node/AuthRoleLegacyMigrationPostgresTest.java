@@ -235,7 +235,13 @@ class AuthRoleLegacyMigrationPostgresTest {
                    (SELECT count(*) FROM fw_auth_legacy_authorization_migration
                     WHERE record_type='ROLE_MEMBERSHIP' AND migration_status='CONVERTED'),
                    (SELECT count(*) FROM fw_auth_legacy_authorization_migration
-                    WHERE record_type='ROLE_PERMISSION' AND migration_status='PENDING')
+                    WHERE record_type='ROLE_PERMISSION' AND migration_status='PENDING'),
+                   (SELECT count(*) FROM fw_node_relation_audit_event
+                    WHERE operation='REVOKE' AND decision='ALLOW'
+                      AND decision_context->>'legacyRecordType'='ROLE_MEMBERSHIP'),
+                   (SELECT count(*) FROM fw_node_relation_audit_event
+                    WHERE operation='EXPIRE' AND decision='ALLOW'
+                      AND decision_context->>'legacyRecordType'='ROLE_MEMBERSHIP')
                  """)) {
             statement.setObject(1, grantor);
             try (var result = statement.executeQuery()) {
@@ -243,6 +249,8 @@ class AuthRoleLegacyMigrationPostgresTest {
             assertThat(result.getInt(1)).isEqualTo(3);
             assertThat(result.getInt(2)).isEqualTo(3);
             assertThat(result.getInt(3)).isEqualTo(1);
+            assertThat(result.getInt(4)).isEqualTo(1);
+            assertThat(result.getInt(5)).isEqualTo(1);
             }
         }
     }
