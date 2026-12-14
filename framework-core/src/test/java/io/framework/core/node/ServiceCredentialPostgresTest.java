@@ -239,6 +239,11 @@ class ServiceCredentialPostgresTest {
     @Test
     void serviceCredentialLifecycleAuthenticatesRotatesAndRevokes() {
         var issued = credentials.create(adminContext(), instanceId, identityId, OffsetDateTime.now().plusHours(1));
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM fw_auth_service_credential_audit_event
+            WHERE credential_id=? AND operation='CREATE' AND actor_type='HUMAN'
+              AND actor_node_id=? AND after_status='ACTIVE'
+            """, Integer.class, issued.id(), administratorHumanNodeId)).isEqualTo(1);
         assertThat(issued.clientId()).startsWith("fwc_");
         assertThat(issued.clientSecret()).startsWith("fws_");
         assertThat(jdbc.queryForObject(
@@ -254,6 +259,11 @@ class ServiceCredentialPostgresTest {
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
 
         var suspended = credentials.suspend(adminContext(), issued.id(), issued.revision());
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM fw_auth_service_credential_audit_event
+            WHERE credential_id=? AND operation='SUSPEND'
+              AND before_status='ACTIVE' AND after_status='SUSPENDED'
+            """, Integer.class, issued.id())).isEqualTo(1);
         assertThat(suspended.status()).isEqualTo("SUSPENDED");
         assertThatThrownBy(() -> credentials.authenticate(issued.clientId(), issued.clientSecret()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
@@ -262,6 +272,10 @@ class ServiceCredentialPostgresTest {
         assertThat(resumed.status()).isEqualTo("ACTIVE");
 
         var rotated = credentials.rotate(adminContext(), issued.id(), resumed.revision());
+        assertThat(jdbc.queryForObject("""
+            SELECT related_credential_id FROM fw_auth_service_credential_audit_event
+            WHERE credential_id=? AND operation='ROTATE'
+            """, UUID.class, issued.id())).isEqualTo(rotated.id());
         assertThat(rotated.id()).isNotEqualTo(issued.id());
         assertThat(credentials.get(issued.id()).status()).isEqualTo("REVOKED");
         assertThatThrownBy(() -> credentials.authenticate(issued.clientId(), issued.clientSecret()))
@@ -273,6 +287,27 @@ class ServiceCredentialPostgresTest {
         assertThat(revoked.status()).isEqualTo("REVOKED");
         assertThatThrownBy(() -> credentials.authenticate(rotated.clientId(), rotated.clientSecret()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void credentialStateRollsBackWhenLifecycleAuditCannotBeWritten() {
+        var issued = credentials.create(adminContext(), instanceId, identityId, null);
+        jdbc.execute("""
+            ALTER TABLE fw_auth_service_credential_audit_event
+            ADD CONSTRAINT ck_test_reject_service_credential_suspend
+            CHECK (reason_code <> 'ADMIN_SUSPENDED') NOT VALID
+            """);
+        try {
+            assertThatThrownBy(() -> credentials.suspend(adminContext(), issued.id(), issued.revision()))
+                .isInstanceOf(RuntimeException.class);
+            assertThat(credentials.get(issued.id()).status()).isEqualTo("ACTIVE");
+            assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM fw_auth_service_credential_audit_event
+                WHERE credential_id=? AND operation='SUSPEND'
+                """, Integer.class, issued.id())).isZero();
+        } finally {
+            jdbc.execute("ALTER TABLE fw_auth_service_credential_audit_event DROP CONSTRAINT ck_test_reject_service_credential_suspend");
+        }
     }
 
     @Test
@@ -319,6 +354,11 @@ class ServiceCredentialPostgresTest {
         // Expiration state is maintained by the dedicated scheduled cleanup operation.
         assertThat(credentials.get(issued.id()).status()).isEqualTo("ACTIVE");
         assertThat(credentials.expireDue()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM fw_auth_service_credential_audit_event
+            WHERE credential_id=? AND operation='EXPIRE' AND actor_type='SYSTEM'
+              AND actor_system_code='SERVICE_CREDENTIAL_EXPIRY'
+            """, Integer.class, issued.id())).isEqualTo(1);
         assertThat(credentials.get(issued.id()).status()).isEqualTo("EXPIRED");
     }
 
