@@ -381,7 +381,7 @@ public class OAuthTokenService {
                           String reasonCode, UUID humanNodeId, Integer httpStatus, String diagnostic) {
         if (runtimeEvents == null) return;
         runtimeEvents.recordAuthEvent(CorrelationContext.current(), component, operation, outcome,
-            reasonCode, humanNodeId, null, httpStatus, diagnostic);
+            reasonCode, humanNodeId, null, httpStatus);
     }
 
     private void revokeGrantAndFamily(UUID grantId, UUID familyId) {
