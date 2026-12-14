@@ -26,21 +26,19 @@ class RuntimeEventRecorderAuthTest {
         UUID humanId = UUID.randomUUID();
         when(dsl.insertInto(any(Table.class)).columns(any(org.jooq.Field[].class))
             .values(any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), any(), any(), any())
+                any(), any(), any(), any(), any())
             .execute()).thenReturn(1);
 
         recorder.recordAuthEvent(correlationId, "OAUTH", "OAUTH_CONSENT",
-            RuntimeEventRecorder.Outcome.SUCCEEDED, "CONSENT_APPROVED", humanId, null, null,
-            "OAuth consent approved");
+            RuntimeEventRecorder.Outcome.SUCCEEDED, "CONSENT_APPROVED", humanId, null, null);
 
         verify(dsl).insertInto(FW_RUNTIME_EVENT);
     }
 
     @Test
-    void recordAuthEventIgnoresMissingCorrelationWithoutThrowing() {
+    void recordAuthEventPersistsWithoutCorrelationId() {
         recorder.recordAuthEvent(null, "AUTH", "HUMAN_LOGIN",
-            RuntimeEventRecorder.Outcome.REJECTED, "LOGIN_FAILED", null, null, 401,
-            "Browser login rejected");
-        verifyNoInteractions(dsl);
+            RuntimeEventRecorder.Outcome.REJECTED, "LOGIN_FAILED", null, null, 401);
+        verify(dsl).insertInto(FW_RUNTIME_EVENT);
     }
 }
