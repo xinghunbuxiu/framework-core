@@ -43,14 +43,22 @@ public class OAuthTokenService {
     private final DSLContext dsl;
     private final OAuthClientService clients;
     private final ObjectMapper mapper;
+    private final OAuthAuthorizationCodeAuditRepository codeAudit;
     private final SecureRandom random = new SecureRandom();
     @Autowired(required = false)
     private RuntimeEventRecorder runtimeEvents;
 
-    public OAuthTokenService(DSLContext dsl, OAuthClientService clients, ObjectMapper mapper) {
+    @Autowired
+    public OAuthTokenService(DSLContext dsl, OAuthClientService clients, ObjectMapper mapper,
+                             OAuthAuthorizationCodeAuditRepository codeAudit) {
         this.dsl = dsl;
         this.clients = clients;
         this.mapper = mapper;
+        this.codeAudit = codeAudit;
+    }
+
+    public OAuthTokenService(DSLContext dsl, OAuthClientService clients, ObjectMapper mapper) {
+        this(dsl, clients, mapper, new OAuthAuthorizationCodeAuditRepository(dsl));
     }
 
     @Transactional(readOnly = true)
@@ -146,16 +154,33 @@ public class OAuthTokenService {
 
     @Transactional
     public TokenResponse exchangeAuthorizationCode(TokenRequest request, String authorizationHeader) {
-        requireGrantType(request, OAuthCodes.GRANT_AUTHORIZATION_CODE);
-        ClientAuthentication authentication = authenticateClient(request.clientId(), authorizationHeader);
+        String requestedClientId = request == null ? null : safeAuditClientId(request.clientId());
+        if (request == null || !OAuthCodes.GRANT_AUTHORIZATION_CODE.equals(request.grantType())) {
+            throw exchangeFailure(HttpStatus.BAD_REQUEST, "Unsupported grant_type", requestedClientId,
+                null, null, "REJECTED", "UNSUPPORTED_GRANT_TYPE");
+        }
+
+        ClientAuthentication authentication;
+        try {
+            authentication = authenticateClient(request.clientId(), authorizationHeader);
+        } catch (ResponseStatusException failure) {
+            throw exchangeFailure(HttpStatus.UNAUTHORIZED, "Invalid OAuth client authentication",
+                requestedClientId, null, null, "REJECTED", "CLIENT_AUTHENTICATION_FAILED");
+        }
         OAuthClientDtos.ClientView client = authentication.client();
-        if (!client.grantTypes().contains(OAuthCodes.GRANT_AUTHORIZATION_CODE))
-            throw unauthorized();
+        String authenticatedClientId = safeAuditClientId(client.clientId());
+        if (!client.grantTypes().contains(OAuthCodes.GRANT_AUTHORIZATION_CODE)) {
+            throw exchangeFailure(HttpStatus.UNAUTHORIZED, "OAuth client cannot use authorization_code",
+                authenticatedClientId, null, null, "REJECTED", "CLIENT_GRANT_TYPE_NOT_ALLOWED");
+        }
 
         if (request.code() == null || request.code().isBlank()
             || request.redirectUri() == null || request.resource() == null
-            || !validVerifier(request.codeVerifier()))
-            throw badRequest("Authorization code, redirect_uri, resource, and PKCE verifier are required");
+            || !validVerifier(request.codeVerifier())) {
+            throw exchangeFailure(HttpStatus.BAD_REQUEST,
+                "Authorization code, redirect_uri, resource, and PKCE verifier are required",
+                authenticatedClientId, null, null, "REJECTED", "INVALID_EXCHANGE_REQUEST");
+        }
 
         Record code = dsl.select(
                 Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.ID, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.GRANT_ID, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CLIENT_ID, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.REDIRECT_URI, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_CHALLENGE,
@@ -164,32 +189,84 @@ public class OAuthTokenService {
             .where(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_HASH.eq(hash(request.code())))
             .forUpdate()
             .fetchOne();
-        if (code == null || code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CONSUMED_AT) != null
-            || !code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.EXPIRES_AT).isAfter(OffsetDateTime.now())
-            || !client.clientId().equals(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CLIENT_ID))
-            || !request.redirectUri().equals(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.REDIRECT_URI))
-            || !request.resource().equals(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.RESOURCE_URI)))
-            throw unauthorized();
+        if (code == null) {
+            throw exchangeFailure(HttpStatus.UNAUTHORIZED, "Invalid authorization code",
+                authenticatedClientId, null, null, "REJECTED", "CODE_NOT_FOUND");
+        }
+
+        UUID codeId = code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.ID);
+        UUID grantId = code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.GRANT_ID);
+        if (code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CONSUMED_AT) != null) {
+            throw exchangeFailure(HttpStatus.UNAUTHORIZED, "Authorization code has already been consumed",
+                authenticatedClientId, codeId, grantId, "REPLAYED", "CODE_REPLAYED");
+        }
+        if (!code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.EXPIRES_AT).isAfter(OffsetDateTime.now())) {
+            throw exchangeFailure(HttpStatus.UNAUTHORIZED, "Authorization code has expired",
+                authenticatedClientId, codeId, grantId, "REJECTED", "CODE_EXPIRED");
+        }
+        if (!client.clientId().equals(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CLIENT_ID))) {
+            throw exchangeFailure(HttpStatus.UNAUTHORIZED, "Authorization code belongs to another client",
+                authenticatedClientId, codeId, grantId, "REJECTED", "CLIENT_MISMATCH");
+        }
+        if (!request.redirectUri().equals(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.REDIRECT_URI))) {
+            throw exchangeFailure(HttpStatus.UNAUTHORIZED, "Authorization code redirect URI mismatch",
+                authenticatedClientId, codeId, grantId, "REJECTED", "REDIRECT_URI_MISMATCH");
+        }
+        if (!request.resource().equals(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.RESOURCE_URI))) {
+            throw exchangeFailure(HttpStatus.UNAUTHORIZED, "Authorization code resource mismatch",
+                authenticatedClientId, codeId, grantId, "REJECTED", "RESOURCE_MISMATCH");
+        }
 
         String expectedChallenge = code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_CHALLENGE);
         String actualChallenge = pkceChallenge(request.codeVerifier());
         if (!OAuthCodes.PKCE_S256.equals(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_CHALLENGE_METHOD))
             || !MessageDigest.isEqual(expectedChallenge.getBytes(StandardCharsets.US_ASCII),
-                actualChallenge.getBytes(StandardCharsets.US_ASCII)))
-            throw unauthorized();
+                actualChallenge.getBytes(StandardCharsets.US_ASCII))) {
+            throw exchangeFailure(HttpStatus.UNAUTHORIZED, "Authorization code PKCE verification failed",
+                authenticatedClientId, codeId, grantId, "REJECTED", "PKCE_VERIFICATION_FAILED");
+        }
 
-        GrantContext grant = activeGrant(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.GRANT_ID), client.clientId(),
-            request.resource());
+        GrantContext grant;
+        try {
+            grant = activeGrant(grantId, client.clientId(), request.resource());
+        } catch (ResponseStatusException failure) {
+            throw exchangeFailure(HttpStatus.UNAUTHORIZED, "OAuth grant or HUMAN session is no longer active",
+                authenticatedClientId, codeId, grantId, "REJECTED", "GRANT_OR_SESSION_INACTIVE");
+        }
+        if (grant.remainingSeconds() < 1) {
+            throw exchangeFailure(HttpStatus.UNAUTHORIZED, "OAuth grant has expired",
+                authenticatedClientId, codeId, grantId, "REJECTED", "GRANT_EXPIRED");
+        }
+
+        List<String> scopes = readScopes(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.SCOPES));
         int consumed = dsl.update(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE)
             .set(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CONSUMED_AT, currentOffsetDateTime())
-            .where(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.ID.eq(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.ID))
+            .where(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.ID.eq(codeId)
                 .and(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CONSUMED_AT.isNull())
                 .and(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.EXPIRES_AT.gt(currentOffsetDateTime())))
             .execute();
-        if (consumed != 1) throw unauthorized();
+        if (consumed != 1) {
+            throw exchangeFailure(HttpStatus.UNAUTHORIZED, "Authorization code could not be consumed",
+                authenticatedClientId, codeId, grantId, "REJECTED", "CODE_CONSUMPTION_CONFLICT");
+        }
 
-        List<String> scopes = readScopes(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.SCOPES));
-        return issueTokens(grant, scopes, null);
+        TokenResponse response = issueTokens(grant, scopes, null);
+        codeAudit.append(new OAuthAuthorizationCodeAuditRepository.Event(
+            codeId, grantId, authenticatedClientId, "SUCCEEDED", "CODE_EXCHANGED",
+            CorrelationContext.current()));
+        return response;
+    }
+
+    private OAuthAuthorizationCodeExchangeException exchangeFailure(
+        HttpStatus status, String message, String clientId, UUID codeId, UUID grantId,
+        String outcome, String reasonCode
+    ) {
+        return new OAuthAuthorizationCodeExchangeException(status, message, clientId, codeId,
+            grantId, outcome, reasonCode);
+    }
+
+    private String safeAuditClientId(String clientId) {
+        return clientId == null || clientId.isBlank() || clientId.length() > 96 ? null : clientId;
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
