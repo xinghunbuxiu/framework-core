@@ -206,6 +206,27 @@ CREATE TABLE public.fw_auth_oauth_client (
 
 
 --
+-- Name: fw_auth_oauth_code_exchange_audit_event; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_auth_oauth_code_exchange_audit_event (
+    id uuid NOT NULL,
+    authorization_code_id uuid,
+    grant_id uuid,
+    client_id character varying(96),
+    outcome character varying(16) NOT NULL,
+    reason_code character varying(64) NOT NULL,
+    correlation_id uuid,
+    occurred_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_auth_oauth_code_exchange_audit_code_grant CHECK (((authorization_code_id IS NULL) = (grant_id IS NULL))),
+    CONSTRAINT ck_fw_auth_oauth_code_exchange_audit_outcome CHECK (((outcome)::text = ANY ((ARRAY['SUCCEEDED'::character varying, 'REJECTED'::character varying, 'REPLAYED'::character varying])::text[]))),
+    CONSTRAINT ck_fw_auth_oauth_code_exchange_audit_reason CHECK (((length((reason_code)::text) >= 1) AND (length((reason_code)::text) <= 64))),
+    CONSTRAINT ck_fw_auth_oauth_code_exchange_audit_replay CHECK ((((outcome)::text <> 'REPLAYED'::text) OR ((reason_code)::text = 'CODE_REPLAYED'::text))),
+    CONSTRAINT ck_fw_auth_oauth_code_exchange_audit_success CHECK ((((outcome)::text <> 'SUCCEEDED'::text) OR ((authorization_code_id IS NOT NULL) AND (grant_id IS NOT NULL) AND ((reason_code)::text = 'CODE_EXCHANGED'::text))))
+);
+
+
+--
 -- Name: fw_auth_oauth_grant; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -664,6 +685,14 @@ ALTER TABLE ONLY public.fw_auth_oauth_client
 
 
 --
+-- Name: fw_auth_oauth_code_exchange_audit_event fw_auth_oauth_code_exchange_audit_event_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_oauth_code_exchange_audit_event
+    ADD CONSTRAINT fw_auth_oauth_code_exchange_audit_event_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: fw_auth_oauth_grant fw_auth_oauth_grant_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -987,6 +1016,27 @@ CREATE INDEX ix_fw_auth_oauth_client_status ON public.fw_auth_oauth_client USING
 
 
 --
+-- Name: ix_fw_auth_oauth_code_exchange_audit_client_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_oauth_code_exchange_audit_client_time ON public.fw_auth_oauth_code_exchange_audit_event USING btree (client_id, occurred_at DESC) WHERE (client_id IS NOT NULL);
+
+
+--
+-- Name: ix_fw_auth_oauth_code_exchange_audit_code_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_oauth_code_exchange_audit_code_time ON public.fw_auth_oauth_code_exchange_audit_event USING btree (authorization_code_id, occurred_at DESC) WHERE (authorization_code_id IS NOT NULL);
+
+
+--
+-- Name: ix_fw_auth_oauth_code_exchange_audit_grant_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_oauth_code_exchange_audit_grant_time ON public.fw_auth_oauth_code_exchange_audit_event USING btree (grant_id, occurred_at DESC) WHERE (grant_id IS NOT NULL);
+
+
+--
 -- Name: ix_fw_auth_oauth_code_expiry; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1262,6 +1312,22 @@ ALTER TABLE ONLY public.fw_auth_oauth_authorization_code
 
 ALTER TABLE ONLY public.fw_auth_oauth_authorization_code
     ADD CONSTRAINT fw_auth_oauth_authorization_code_grant_id_fkey FOREIGN KEY (grant_id) REFERENCES public.fw_auth_oauth_grant(id);
+
+
+--
+-- Name: fw_auth_oauth_code_exchange_audit_event fw_auth_oauth_code_exchange_audit_ev_authorization_code_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_oauth_code_exchange_audit_event
+    ADD CONSTRAINT fw_auth_oauth_code_exchange_audit_ev_authorization_code_id_fkey FOREIGN KEY (authorization_code_id) REFERENCES public.fw_auth_oauth_authorization_code(id);
+
+
+--
+-- Name: fw_auth_oauth_code_exchange_audit_event fw_auth_oauth_code_exchange_audit_event_grant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_oauth_code_exchange_audit_event
+    ADD CONSTRAINT fw_auth_oauth_code_exchange_audit_event_grant_id_fkey FOREIGN KEY (grant_id) REFERENCES public.fw_auth_oauth_grant(id);
 
 
 --

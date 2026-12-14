@@ -12,6 +12,7 @@ import io.framework.core.jooq.tables.FwAuthHumanSession;
 import io.framework.core.jooq.tables.FwAuthOauthAccessToken;
 import io.framework.core.jooq.tables.FwAuthOauthAuthorizationCode;
 import io.framework.core.jooq.tables.FwAuthOauthClient;
+import io.framework.core.jooq.tables.FwAuthOauthCodeExchangeAuditEvent;
 import io.framework.core.jooq.tables.FwAuthOauthGrant;
 import io.framework.core.jooq.tables.FwAuthOauthPendingAuthorization;
 import io.framework.core.jooq.tables.FwAuthOauthRefreshToken;
@@ -74,6 +75,11 @@ public class Tables {
      * The table <code>fw_auth_oauth_client</code>.
      */
     public static final FwAuthOauthClient FW_AUTH_OAUTH_CLIENT = FwAuthOauthClient.FW_AUTH_OAUTH_CLIENT;
+
+    /**
+     * The table <code>fw_auth_oauth_code_exchange_audit_event</code>.
+     */
+    public static final FwAuthOauthCodeExchangeAuditEvent FW_AUTH_OAUTH_CODE_EXCHANGE_AUDIT_EVENT = FwAuthOauthCodeExchangeAuditEvent.FW_AUTH_OAUTH_CODE_EXCHANGE_AUDIT_EVENT;
 
     /**
      * The table <code>fw_auth_oauth_grant</code>.
