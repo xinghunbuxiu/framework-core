@@ -82,8 +82,11 @@ public class OAuthClientService {
                 JSONB.valueOf(json(scopes)),
                 JSONB.valueOf(json(resources)),
                 OAuthClientStatus.ACTIVE.code(),
-                creatorHumanNodeId)
+                actorNodeId)
             .execute();
+        audit.append(new OAuthClientAuditRepository.Event(
+            id, clientId, actorNodeId, "CREATE", null, "ACTIVE", null, 1L,
+            "ADMIN_CREATED", CorrelationContext.current()));
         return new OAuthClientDtos.IssuedClient(id, clientId, secret, request.clientName().trim(),
             type, method, redirects, List.copyOf(SUPPORTED_GRANTS), List.copyOf(SUPPORTED_RESPONSES),
             scopes, resources, OAuthClientStatus.ACTIVE.code(), 1);
