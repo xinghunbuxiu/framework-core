@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
@@ -26,7 +27,6 @@ import static io.framework.core.auth.authorization.AuthorizationCodes.NODE_TYPE_
 import static io.framework.core.auth.authorization.AuthorizationCodes.SYS_APP_SERVICE_IDENTITY;
 import static io.framework.core.auth.authorization.AuthorizationCodes.SYS_INSTANCE_OF_APP;
 import static io.framework.core.auth.authorization.AuthorizationCodes.SYS_INSTANCE_USES_IDENTITY;
-import static org.jooq.impl.DSL.currentOffsetDateTime;
 import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.selectOne;
 import static org.jooq.impl.DSL.val;
@@ -34,13 +34,16 @@ import static org.jooq.impl.DSL.val;
 @Component
 public class AppPrincipalGuard {
     private final DSLContext dsl;
+    private final Clock clock;
 
-    public AppPrincipalGuard(DSLContext dsl) {
+    public AppPrincipalGuard(DSLContext dsl, Clock clock) {
         this.dsl = dsl;
+        this.clock = clock;
     }
 
     @Transactional
     public PrincipalSnapshot validate(UUID instanceId, UUID identityId) {
+        OffsetDateTime now = OffsetDateTime.now(clock);
         if (instanceId == null || identityId == null) {
             throw denied("Instance and SERVICE Identity are required");
         }
@@ -102,7 +105,6 @@ public class AppPrincipalGuard {
             .forShare()
             .fetch();
 
-        OffsetDateTime now = OffsetDateTime.now();
         UUID appId = null;
         boolean instanceUsesIdentity = false;
         boolean appUsesIdentity = false;
@@ -147,8 +149,8 @@ public class AppPrincipalGuard {
                 .and(FW_NODE_RELATION.TARGET_NODE_ID.eq(PlatformBootstrap.PLATFORM_NODE_ID))
                 .and(FW_NODE_RELATION.DECLARED_BY_NODE_ID.eq(PlatformBootstrap.PLATFORM_NODE_ID))
                 .and(FW_NODE_RELATION.STATUS.eq(AuthorizationRelationStatus.ACTIVE.code()))
-                .and(FW_NODE_RELATION.VALID_FROM.le(currentOffsetDateTime()))
-                .and(FW_NODE_RELATION.VALID_UNTIL.isNull().or(FW_NODE_RELATION.VALID_UNTIL.gt(currentOffsetDateTime()))))
+                .and(FW_NODE_RELATION.VALID_FROM.le(now))
+                .and(FW_NODE_RELATION.VALID_UNTIL.isNull().or(FW_NODE_RELATION.VALID_UNTIL.gt(now))))
             .forShare())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "App is suspended");
         }
