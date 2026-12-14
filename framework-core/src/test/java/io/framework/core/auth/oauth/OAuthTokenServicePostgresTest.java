@@ -159,6 +159,17 @@ class OAuthTokenServicePostgresTest {
         String rawCode = issueAuthorizationCode();
         var first = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null);
+        UUID codeRecordId = dsl.fetchOne("""
+            SELECT id FROM fw_auth_oauth_authorization_code WHERE code_hash=?
+            """, hash(rawCode)).get("id", UUID.class);
+        UUID grantId = dsl.fetchOne("""
+            SELECT grant_id FROM fw_auth_oauth_authorization_code WHERE id=?
+            """, codeRecordId).get("grant_id", UUID.class);
+        assertThat(dsl.fetchOne("""
+            SELECT count(*) AS event_count FROM fw_auth_oauth_code_exchange_audit_event
+            WHERE authorization_code_id=? AND grant_id=? AND client_id=?
+              AND outcome='SUCCEEDED' AND reason_code='CODE_EXCHANGED'
+            """, codeRecordId, grantId, CLIENT_ID).get("event_count", Integer.class)).isEqualTo(1);
 
         assertThat(first.accessToken()).isNotBlank();
         assertThat(first.refreshToken()).isNotBlank();
@@ -198,12 +209,69 @@ class OAuthTokenServicePostgresTest {
         assertThatThrownBy(() -> codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, rawCode, REDIRECT, "z".repeat(43), null, RESOURCE), null))
             .isInstanceOf(ResponseStatusException.class);
+        UUID codeRecordId = dsl.fetchOne("""
+            SELECT id FROM fw_auth_oauth_authorization_code WHERE code_hash=?
+            """, hash(rawCode)).get("id", UUID.class);
+        assertThat(dsl.fetchOne("""
+            SELECT count(*) AS event_count FROM fw_auth_oauth_code_exchange_audit_event
+            WHERE authorization_code_id=? AND outcome='REJECTED'
+              AND reason_code IN ('RESOURCE_MISMATCH','PKCE_VERIFICATION_FAILED')
+            """, codeRecordId).get("event_count", Integer.class)).isEqualTo(2);
         assertThat(dsl.fetchOne("""
             SELECT consumed_at FROM fw_auth_oauth_authorization_code WHERE code_hash=?
             """, hash(rawCode)).get("consumed_at")).isNull();
     }
 
+    @Test
+    void codeConsumptionAndTokenIssuanceRollbackWhenSuccessAuditInsertFails() throws Exception {
+        String rawCode = issueAuthorizationCode();
+        UUID codeRecordId = dsl.fetchOne("""
+            SELECT id FROM fw_auth_oauth_authorization_code WHERE code_hash=?
+            """, hash(rawCode)).get("id", UUID.class);
+        UUID grantId = dsl.fetchOne("""
+            SELECT grant_id FROM fw_auth_oauth_authorization_code WHERE id=?
+            """, codeRecordId).get("grant_id", UUID.class);
+        dsl.execute("""
+            ALTER TABLE fw_auth_oauth_code_exchange_audit_event
+            ADD CONSTRAINT ck_test_reject_oauth_success_audit
+            CHECK (outcome <> 'SUCCEEDED') NOT VALID
+            """);
+        try {
+            assertThatThrownBy(() -> codeExchanges.exchange(new OAuthTokenService.TokenRequest(
+                "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+            assertThat(dsl.fetchOne("""
+                SELECT consumed_at FROM fw_auth_oauth_authorization_code WHERE id=?
+                """, codeRecordId).get("consumed_at")).isNull();
+            assertThat(dsl.fetchCount(dsl.selectFrom(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
+                .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID.eq(grantId)))).isZero();
+            assertThat(dsl.fetchCount(dsl.selectFrom(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
+                .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID.eq(grantId)))).isZero();
+        } finally {
+            dsl.execute("ALTER TABLE fw_auth_oauth_code_exchange_audit_event DROP CONSTRAINT ck_test_reject_oauth_success_audit");
+        }
+    }
 
+    @Test
+    void rejectionAuditFailureDoesNotChangeOauthRejectionSemantics() throws Exception {
+        String rawCode = issueAuthorizationCode();
+        dsl.execute("""
+            ALTER TABLE fw_auth_oauth_code_exchange_audit_event
+            ADD CONSTRAINT ck_test_reject_oauth_rejection_audit
+            CHECK (outcome <> 'REJECTED') NOT VALID
+            """);
+        try {
+            assertThatThrownBy(() -> codeExchanges.exchange(new OAuthTokenService.TokenRequest(
+                "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null,
+                "https://wrong.example/mcp"), null))
+                .isInstanceOf(ResponseStatusException.class);
+            assertThat(dsl.fetchOne("""
+                SELECT consumed_at FROM fw_auth_oauth_authorization_code WHERE code_hash=?
+                """, hash(rawCode)).get("consumed_at")).isNull();
+        } finally {
+            dsl.execute("ALTER TABLE fw_auth_oauth_code_exchange_audit_event DROP CONSTRAINT ck_test_reject_oauth_rejection_audit");
+        }
+    }
 
     @Test
     void authorizationDecisionRequiresMatchingHumanSessionAndCsrfToken() throws Exception {
@@ -326,6 +394,13 @@ class OAuthTokenServicePostgresTest {
         assertThatThrownBy(() -> codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null))
             .isInstanceOf(ResponseStatusException.class);
+        UUID replayedCodeId = dsl.fetchOne("""
+            SELECT id FROM fw_auth_oauth_authorization_code WHERE code_hash=?
+            """, hash(rawCode)).get("id", UUID.class);
+        assertThat(dsl.fetchOne("""
+            SELECT count(*) AS event_count FROM fw_auth_oauth_code_exchange_audit_event
+            WHERE authorization_code_id=? AND outcome='REPLAYED' AND reason_code='CODE_REPLAYED'
+            """, replayedCodeId).get("event_count", Integer.class)).isEqualTo(1);
 
         String secondCode = issueAuthorizationCode();
         assertThatThrownBy(() -> codeExchanges.exchange(new OAuthTokenService.TokenRequest(
