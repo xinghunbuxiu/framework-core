@@ -583,7 +583,7 @@ class OAuthTokenServicePostgresTest {
 
     @Test
     void confidentialClientRegistrationRequiresBasicAuthForCodeExchange() throws Exception {
-                var confidential = clients.create(human, new OAuthClientDtos.CreateRequest(
+        var confidential = clients.create(human, new OAuthClientDtos.CreateRequest(
             "Confidential Client", "CONFIDENTIAL",
             List.of(REDIRECT), List.of("mcp:tools"), List.of(RESOURCE)));
         assertThat(dsl.fetchOne("""
@@ -601,9 +601,9 @@ class OAuthTokenServicePostgresTest {
             .isNotEqualTo(confidential.clientSecret())
             .isEqualTo(hash(confidential.clientSecret()));
 
-        var publicClient = clients.create(new OAuthClientDtos.CreateRequest(
+        var publicClient = clients.create(human, new OAuthClientDtos.CreateRequest(
             "Public Client", "PUBLIC",
-            List.of(REDIRECT), List.of("mcp:tools"), List.of(RESOURCE)), HUMAN_ID);
+            List.of(REDIRECT), List.of("mcp:tools"), List.of(RESOURCE)));
         assertThat(publicClient.clientSecret()).isNull();
         assertThat(publicClient.tokenEndpointAuthMethod()).isEqualTo("none");
 
