@@ -109,7 +109,7 @@ public class AuthorizationDecisionAuditRepository {
     ) {
         public AuditFilter {
             if (actionId != null && actionId.isBlank())
-                throw new IllegalArgumentException("Action FW_AUTHZ_DECISION_EVENT.ID filter cannot be blank");
+                throw new IllegalArgumentException("Action ID filter cannot be blank");
             if (decision != null
                 && !AuthorizationDecision.ALLOW.matches(decision)
                 && !AuthorizationDecision.DENY.matches(decision))
