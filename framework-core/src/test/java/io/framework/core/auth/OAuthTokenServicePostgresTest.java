@@ -221,6 +221,22 @@ class OAuthTokenServicePostgresTest {
             """, pending.requestId()).get("status", String.class)).isEqualTo("APPROVED");
     }
 
+
+    @Test
+    void humanSessionRevocationMakesPreviouslyIssuedOAuthAccessTokenInactive() throws Exception {
+        String rawCode = issueAuthorizationCode();
+        var issued = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null);
+
+        assertThat(tokens.introspect(issued.accessToken(), RESOURCE).active()).isTrue();
+
+        dsl.execute("""
+            UPDATE fw_auth_human_session SET status='REVOKED' WHERE id=?
+            """, SESSION_ID);
+
+        assertThat(tokens.introspect(issued.accessToken(), RESOURCE).active()).isFalse();
+    }
+
     private String issueAuthorizationCode() throws Exception {
         var pending = authorizations.begin(human, CLIENT_ID, REDIRECT, RESOURCE,
             List.of("mcp:tools"), challenge(VERIFIER), "S256", "test-state");
