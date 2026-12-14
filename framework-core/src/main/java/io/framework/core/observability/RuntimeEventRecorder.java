@@ -10,6 +10,25 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
 
+import static io.framework.core.observability.ObservabilityTables.APP_NODE_ID;
+import static io.framework.core.observability.ObservabilityTables.COMPONENT;
+import static io.framework.core.observability.ObservabilityTables.COMPONENT_AUTH;
+import static io.framework.core.observability.ObservabilityTables.COMPONENT_GATE;
+import static io.framework.core.observability.ObservabilityTables.CORRELATION_ID;
+import static io.framework.core.observability.ObservabilityTables.DIAGNOSTIC_MESSAGE;
+import static io.framework.core.observability.ObservabilityTables.DURATION_MS;
+import static io.framework.core.observability.ObservabilityTables.EVENT;
+import static io.framework.core.observability.ObservabilityTables.EVENT_TYPE;
+import static io.framework.core.observability.ObservabilityTables.HTTP_STATUS;
+import static io.framework.core.observability.ObservabilityTables.HUMAN_NODE_ID;
+import static io.framework.core.observability.ObservabilityTables.ID;
+import static io.framework.core.observability.ObservabilityTables.OCCURRED_AT;
+import static io.framework.core.observability.ObservabilityTables.OPERATION;
+import static io.framework.core.observability.ObservabilityTables.OUTCOME;
+import static io.framework.core.observability.ObservabilityTables.REASON_CODE;
+import static io.framework.core.observability.ObservabilityTables.SERVICE_IDENTITY_NODE_ID;
+import static io.framework.core.observability.ObservabilityTables.SEVERITY;
+
 /**
  * Best-effort persistence for structured runtime events.
  *
@@ -34,21 +53,20 @@ public class RuntimeEventRecorder {
             UUID serviceIdentityNodeId = context == null ? null : context.serviceNodeId();
             UUID appNodeId = appNodeId(context);
             String safeReasonCode = bounded(reasonCode, 100);
-            dsl.execute("""
-                INSERT INTO fw_runtime_event
-                    (id, occurred_at, event_type, severity, correlation_id,
-                     component, operation, outcome, reason_code, duration_ms,
-                     human_node_id, app_node_id, service_identity_node_id,
-                     diagnostic_message)
-                VALUES (?, ?::timestamptz, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                UUID.randomUUID(), OffsetDateTime.now(ZoneOffset.UTC),
-                "GATE_INVOCATION",
-                outcome == Outcome.SUCCEEDED ? "INFO" : "WARN",
-                correlationId, "GATE", bounded(actionId, 150), outcome.name(),
-                safeReasonCode, Math.max(0, durationMs),
-                humanNodeId, appNodeId, serviceIdentityNodeId,
-                outcome == Outcome.SUCCEEDED ? "Gate action completed" : "Gate action did not complete");
+            dsl.insertInto(EVENT)
+                .columns(ID, OCCURRED_AT, EVENT_TYPE, SEVERITY, CORRELATION_ID,
+                    COMPONENT, OPERATION, OUTCOME, REASON_CODE, DURATION_MS,
+                    HUMAN_NODE_ID, APP_NODE_ID, SERVICE_IDENTITY_NODE_ID, DIAGNOSTIC_MESSAGE)
+                .values(
+                    UUID.randomUUID(), OffsetDateTime.now(ZoneOffset.UTC),
+                    RuntimeEventType.GATE_INVOCATION.code(),
+                    outcome == Outcome.SUCCEEDED
+                        ? RuntimeEventSeverity.INFO.code() : RuntimeEventSeverity.WARN.code(),
+                    correlationId, COMPONENT_GATE, bounded(actionId, 150), outcome.name(),
+                    safeReasonCode, Math.max(0, durationMs),
+                    humanNodeId, appNodeId, serviceIdentityNodeId,
+                    outcome == Outcome.SUCCEEDED ? "Gate action completed" : "Gate action did not complete")
+                .execute();
         } catch (RuntimeException exception) {
             // Do not log exception messages: database errors may contain sensitive values.
             log.warn("Runtime event persistence failed; business execution is unaffected");
@@ -63,20 +81,23 @@ public class RuntimeEventRecorder {
             UUID humanNodeId = context == null ? null : context.humanNodeId();
             UUID serviceIdentityNodeId = context == null ? null : context.serviceNodeId();
             UUID appNodeId = appNodeId(context);
-            dsl.execute("""
-                INSERT INTO fw_runtime_event
-                    (id, occurred_at, event_type, severity, correlation_id,
-                     component, operation, outcome, reason_code, http_status, duration_ms,
-                     human_node_id, app_node_id, service_identity_node_id, diagnostic_message)
-                VALUES (?, ?::timestamptz, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                UUID.randomUUID(), OffsetDateTime.now(ZoneOffset.UTC),
-                "SECURITY_DECISION", accepted ? "INFO" : "WARN", correlationId,
-                "AUTH", bounded(actionId, 150), accepted ? "SUCCEEDED" : "REJECTED",
-                bounded(reasonCode, 100), httpStatus, Math.max(0, durationMs),
-                humanNodeId, appNodeId, serviceIdentityNodeId,
-                accepted ? "Gate authentication and authorization accepted"
-                    : "Gate authentication or authorization rejected");
+            dsl.insertInto(EVENT)
+                .columns(ID, OCCURRED_AT, EVENT_TYPE, SEVERITY, CORRELATION_ID,
+                    COMPONENT, OPERATION, OUTCOME, REASON_CODE, HTTP_STATUS, DURATION_MS,
+                    HUMAN_NODE_ID, APP_NODE_ID, SERVICE_IDENTITY_NODE_ID, DIAGNOSTIC_MESSAGE)
+                .values(
+                    UUID.randomUUID(), OffsetDateTime.now(ZoneOffset.UTC),
+                    RuntimeEventType.SECURITY_DECISION.code(),
+                    accepted ? RuntimeEventSeverity.INFO.code() : RuntimeEventSeverity.WARN.code(),
+                    correlationId, COMPONENT_AUTH, bounded(actionId, 150),
+                    accepted ? Outcome.SUCCEEDED.name() : Outcome.REJECTED.name(),
+                    bounded(reasonCode, 100),
+                    httpStatus == null ? null : httpStatus.shortValue(),
+                    Math.max(0, durationMs),
+                    humanNodeId, appNodeId, serviceIdentityNodeId,
+                    accepted ? "Gate authentication and authorization accepted"
+                        : "Gate authentication or authorization rejected")
+                .execute();
         } catch (RuntimeException exception) {
             log.warn("Runtime security event persistence failed; security response is unaffected");
         }
@@ -91,25 +112,27 @@ public class RuntimeEventRecorder {
                                 String diagnosticMessage) {
         if (correlationId == null || operation == null || operation.isBlank()) return;
         try {
-            dsl.execute("""
-                INSERT INTO fw_runtime_event
-                    (id, occurred_at, event_type, severity, correlation_id,
-                     component, operation, outcome, reason_code, http_status, duration_ms,
-                     human_node_id, app_node_id, service_identity_node_id, diagnostic_message)
-                VALUES (?, ?::timestamptz, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, ?, ?)
-                """,
-                UUID.randomUUID(), OffsetDateTime.now(ZoneOffset.UTC),
-                "AUTH_LIFECYCLE",
-                outcome == Outcome.SUCCEEDED || outcome == Outcome.OBSERVED ? "INFO" : "WARN",
-                correlationId,
-                bounded(component == null || component.isBlank() ? "AUTH" : component, 100),
-                bounded(operation, 150),
-                outcome.name(),
-                bounded(reasonCode, 100),
-                httpStatus,
-                humanNodeId,
-                serviceIdentityNodeId,
-                bounded(diagnosticMessage, 1000));
+            dsl.insertInto(EVENT)
+                .columns(ID, OCCURRED_AT, EVENT_TYPE, SEVERITY, CORRELATION_ID,
+                    COMPONENT, OPERATION, OUTCOME, REASON_CODE, HTTP_STATUS, DURATION_MS,
+                    HUMAN_NODE_ID, APP_NODE_ID, SERVICE_IDENTITY_NODE_ID, DIAGNOSTIC_MESSAGE)
+                .values(
+                    UUID.randomUUID(), OffsetDateTime.now(ZoneOffset.UTC),
+                    RuntimeEventType.AUTH_LIFECYCLE.code(),
+                    outcome == Outcome.SUCCEEDED || outcome == Outcome.OBSERVED
+                        ? RuntimeEventSeverity.INFO.code() : RuntimeEventSeverity.WARN.code(),
+                    correlationId,
+                    bounded(component == null || component.isBlank() ? COMPONENT_AUTH : component, 100),
+                    bounded(operation, 150),
+                    outcome.name(),
+                    bounded(reasonCode, 100),
+                    httpStatus == null ? null : httpStatus.shortValue(),
+                    null,
+                    humanNodeId,
+                    null,
+                    serviceIdentityNodeId,
+                    bounded(diagnosticMessage, 1000))
+                .execute();
         } catch (RuntimeException exception) {
             log.warn("Runtime auth event persistence failed; security response is unaffected");
         }
@@ -132,6 +155,18 @@ public class RuntimeEventRecorder {
     }
 
     public enum Outcome {
-        STARTED, SUCCEEDED, REJECTED, FAILED, OBSERVED
+        STARTED, SUCCEEDED, REJECTED, FAILED, OBSERVED;
+
+        public boolean matches(String raw) {
+            return name().equals(raw);
+        }
+
+        public static boolean isKnown(String raw) {
+            if (raw == null) return false;
+            for (Outcome outcome : values()) {
+                if (outcome.matches(raw)) return true;
+            }
+            return false;
+        }
     }
 }

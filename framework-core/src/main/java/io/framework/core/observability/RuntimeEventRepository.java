@@ -8,10 +8,24 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
-import static org.jooq.impl.DSL.field;
-import static org.jooq.impl.DSL.name;
+import static io.framework.core.observability.ObservabilityTables.APP_NODE_ID;
+import static io.framework.core.observability.ObservabilityTables.COMPONENT;
+import static io.framework.core.observability.ObservabilityTables.CORRELATION_ID;
+import static io.framework.core.observability.ObservabilityTables.DIAGNOSTIC_MESSAGE;
+import static io.framework.core.observability.ObservabilityTables.DURATION_MS;
+import static io.framework.core.observability.ObservabilityTables.EVENT;
+import static io.framework.core.observability.ObservabilityTables.EVENT_TYPE;
+import static io.framework.core.observability.ObservabilityTables.HTTP_STATUS;
+import static io.framework.core.observability.ObservabilityTables.HUMAN_NODE_ID;
+import static io.framework.core.observability.ObservabilityTables.ID;
+import static io.framework.core.observability.ObservabilityTables.OCCURRED_AT;
+import static io.framework.core.observability.ObservabilityTables.OPERATION;
+import static io.framework.core.observability.ObservabilityTables.OUTCOME;
+import static io.framework.core.observability.ObservabilityTables.PARENT_CORRELATION_ID;
+import static io.framework.core.observability.ObservabilityTables.REASON_CODE;
+import static io.framework.core.observability.ObservabilityTables.SERVICE_IDENTITY_NODE_ID;
+import static io.framework.core.observability.ObservabilityTables.SEVERITY;
 import static org.jooq.impl.DSL.noCondition;
-import static org.jooq.impl.DSL.table;
 
 /** Read-only, paginated access to sanitized runtime event metadata. */
 @Repository
@@ -31,48 +45,24 @@ public class RuntimeEventRepository {
             throw new IllegalArgumentException("Page size must be between 1 and " + MAX_PAGE_SIZE);
 
         Condition condition = filter.condition();
-        var events = table(name("fw_runtime_event"));
-        var id = field(name("id"), UUID.class);
-        var occurredAt = field(name("occurred_at"), OffsetDateTime.class);
-        long total = dsl.fetchCount(dsl.selectFrom(events).where(condition));
+        long total = dsl.fetchCount(dsl.selectFrom(EVENT).where(condition));
         List<RuntimeEvent> rows = dsl.select(
-                id,
-                occurredAt,
-                field(name("event_type"), String.class),
-                field(name("severity"), String.class),
-                field(name("correlation_id"), UUID.class),
-                field(name("parent_correlation_id"), UUID.class),
-                field(name("component"), String.class),
-                field(name("operation"), String.class),
-                field(name("outcome"), String.class),
-                field(name("reason_code"), String.class),
-                field(name("http_status"), Short.class),
-                field(name("duration_ms"), Long.class),
-                field(name("human_node_id"), UUID.class),
-                field(name("app_node_id"), UUID.class),
-                field(name("service_identity_node_id"), UUID.class),
-                field(name("diagnostic_message"), String.class))
-            .from(events)
+                ID, OCCURRED_AT, EVENT_TYPE, SEVERITY, CORRELATION_ID, PARENT_CORRELATION_ID,
+                COMPONENT, OPERATION, OUTCOME, REASON_CODE, HTTP_STATUS, DURATION_MS,
+                HUMAN_NODE_ID, APP_NODE_ID, SERVICE_IDENTITY_NODE_ID, DIAGNOSTIC_MESSAGE)
+            .from(EVENT)
             .where(condition)
-            .orderBy(occurredAt.desc(), id.desc())
+            .orderBy(OCCURRED_AT.desc(), ID.desc())
             .limit(size)
             .offset(Math.multiplyExact((long) page, size))
             .fetch(row -> new RuntimeEvent(
-                row.get(id), row.get(occurredAt),
-                row.get(field(name("event_type"), String.class)),
-                row.get(field(name("severity"), String.class)),
-                row.get(field(name("correlation_id"), UUID.class)),
-                row.get(field(name("parent_correlation_id"), UUID.class)),
-                row.get(field(name("component"), String.class)),
-                row.get(field(name("operation"), String.class)),
-                row.get(field(name("outcome"), String.class)),
-                row.get(field(name("reason_code"), String.class)),
-                row.get(field(name("http_status"), Short.class)),
-                row.get(field(name("duration_ms"), Long.class)),
-                row.get(field(name("human_node_id"), UUID.class)),
-                row.get(field(name("app_node_id"), UUID.class)),
-                row.get(field(name("service_identity_node_id"), UUID.class)),
-                row.get(field(name("diagnostic_message"), String.class))));
+                row.get(ID), row.get(OCCURRED_AT),
+                row.get(EVENT_TYPE), row.get(SEVERITY),
+                row.get(CORRELATION_ID), row.get(PARENT_CORRELATION_ID),
+                row.get(COMPONENT), row.get(OPERATION), row.get(OUTCOME),
+                row.get(REASON_CODE), row.get(HTTP_STATUS), row.get(DURATION_MS),
+                row.get(HUMAN_NODE_ID), row.get(APP_NODE_ID),
+                row.get(SERVICE_IDENTITY_NODE_ID), row.get(DIAGNOSTIC_MESSAGE)));
         return new EventPage(rows, page, size, total);
     }
 
@@ -87,9 +77,9 @@ public class RuntimeEventRepository {
         public EventFilter {
             if (eventType != null && (eventType.isBlank() || eventType.length() > 100))
                 throw new IllegalArgumentException("Event type filter must contain 1 to 100 characters");
-            if (severity != null && !List.of("TRACE", "DEBUG", "INFO", "WARN", "ERROR").contains(severity))
+            if (severity != null && !RuntimeEventSeverity.isKnown(severity))
                 throw new IllegalArgumentException("Unsupported severity filter");
-            if (outcome != null && !List.of("STARTED", "SUCCEEDED", "REJECTED", "FAILED", "OBSERVED").contains(outcome))
+            if (outcome != null && !RuntimeEventRecorder.Outcome.isKnown(outcome))
                 throw new IllegalArgumentException("Unsupported outcome filter");
             if (occurredFrom != null && occurredUntil != null && !occurredFrom.isBefore(occurredUntil))
                 throw new IllegalArgumentException("Event time range must have occurredFrom before occurredUntil");
@@ -102,17 +92,17 @@ public class RuntimeEventRepository {
         private Condition condition() {
             Condition result = noCondition();
             if (correlationId != null)
-                result = result.and(field(name("correlation_id"), UUID.class).eq(correlationId));
+                result = result.and(CORRELATION_ID.eq(correlationId));
             if (eventType != null)
-                result = result.and(field(name("event_type"), String.class).eq(eventType));
+                result = result.and(EVENT_TYPE.eq(eventType));
             if (severity != null)
-                result = result.and(field(name("severity"), String.class).eq(severity));
+                result = result.and(SEVERITY.eq(severity));
             if (outcome != null)
-                result = result.and(field(name("outcome"), String.class).eq(outcome));
+                result = result.and(OUTCOME.eq(outcome));
             if (occurredFrom != null)
-                result = result.and(field(name("occurred_at"), OffsetDateTime.class).ge(occurredFrom));
+                result = result.and(OCCURRED_AT.ge(occurredFrom));
             if (occurredUntil != null)
-                result = result.and(field(name("occurred_at"), OffsetDateTime.class).lt(occurredUntil));
+                result = result.and(OCCURRED_AT.lt(occurredUntil));
             return result;
         }
     }

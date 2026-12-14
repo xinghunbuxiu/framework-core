@@ -64,9 +64,9 @@ public class NodeTypeService {
         schemaValidator.assertSchema(request.attributesSchema());
         var currentType = repository.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeType not found"));
-        if (!"ACTIVE".equals(currentType.status()))
+        if (!NodeTypeStatus.ACTIVE.matches(currentType.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeType is retired");
-        if ("SYS".equals(currentType.namespace()))
+        if (NodeCodes.NAMESPACE_SYS.equals(currentType.namespace()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "System NodeTypes are managed by Framework bootstrap");
         for (var existing : attributes.findByTypeId(id)) {
             try {
@@ -92,7 +92,7 @@ public class NodeTypeService {
     public void retire(UUID id, long expectedRevision) {
         var current = repository.find(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeType not found"));
-        if ("SYS".equals(current.namespace()))
+        if (NodeCodes.NAMESPACE_SYS.equals(current.namespace()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "System NodeTypes cannot be retired through the public service");
         if (repository.retire(id, expectedRevision) == 0) {
             if (repository.find(id).isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeType not found");
@@ -104,7 +104,7 @@ public class NodeTypeService {
     public NodeTypeDtos.PageView list(String namespace, String status, int page, int size) {
         if (page < 0 || size < 1 || size > 200)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page or size");
-        if (status != null && !status.isBlank() && !status.equals("ACTIVE") && !status.equals("RETIRED"))
+        if (status != null && !status.isBlank() && !NodeTypeStatus.ACTIVE.matches(status) && !NodeTypeStatus.RETIRED.matches(status))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid NodeType status");
         return repository.list(namespace, status, page, size);
     }

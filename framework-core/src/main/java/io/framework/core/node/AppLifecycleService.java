@@ -38,13 +38,13 @@ public class AppLifecycleService {
         if (!PlatformBootstrap.APP_TYPE_ID.equals(app.typeId()))
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Only an App Node can be suspended");
-        if (!"ACTIVE".equals(app.status()))
+        if (!NodeStatus.ACTIVE.matches(app.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Only an active App Node can be suspended");
 
         ObjectNode attributes = mapper.createObjectNode().put("reason", reason);
         NodeRelationDtos.RelationView relation = relations.createPlatformAuthorized(
-            new NodeRelationDtos.CreateRequest(appNodeId, "APP.SUSPENDED",
+            new NodeRelationDtos.CreateRequest(appNodeId, NodeCodes.APP_SUSPENDED,
                 PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID,
                 null, null, attributes), context);
         return view(relation);
@@ -55,7 +55,7 @@ public class AppLifecycleService {
                                  AuthenticatedContext context) {
         administrators.requireHumanAdministrator(context);
         NodeRelationDtos.RelationView relation = relations.revokePlatformAuthorized(
-            suspensionRelationId, expectedRevision, "APP.SUSPENDED",
+            suspensionRelationId, expectedRevision, NodeCodes.APP_SUSPENDED,
             PlatformBootstrap.APP_TYPE_ID, PlatformBootstrap.PLATFORM_NODE_ID, context);
         return view(relation);
     }

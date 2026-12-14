@@ -6,6 +6,21 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 
+import static io.framework.core.plugin.PluginTables.GRANT;
+import static io.framework.core.plugin.PluginTables.GRANT_CONTRACT_VERSION;
+import static io.framework.core.plugin.PluginTables.GRANT_GRANTED_AT;
+import static io.framework.core.plugin.PluginTables.GRANT_PLUGIN_ID;
+import static io.framework.core.plugin.PluginTables.GRANT_REVISION;
+import static io.framework.core.plugin.PluginTables.GRANT_REVOKED_AT;
+import static io.framework.core.plugin.PluginTables.GRANT_SERVICE_ID;
+import static io.framework.core.plugin.PluginTables.GRANT_STATUS;
+import static io.framework.core.plugin.PluginTables.GRANT_UPDATED_AT;
+import static io.framework.core.plugin.PluginTables.INSTALLATION;
+import static io.framework.core.plugin.PluginTables.INSTALLATION_PLUGIN_ID;
+import static org.jooq.impl.DSL.currentOffsetDateTime;
+import static org.jooq.impl.DSL.selectOne;
+import static org.jooq.impl.DSL.val;
+
 /**
  * Durable platform-owned grants. Manifest declarations are checked separately
  * at runtime and never create or modify a grant.
@@ -23,16 +38,19 @@ public class PluginServiceGrantService {
     @Transactional
     public Grant grant(String pluginId, String serviceId, String contractVersion) {
         validate(pluginId, serviceId, contractVersion);
-        if (dsl.fetchOne("SELECT 1 FROM fw_plugin_installation WHERE plugin_id=?", pluginId) == null)
+        if (!dsl.fetchExists(selectOne().from(INSTALLATION).where(INSTALLATION_PLUGIN_ID.eq(pluginId))))
             throw new IllegalArgumentException("Plugin installation does not exist: " + pluginId);
         if (!registry.isRegistered(serviceId, contractVersion))
             throw new IllegalArgumentException("Framework service/version is not registered: " + serviceId);
-        int inserted = dsl.execute("""
-            INSERT INTO fw_plugin_service_grant
-                (plugin_id, service_id, contract_version, status, granted_at)
-            VALUES (?, ?, ?, 'GRANTED', CURRENT_TIMESTAMP)
-            ON CONFLICT (plugin_id, service_id) DO NOTHING
-            """, pluginId, serviceId, contractVersion);
+        int inserted = dsl.insertInto(GRANT)
+            .columns(GRANT_PLUGIN_ID, GRANT_SERVICE_ID, GRANT_CONTRACT_VERSION,
+                GRANT_STATUS, GRANT_GRANTED_AT)
+            .values(
+                val(pluginId), val(serviceId), val(contractVersion),
+                val(PluginServiceGrantStatus.GRANTED.code()), currentOffsetDateTime())
+            .onConflict(GRANT_PLUGIN_ID, GRANT_SERVICE_ID)
+            .doNothing()
+            .execute();
         if (inserted != 1)
             throw new PluginServiceGrantConflictException("A grant record already exists for this plugin/service");
         return findRequired(pluginId, serviceId);
@@ -47,14 +65,20 @@ public class PluginServiceGrantService {
         Grant current = findRequiredForUpdate(pluginId, serviceId);
         if (current.revision() != expectedRevision)
             throw new PluginServiceGrantConflictException("Plugin service grant revision conflict");
-        if (!"REVOKED".equals(current.status()))
+        if (!PluginServiceGrantStatus.REVOKED.matches(current.status()))
             throw new PluginServiceGrantConflictException("Only a revoked grant can be reactivated");
-        int updated = dsl.execute("""
-            UPDATE fw_plugin_service_grant
-            SET contract_version=?, status='GRANTED', granted_at=CURRENT_TIMESTAMP,
-                revoked_at=NULL, revision=revision+1, updated_at=CURRENT_TIMESTAMP
-            WHERE plugin_id=? AND service_id=? AND revision=? AND status='REVOKED'
-            """, contractVersion, pluginId, serviceId, expectedRevision);
+        int updated = dsl.update(GRANT)
+            .set(GRANT_CONTRACT_VERSION, contractVersion)
+            .set(GRANT_STATUS, PluginServiceGrantStatus.GRANTED.code())
+            .set(GRANT_GRANTED_AT, currentOffsetDateTime())
+            .setNull(GRANT_REVOKED_AT)
+            .set(GRANT_REVISION, GRANT_REVISION.plus(1))
+            .set(GRANT_UPDATED_AT, currentOffsetDateTime())
+            .where(GRANT_PLUGIN_ID.eq(pluginId)
+                .and(GRANT_SERVICE_ID.eq(serviceId))
+                .and(GRANT_REVISION.eq(expectedRevision))
+                .and(GRANT_STATUS.eq(PluginServiceGrantStatus.REVOKED.code())))
+            .execute();
         if (updated != 1)
             throw new PluginServiceGrantConflictException("Plugin service grant changed concurrently");
         return findRequired(pluginId, serviceId);
@@ -65,14 +89,18 @@ public class PluginServiceGrantService {
         Grant current = findRequiredForUpdate(pluginId, serviceId);
         if (current.revision() != expectedRevision)
             throw new PluginServiceGrantConflictException("Plugin service grant revision conflict");
-        if (!"GRANTED".equals(current.status()))
+        if (!PluginServiceGrantStatus.GRANTED.matches(current.status()))
             throw new PluginServiceGrantConflictException("Only an active grant can be revoked");
-        int updated = dsl.execute("""
-            UPDATE fw_plugin_service_grant
-            SET status='REVOKED', revoked_at=CURRENT_TIMESTAMP,
-                revision=revision+1, updated_at=CURRENT_TIMESTAMP
-            WHERE plugin_id=? AND service_id=? AND revision=? AND status='GRANTED'
-            """, pluginId, serviceId, expectedRevision);
+        int updated = dsl.update(GRANT)
+            .set(GRANT_STATUS, PluginServiceGrantStatus.REVOKED.code())
+            .set(GRANT_REVOKED_AT, currentOffsetDateTime())
+            .set(GRANT_REVISION, GRANT_REVISION.plus(1))
+            .set(GRANT_UPDATED_AT, currentOffsetDateTime())
+            .where(GRANT_PLUGIN_ID.eq(pluginId)
+                .and(GRANT_SERVICE_ID.eq(serviceId))
+                .and(GRANT_REVISION.eq(expectedRevision))
+                .and(GRANT_STATUS.eq(PluginServiceGrantStatus.GRANTED.code())))
+            .execute();
         if (updated != 1)
             throw new PluginServiceGrantConflictException("Plugin service grant changed concurrently");
         return findRequired(pluginId, serviceId);
@@ -80,29 +108,34 @@ public class PluginServiceGrantService {
 
     @Transactional(readOnly = true)
     public boolean isGranted(String pluginId, String serviceId, String contractVersion) {
-        return dsl.fetchOne("""
-            SELECT 1 FROM fw_plugin_service_grant
-            WHERE plugin_id=? AND service_id=? AND contract_version=? AND status='GRANTED'
-            """, pluginId, serviceId, contractVersion) != null;
+        return dsl.fetchExists(selectOne()
+            .from(GRANT)
+            .where(GRANT_PLUGIN_ID.eq(pluginId)
+                .and(GRANT_SERVICE_ID.eq(serviceId))
+                .and(GRANT_CONTRACT_VERSION.eq(contractVersion))
+                .and(GRANT_STATUS.eq(PluginServiceGrantStatus.GRANTED.code()))));
     }
 
     @Transactional(readOnly = true)
     public Grant findRequired(String pluginId, String serviceId) {
-        var row = dsl.fetchOne("""
-            SELECT plugin_id, service_id, contract_version, status, revision,
-                   granted_at, revoked_at, updated_at
-            FROM fw_plugin_service_grant WHERE plugin_id=? AND service_id=?
-            """, pluginId, serviceId);
+        var row = dsl.select(
+                GRANT_PLUGIN_ID, GRANT_SERVICE_ID, GRANT_CONTRACT_VERSION, GRANT_STATUS,
+                GRANT_REVISION, GRANT_GRANTED_AT, GRANT_REVOKED_AT, GRANT_UPDATED_AT)
+            .from(GRANT)
+            .where(GRANT_PLUGIN_ID.eq(pluginId).and(GRANT_SERVICE_ID.eq(serviceId)))
+            .fetchOne();
         if (row == null) throw new PluginServiceGrantNotFoundException(pluginId, serviceId);
         return map(row);
     }
 
     private Grant findRequiredForUpdate(String pluginId, String serviceId) {
-        var row = dsl.fetchOne("""
-            SELECT plugin_id, service_id, contract_version, status, revision,
-                   granted_at, revoked_at, updated_at
-            FROM fw_plugin_service_grant WHERE plugin_id=? AND service_id=? FOR UPDATE
-            """, pluginId, serviceId);
+        var row = dsl.select(
+                GRANT_PLUGIN_ID, GRANT_SERVICE_ID, GRANT_CONTRACT_VERSION, GRANT_STATUS,
+                GRANT_REVISION, GRANT_GRANTED_AT, GRANT_REVOKED_AT, GRANT_UPDATED_AT)
+            .from(GRANT)
+            .where(GRANT_PLUGIN_ID.eq(pluginId).and(GRANT_SERVICE_ID.eq(serviceId)))
+            .forUpdate()
+            .fetchOne();
         if (row == null) throw new PluginServiceGrantNotFoundException(pluginId, serviceId);
         return map(row);
     }
@@ -116,10 +149,10 @@ public class PluginServiceGrantService {
     }
 
     private Grant map(org.jooq.Record row) {
-        return new Grant(row.get("plugin_id", String.class), row.get("service_id", String.class),
-            row.get("contract_version", String.class), row.get("status", String.class),
-            row.get("revision", Long.class), row.get("granted_at", OffsetDateTime.class),
-            row.get("revoked_at", OffsetDateTime.class), row.get("updated_at", OffsetDateTime.class));
+        return new Grant(row.get(GRANT_PLUGIN_ID), row.get(GRANT_SERVICE_ID),
+            row.get(GRANT_CONTRACT_VERSION), row.get(GRANT_STATUS),
+            row.get(GRANT_REVISION), row.get(GRANT_GRANTED_AT),
+            row.get(GRANT_REVOKED_AT), row.get(GRANT_UPDATED_AT));
     }
 
     public record Grant(String pluginId, String serviceId, String contractVersion, String status,

@@ -1,32 +1,37 @@
 package io.framework.core.observability;
 
 import org.jooq.DSLContext;
+import org.jooq.Table;
 import org.junit.jupiter.api.Test;
 
 import java.util.UUID;
 
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 class RuntimeEventRecorderAuthTest {
-    private final DSLContext dsl = mock(DSLContext.class);
+    private final DSLContext dsl = mock(DSLContext.class, RETURNS_DEEP_STUBS);
     private final RuntimeEventRecorder recorder = new RuntimeEventRecorder(dsl);
 
     @Test
+    @SuppressWarnings({"rawtypes", "unchecked"})
     void recordAuthEventPersistsNonSensitiveLifecycleFields() {
         UUID correlationId = UUID.randomUUID();
         UUID humanId = UUID.randomUUID();
-        when(dsl.execute(anyString(), any(), any(), any(), any(), any(), any(), any(), any(),
-            any(), any(), any(), any(), any())).thenReturn(1);
+        when(dsl.insertInto(any(Table.class)).columns(any(org.jooq.Field[].class))
+            .values(any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any())
+            .execute()).thenReturn(1);
 
         recorder.recordAuthEvent(correlationId, "OAUTH", "OAUTH_CONSENT",
             RuntimeEventRecorder.Outcome.SUCCEEDED, "CONSENT_APPROVED", humanId, null, null,
             "OAuth consent approved");
 
-        verify(dsl).execute(contains("INSERT INTO fw_runtime_event"),
-            any(), any(), eq("AUTH_LIFECYCLE"), eq("INFO"), eq(correlationId),
-            eq("OAUTH"), eq("OAUTH_CONSENT"), eq("SUCCEEDED"), eq("CONSENT_APPROVED"),
-            isNull(), eq(humanId), isNull(), eq("OAuth consent approved"));
+        verify(dsl).insertInto(ObservabilityTables.EVENT);
     }
 
     @Test

@@ -92,7 +92,7 @@ public class PlatformRoleCatalogRegistrar {
             new IllegalStateException("Platform role Node is missing: " + definition.key()));
         if (!PlatformBootstrap.AUTH_ROLE_TYPE_ID.equals(node.typeId())
             || !definition.name().equals(node.name())
-            || !"ACTIVE".equals(node.status())
+            || !NodeStatus.ACTIVE.matches(node.status())
             || !PlatformBootstrap.PLATFORM_NODE_ID.equals(node.ownerNodeId())
             || !PlatformBootstrap.PLATFORM_NODE_ID.equals(node.parentNodeId())
             || !definition.description().equals(node.description())) {

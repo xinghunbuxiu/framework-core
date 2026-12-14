@@ -55,18 +55,18 @@ public class NodeRelationService {
     @Transactional
     NodeRelationDtos.RelationView createHumanRoleMembership(NodeRelationDtos.CreateRequest request,
                                                              UUID actorHumanNodeId) {
-        if (!"AUTH.MEMBER_OF".equals(request.relationType())
+        if (!NodeCodes.AUTH_MEMBER_OF.equals(request.relationType())
             || !PlatformBootstrap.PLATFORM_NODE_ID.equals(request.declaredByNodeId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Human role membership must use the platform-managed AUTH.MEMBER_OF relation");
         }
         var actorNode = activeNode(actorHumanNodeId, "Authenticated actor");
         var actorType = activeType(actorNode.typeId(), "Authenticated actor");
-        if (!"SYS".equals(actorType.namespace()) || !"HUMAN_IDENTITY".equals(actorType.code()))
+        if (!NodeCodes.NAMESPACE_SYS.equals(actorType.namespace()) || !NodeCodes.TYPE_HUMAN_IDENTITY.equals(actorType.code()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Platform membership mutation requires an authenticated HUMAN_IDENTITY actor");
         RelationActorResolver.RelationActor actor = new RelationActorResolver.RelationActor(
-            "HUMAN", actorHumanNodeId, PlatformBootstrap.PLATFORM_NODE_ID, null, null);
+            NodeCodes.ACTOR_HUMAN, actorHumanNodeId, PlatformBootstrap.PLATFORM_NODE_ID, null, null);
         return createInternal(request, false, actor, true);
     }
 
@@ -84,7 +84,7 @@ public class NodeRelationService {
         var existingStatus = relations.findLatestActionGrantStatus(
             PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, targetNodeId, actionId);
         if (existingStatus.isPresent()) {
-            if ("ACTIVE".equals(existingStatus.get())
+            if (NodeRelationStatus.ACTIVE.matches(existingStatus.get())
                 && relations.hasEffectiveActionGrant(PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
                     targetNodeId, actionId, now)) return;
             throw new IllegalStateException("Reserved Platform Administrator action grant is not effective: "
@@ -93,7 +93,7 @@ public class NodeRelationService {
         ObjectNode attributes = objectMapper.createObjectNode().put("actionId", actionId);
         createPlatformManaged(new NodeRelationDtos.CreateRequest(
             PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
-            "AUTH.GRANTS_ACTION",
+            NodeCodes.AUTH_GRANTS_ACTION,
             targetNodeId,
             PlatformBootstrap.PLATFORM_NODE_ID,
             null, null, attributes));
@@ -105,7 +105,7 @@ public class NodeRelationService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Platform-managed relations must be declared by the Platform Node");
         return createInternal(request, false, new RelationActorResolver.RelationActor(
-            "FRAMEWORK", PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, null, null), true);
+            NodeCodes.ACTOR_FRAMEWORK, PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, null, null), true);
     }
 
     @Transactional
@@ -117,7 +117,7 @@ public class NodeRelationService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "System relations must be declared by the Platform Node");
         return createInternal(request, true, new RelationActorResolver.RelationActor(
-            "FRAMEWORK", PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, null, null), true);
+            NodeCodes.ACTOR_FRAMEWORK, PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, null, null), true);
     }
 
     private NodeRelationDtos.RelationView createInternal(NodeRelationDtos.CreateRequest request, boolean trustedSystemCall,
@@ -132,7 +132,7 @@ public class NodeRelationService {
         var sourceType = activeType(source.typeId(), "Source");
         var targetType = activeType(target.typeId(), "Target");
         boolean systemRelation = request.relationType().startsWith("SYS.");
-        if (systemRelation && !"SYS".equals(sourceType.namespace()))
+        if (systemRelation && !NodeCodes.NAMESPACE_SYS.equals(sourceType.namespace()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "SYS relations require a SYS source NodeType");
         if (systemRelation && (!trustedSystemCall
             || !PlatformBootstrap.PLATFORM_NODE_ID.equals(request.declaredByNodeId())))
@@ -140,7 +140,7 @@ public class NodeRelationService {
                 "SYS relations can only be created by trusted Framework services");
 
         RelationRule rule = findRule(sourceType.relationRules(), request.relationType());
-        if (!"FRAMEWORK".equals(actor.kind()) && !platformAuthorization
+        if (!NodeCodes.ACTOR_FRAMEWORK.equals(actor.kind()) && !platformAuthorization
             && !"SOURCE_OWNER".equals(rule.declarerPolicy()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "This relation rule is restricted to platform declaration");
@@ -166,7 +166,7 @@ public class NodeRelationService {
         relations.insert(id, sourceType.id(), request, key, writeAttributes(request.attributes()), rule.allowSelf(), validFrom, now);
         audit.append(new NodeRelationAuditRepository.Event(
             UUID.randomUUID(), id, actor.kind(), actor.actorNodeId(), actor.declarerNodeId(),
-            "CREATE", "ALLOW", writeAuditContext(actor, request, rule.declarerPolicy()), now));
+            NodeCodes.AUDIT_CREATE, NodeCodes.AUDIT_ALLOW, writeAuditContext(actor, request, rule.declarerPolicy()), now));
         return get(id, now);
     }
 
@@ -174,7 +174,7 @@ public class NodeRelationService {
     @Transactional
     NodeRelationDtos.RelationView createAppActionGrant(NodeRelationDtos.CreateRequest request,
                                                         UUID actorHumanNodeId) {
-        if (!"APP.GRANTS_ACTION".equals(request.relationType())
+        if (!NodeCodes.APP_GRANTS_ACTION.equals(request.relationType())
             || !PlatformBootstrap.PLATFORM_NODE_ID.equals(request.declaredByNodeId()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "App action grants must use the platform-managed APP.GRANTS_ACTION relation");
@@ -193,7 +193,7 @@ public class NodeRelationService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "App action grant must identify its action and originating request");
         return createInternal(request, false, new RelationActorResolver.RelationActor(
-            "HUMAN", actorHumanNodeId, PlatformBootstrap.PLATFORM_NODE_ID, null, null), true);
+            NodeCodes.ACTOR_HUMAN, actorHumanNodeId, PlatformBootstrap.PLATFORM_NODE_ID, null, null), true);
     }
 
     @Transactional
@@ -202,7 +202,7 @@ public class NodeRelationService {
             new ResponseStatusException(HttpStatus.NOT_FOUND, "App action request not found"));
         UUID sourceTypeId = relations.findSourceNodeTypeId(requestId).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "App action request not found"));
-        if (!"APP.REQUESTS_ACTION".equals(relation.relationType())
+        if (!NodeCodes.APP_REQUESTS_ACTION.equals(relation.relationType())
             || !PlatformBootstrap.APP_TYPE_ID.equals(sourceTypeId)
             || !relation.sourceNodeId().equals(relation.declaredByNodeId())
             || relation.attributes() == null
@@ -224,26 +224,26 @@ public class NodeRelationService {
             new ResponseStatusException(HttpStatus.NOT_FOUND, "App action request not found"));
         UUID sourceTypeId = relations.findSourceNodeTypeId(requestId).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "App action request not found"));
-        if (!"APP.REQUESTS_ACTION".equals(current.relationType())
+        if (!NodeCodes.APP_REQUESTS_ACTION.equals(current.relationType())
             || !PlatformBootstrap.APP_TYPE_ID.equals(sourceTypeId)
             || !current.sourceNodeId().equals(current.declaredByNodeId()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Only an App-owned action request can be rejected through this operation");
-        if (!"ACTIVE".equals(current.status()))
+        if (!NodeRelationStatus.ACTIVE.matches(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Only an active App action request can be rejected");
         OffsetDateTime now = now();
-        if (relations.transition(requestId, "ACTIVE", "REVOKED", expectedRevision, now) == 0)
+        if (relations.transition(requestId, NodeRelationStatus.ACTIVE.code(), NodeRelationStatus.REVOKED.code(), expectedRevision, now) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "App request revision conflict");
         ObjectNode context = objectMapper.createObjectNode()
             .put("origin", "app-authorization-review")
             .put("operation", "REJECT_REQUEST")
             .put("authorizationBasis", "PLATFORM_ADMINISTRATOR_MEMBERSHIP")
-            .put("relationType", "APP.REQUESTS_ACTION");
+            .put("relationType", NodeCodes.APP_REQUESTS_ACTION);
         try {
             audit.append(new NodeRelationAuditRepository.Event(
-                UUID.randomUUID(), requestId, "HUMAN", actorHumanNodeId,
-                PlatformBootstrap.PLATFORM_NODE_ID, "REVOKE", "ALLOW",
+                UUID.randomUUID(), requestId, NodeCodes.ACTOR_HUMAN, actorHumanNodeId,
+                PlatformBootstrap.PLATFORM_NODE_ID, NodeCodes.AUDIT_REVOKE, NodeCodes.AUDIT_ALLOW,
                 writeAttributes(context), now));
         } catch (RuntimeException exception) {
             throw new IllegalStateException("Cannot record App request rejection audit", exception);
@@ -263,7 +263,7 @@ public class NodeRelationService {
             new ResponseStatusException(HttpStatus.NOT_FOUND, "App action grant not found"));
         UUID appTypeId = relations.findSourceNodeTypeId(grantId).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "App action grant not found"));
-        if (!"APP.GRANTS_ACTION".equals(grant.relationType())
+        if (!NodeCodes.APP_GRANTS_ACTION.equals(grant.relationType())
             || !PlatformBootstrap.APP_TYPE_ID.equals(appTypeId)
             || !PlatformBootstrap.PLATFORM_NODE_ID.equals(grant.declaredByNodeId())
             || grant.attributes() == null
@@ -271,7 +271,7 @@ public class NodeRelationService {
             || !grant.attributes().path("requestRelationId").isTextual())
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Only platform-managed App action grants can use this transition");
-        if (!"ACTIVE".equals(grant.status()) && !"SUSPENDED".equals(grant.status()))
+        if (!NodeRelationStatus.ACTIVE.matches(grant.status()) && !NodeRelationStatus.SUSPENDED.matches(grant.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Revoked or expired App action grants are immutable");
         final UUID requestId;
@@ -285,7 +285,7 @@ public class NodeRelationService {
             new ResponseStatusException(HttpStatus.CONFLICT, "App action grant request provenance is missing"));
         UUID requestTypeId = relations.findSourceNodeTypeId(requestId).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.CONFLICT, "App action grant request provenance is missing"));
-        if (!"APP.REQUESTS_ACTION".equals(request.relationType())
+        if (!NodeCodes.APP_REQUESTS_ACTION.equals(request.relationType())
             || !PlatformBootstrap.APP_TYPE_ID.equals(requestTypeId)
             || !request.sourceNodeId().equals(grant.sourceNodeId())
             || !request.targetNodeId().equals(grant.targetNodeId())
@@ -295,10 +295,10 @@ public class NodeRelationService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "App action grant request provenance does not match the grant");
         OffsetDateTime now = now();
-        if (relations.transition(grantId, grant.status(), "REVOKED", expectedRevision, now) == 0)
+        if (relations.transition(grantId, grant.status(), NodeRelationStatus.REVOKED.code(), expectedRevision, now) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "App action grant revision conflict");
-        if ("ACTIVE".equals(request.status()) || "SUSPENDED".equals(request.status())) {
-            if (relations.transition(requestId, request.status(), "REVOKED", request.revision(), now) == 0)
+        if (NodeRelationStatus.ACTIVE.matches(request.status()) || NodeRelationStatus.SUSPENDED.matches(request.status())) {
+            if (relations.transition(requestId, request.status(), NodeRelationStatus.REVOKED.code(), request.revision(), now) == 0)
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "App action request revision conflict");
         }
         ObjectNode context = objectMapper.createObjectNode()
@@ -312,12 +312,12 @@ public class NodeRelationService {
             .put("operation", "CLOSE_AFTER_GRANT_REVOCATION");
         try {
             audit.append(new NodeRelationAuditRepository.Event(
-                UUID.randomUUID(), grantId, "HUMAN", actorHumanNodeId,
-                PlatformBootstrap.PLATFORM_NODE_ID, "REVOKE", "ALLOW",
+                UUID.randomUUID(), grantId, NodeCodes.ACTOR_HUMAN, actorHumanNodeId,
+                PlatformBootstrap.PLATFORM_NODE_ID, NodeCodes.AUDIT_REVOKE, NodeCodes.AUDIT_ALLOW,
                 writeAttributes(grantAuditContext), now));
             audit.append(new NodeRelationAuditRepository.Event(
-                UUID.randomUUID(), requestId, "HUMAN", actorHumanNodeId,
-                PlatformBootstrap.PLATFORM_NODE_ID, "REVOKE", "ALLOW",
+                UUID.randomUUID(), requestId, NodeCodes.ACTOR_HUMAN, actorHumanNodeId,
+                PlatformBootstrap.PLATFORM_NODE_ID, NodeCodes.AUDIT_REVOKE, NodeCodes.AUDIT_ALLOW,
                 writeAttributes(requestAuditContext), now));
         } catch (RuntimeException exception) {
             throw new IllegalStateException("Cannot record App action grant revocation audit", exception);
@@ -328,14 +328,14 @@ public class NodeRelationService {
     @Transactional
     NodeRelationDtos.RelationView createHumanRoleActionGrant(NodeRelationDtos.CreateRequest request,
                                                               UUID actorHumanNodeId) {
-        if (!"AUTH.GRANTS_ACTION".equals(request.relationType())
+        if (!NodeCodes.AUTH_GRANTS_ACTION.equals(request.relationType())
             || !PlatformBootstrap.PLATFORM_NODE_ID.equals(request.declaredByNodeId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Human role action grants must use the platform-managed AUTH.GRANTS_ACTION relation");
         }
         var actorNode = activeNode(actorHumanNodeId, "Authenticated actor");
         var actorType = activeType(actorNode.typeId(), "Authenticated actor");
-        if (!"SYS".equals(actorType.namespace()) || !"HUMAN_IDENTITY".equals(actorType.code()))
+        if (!NodeCodes.NAMESPACE_SYS.equals(actorType.namespace()) || !NodeCodes.TYPE_HUMAN_IDENTITY.equals(actorType.code()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Role grant mutation requires an authenticated HUMAN_IDENTITY actor");
         var sourceNode = activeNode(request.sourceNodeId(), "Role");
@@ -344,7 +344,7 @@ public class NodeRelationService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "AUTH.GRANTS_ACTION source must be an AUTH_ROLE Node");
         return createInternal(request, false, new RelationActorResolver.RelationActor(
-            "HUMAN", actorHumanNodeId, PlatformBootstrap.PLATFORM_NODE_ID, null, null), true);
+            NodeCodes.ACTOR_HUMAN, actorHumanNodeId, PlatformBootstrap.PLATFORM_NODE_ID, null, null), true);
     }
 
     @Transactional
@@ -364,7 +364,7 @@ public class NodeRelationService {
         var grantor = nodes.findForShare(grantorHumanNodeId).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Legacy grantor HUMAN Node not found"));
         var grantorType = activeType(grantor.typeId(), "Legacy grantor");
-        if (!"SYS".equals(grantorType.namespace()) || !"HUMAN_IDENTITY".equals(grantorType.code()))
+        if (!NodeCodes.NAMESPACE_SYS.equals(grantorType.namespace()) || !NodeCodes.TYPE_HUMAN_IDENTITY.equals(grantorType.code()))
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Legacy grantor must reference a HUMAN_IDENTITY NodeType");
         if (revision < 1 || validFrom == null || createdAt == null || updatedAt == null
@@ -373,7 +373,7 @@ public class NodeRelationService {
                 "Legacy permission lifecycle metadata is invalid");
         ObjectNode attributes = objectMapper.createObjectNode().put("actionId", actionId);
         NodeRelationDtos.CreateRequest request = new NodeRelationDtos.CreateRequest(
-            roleNodeId, "AUTH.GRANTS_ACTION", targetNodeId, PlatformBootstrap.PLATFORM_NODE_ID,
+            roleNodeId, NodeCodes.AUTH_GRANTS_ACTION, targetNodeId, PlatformBootstrap.PLATFORM_NODE_ID,
             validFrom, validUntil, attributes);
         RelationRule rule = findRule(roleType.relationRules(), request.relationType());
         validateTargetType(rule, targetType);
@@ -381,14 +381,19 @@ public class NodeRelationService {
         String key = uniquenessKey(request, roleType.id(), rule.uniqueness());
         lockInvariants(roleType.id(), request.relationType(), roleNodeId, targetNodeId,
             PlatformBootstrap.PLATFORM_NODE_ID, rule.uniqueness(), rule.acyclic(), attributes);
-        String status = switch (legacyStatus) {
-            case "REVOKED" -> "REVOKED";
-            case "EXPIRED" -> "EXPIRED";
-            case "ACTIVE" -> validUntil != null && !validUntil.isAfter(now) ? "EXPIRED" : "ACTIVE";
-            default -> throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+        String status;
+        if (NodeRelationStatus.REVOKED.matches(legacyStatus)) {
+            status = NodeRelationStatus.REVOKED.code();
+        } else if (NodeRelationStatus.EXPIRED.matches(legacyStatus)) {
+            status = NodeRelationStatus.EXPIRED.code();
+        } else if (NodeRelationStatus.ACTIVE.matches(legacyStatus)) {
+            status = validUntil != null && !validUntil.isAfter(now)
+                ? NodeRelationStatus.EXPIRED.code() : NodeRelationStatus.ACTIVE.code();
+        } else {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Unsupported legacy permission status");
-        };
-        if ("ACTIVE".equals(status)) {
+        }
+        if (NodeRelationStatus.ACTIVE.matches(status)) {
             if (relations.hasLiveKey(key, null, now))
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "An equivalent live role action grant already exists");
@@ -409,8 +414,8 @@ public class NodeRelationService {
             .put("legacyGrantedAt", createdAt.toString());
         if (validUntil != null) auditContext.put("legacyValidUntil", validUntil.toString());
         audit.append(new NodeRelationAuditRepository.Event(
-            UUID.randomUUID(), relationId, "HUMAN", grantorHumanNodeId,
-            PlatformBootstrap.PLATFORM_NODE_ID, "CREATE", "ALLOW",
+            UUID.randomUUID(), relationId, NodeCodes.ACTOR_HUMAN, grantorHumanNodeId,
+            PlatformBootstrap.PLATFORM_NODE_ID, NodeCodes.AUDIT_CREATE, NodeCodes.AUDIT_ALLOW,
             writeAttributes(auditContext), createdAt));
         return get(relationId, now);
     }
@@ -423,7 +428,7 @@ public class NodeRelationService {
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Role action grant not found"));
         var source = nodes.findForShare(relation.sourceNodeId()).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Grant role Node not found"));
-        if (!"AUTH.GRANTS_ACTION".equals(relation.relationType())
+        if (!NodeCodes.AUTH_GRANTS_ACTION.equals(relation.relationType())
             || !PlatformBootstrap.AUTH_ROLE_TYPE_ID.equals(sourceTypeId)
             || !PlatformBootstrap.AUTH_ROLE_TYPE_ID.equals(source.typeId())
             || !PlatformBootstrap.PLATFORM_NODE_ID.equals(relation.declaredByNodeId())
@@ -438,7 +443,7 @@ public class NodeRelationService {
                                                               UUID actorHumanNodeId) {
         var actorNode = activeNode(actorHumanNodeId, "Authenticated actor");
         var actorType = activeType(actorNode.typeId(), "Authenticated actor");
-        if (!"SYS".equals(actorType.namespace()) || !"HUMAN_IDENTITY".equals(actorType.code()))
+        if (!NodeCodes.NAMESPACE_SYS.equals(actorType.namespace()) || !NodeCodes.TYPE_HUMAN_IDENTITY.equals(actorType.code()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Role grant mutation requires an authenticated HUMAN_IDENTITY actor");
         OffsetDateTime now = now();
@@ -446,27 +451,27 @@ public class NodeRelationService {
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Role action grant not found"));
         UUID sourceTypeId = relations.findSourceNodeTypeId(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Role action grant not found"));
-        if (!"AUTH.GRANTS_ACTION".equals(current.relationType())
+        if (!NodeCodes.AUTH_GRANTS_ACTION.equals(current.relationType())
             || !PlatformBootstrap.AUTH_ROLE_TYPE_ID.equals(sourceTypeId)
             || !PlatformBootstrap.PLATFORM_NODE_ID.equals(current.declaredByNodeId())
             || current.attributes() == null || !current.attributes().path("actionId").isTextual())
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Only platform-managed HUMAN role action grants can use this transition");
         assertNotReservedPlatformAuthGrant(current, "revoked");
-        if (!"ACTIVE".equals(current.status()) && !"SUSPENDED".equals(current.status()))
+        if (!NodeRelationStatus.ACTIVE.matches(current.status()) && !NodeRelationStatus.SUSPENDED.matches(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Revoked or expired role action grants are immutable");
-        if (relations.transition(id, current.status(), "REVOKED", expectedRevision, now) == 0)
+        if (relations.transition(id, current.status(), NodeRelationStatus.REVOKED.code(), expectedRevision, now) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
         ObjectNode context = objectMapper.createObjectNode()
             .put("origin", "auth-role-management")
             .put("authorizationBasis", "PLATFORM_ADMINISTRATOR_MEMBERSHIP")
-            .put("relationType", "AUTH.GRANTS_ACTION")
+            .put("relationType", NodeCodes.AUTH_GRANTS_ACTION)
             .put("actionId", current.attributes().path("actionId").asText());
         try {
             audit.append(new NodeRelationAuditRepository.Event(
-                UUID.randomUUID(), id, "HUMAN", actorHumanNodeId,
-                PlatformBootstrap.PLATFORM_NODE_ID, "REVOKE", "ALLOW",
+                UUID.randomUUID(), id, NodeCodes.ACTOR_HUMAN, actorHumanNodeId,
+                PlatformBootstrap.PLATFORM_NODE_ID, NodeCodes.AUDIT_REVOKE, NodeCodes.AUDIT_ALLOW,
                 objectMapper.writeValueAsString(context), now));
         } catch (Exception exception) {
             throw new IllegalStateException("Cannot record role action grant revocation audit", exception);
@@ -485,7 +490,7 @@ public class NodeRelationService {
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Membership HUMAN Node not found"));
         var target = nodes.findForShare(relation.targetNodeId()).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Membership role Node not found"));
-        if (!"AUTH.MEMBER_OF".equals(relation.relationType())
+        if (!NodeCodes.AUTH_MEMBER_OF.equals(relation.relationType())
             || !PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID.equals(sourceTypeId)
             || !PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID.equals(source.typeId())
             || !PlatformBootstrap.AUTH_ROLE_TYPE_ID.equals(target.typeId())
@@ -516,12 +521,12 @@ public class NodeRelationService {
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         assertNotReservedPlatformAuthGrant(current, "updated");
-        if (!"ACTIVE".equals(current.status()) && !"SUSPENDED".equals(current.status()))
+        if (!NodeRelationStatus.ACTIVE.matches(current.status()) && !NodeRelationStatus.SUSPENDED.matches(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Terminal relations cannot be updated");
         validateValidity(current.validFrom(), request.validUntil(), now);
         if (relations.updateValidity(id, request.validUntil(), request.expectedRevision(), now) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
-        appendFrameworkAudit(id, current.declaredByNodeId(), "UPDATE_VALIDITY", now);
+        appendFrameworkAudit(id, current.declaredByNodeId(), NodeCodes.AUDIT_UPDATE_VALIDITY, now);
         return get(id, now);
     }
 
@@ -532,11 +537,11 @@ public class NodeRelationService {
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         assertNotReservedPlatformAuthGrant(current, "suspended");
-        if (!"ACTIVE".equals(current.status()))
+        if (!NodeRelationStatus.ACTIVE.matches(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only active relations can be suspended");
-        if (relations.transition(id, "ACTIVE", "SUSPENDED", expectedRevision, now) == 0)
+        if (relations.transition(id, NodeRelationStatus.ACTIVE.code(), NodeRelationStatus.SUSPENDED.code(), expectedRevision, now) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
-        appendFrameworkAudit(id, current.declaredByNodeId(), "SUSPEND", now);
+        appendFrameworkAudit(id, current.declaredByNodeId(), NodeCodes.AUDIT_SUSPEND, now);
         return get(id, now);
     }
 
@@ -550,7 +555,7 @@ public class NodeRelationService {
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
         assertNotReservedPlatformAuthGrant(current, "reactivated");
-        if (!"SUSPENDED".equals(current.status()))
+        if (!NodeRelationStatus.SUSPENDED.matches(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only suspended relations can be reactivated");
         NodePair endpoints = activeEndpoints(current.sourceNodeId(), current.targetNodeId());
         if (!sourceType.id().equals(endpoints.source().typeId()))
@@ -571,9 +576,9 @@ public class NodeRelationService {
         if (rule.acyclic() && relations.createsCycle(sourceType.id(), current.sourceNodeId(),
             current.targetNodeId(), current.relationType(), now))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Relation would create a cycle");
-        if (relations.transition(id, "SUSPENDED", "ACTIVE", expectedRevision, now) == 0)
+        if (relations.transition(id, NodeRelationStatus.SUSPENDED.code(), NodeRelationStatus.ACTIVE.code(), expectedRevision, now) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
-        appendFrameworkAudit(id, current.declaredByNodeId(), "ACTIVATE", now);
+        appendFrameworkAudit(id, current.declaredByNodeId(), NodeCodes.AUDIT_ACTIVATE, now);
         return get(id, now);
     }
 
@@ -582,7 +587,7 @@ public class NodeRelationService {
                                                              UUID actorHumanNodeId) {
         var actorNode = activeNode(actorHumanNodeId, "Authenticated actor");
         var actorType = activeType(actorNode.typeId(), "Authenticated actor");
-        if (!"SYS".equals(actorType.namespace()) || !"HUMAN_IDENTITY".equals(actorType.code()))
+        if (!NodeCodes.NAMESPACE_SYS.equals(actorType.namespace()) || !NodeCodes.TYPE_HUMAN_IDENTITY.equals(actorType.code()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Platform membership mutation requires an authenticated HUMAN_IDENTITY actor");
         OffsetDateTime now = now();
@@ -593,26 +598,26 @@ public class NodeRelationService {
         var sourceType = activeType(sourceTypeId, "Source");
         var targetNode = nodes.findForShare(current.targetNodeId()).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Membership role Node not found"));
-        if (!"AUTH.MEMBER_OF".equals(current.relationType())
+        if (!NodeCodes.AUTH_MEMBER_OF.equals(current.relationType())
             || !PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID.equals(sourceType.id())
             || !PlatformBootstrap.AUTH_ROLE_TYPE_ID.equals(targetNode.typeId())
             || !PlatformBootstrap.PLATFORM_NODE_ID.equals(current.declaredByNodeId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Only platform-managed HUMAN role memberships can use this transition");
         }
-        if (!"ACTIVE".equals(current.status()) && !"SUSPENDED".equals(current.status()))
+        if (!NodeRelationStatus.ACTIVE.matches(current.status()) && !NodeRelationStatus.SUSPENDED.matches(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Revoked or expired memberships are immutable");
-        if (relations.transition(id, current.status(), "REVOKED", expectedRevision, now) == 0)
+        if (relations.transition(id, current.status(), NodeRelationStatus.REVOKED.code(), expectedRevision, now) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
         ObjectNode context = objectMapper.createObjectNode()
             .put("origin", "auth-role-management")
             .put("authorizationBasis", "AUTHENTICATED_PLATFORM_OPERATION")
-            .put("relationType", "AUTH.MEMBER_OF");
+            .put("relationType", NodeCodes.AUTH_MEMBER_OF);
         try {
             audit.append(new NodeRelationAuditRepository.Event(
-                UUID.randomUUID(), id, "HUMAN", actorHumanNodeId,
-                PlatformBootstrap.PLATFORM_NODE_ID, "REVOKE", "ALLOW",
+                UUID.randomUUID(), id, NodeCodes.ACTOR_HUMAN, actorHumanNodeId,
+                PlatformBootstrap.PLATFORM_NODE_ID, NodeCodes.AUDIT_REVOKE, NodeCodes.AUDIT_ALLOW,
                 objectMapper.writeValueAsString(context), now));
         } catch (Exception exception) {
             throw new IllegalStateException("Cannot record role membership revocation audit", exception);
@@ -626,18 +631,18 @@ public class NodeRelationService {
         relations.expireIfDue(id, now);
         var current = relations.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "NodeRelation not found"));
-        if (!"ACTIVE".equals(current.status()) && !"SUSPENDED".equals(current.status()))
+        if (!NodeRelationStatus.ACTIVE.matches(current.status()) && !NodeRelationStatus.SUSPENDED.matches(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Revoked or expired relations are immutable");
-        if (relations.transition(id, current.status(), "REVOKED", expectedRevision, now) == 0)
+        if (relations.transition(id, current.status(), NodeRelationStatus.REVOKED.code(), expectedRevision, now) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
-        appendFrameworkAudit(id, current.declaredByNodeId(), "REVOKE", now);
+        appendFrameworkAudit(id, current.declaredByNodeId(), NodeCodes.AUDIT_REVOKE, now);
     }
 
     @Transactional
     NodeRelationDtos.RelationView createPlatformAuthorized(NodeRelationDtos.CreateRequest request,
                                                             AuthenticatedContext context) {
         RelationActorResolver.RelationActor actor = actorResolver.resolve(context);
-        if (!"HUMAN".equals(actor.kind()))
+        if (!NodeCodes.ACTOR_HUMAN.equals(actor.kind()))
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                 "A HUMAN principal is required for platform-authorized relation creation");
         return createInternal(request, false, actor, true);
@@ -650,7 +655,7 @@ public class NodeRelationService {
                                                             UUID requiredTargetNodeId,
                                                             AuthenticatedContext context) {
         RelationActorResolver.RelationActor actor = actorResolver.resolve(context);
-        if (!"HUMAN".equals(actor.kind()))
+        if (!NodeCodes.ACTOR_HUMAN.equals(actor.kind()))
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                 "A HUMAN principal is required for platform-authorized relation revocation");
         OffsetDateTime now = now();
@@ -665,11 +670,11 @@ public class NodeRelationService {
             || !PlatformBootstrap.PLATFORM_NODE_ID.equals(current.declaredByNodeId())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Platform relation not found");
         }
-        if (!"ACTIVE".equals(current.status()))
+        if (!NodeRelationStatus.ACTIVE.matches(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only active platform relations can be revoked");
-        if (relations.transition(id, "ACTIVE", "REVOKED", expectedRevision, now) == 0)
+        if (relations.transition(id, NodeRelationStatus.ACTIVE.code(), NodeRelationStatus.REVOKED.code(), expectedRevision, now) == 0)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
-        appendActorAudit(id, actor, "REVOKE", now);
+        appendActorAudit(id, actor, NodeCodes.AUDIT_REVOKE, now);
         return relations.find(id).orElseThrow(() ->
             new IllegalStateException("Revoked NodeRelation disappeared"));
     }
@@ -680,7 +685,7 @@ public class NodeRelationService {
         if (page < 0 || size < 1 || size > 200)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page or size");
         if (status != null && !status.isBlank()
-            && !Set.of("ACTIVE","SUSPENDED","REVOKED","EXPIRED").contains(status))
+            && !NodeRelationStatus.isKnown(status))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid relation status");
         OffsetDateTime now = now();
         var result = relations.list(sourceId, targetId, relationType, status, page, size);
@@ -696,7 +701,7 @@ public class NodeRelationService {
 
     private NodeRelationDtos.RelationView withEffective(NodeRelationDtos.RelationView relation,
                                                           Set<UUID> activeNodeIds, OffsetDateTime now) {
-        boolean effective = "ACTIVE".equals(relation.status())
+        boolean effective = NodeRelationStatus.ACTIVE.matches(relation.status())
             && !relation.validFrom().isAfter(now)
             && (relation.validUntil() == null || relation.validUntil().isAfter(now))
             && activeNodeIds.contains(relation.sourceNodeId())
@@ -718,7 +723,7 @@ public class NodeRelationService {
     private NodeDtos.NodeView activeNode(UUID id, String label) {
         var node = nodes.findForShare(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, label + " Node not found"));
-        if (!"ACTIVE".equals(node.status()))
+        if (!NodeStatus.ACTIVE.matches(node.status()))
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, label + " Node must be active");
         return node;
     }
@@ -726,7 +731,7 @@ public class NodeRelationService {
     private NodeTypeDtos.NodeTypeView activeType(UUID id, String label) {
         var type = types.findForShare(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, label + " NodeType not found"));
-        if (!"ACTIVE".equals(type.status()))
+        if (!NodeTypeStatus.ACTIVE.matches(type.status()))
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, label + " NodeType must be active");
         return type;
     }
@@ -815,9 +820,9 @@ public class NodeRelationService {
     }
 
     private boolean isActionScopedRelation(String relationType) {
-        return "AUTH.GRANTS_ACTION".equals(relationType)
-            || "APP.GRANTS_ACTION".equals(relationType)
-            || "APP.REQUESTS_ACTION".equals(relationType);
+        return NodeCodes.AUTH_GRANTS_ACTION.equals(relationType)
+            || NodeCodes.APP_GRANTS_ACTION.equals(relationType)
+            || NodeCodes.APP_REQUESTS_ACTION.equals(relationType);
     }
 
     private String uniquenessKey(NodeRelationDtos.CreateRequest request, UUID sourceNodeTypeId, String mode) {
@@ -854,13 +859,13 @@ public class NodeRelationService {
 
     private void expireDueAndAudit(OffsetDateTime now) {
         for (NodeRelationRepository.ExpiredRelation expired : relations.expireDue(now))
-            appendFrameworkAudit(expired.id(), expired.declaredByNodeId(), "EXPIRE", now);
+            appendFrameworkAudit(expired.id(), expired.declaredByNodeId(), NodeCodes.AUDIT_EXPIRE, now);
     }
 
     private void expireIfDueAndAudit(UUID relationId, OffsetDateTime now) {
         var before = relations.find(relationId);
         if (relations.expireIfDue(relationId, now) > 0 && before.isPresent())
-            appendFrameworkAudit(relationId, before.get().declaredByNodeId(), "EXPIRE", now);
+            appendFrameworkAudit(relationId, before.get().declaredByNodeId(), NodeCodes.AUDIT_EXPIRE, now);
     }
 
     private void appendActorAudit(UUID relationId, RelationActorResolver.RelationActor actor,
@@ -874,7 +879,7 @@ public class NodeRelationService {
         try {
             audit.append(new NodeRelationAuditRepository.Event(
                 UUID.randomUUID(), relationId, actor.kind(), actor.actorNodeId(),
-                actor.declarerNodeId(), operation, "ALLOW",
+                actor.declarerNodeId(), operation, NodeCodes.AUDIT_ALLOW,
                 objectMapper.writeValueAsString(context), now));
         } catch (Exception exception) {
             throw new IllegalStateException("Cannot record platform relation mutation audit event", exception);
@@ -888,8 +893,8 @@ public class NodeRelationService {
             .put("operation", operation);
         try {
             audit.append(new NodeRelationAuditRepository.Event(
-                UUID.randomUUID(), relationId, "FRAMEWORK", PlatformBootstrap.PLATFORM_NODE_ID,
-                declaredByNodeId, operation, "ALLOW", objectMapper.writeValueAsString(context), now));
+                UUID.randomUUID(), relationId, NodeCodes.ACTOR_FRAMEWORK, PlatformBootstrap.PLATFORM_NODE_ID,
+                declaredByNodeId, operation, NodeCodes.AUDIT_ALLOW, objectMapper.writeValueAsString(context), now));
         } catch (Exception exception) {
             throw new IllegalStateException("Cannot record relation mutation audit event", exception);
         }
@@ -902,13 +907,13 @@ public class NodeRelationService {
             .put("sourceNodeId", request.sourceNodeId().toString())
             .put("targetNodeId", request.targetNodeId().toString())
             .put("declarerPolicy", declarerPolicy)
-            .put("authorizationBasis", "FRAMEWORK".equals(actor.kind())
+            .put("authorizationBasis", NodeCodes.ACTOR_FRAMEWORK.equals(actor.kind())
                 ? "TRUSTED_FRAMEWORK_OPERATION"
                 : actor.declarerNodeId().equals(request.sourceNodeId())
                     ? "AUTHENTICATED_SOURCE_OWNER" : "AUTHENTICATED_PLATFORM_OPERATION");
         if (actor.clientId() != null) context.put("clientId", actor.clientId());
         if (actor.instanceNodeId() != null) context.put("instanceNodeId", actor.instanceNodeId().toString());
-        if ("FRAMEWORK".equals(actor.kind())) context.put("origin", "framework-internal");
+        if (NodeCodes.ACTOR_FRAMEWORK.equals(actor.kind())) context.put("origin", "framework-internal");
         try { return objectMapper.writeValueAsString(context); }
         catch (Exception exception) {
             throw new IllegalStateException("Cannot serialize relation audit context", exception);
@@ -926,7 +931,7 @@ public class NodeRelationService {
     private record NodePair(NodeDtos.NodeView source, NodeDtos.NodeView target) {}
     private void assertNotReservedPlatformAuthGrant(NodeRelationDtos.RelationView relation,
                                                     String operation) {
-        if ("AUTH.GRANTS_ACTION".equals(relation.relationType())
+        if (NodeCodes.AUTH_GRANTS_ACTION.equals(relation.relationType())
             && PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID.equals(relation.sourceNodeId())
             && PlatformBootstrap.AUTH_NODE_ID.equals(relation.targetNodeId())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,

@@ -6,6 +6,7 @@ import io.framework.api.plugin.PluginContext;
 import io.framework.api.plugin.PluginManifest;
 import io.framework.core.node.NodeTypeDtos;
 import io.framework.core.node.NodeTypeService;
+import io.framework.core.node.NodeTypeStatus;
 import io.framework.core.node.PlatformBootstrap;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
@@ -77,7 +78,7 @@ public class FrameworkTestFixtureConfiguration {
 
                 ensureDiagnosticNodeType(nodeTypes, mapper);
                 PluginArtifact artifact = plugins.get(0);
-                var active = installations.findByStatus("ACTIVE").stream()
+                var active = installations.findByStatus(PluginInstallationStatus.ACTIVE.code()).stream()
                     .filter(item -> PLUGIN_ID.equals(item.pluginId()))
                     .findFirst();
                 if (active.isPresent()) {
@@ -110,7 +111,7 @@ public class FrameworkTestFixtureConfiguration {
             .findFirst();
         if (existing.isPresent()) {
             var nodeType = existing.get();
-            if (!"ACTIVE".equals(nodeType.status())
+            if (!NodeTypeStatus.ACTIVE.matches(nodeType.status())
                 || !attributesSchema.equals(nodeType.attributesSchema())
                 || !relationRules.equals(nodeType.relationRules())) {
                 throw new IllegalStateException(

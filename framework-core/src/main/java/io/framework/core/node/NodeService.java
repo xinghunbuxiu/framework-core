@@ -45,7 +45,7 @@ public class NodeService {
     private NodeDtos.NodeView createWithIdentity(UUID id, NodeDtos.CreateRequest request) {
         var type = types.findForShare(request.typeId()).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NodeType is not active"));
-        if (!"ACTIVE".equals(type.status()))
+        if (!NodeTypeStatus.ACTIVE.matches(type.status()))
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NodeType is not active");
         lockActiveOwnerAndParent(request.ownerNodeId(), request.parentNodeId());
         JsonNode initialAttributes = request.attributes() == null
@@ -68,9 +68,9 @@ public class NodeService {
                 new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Owner or Parent Node is not active"));
             locked.put(id, node);
         }
-        if (!"ACTIVE".equals(locked.get(ownerNodeId).status()))
+        if (!NodeStatus.ACTIVE.matches(locked.get(ownerNodeId).status()))
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Owner Node is not active");
-        if (!"ACTIVE".equals(locked.get(parentNodeId).status()))
+        if (!NodeStatus.ACTIVE.matches(locked.get(parentNodeId).status()))
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "Parent Node is not active");
     }
 
@@ -83,13 +83,13 @@ public class NodeService {
     public NodeDtos.NodeView activatePending(UUID id, long expectedRevision) {
         var current = repository.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
-        if (!"PENDING".equals(current.status()))
+        if (!NodeStatus.PENDING.matches(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only pending Nodes can be activated");
         if (current.revision() != expectedRevision)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Node revision conflict");
         var type = types.findForShare(current.typeId()).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NodeType is not active"));
-        if (!"ACTIVE".equals(type.status()))
+        if (!NodeTypeStatus.ACTIVE.matches(type.status()))
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NodeType is not active");
         lockActiveOwnerAndParent(current.ownerNodeId(), current.parentNodeId());
         if (repository.activatePending(id, expectedRevision) != 1)
@@ -113,7 +113,7 @@ public class NodeService {
         var current = repository.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
         assertNotReservedForMutation(id, "deleted");
-        if ("ARCHIVED".equals(current.status()))
+        if (NodeStatus.ARCHIVED.matches(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Archived Nodes cannot be tombstoned");
         if (repository.hasLiveDependents(id)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Node still has live dependents");
         if (repository.tombstone(id, expectedRevision) == 0) {
@@ -136,7 +136,7 @@ public class NodeService {
         if (platformRoleCatalog.containsNode(id))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Catalog-managed platform role Node cannot be archived");
-        if ("ARCHIVED".equals(current.status()))
+        if (NodeStatus.ARCHIVED.matches(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Node is already archived");
         if (repository.hasActiveDependents(id))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Node has active dependents; archive dependents first");

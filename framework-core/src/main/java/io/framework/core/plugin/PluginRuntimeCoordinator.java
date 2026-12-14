@@ -4,6 +4,7 @@ import io.framework.api.node.NodeManifest;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.plugin.PluginManifest;
+import io.framework.core.node.NodeStatus;
 import io.framework.core.gate.GateRegistry;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Value;
@@ -82,7 +83,7 @@ public class PluginRuntimeCoordinator {
                 provisioning.provisionAll(pluginId, manifest.nodeContributions());
             Map<String, UUID> provisionedIds = new java.util.LinkedHashMap<>();
             for (var provisioned : provisionedNodes) {
-                if (!"PENDING".equals(provisioned.status()))
+                if (!NodeStatus.PENDING.matches(provisioned.status()))
                     throw new PluginInstallationService.PluginInstallationConflictException(
                         "New installation requires PENDING contributed Nodes; "
                             + provisioned.contributionKey() + " is " + provisioned.status());
@@ -90,18 +91,18 @@ public class PluginRuntimeCoordinator {
                 nodeIds.add(provisioned.nodeId());
             }
 
-            installation = installations.transition(pluginId, "PROVISIONED", installation.revision());
+            installation = installations.transition(pluginId, PluginInstallationStatus.PROVISIONED.code(), installation.revision());
 
             PluginContext boundContext = new ManifestBoundPluginContext(pluginId, context, manifest, serviceAccess);
             loaded = scannedSet.loadStored(storedArtifact, boundContext);
             loaded.start(boundContext);
 
-            installation = installations.transition(pluginId, "STARTED", installation.revision());
+            installation = installations.transition(pluginId, PluginInstallationStatus.STARTED.code(), installation.revision());
 
             nodeLifecycle.activatePending(pluginId, nodeIds);
             nodesActivated = true;
 
-            installation = installations.transition(pluginId, "ACTIVE", installation.revision());
+            installation = installations.transition(pluginId, PluginInstallationStatus.ACTIVE.code(), installation.revision());
 
             List<GateRegistry.NodeRegistration> registrations = new ArrayList<>();
             for (var descriptor : manifest.nodeContributions()) {
@@ -139,7 +140,7 @@ public class PluginRuntimeCoordinator {
         PluginArtifact artifact, PluginContext context
     ) {
         var installation = installations.findRequired(pluginId);
-        if (!"ACTIVE".equals(installation.status()))
+        if (!PluginInstallationStatus.ACTIVE.matches(installation.status()))
             throw new PluginInstallationService.PluginInstallationConflictException(
                 "Only ACTIVE installations can be recovered: " + installation.status());
         if (activeRuntimes.containsKey(pluginId) || pendingCleanup.containsKey(pluginId))
@@ -153,7 +154,7 @@ public class PluginRuntimeCoordinator {
             if (boundByKey.putIfAbsent(node.contributionKey(), node) != null)
                 throw new PluginInstallationService.PluginInstallationConflictException(
                     "Duplicate persisted Node contribution binding: " + node.contributionKey());
-            if (!"ACTIVE".equals(node.status()))
+            if (!NodeStatus.ACTIVE.matches(node.status()))
                 throw new PluginInstallationService.PluginInstallationConflictException(
                     "Persisted plugin Node must be ACTIVE during recovery: " + node.contributionKey());
         }
@@ -245,7 +246,7 @@ public class PluginRuntimeCoordinator {
         if (pipeline == null || frameworkApiVersion == null || frameworkApiVersion.isBlank()
             || contextFactory == null)
             throw new IllegalArgumentException("Pipeline, API version and context factory are required");
-        List<PluginInstallationService.Installation> active = installations.findByStatus("ACTIVE");
+        List<PluginInstallationService.Installation> active = installations.findByStatus(PluginInstallationStatus.ACTIVE.code());
         if (active.isEmpty()) return new RecoveryReport(List.of(), List.of());
 
         List<PluginArtifactPipeline.StoredPluginReference> references = active.stream()
@@ -305,7 +306,7 @@ public class PluginRuntimeCoordinator {
      */
     public synchronized boolean disable(String pluginId) {
         var current = installations.findRequired(pluginId);
-        if (!"ACTIVE".equals(current.status()))
+        if (!PluginInstallationStatus.ACTIVE.matches(current.status()))
             throw new PluginInstallationService.PluginInstallationConflictException(
                 "Only an ACTIVE plugin can be disabled: " + current.status());
         RuntimeHandle handle = activeRuntimes.get(pluginId);
@@ -313,7 +314,7 @@ public class PluginRuntimeCoordinator {
             throw new PluginInstallationService.PluginInstallationConflictException(
                 "Plugin runtime is not loaded; runtime recovery is required before disable");
 
-        installations.transition(pluginId, "DISABLING", current.revision());
+        installations.transition(pluginId, PluginInstallationStatus.DISABLING.code(), current.revision());
         activeRuntimes.remove(pluginId, handle);
         pendingCleanup.put(pluginId, handle.withOperation(CleanupOperation.DISABLE));
         return retryPendingCleanup(pluginId);
@@ -343,7 +344,7 @@ public class PluginRuntimeCoordinator {
 
         if (handle.operation() == CleanupOperation.DISABLE) {
             var current = installations.findRequired(pluginId);
-            installations.transition(pluginId, "DISABLED", current.revision());
+            installations.transition(pluginId, PluginInstallationStatus.DISABLED.code(), current.revision());
         }
         pendingCleanup.remove(pluginId, handle);
         return true;
@@ -355,7 +356,7 @@ public class PluginRuntimeCoordinator {
      */
     public synchronized boolean uninstall(String pluginId) {
         var current = installations.findRequired(pluginId);
-        if ("ACTIVE".equals(current.status()) && activeRuntimes.containsKey(pluginId)) {
+        if (PluginInstallationStatus.ACTIVE.matches(current.status()) && activeRuntimes.containsKey(pluginId)) {
             if (!disable(pluginId)) return false;
             current = installations.findRequired(pluginId);
         } else if (pendingCleanup.containsKey(pluginId)) {
@@ -363,8 +364,8 @@ public class PluginRuntimeCoordinator {
             current = installations.findRequired(pluginId);
         }
 
-        if (!"UNINSTALLING".equals(current.status())) {
-            current = installations.transition(pluginId, "UNINSTALLING", current.revision());
+        if (!PluginInstallationStatus.UNINSTALLING.matches(current.status())) {
+            current = installations.transition(pluginId, PluginInstallationStatus.UNINSTALLING.code(), current.revision());
         }
         nodeLifecycle.archiveBoundNodes(pluginId);
         return true;
@@ -388,7 +389,7 @@ public class PluginRuntimeCoordinator {
     private void failCurrentInstallation(String pluginId, String failureCode, Throwable original) {
         try {
             var current = installations.findRequired(pluginId);
-            if (!"FAILED".equals(current.status()) && !"UNINSTALLING".equals(current.status())) {
+            if (!PluginInstallationStatus.FAILED.matches(current.status()) && !PluginInstallationStatus.UNINSTALLING.matches(current.status())) {
                 installations.fail(pluginId, failureCode, current.revision());
             }
         } catch (RuntimeException persistenceFailure) {
@@ -444,7 +445,7 @@ public class PluginRuntimeCoordinator {
         if (installation != null) {
             try {
                 var current = installations.findRequired(pluginId);
-                if (!"FAILED".equals(current.status()) && !"UNINSTALLING".equals(current.status())) {
+                if (!PluginInstallationStatus.FAILED.matches(current.status()) && !PluginInstallationStatus.UNINSTALLING.matches(current.status())) {
                     installations.fail(pluginId, "PLUGIN_INSTALL_FAILED", current.revision());
                 }
             } catch (RuntimeException persistenceFailure) {
@@ -521,7 +522,7 @@ public class PluginRuntimeCoordinator {
             if (handle.operation() == CleanupOperation.DISABLE) {
                 try {
                     var current = installations.findRequired(pluginId);
-                    installations.transition(pluginId, "DISABLED", current.revision());
+                    installations.transition(pluginId, PluginInstallationStatus.DISABLED.code(), current.revision());
                 } catch (RuntimeException persistenceFailure) {
                     failure = appendFailure(failure, "Cannot persist disabled plugin state: " + pluginId,
                         persistenceFailure);

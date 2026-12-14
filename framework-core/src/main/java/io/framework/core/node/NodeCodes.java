@@ -1,0 +1,65 @@
+package io.framework.core.node;
+
+/**
+ * Protocol-stable node-domain codes (namespaces, type codes, relation types, audit vocabulary)
+ * used by Node lifecycle and relation services.
+ */
+public final class NodeCodes {
+    private NodeCodes() {}
+
+    public static final String NAMESPACE_SYS = "SYS";
+
+    public static final String TYPE_PLATFORM = "PLATFORM";
+    public static final String TYPE_APP = "APP";
+    public static final String TYPE_APP_INSTANCE = "APP_INSTANCE";
+    public static final String TYPE_SERVICE_IDENTITY = "SERVICE_IDENTITY";
+    public static final String TYPE_HUMAN_IDENTITY = "HUMAN_IDENTITY";
+    public static final String TYPE_AUTH = "AUTH";
+    public static final String TYPE_AUTH_ROLE = "AUTH_ROLE";
+
+    public static final String SYS_APP_SERVICE_IDENTITY = "SYS.APP_SERVICE_IDENTITY";
+    public static final String SYS_INSTANCE_OF_APP = "SYS.INSTANCE_OF_APP";
+    public static final String SYS_INSTANCE_USES_IDENTITY = "SYS.INSTANCE_USES_IDENTITY";
+
+    public static final String APP_REQUESTS_ACTION = "APP.REQUESTS_ACTION";
+    public static final String APP_GRANTS_ACTION = "APP.GRANTS_ACTION";
+    public static final String APP_SUSPENDED = "APP.SUSPENDED";
+
+    public static final String AUTH_MEMBER_OF = "AUTH.MEMBER_OF";
+    public static final String AUTH_GRANTS_ACTION = "AUTH.GRANTS_ACTION";
+
+    public static final String ATTR_ACTION_ID = "actionId";
+    public static final String ATTR_REQUEST_RELATION_ID = "requestRelationId";
+
+    public static final String ACTOR_HUMAN = "HUMAN";
+    public static final String ACTOR_SERVICE = "SERVICE";
+    public static final String ACTOR_FRAMEWORK = "FRAMEWORK";
+
+    public static final String AUDIT_ALLOW = "ALLOW";
+    public static final String AUDIT_DENY = "DENY";
+
+    public static final String AUDIT_CREATE = "CREATE";
+    public static final String AUDIT_UPDATE_VALIDITY = "UPDATE_VALIDITY";
+    public static final String AUDIT_SUSPEND = "SUSPEND";
+    public static final String AUDIT_ACTIVATE = "ACTIVATE";
+    public static final String AUDIT_REVOKE = "REVOKE";
+    public static final String AUDIT_EXPIRE = "EXPIRE";
+
+    public static final String LEGACY_ROLE_MEMBERSHIP = "ROLE_MEMBERSHIP";
+    public static final String LEGACY_ROLE_PERMISSION = "ROLE_PERMISSION";
+
+    public static final String UNIQUENESS_GLOBAL = "GLOBAL";
+    public static final String UNIQUENESS_PER_SOURCE = "PER_SOURCE";
+    public static final String UNIQUENESS_PER_DECLARER = "PER_DECLARER";
+
+    public static final String CARDINALITY_ONE_TO_ONE = "ONE_TO_ONE";
+    public static final String CARDINALITY_ONE_TO_MANY = "ONE_TO_MANY";
+    public static final String CARDINALITY_MANY_TO_ONE = "MANY_TO_ONE";
+    public static final String CARDINALITY_MANY_TO_MANY = "MANY_TO_MANY";
+
+    public static boolean isActionScopedRelation(String relationType) {
+        return AUTH_GRANTS_ACTION.equals(relationType)
+            || APP_GRANTS_ACTION.equals(relationType)
+            || APP_REQUESTS_ACTION.equals(relationType);
+    }
+}

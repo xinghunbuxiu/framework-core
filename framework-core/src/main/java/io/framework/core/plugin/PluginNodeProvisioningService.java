@@ -3,7 +3,13 @@ package io.framework.core.plugin;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.plugin.PluginManifest;
 import io.framework.core.node.NodeSchemaValidator;
+import io.framework.core.node.NodeStatus;
+import io.framework.core.node.NodeTypeStatus;
+import io.framework.core.node.PlatformBootstrap;
 import org.jooq.DSLContext;
+import org.jooq.JSONB;
+import org.jooq.Record;
+import org.jooq.Table;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,15 +18,40 @@ import org.springframework.web.server.ResponseStatusException;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
+import static io.framework.core.plugin.PluginTables.BINDING;
+import static io.framework.core.plugin.PluginTables.BINDING_CONTRIBUTION_KEY;
+import static io.framework.core.plugin.PluginTables.BINDING_NODE_ID;
+import static io.framework.core.plugin.PluginTables.BINDING_NODE_TYPE_ID;
+import static io.framework.core.plugin.PluginTables.BINDING_PLUGIN_ID;
+import static io.framework.core.plugin.PluginTables.BINDING_STATUS;
+import static io.framework.core.plugin.PluginTables.NODE;
+import static io.framework.core.plugin.PluginTables.NODE_ATTR;
+import static io.framework.core.plugin.PluginTables.NODE_ATTR_ATTRIBUTES;
+import static io.framework.core.plugin.PluginTables.NODE_ATTR_NODE_ID;
+import static io.framework.core.plugin.PluginTables.NODE_DESCRIPTION;
+import static io.framework.core.plugin.PluginTables.NODE_ID;
+import static io.framework.core.plugin.PluginTables.NODE_NAME;
+import static io.framework.core.plugin.PluginTables.NODE_OWNER_NODE_ID;
+import static io.framework.core.plugin.PluginTables.NODE_PARENT_NODE_ID;
+import static io.framework.core.plugin.PluginTables.NODE_STATUS;
+import static io.framework.core.plugin.PluginTables.NODE_TYPE;
+import static io.framework.core.plugin.PluginTables.NODE_TYPE_ATTRIBUTES_SCHEMA;
+import static io.framework.core.plugin.PluginTables.NODE_TYPE_CODE;
+import static io.framework.core.plugin.PluginTables.NODE_TYPE_ID;
+import static io.framework.core.plugin.PluginTables.NODE_TYPE_NAMESPACE;
+import static io.framework.core.plugin.PluginTables.NODE_TYPE_PK;
+import static io.framework.core.plugin.PluginTables.NODE_TYPE_STATUS;
+import static org.jooq.impl.DSL.concat;
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.inline;
+import static org.jooq.impl.DSL.name;
+
 /**
  * Persists the stable identity of a plugin-contributed Node.
  * This service provisions metadata only; it does not activate runtime handlers.
  */
 @Service
 public class PluginNodeProvisioningService {
-    private static final UUID PLATFORM_NODE_ID =
-        UUID.fromString("00000000-0000-4000-8000-000000000002");
-
     private final DSLContext dsl;
     private final ObjectMapper mapper;
     private final NodeSchemaValidator schemas;
@@ -55,19 +86,29 @@ public class PluginNodeProvisioningService {
     public java.util.List<BoundNode> findBoundNodes(String pluginId) {
         if (pluginId == null || pluginId.isBlank())
             throw new IllegalArgumentException("pluginId is required");
-        return dsl.fetch("""
-            SELECT b.contribution_key, n.id AS node_id,
-                   nt.namespace || '/' || nt.code AS node_type, n.status
-            FROM fw_plugin_node_binding b
-            JOIN fw_node n ON n.id=b.node_id
-            JOIN fw_node_type nt ON nt.id=b.node_type_id
-            WHERE b.plugin_id=? AND b.status='BOUND'
-            ORDER BY b.contribution_key
-            """, pluginId).map(row -> new BoundNode(
-                row.get("contribution_key", String.class),
+        Table<Record> b = BINDING.as("b");
+        Table<Record> n = NODE.as("n");
+        Table<Record> nt = NODE_TYPE.as("nt");
+        var contributionKey = field(name("b", "contribution_key"), String.class);
+        var nodeId = field(name("n", "id"), UUID.class);
+        var nodeStatus = field(name("n", "status"), String.class);
+        var nodeType = concat(
+            field(name("nt", "namespace"), String.class),
+            inline("/"),
+            field(name("nt", "code"), String.class)).as("node_type");
+        return dsl.select(contributionKey, nodeId.as("node_id"), nodeType, nodeStatus)
+            .from(b)
+            .join(n).on(nodeId.eq(field(name("b", "node_id"), UUID.class)))
+            .join(nt).on(field(name("nt", "id"), UUID.class)
+                .eq(field(name("b", "node_type_id"), UUID.class)))
+            .where(field(name("b", "plugin_id"), String.class).eq(pluginId)
+                .and(field(name("b", "status"), String.class).eq(PluginBindingStatus.BOUND.code())))
+            .orderBy(contributionKey)
+            .fetch(row -> new BoundNode(
+                row.get(contributionKey),
                 row.get("node_id", UUID.class),
                 row.get("node_type", String.class),
-                row.get("status", String.class)));
+                row.get(nodeStatus)));
     }
 
     private ProvisionedNode provisionInternal(String pluginId,
@@ -77,76 +118,80 @@ public class PluginNodeProvisioningService {
         String namespace = typeParts[0];
         String typeCode = typeParts[1];
 
-        var type = dsl.fetchOne("""
-            SELECT id, attributes_schema
-            FROM fw_node_type
-            WHERE namespace=? AND code=? AND status='ACTIVE'
-            FOR SHARE
-            """, namespace, typeCode);
+        var type = dsl.select(NODE_TYPE_PK, NODE_TYPE_ATTRIBUTES_SCHEMA)
+            .from(NODE_TYPE)
+            .where(NODE_TYPE_NAMESPACE.eq(namespace)
+                .and(NODE_TYPE_CODE.eq(typeCode))
+                .and(NODE_TYPE_STATUS.eq(NodeTypeStatus.ACTIVE.code())))
+            .forShare()
+            .fetchOne();
         if (type == null)
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Plugin NodeType is not registered and active: " + contribution.nodeType());
 
-        UUID typeId = type.get("id", UUID.class);
-        var attributesSchema = readJson(type.get("attributes_schema"));
+        UUID typeId = type.get(NODE_TYPE_PK);
+        var attributesSchema = readJson(type.get(NODE_TYPE_ATTRIBUTES_SCHEMA));
         schemas.validate(attributesSchema, mapper.createObjectNode());
 
         UUID nodeId = stableNodeId(pluginId, contribution.contributionKey());
+        UUID platformNodeId = PlatformBootstrap.PLATFORM_NODE_ID;
 
-        dsl.execute("""
-            INSERT INTO fw_plugin_node_binding
-              (plugin_id, contribution_key, node_id, node_type_id, status)
-            VALUES (?, ?, ?, ?, 'BOUND')
-            ON CONFLICT (plugin_id, contribution_key) DO NOTHING
-            """, pluginId, contribution.contributionKey(), nodeId, typeId);
+        dsl.insertInto(BINDING)
+            .columns(BINDING_PLUGIN_ID, BINDING_CONTRIBUTION_KEY, BINDING_NODE_ID,
+                BINDING_NODE_TYPE_ID, BINDING_STATUS)
+            .values(pluginId, contribution.contributionKey(), nodeId, typeId,
+                PluginBindingStatus.BOUND.code())
+            .onConflict(BINDING_PLUGIN_ID, BINDING_CONTRIBUTION_KEY)
+            .doNothing()
+            .execute();
 
-        var binding = dsl.fetchOne("""
-            SELECT node_id, node_type_id, status
-            FROM fw_plugin_node_binding
-            WHERE plugin_id=? AND contribution_key=?
-            FOR UPDATE
-            """, pluginId, contribution.contributionKey());
+        var binding = dsl.select(BINDING_NODE_ID, BINDING_NODE_TYPE_ID, BINDING_STATUS)
+            .from(BINDING)
+            .where(BINDING_PLUGIN_ID.eq(pluginId)
+                .and(BINDING_CONTRIBUTION_KEY.eq(contribution.contributionKey())))
+            .forUpdate()
+            .fetchOne();
         if (binding == null)
             throw new IllegalStateException("Plugin Node binding disappeared during provisioning");
 
-        UUID boundNodeId = binding.get("node_id", UUID.class);
-        UUID boundTypeId = binding.get("node_type_id", UUID.class);
-        String bindingStatus = binding.get("status", String.class);
-        if (!"BOUND".equals(bindingStatus))
+        UUID boundNodeId = binding.get(BINDING_NODE_ID);
+        UUID boundTypeId = binding.get(BINDING_NODE_TYPE_ID);
+        String bindingStatus = binding.get(BINDING_STATUS);
+        if (!PluginBindingStatus.BOUND.matches(bindingStatus))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Released plugin Node binding cannot be provisioned again");
         if (!nodeId.equals(boundNodeId) || !typeId.equals(boundTypeId))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Plugin Node identity or NodeType changed; an explicit migration is required");
 
-        var node = dsl.fetchOne("""
-            SELECT id, type_id, status, owner_node_id, parent_node_id
-            FROM fw_node WHERE id=?
-            """, nodeId);
+        var node = dsl.select(NODE_ID, NODE_TYPE_ID, NODE_STATUS, NODE_OWNER_NODE_ID, NODE_PARENT_NODE_ID)
+            .from(NODE)
+            .where(NODE_ID.eq(nodeId))
+            .fetchOne();
         if (node == null) {
-            dsl.execute("""
-                INSERT INTO fw_node
-                  (id, type_id, name, status, owner_node_id, parent_node_id, description)
-                VALUES (?, ?, ?, 'PENDING', ?, ?, ?)
-                """, nodeId, typeId, contribution.contributionKey(),
-                PLATFORM_NODE_ID, PLATFORM_NODE_ID,
-                "Node contributed by plugin " + pluginId);
-            dsl.execute("""
-                INSERT INTO fw_node_attr(node_id, attributes)
-                VALUES (?, '{}'::jsonb)
-                """, nodeId);
+            dsl.insertInto(NODE)
+                .columns(NODE_ID, NODE_TYPE_ID, NODE_NAME, NODE_STATUS,
+                    NODE_OWNER_NODE_ID, NODE_PARENT_NODE_ID, NODE_DESCRIPTION)
+                .values(nodeId, typeId, contribution.contributionKey(), NodeStatus.PENDING.code(),
+                    platformNodeId, platformNodeId,
+                    "Node contributed by plugin " + pluginId)
+                .execute();
+            dsl.insertInto(NODE_ATTR)
+                .columns(NODE_ATTR_NODE_ID, NODE_ATTR_ATTRIBUTES)
+                .values(nodeId, JSONB.valueOf("{}"))
+                .execute();
             return new ProvisionedNode(pluginId, contribution.contributionKey(),
-                nodeId, typeId, "PENDING");
+                nodeId, typeId, NodeStatus.PENDING.code());
         }
 
-        String nodeStatus = node.get("status", String.class);
-        if (!typeId.equals(node.get("type_id", UUID.class))
-            || !PLATFORM_NODE_ID.equals(node.get("owner_node_id", UUID.class))
-            || !PLATFORM_NODE_ID.equals(node.get("parent_node_id", UUID.class))) {
+        String nodeStatus = node.get(NODE_STATUS);
+        if (!typeId.equals(node.get(NODE_TYPE_ID))
+            || !platformNodeId.equals(node.get(NODE_OWNER_NODE_ID))
+            || !platformNodeId.equals(node.get(NODE_PARENT_NODE_ID))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Stable plugin Node ID is occupied by a different Node");
         }
-        if ("ARCHIVED".equals(nodeStatus) || "TOMBSTONED".equals(nodeStatus))
+        if (NodeStatus.ARCHIVED.matches(nodeStatus) || NodeStatus.TOMBSTONED.matches(nodeStatus))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Archived or tombstoned plugin Node cannot be provisioned again");
         return new ProvisionedNode(pluginId, contribution.contributionKey(),
