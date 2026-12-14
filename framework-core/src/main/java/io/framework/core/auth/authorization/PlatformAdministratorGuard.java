@@ -1,5 +1,8 @@
 package io.framework.core.auth.authorization;
 
+import static io.framework.core.jooq.Tables.FW_NODE;
+import static io.framework.core.jooq.Tables.FW_NODE_RELATION;
+
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.node.PlatformBootstrap;
 import org.jooq.DSLContext;
@@ -13,8 +16,6 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-import static io.framework.core.auth.authorization.AuthorizationAuthTables.NODE;
-import static io.framework.core.auth.authorization.AuthorizationAuthTables.RELATION;
 import static io.framework.core.auth.authorization.AuthorizationCodes.AUTH_MEMBER_OF;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.name;
@@ -45,9 +46,9 @@ public class PlatformAdministratorGuard {
         UUID humanNodeId = context.humanNodeId();
         OffsetDateTime now = OffsetDateTime.now(clock);
 
-        Table<?> human = NODE.as("human");
-        Table<?> membership = RELATION.as("membership");
-        Table<?> role = NODE.as("role");
+        Table<?> human = FW_NODE.as("human");
+        Table<?> membership = FW_NODE_RELATION.as("membership");
+        Table<?> role = FW_NODE.as("role");
 
         Field<UUID> humanId = field(name("human", "id"), UUID.class);
         Field<UUID> humanTypeId = field(name("human", "type_id"), UUID.class);
