@@ -43,12 +43,12 @@ public class AuthorizationDecisionAuditRepository {
     public static final int MAX_PAGE_SIZE = 100;
 
     public AuditPage findForHuman(UUID humanNodeId, AuditFilter filter, int page, int size) {
-        if (humanNodeId == null) throw new IllegalArgumentException("HUMAN Node FW_AUTHZ_DECISION_EVENT.ID is required");
+        if (humanNodeId == null) throw new IllegalArgumentException("HUMAN Node ID is required");
         return find(FW_AUTHZ_DECISION_EVENT.HUMAN_NODE_ID.eq(humanNodeId), filter, page, size);
     }
 
     public AuditPage findForApp(UUID appNodeId, AuditFilter filter, int page, int size) {
-        if (appNodeId == null) throw new IllegalArgumentException("App Node FW_AUTHZ_DECISION_EVENT.ID is required");
+        if (appNodeId == null) throw new IllegalArgumentException("App Node ID is required");
         return find(FW_AUTHZ_DECISION_EVENT.APP_NODE_ID.eq(appNodeId), filter, page, size);
     }
 
