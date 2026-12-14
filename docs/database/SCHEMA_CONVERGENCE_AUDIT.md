@@ -1,0 +1,127 @@
+# Framework 数据库模型收敛审计
+
+- 审计基准：`main` / `358d73599c899338a3c89a66d893e22df887ba18`
+- 审计日期：2026-12-14
+- 范围：当前迁移链 V1–V37、jOOQ Codegen 接入、域内手写 `*Tables` 映射层。
+- 性质：代码与迁移脚本静态审计；未连接线上 PostgreSQL，未核验线上实际行数、Flyway 执行状态或数据内容。
+
+## 1. 结论
+
+当前数据库共 25 张业务表。问题不在于“25 张表太多”，而在于部分概念同时存在于 NodeRelation 和旧授权表，以及 Codegen 之后仍保留多套手写字段别名。
+
+长期目标：
+
+1. Node 是统一主体、类型、属性和关系的事实来源。
+2. 具有独立生命周期、安全边界或访问模式的数据可以保留专用表。
+3. 同一业务事实只允许一个权威写入模型。
+4. jOOQ Codegen 生成的表与字段是数据库结构的唯一 Java 类型来源。
+5. 只保留一份可重复生成的 Schema 基线；历史迁移文件在所有部署环境完成切换前不得删除。
+
+## 2. 当前 25 张表逐项判断
+
+| 表 | 当前职责 | 审计判断 |
+|---|---|---|
+| `fw_node` | 主体身份 | 保留，Node 核心 |
+| `fw_node_type` | 主体类型与能力契约 | 保留，Node 核心 |
+| `fw_node_attr` | 主体扩展属性 | 保留，Node 核心 |
+| `fw_node_relation` | 主体关系 | 保留，统一关系事实来源 |
+| `fw_node_relation_audit_event` | 关系变更审计 | 保留，独立审计生命周期 |
+| `fw_platform_role_catalog_entry` | 平台内置角色稳定目录映射 | 暂保留；评估能否由版本化平台声明和 Node 元数据替代 |
+| `fw_auth_legacy_authorization_migration` | 旧授权数据迁移台账 | 过渡表；迁移验收后归档/退役，不作为运行时授权来源 |
+| `fw_auth_human_credential` | HUMAN 登录凭证 | 保留，独立安全生命周期 |
+| `fw_auth_human_session` | HUMAN 登录会话 | 保留，独立会话撤销和过期 |
+| `fw_auth_human_refresh_token` | HUMAN Refresh Token | 保留，独立轮换与撤销 |
+| `fw_auth_client_credential` | SERVICE 凭证 | 保留；不得与 OAuth Client Secret 混为一类 |
+| `fw_auth_role_membership` | 旧 HUMAN-Role 成员关系 | 待退役；V24 已迁移到 `AUTH.MEMBER_OF`，仍需核验全部数据和运行时代码 |
+| `fw_auth_role_permission` | 旧 Role-Action 权限 | 暂保留；尚未完成到 `AUTH.GRANTS_ACTION` 的迁移 |
+| `fw_authz_decision_event` | 授权决策审计 | 保留，与关系变更审计不是同一事实 |
+| `fw_app_action_request_review` | App 授权申请审核流程 | 保留候选；它记录审核工作流，不等同于最终授权关系 |
+| `fw_auth_oauth_client` | OAuth Client 注册 | 保留；需进一步确认与 App Node 的身份映射边界 |
+| `fw_auth_oauth_grant` | HUMAN 对 Client 的授权 | 保留，独立授权生命周期 |
+| `fw_auth_oauth_authorization_code` | 一次性授权码 | 保留，独立消费语义 |
+| `fw_auth_oauth_access_token` | OAuth Access Token | 保留，独立撤销和过期 |
+| `fw_auth_oauth_refresh_token` | OAuth Refresh Token | 保留，独立轮换、Token Family 和撤销 |
+| `fw_auth_oauth_pending_authorization` | 待用户确认的授权事务 | 合并候选；与 Authorization Code 生命周期相邻，但不可在未审查并发/CSRF/PKCE 语义前直接合并 |
+| `fw_plugin_installation` | 插件版本、制品与安装状态 | 保留，属于安装运行状态 |
+| `fw_plugin_node_binding` | 插件贡献与 Node 绑定 | 合并候选；确认其是否只是 NodeRelation 的重复表达 |
+| `fw_plugin_service_grant` | Plugin-Service 授权 | 合并候选；若表达主体间授权关系，应优先评估 NodeRelation |
+| `fw_runtime_event` | 运行观测事件 | 保留，与授权决策和关系审计的语义不同 |
+
+## 3. 必须先完成的收敛工作
+
+### P0：角色授权只有一个事实来源
+
+当前代码和迁移明确显示：
+
+- HUMAN 与 AUTH_ROLE 的成员关系目标为 `fw_node_relation` / `AUTH.MEMBER_OF`。
+- Role 对目标 Node Action 的授权目标为 `fw_node_relation` / `AUTH.GRANTS_ACTION`。
+- V23 已将旧记录暂存到迁移台账。
+- V24 完成了成员关系转换，但其迁移逻辑没有完成 Role Permission 转换；ADR-0005 也明确记载 Permission 仍在旧表。
+
+完成条件：
+
+1. 对全部旧 Permission 记录解析已注册 Gate Action 和目标 Node Manifest。
+2. 转换为精确的 `AUTH.GRANTS_ACTION` 关系，保留原记录 ID、授权人、时间、状态和修订号。
+3. 对账源记录数、目标关系数、拒绝/过期记录及授权人归属。
+4. Auth 所有读写只访问 NodeRelation。
+5. 旧表只在验收完成后由新的迁移退役。
+
+禁止直接删表或仅删除 Java 引用。
+
+### P1：Plugin 关系边界
+
+逐项判断 `fw_plugin_node_binding` 和 `fw_plugin_service_grant` 是否表达 Node 主体间关系。若是，统一迁移到 NodeRelation；若包含安装器专有状态、贡献版本快照或独立撤销协议，则保留其专有数据，但不得重复保存同一授权事实。
+
+### P2：OAuth Pending 与 Authorization Code
+
+审查状态机、CSRF、PKCE、一次性消费、过期清理、并发竞争和审计语义。只有两个记录生命周期可以被一个明确状态机完整表达，才考虑合并。不得仅为减少表数量而合并安全凭证。
+
+### P3：平台角色目录
+
+检查平台角色定义能否成为版本控制下的声明式目录，并通过 Node 的稳定 ID 和类型完成校验。若表仅存声明的重复副本，可以考虑取消；若承担防止 Node ID 漂移的持久约束，则保留。
+
+## 4. Codegen 数据访问规范
+
+当前 `main` 已有生成包 `io.framework.core.jooq`，并有多个手写域别名文件（如 `NodeTables`、`HumanAuthTables`、`OAuthAuthTables`、`PluginTables` 等）。
+
+长期规范：
+
+- 数据库表、字段、主外键结构只从 jOOQ Codegen 生成代码取得。
+- 业务 Repository / Service 直接引用生成的 `Tables.FW_*` 或生成表类字段，例如 `Tables.FW_NODE.ID`。
+- 不得再手写重复的 `Field<T>` 字段映射、手写 Table/Field 元数据或继续扩展域内 `*Tables` 别名层。
+- 普通静态查询使用生成表字段；jOOQ 的 `DSLContext` 查询构造 API 仍然正常使用。
+- 只有字段名/表名确实在运行时才确定、JSONB 动态表达式、数据库函数或无法静态建模的 SQL 片段，才允许使用 `DSL.field` / `DSL.table` 等动态构造。
+- 动态 SQL 必须参数化；禁止把用户输入直接拼接进 SQL 字符串。
+- Codegen 后不得手工修改生成目录；变更 Schema 后运行 `./scripts/jooq-codegen.sh` 并提交生成结果。
+- 需要保留少量业务常量时，将其放在对应领域的 Codes/Policy 类中，不得伪装成数据库字段别名。
+
+当前 `*Tables` 文件仍被业务代码静态导入，因此“规范已确定”不等于“代码迁移已完成”。应按模块迁移并删除这些别名类，编译与 PostgreSQL 集成测试通过后才算完成。
+
+## 5. 基线与历史迁移策略
+
+目标是仓库保留一份 Schema-only 基线快照，开发环境不再积累多份手工数据库副本。
+
+- `scripts/jooq-codegen.sh` 在临时数据库应用当前迁移后，导出 `framework-core/src/main/resources/db/baseline/framework-schema.sql`。
+- 基线不包含业务数据和 `flyway_schema_history`。
+- 基线是当前 Schema 的快照，不是自动替换现有 Flyway 迁移链的许可证。
+- 当前 V1–V37 已构成已部署环境可能使用的迁移历史。未完成部署环境切换前，不删除这些迁移文件。
+- 只有在确认所有数据库均可从基线重建、备份可恢复、应用版本与基线匹配后，才进行一次明确的迁移链压缩；该操作必须配套新的 Flyway baseline version 和部署步骤。
+- 不得在不知道线上 Flyway 实际版本和数据状态时执行 DROP、Flyway clean 或删表。
+
+## 6. 验收清单
+
+- [ ] 25 张表逐表确认归属和唯一事实来源
+- [ ] Role Permission 全量迁移到 NodeRelation
+- [ ] Auth 读写不再引用旧 Role Membership / Permission 表
+- [ ] Plugin 两张关系表完成边界判定
+- [ ] OAuth Pending / Authorization Code 状态机审查
+- [ ] 平台角色目录完成保留/取消决策
+- [ ] 所有手写 `*Tables` 别名层迁移并删除
+- [ ] 只有动态 SQL 场景保留 DSL 动态字段/表构造
+- [ ] 从空 PostgreSQL 生成基线并验证 Codegen 一致
+- [ ] 现有部署数据库备份、迁移版本和基线切换方案核验
+- [ ] 完成切换后再清理旧迁移历史和开发数据库副本
+
+## 7. 本次未执行的危险操作
+
+本次静态审计没有访问线上数据库，也没有删除任何迁移文件、表或数据。基线导出脚本只会在开发者主动运行 Codegen 时重建其指定的本地 Codegen 数据库并生成 Schema-only 文件。
