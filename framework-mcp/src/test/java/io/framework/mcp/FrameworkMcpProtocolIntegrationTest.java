@@ -116,6 +116,29 @@ class FrameworkMcpProtocolIntegrationTest {
     }
 
     @Test
+    void humanRequiredToolDoesNotFallBackToServiceWhenDelegationFails() throws Exception {
+        var schema = mapper.readTree("""
+            {"type":"object","additionalProperties":false}
+            """);
+        var action = new ActionCatalog.ActionDescriptor("demo.human", schema, schema, true, true);
+        when(serviceTokens.authorization()).thenReturn("Bearer service-token");
+        when(gate.catalog("Bearer service-token")).thenReturn(new ActionCatalog(1, List.of(action)));
+        when(gate.introspect("oauth-token", "https://mcp.example.test/mcp", "Bearer service-token"))
+            .thenReturn(new OAuthTokenIntrospection(true, "client-a", "human-a", "session-a",
+                "https://mcp.example.test/mcp", "mcp:tools", 1_900_000_000L));
+        when(gate.delegateHuman("oauth-token", "https://mcp.example.test/mcp", "Bearer service-token"))
+            .thenThrow(new org.springframework.web.client.HttpClientErrorException(
+                org.springframework.http.HttpStatus.UNAUTHORIZED));
+
+        CallToolResult result = client().tool("demo.human").arguments(Map.of()).call();
+
+        assertThat(result.isError()).isTrue();
+        verify(gate, atLeastOnce()).delegateHuman("oauth-token", "https://mcp.example.test/mcp",
+            "Bearer service-token");
+        verify(gate, never()).invoke(any(), any(), any(), any(), any());
+    }
+
+    @Test
     void invalidActionInputIsRejectedByMcpSchemaValidationBeforeGate() throws Exception {
         var schema = mapper.readTree("""
             {"type":"object","properties":{"requiredValue":{"type":"string"}},
