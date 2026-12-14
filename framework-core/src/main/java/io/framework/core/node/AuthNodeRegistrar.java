@@ -310,32 +310,22 @@ public class AuthNodeRegistrar {
                 roles.getMembership(requiredUuid(input, "membershipId"), context))),
             Map.entry(ROLE_ACTION_GET, (NodeHandler) (input, context) -> mapper.valueToTree(
                 roles.getPermission(requiredUuid(input, "permissionId"), context))),
-            Map.entry(SERVICE_CREDENTIAL_CREATE, (NodeHandler) (input, context) -> {
-                administrators.requireHumanAdministrator(context);
-                return mapper.valueToTree(serviceCredentials.create(
+            Map.entry(SERVICE_CREDENTIAL_CREATE, (NodeHandler) (input, context) ->
+                mapper.valueToTree(serviceCredentials.create(context,
                     requiredUuid(input, "instanceNodeId"), requiredUuid(input, "identityNodeId"),
-                    optionalTimestamp(input, "expiresAt")));
-            }),
-            Map.entry(SERVICE_CREDENTIAL_ROTATE, (NodeHandler) (input, context) -> {
-                administrators.requireHumanAdministrator(context);
-                return mapper.valueToTree(serviceCredentials.rotate(
-                    requiredUuid(input, "credentialId"), requiredLong(input, "expectedRevision")));
-            }),
-            Map.entry(SERVICE_CREDENTIAL_SUSPEND, (NodeHandler) (input, context) -> {
-                administrators.requireHumanAdministrator(context);
-                return mapper.valueToTree(serviceCredentials.suspend(
-                    requiredUuid(input, "credentialId"), requiredLong(input, "expectedRevision")));
-            }),
-            Map.entry(SERVICE_CREDENTIAL_RESUME, (NodeHandler) (input, context) -> {
-                administrators.requireHumanAdministrator(context);
-                return mapper.valueToTree(serviceCredentials.resume(
-                    requiredUuid(input, "credentialId"), requiredLong(input, "expectedRevision")));
-            }),
-            Map.entry(SERVICE_CREDENTIAL_REVOKE, (NodeHandler) (input, context) -> {
-                administrators.requireHumanAdministrator(context);
-                return mapper.valueToTree(serviceCredentials.revoke(
-                    requiredUuid(input, "credentialId"), requiredLong(input, "expectedRevision")));
-            }),
+                    optionalTimestamp(input, "expiresAt")))),
+            Map.entry(SERVICE_CREDENTIAL_ROTATE, (NodeHandler) (input, context) ->
+                mapper.valueToTree(serviceCredentials.rotate(context,
+                    requiredUuid(input, "credentialId"), requiredLong(input, "expectedRevision")))),
+            Map.entry(SERVICE_CREDENTIAL_SUSPEND, (NodeHandler) (input, context) ->
+                mapper.valueToTree(serviceCredentials.suspend(context,
+                    requiredUuid(input, "credentialId"), requiredLong(input, "expectedRevision")))),
+            Map.entry(SERVICE_CREDENTIAL_RESUME, (NodeHandler) (input, context) ->
+                mapper.valueToTree(serviceCredentials.resume(context,
+                    requiredUuid(input, "credentialId"), requiredLong(input, "expectedRevision")))),
+            Map.entry(SERVICE_CREDENTIAL_REVOKE, (NodeHandler) (input, context) ->
+                mapper.valueToTree(serviceCredentials.revoke(context,
+                    requiredUuid(input, "credentialId"), requiredLong(input, "expectedRevision")))),
             Map.entry(SERVICE_CREDENTIAL_GET, (NodeHandler) (input, context) -> {
                 administrators.requireHumanAdministrator(context);
                 return mapper.valueToTree(serviceCredentials.get(requiredUuid(input, "credentialId")));
