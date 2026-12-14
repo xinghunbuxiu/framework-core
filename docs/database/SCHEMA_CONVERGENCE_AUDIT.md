@@ -125,3 +125,28 @@
 ## 7. 本次未执行的危险操作
 
 本次静态审计没有访问线上数据库，也没有删除任何迁移文件、表或数据。基线导出脚本只会在开发者主动运行 Codegen 时重建其指定的本地 Codegen 数据库并生成 Schema-only 文件。
+
+
+## 8. 收敛执行更新（2026-12-14，覆盖上述 P0 旧状态）
+
+本节记录后续实际代码变更；第 2、3 节的 V1–V37 盘点是变更前的历史审计快照，不再代表当前最终 Schema。
+
+### Role 授权收敛
+
+- `AuthRoleService` 的 HUMAN 成员关系与 Role Action 授权统一读写 `fw_node_relation`，关系类型分别为 `AUTH.MEMBER_OF`、`AUTH.GRANTS_ACTION`。
+- 研发阶段决定不再迁移旧数据库中的 Role Permission 数据；研发数据库可重建，旧授权记录不作为新基线的数据输入。
+- V38 退役 `fw_auth_role_membership`、`fw_auth_role_permission` 和 `fw_auth_legacy_authorization_migration`。这是有意的数据破坏性变更；只适用于可重建的研发数据库。任何含有需要保留授权数据的环境，不得直接应用 V38。
+- 删除旧 Permission 迁移服务、状态枚举及其运行时调用；删除 `NodeRelationAuditRepository` 对迁移台账的查询依赖。
+- V24 的历史成员关系转换审计现在额外写入 `REVOKE` / `EXPIRE` 终态事件，使 `findTerminalAt` 只需查询关系审计事件。
+- 旧迁移脚本 V13、V23、V24 暂留作当前 Flyway 历史链的一部分；后续基线压缩时再整体清理，不再把它们作为运行时授权模型。
+
+### Codegen 规范执行
+
+- `AuthRoleService` 已改为直接使用 `Tables.FW_NODE` 生成字段，并删除 `RoleAuthTables` 别名类。
+- `NodeRelationAuditRepository` 已直接使用 `FW_NODE_RELATION_AUDIT_EVENT` 生成字段，不再使用手写静态字段别名或 DSL 字段表达式读取迁移台账。
+- `NodeTables` 已移除旧迁移台账表及字段别名。
+- CI 已增加从 Flyway 重建临时 PostgreSQL、执行 jOOQ Codegen、再运行 Maven Verify 的步骤，并上传生成代码与 Schema 基线工件。生成代码的最终提交仍需以该 CI 工件为准。
+
+### 当前最终模型表数
+
+V38 移除 3 张过渡表后，当前 Schema 目标为 22 张业务表。该数量不作为设计约束；未来只有出现独立事实、生命周期或访问模式时才增加专用表。
