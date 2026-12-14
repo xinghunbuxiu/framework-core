@@ -98,22 +98,22 @@ public class HumanIdentityService {
         if (row == null) throw unauthorized();
 
         OffsetDateTime now = OffsetDateTime.now(clock);
-        OffsetDateTime lockedUntil = row.get(cLockedUntil);
-        if (!HumanCredentialStatus.ACTIVE.matches(row.get(cStatus))
+        OffsetDateTime lockedUntil = row.get(c.LOCKED_UNTIL);
+        if (!HumanCredentialStatus.ACTIVE.matches(row.get(c.STATUS))
             || !NodeStatus.ACTIVE.code().equals(row.get("identity_status", String.class))
             || (lockedUntil != null && lockedUntil.isAfter(now))) {
             throw unauthorized();
         }
 
-        if (!passwords.matches(password, row.get(cPasswordHash))) {
-            int attempts = row.get(cFailedAttempts) + 1;
+        if (!passwords.matches(password, row.get(c.PASSWORD_HASH))) {
+            int attempts = row.get(c.FAILED_ATTEMPTS) + 1;
             OffsetDateTime lock = attempts >= MAX_FAILED_ATTEMPTS
                 ? now.plusMinutes(LOCK_MINUTES) : null;
             dsl.update(FW_AUTH_HUMAN_CREDENTIAL)
                 .set(FW_AUTH_HUMAN_CREDENTIAL.FAILED_ATTEMPTS, attempts)
                 .set(FW_AUTH_HUMAN_CREDENTIAL.LOCKED_UNTIL, lock)
                 .set(FW_AUTH_HUMAN_CREDENTIAL.UPDATED_AT, currentOffsetDateTime())
-                .where(FW_AUTH_HUMAN_CREDENTIAL.ID.eq(row.get(cId)))
+                .where(FW_AUTH_HUMAN_CREDENTIAL.ID.eq(row.get(c.ID)))
                 .execute();
             throw unauthorized();
         }
@@ -123,12 +123,12 @@ public class HumanIdentityService {
             .setNull(FW_AUTH_HUMAN_CREDENTIAL.LOCKED_UNTIL)
             .set(FW_AUTH_HUMAN_CREDENTIAL.LAST_AUTHENTICATED_AT, currentOffsetDateTime())
             .set(FW_AUTH_HUMAN_CREDENTIAL.UPDATED_AT, currentOffsetDateTime())
-            .where(FW_AUTH_HUMAN_CREDENTIAL.ID.eq(row.get(cId)))
+            .where(FW_AUTH_HUMAN_CREDENTIAL.ID.eq(row.get(c.ID)))
             .execute();
         return new HumanCredentialDtos.HumanPrincipal(
-            row.get(cIdentityNodeId),
-            row.get(cId),
-            row.get(cRevision),
+            row.get(c.HUMAN_IDENTITY_NODE_ID),
+            row.get(c.ID),
+            row.get(c.REVISION),
             row.get("identity_revision", Long.class));
     }
 
