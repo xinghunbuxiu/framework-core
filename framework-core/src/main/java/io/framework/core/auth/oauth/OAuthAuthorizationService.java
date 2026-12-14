@@ -1,5 +1,6 @@
 package io.framework.core.auth.oauth;
 
+import io.framework.core.jooq.Tables;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.auth.human.HumanSessionStatus;
@@ -26,42 +27,6 @@ import java.util.List;
 import java.util.UUID;
 
 import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_SESSION;
-import static io.framework.core.auth.oauth.OAuthAuthTables.AUTHORIZATION_CODE;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_CHALLENGE;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_CHALLENGE_METHOD;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_CLIENT_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_EXPIRES_AT;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_GRANT_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_HASH;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_REDIRECT_URI;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_RESOURCE_URI;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_SCOPES;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_CLIENT_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_EXPIRES_AT;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_HUMAN_NODE_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_HUMAN_SESSION_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_RESOURCE_URI;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_SCOPES;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_STATUS;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_TTL_DAYS;
-import static io.framework.core.auth.oauth.OAuthAuthTables.PENDING;
-import static io.framework.core.auth.oauth.OAuthAuthTables.PENDING_CLIENT_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.PENDING_CODE_CHALLENGE;
-import static io.framework.core.auth.oauth.OAuthAuthTables.PENDING_CODE_CHALLENGE_METHOD;
-import static io.framework.core.auth.oauth.OAuthAuthTables.PENDING_CSRF_TOKEN_HASH;
-import static io.framework.core.auth.oauth.OAuthAuthTables.PENDING_DECIDED_AT;
-import static io.framework.core.auth.oauth.OAuthAuthTables.PENDING_EXPIRES_AT;
-import static io.framework.core.auth.oauth.OAuthAuthTables.PENDING_HUMAN_NODE_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.PENDING_HUMAN_SESSION_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.PENDING_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.PENDING_REDIRECT_URI;
-import static io.framework.core.auth.oauth.OAuthAuthTables.PENDING_RESOURCE_URI;
-import static io.framework.core.auth.oauth.OAuthAuthTables.PENDING_SCOPES;
-import static io.framework.core.auth.oauth.OAuthAuthTables.PENDING_STATE_VALUE;
-import static io.framework.core.auth.oauth.OAuthAuthTables.PENDING_STATUS;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.least;
@@ -73,6 +38,7 @@ import static org.jooq.impl.DSL.val;
 public class OAuthAuthorizationService {
     private static final long PENDING_TTL_SECONDS = 300;
     private static final long AUTHORIZATION_CODE_TTL_SECONDS = 60;
+    private static final long GRANT_TTL_DAYS = 30;
 
     private final DSLContext dsl;
     private final OAuthClientService clients;
@@ -204,10 +170,10 @@ public class OAuthAuthorizationService {
         var sStatus = field(name("s", "status"), String.class);
         var sExpiresAt = field(name("s", "expires_at"), OffsetDateTime.class);
 
-        int grantInserted = dsl.insertInto(GRANT)
+        int grantInserted = dsl.insertInto(Tables.FW_AUTH_OAUTH_GRANT)
             .columns(
-                GRANT_ID, GRANT_CLIENT_ID, GRANT_HUMAN_NODE_ID, GRANT_HUMAN_SESSION_ID,
-                GRANT_RESOURCE_URI, GRANT_SCOPES, GRANT_STATUS, GRANT_EXPIRES_AT)
+                Tables.FW_AUTH_OAUTH_GRANT.ID, Tables.FW_AUTH_OAUTH_GRANT.CLIENT_ID, Tables.FW_AUTH_OAUTH_GRANT.HUMAN_NODE_ID, Tables.FW_AUTH_OAUTH_GRANT.HUMAN_SESSION_ID,
+                Tables.FW_AUTH_OAUTH_GRANT.RESOURCE_URI, Tables.FW_AUTH_OAUTH_GRANT.SCOPES, Tables.FW_AUTH_OAUTH_GRANT.STATUS, Tables.FW_AUTH_OAUTH_GRANT.EXPIRES_AT)
             .select(select(
                     val(grantId),
                     val(oauthClientId),
