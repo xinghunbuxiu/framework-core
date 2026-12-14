@@ -1,5 +1,6 @@
 package io.framework.core.node;
 
+import io.framework.core.jooq.Tables;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jooq.Condition;
@@ -23,30 +24,6 @@ import static io.framework.core.node.NodeCodes.CARDINALITY_ONE_TO_ONE;
 import static io.framework.core.node.NodeCodes.UNIQUENESS_GLOBAL;
 import static io.framework.core.node.NodeCodes.UNIQUENESS_PER_DECLARER;
 import static io.framework.core.node.NodeCodes.UNIQUENESS_PER_SOURCE;
-import static io.framework.core.node.NodeTables.NODE;
-import static io.framework.core.node.NodeTables.NODE_ID;
-import static io.framework.core.node.NodeTables.NODE_TYPE;
-import static io.framework.core.node.NodeTables.NODE_TYPE_ID;
-import static io.framework.core.node.NodeTables.RELATION;
-import static io.framework.core.node.NodeTables.RELATION_ALLOW_SELF;
-import static io.framework.core.node.NodeTables.RELATION_ATTRIBUTES;
-import static io.framework.core.node.NodeTables.RELATION_CREATED_AT;
-import static io.framework.core.node.NodeTables.RELATION_DECLARED_BY_NODE_ID;
-import static io.framework.core.node.NodeTables.RELATION_ID;
-import static io.framework.core.node.NodeTables.RELATION_REVISION;
-import static io.framework.core.node.NodeTables.RELATION_SOURCE_NODE_ID;
-import static io.framework.core.node.NodeTables.RELATION_SOURCE_NODE_TYPE_ID;
-import static io.framework.core.node.NodeTables.RELATION_STATUS;
-import static io.framework.core.node.NodeTables.RELATION_TARGET_NODE_ID;
-import static io.framework.core.node.NodeTables.RELATION_TYPE;
-import static io.framework.core.node.NodeTables.RELATION_UNIQUENESS_KEY;
-import static io.framework.core.node.NodeTables.RELATION_UPDATED_AT;
-import static io.framework.core.node.NodeTables.RELATION_VALID_FROM;
-import static io.framework.core.node.NodeTables.RELATION_VALID_UNTIL;
-import static io.framework.core.node.NodeTables.TYPE_CODE;
-import static io.framework.core.node.NodeTables.TYPE_ID;
-import static io.framework.core.node.NodeTables.TYPE_NAMESPACE;
-import static io.framework.core.node.NodeTables.attrText;
 import static org.jooq.impl.DSL.count;
 import static org.jooq.impl.DSL.exists;
 import static org.jooq.impl.DSL.field;
@@ -69,37 +46,37 @@ public class NodeRelationRepository {
     }
 
     public List<ExpiredRelation> expireDue(OffsetDateTime now) {
-        return dsl.update(RELATION)
-            .set(RELATION_STATUS, NodeRelationStatus.EXPIRED.code())
-            .set(RELATION_REVISION, RELATION_REVISION.plus(1))
-            .set(RELATION_UPDATED_AT, now)
-            .where(RELATION_STATUS.in(NodeRelationStatus.liveCodes())
-                .and(RELATION_VALID_UNTIL.isNotNull())
-                .and(RELATION_VALID_UNTIL.le(now)))
-            .returning(RELATION_ID, RELATION_DECLARED_BY_NODE_ID)
+        return dsl.update(Tables.FW_NODE_RELATION)
+            .set(Tables.FW_NODE_RELATION.STATUS, NodeRelationStatus.EXPIRED.code())
+            .set(Tables.FW_NODE_RELATION.REVISION, Tables.FW_NODE_RELATION.REVISION.plus(1))
+            .set(Tables.FW_NODE_RELATION.UPDATED_AT, now)
+            .where(Tables.FW_NODE_RELATION.STATUS.in(NodeRelationStatus.liveCodes())
+                .and(Tables.FW_NODE_RELATION.VALID_UNTIL.isNotNull())
+                .and(Tables.FW_NODE_RELATION.VALID_UNTIL.le(now)))
+            .returning(Tables.FW_NODE_RELATION.ID, Tables.FW_NODE_RELATION.DECLARED_BY_NODE_ID)
             .fetch()
-            .map(row -> new ExpiredRelation(row.get(RELATION_ID), row.get(RELATION_DECLARED_BY_NODE_ID)));
+            .map(row -> new ExpiredRelation(row.get(Tables.FW_NODE_RELATION.ID), row.get(Tables.FW_NODE_RELATION.DECLARED_BY_NODE_ID)));
     }
 
     public int expireIfDue(UUID relationId, OffsetDateTime now) {
-        return dsl.update(RELATION)
-            .set(RELATION_STATUS, NodeRelationStatus.EXPIRED.code())
-            .set(RELATION_REVISION, RELATION_REVISION.plus(1))
-            .set(RELATION_UPDATED_AT, now)
-            .where(RELATION_ID.eq(relationId)
-                .and(RELATION_STATUS.in(NodeRelationStatus.liveCodes()))
-                .and(RELATION_VALID_UNTIL.isNotNull())
-                .and(RELATION_VALID_UNTIL.le(now)))
+        return dsl.update(Tables.FW_NODE_RELATION)
+            .set(Tables.FW_NODE_RELATION.STATUS, NodeRelationStatus.EXPIRED.code())
+            .set(Tables.FW_NODE_RELATION.REVISION, Tables.FW_NODE_RELATION.REVISION.plus(1))
+            .set(Tables.FW_NODE_RELATION.UPDATED_AT, now)
+            .where(Tables.FW_NODE_RELATION.ID.eq(relationId)
+                .and(Tables.FW_NODE_RELATION.STATUS.in(NodeRelationStatus.liveCodes()))
+                .and(Tables.FW_NODE_RELATION.VALID_UNTIL.isNotNull())
+                .and(Tables.FW_NODE_RELATION.VALID_UNTIL.le(now)))
             .execute();
     }
 
     public void insert(UUID id, UUID sourceNodeTypeId, NodeRelationDtos.CreateRequest request,
                        String key, String attributes, boolean allowSelf, OffsetDateTime validFrom, OffsetDateTime now) {
-        dsl.insertInto(RELATION)
-            .columns(RELATION_ID, RELATION_SOURCE_NODE_ID, RELATION_SOURCE_NODE_TYPE_ID, RELATION_TYPE,
-                RELATION_TARGET_NODE_ID, RELATION_DECLARED_BY_NODE_ID, RELATION_STATUS,
-                RELATION_UNIQUENESS_KEY, RELATION_ATTRIBUTES, RELATION_ALLOW_SELF,
-                RELATION_VALID_FROM, RELATION_VALID_UNTIL, RELATION_CREATED_AT, RELATION_UPDATED_AT)
+        dsl.insertInto(Tables.FW_NODE_RELATION)
+            .columns(Tables.FW_NODE_RELATION.ID, Tables.FW_NODE_RELATION.SOURCE_NODE_ID, Tables.FW_NODE_RELATION.SOURCE_NODE_TYPE_ID, Tables.FW_NODE_RELATION.RELATION_TYPE,
+                Tables.FW_NODE_RELATION.TARGET_NODE_ID, Tables.FW_NODE_RELATION.DECLARED_BY_NODE_ID, Tables.FW_NODE_RELATION.STATUS,
+                Tables.FW_NODE_RELATION.UNIQUENESS_KEY, Tables.FW_NODE_RELATION.ATTRIBUTES, Tables.FW_NODE_RELATION.ALLOW_SELF,
+                Tables.FW_NODE_RELATION.VALID_FROM, Tables.FW_NODE_RELATION.VALID_UNTIL, Tables.FW_NODE_RELATION.CREATED_AT, Tables.FW_NODE_RELATION.UPDATED_AT)
             .values(id, request.sourceNodeId(), sourceNodeTypeId, request.relationType(),
                 request.targetNodeId(), request.declaredByNodeId(), NodeRelationStatus.ACTIVE.code(),
                 JSONB.valueOf(key), JSONB.valueOf(attributes), allowSelf,
@@ -111,12 +88,12 @@ public class NodeRelationRepository {
                                String key, String attributes, boolean allowSelf, String status,
                                OffsetDateTime validFrom, OffsetDateTime validUntil, long revision,
                                OffsetDateTime createdAt, OffsetDateTime updatedAt) {
-        dsl.insertInto(RELATION)
-            .columns(RELATION_ID, RELATION_SOURCE_NODE_ID, RELATION_SOURCE_NODE_TYPE_ID, RELATION_TYPE,
-                RELATION_TARGET_NODE_ID, RELATION_DECLARED_BY_NODE_ID, RELATION_STATUS,
-                RELATION_UNIQUENESS_KEY, RELATION_ATTRIBUTES, RELATION_ALLOW_SELF,
-                RELATION_VALID_FROM, RELATION_VALID_UNTIL, RELATION_REVISION,
-                RELATION_CREATED_AT, RELATION_UPDATED_AT)
+        dsl.insertInto(Tables.FW_NODE_RELATION)
+            .columns(Tables.FW_NODE_RELATION.ID, Tables.FW_NODE_RELATION.SOURCE_NODE_ID, Tables.FW_NODE_RELATION.SOURCE_NODE_TYPE_ID, Tables.FW_NODE_RELATION.RELATION_TYPE,
+                Tables.FW_NODE_RELATION.TARGET_NODE_ID, Tables.FW_NODE_RELATION.DECLARED_BY_NODE_ID, Tables.FW_NODE_RELATION.STATUS,
+                Tables.FW_NODE_RELATION.UNIQUENESS_KEY, Tables.FW_NODE_RELATION.ATTRIBUTES, Tables.FW_NODE_RELATION.ALLOW_SELF,
+                Tables.FW_NODE_RELATION.VALID_FROM, Tables.FW_NODE_RELATION.VALID_UNTIL, Tables.FW_NODE_RELATION.REVISION,
+                Tables.FW_NODE_RELATION.CREATED_AT, Tables.FW_NODE_RELATION.UPDATED_AT)
             .values(id, request.sourceNodeId(), sourceNodeTypeId, request.relationType(),
                 request.targetNodeId(), request.declaredByNodeId(), status,
                 JSONB.valueOf(key), JSONB.valueOf(attributes), allowSelf,
@@ -125,56 +102,56 @@ public class NodeRelationRepository {
     }
 
     public Optional<UUID> findSourceNodeTypeId(UUID relationId) {
-        return Optional.ofNullable(dsl.select(RELATION_SOURCE_NODE_TYPE_ID)
-            .from(RELATION)
-            .where(RELATION_ID.eq(relationId))
-            .fetchOne(RELATION_SOURCE_NODE_TYPE_ID));
+        return Optional.ofNullable(dsl.select(Tables.FW_NODE_RELATION.SOURCE_NODE_TYPE_ID)
+            .from(Tables.FW_NODE_RELATION)
+            .where(Tables.FW_NODE_RELATION.ID.eq(relationId))
+            .fetchOne(Tables.FW_NODE_RELATION.SOURCE_NODE_TYPE_ID));
     }
 
     public Optional<NodeRelationDtos.RelationView> find(UUID id) {
-        return Optional.ofNullable(relationSelect().where(RELATION_ID.eq(id)).fetchOne())
+        return Optional.ofNullable(relationSelect().where(Tables.FW_NODE_RELATION.ID.eq(id)).fetchOne())
             .map(this::map);
     }
 
     public Optional<String> findLatestActionGrantStatus(UUID roleNodeId, UUID targetNodeId,
                                                          String actionId) {
-        Record row = dsl.select(RELATION_STATUS)
-            .from(RELATION)
-            .where(RELATION_SOURCE_NODE_ID.eq(roleNodeId)
-                .and(RELATION_TYPE.eq(AUTH_GRANTS_ACTION))
-                .and(RELATION_TARGET_NODE_ID.eq(targetNodeId))
-                .and(RELATION_DECLARED_BY_NODE_ID.eq(PlatformBootstrap.PLATFORM_NODE_ID))
-                .and(attrText(RELATION_ATTRIBUTES, ATTR_ACTION_ID).eq(actionId)))
-            .orderBy(RELATION_CREATED_AT.desc(), RELATION_ID.desc())
+        Record row = dsl.select(Tables.FW_NODE_RELATION.STATUS)
+            .from(Tables.FW_NODE_RELATION)
+            .where(Tables.FW_NODE_RELATION.SOURCE_NODE_ID.eq(roleNodeId)
+                .and(Tables.FW_NODE_RELATION.RELATION_TYPE.eq(AUTH_GRANTS_ACTION))
+                .and(Tables.FW_NODE_RELATION.TARGET_NODE_ID.eq(targetNodeId))
+                .and(Tables.FW_NODE_RELATION.DECLARED_BY_NODE_ID.eq(PlatformBootstrap.PLATFORM_NODE_ID))
+                .and(attrText(Tables.FW_NODE_RELATION.ATTRIBUTES, ATTR_ACTION_ID).eq(actionId)))
+            .orderBy(Tables.FW_NODE_RELATION.CREATED_AT.desc(), Tables.FW_NODE_RELATION.ID.desc())
             .limit(1)
             .fetchOne();
-        return row == null ? Optional.empty() : Optional.of(row.get(RELATION_STATUS));
+        return row == null ? Optional.empty() : Optional.of(row.get(Tables.FW_NODE_RELATION.STATUS));
     }
 
     public boolean hasEffectiveActionGrant(UUID roleNodeId, UUID targetNodeId,
                                             String actionId, OffsetDateTime now) {
         return Boolean.TRUE.equals(dsl.select(exists(selectOne()
-                .from(RELATION)
-                .where(RELATION_SOURCE_NODE_ID.eq(roleNodeId)
-                    .and(RELATION_TYPE.eq(AUTH_GRANTS_ACTION))
-                    .and(RELATION_TARGET_NODE_ID.eq(targetNodeId))
-                    .and(RELATION_DECLARED_BY_NODE_ID.eq(PlatformBootstrap.PLATFORM_NODE_ID))
-                    .and(attrText(RELATION_ATTRIBUTES, ATTR_ACTION_ID).eq(actionId))
-                    .and(RELATION_STATUS.eq(NodeRelationStatus.ACTIVE.code()))
-                    .and(RELATION_VALID_FROM.le(now))
-                    .and(RELATION_VALID_UNTIL.isNull().or(RELATION_VALID_UNTIL.gt(now))))))
+                .from(Tables.FW_NODE_RELATION)
+                .where(Tables.FW_NODE_RELATION.SOURCE_NODE_ID.eq(roleNodeId)
+                    .and(Tables.FW_NODE_RELATION.RELATION_TYPE.eq(AUTH_GRANTS_ACTION))
+                    .and(Tables.FW_NODE_RELATION.TARGET_NODE_ID.eq(targetNodeId))
+                    .and(Tables.FW_NODE_RELATION.DECLARED_BY_NODE_ID.eq(PlatformBootstrap.PLATFORM_NODE_ID))
+                    .and(attrText(Tables.FW_NODE_RELATION.ATTRIBUTES, ATTR_ACTION_ID).eq(actionId))
+                    .and(Tables.FW_NODE_RELATION.STATUS.eq(NodeRelationStatus.ACTIVE.code()))
+                    .and(Tables.FW_NODE_RELATION.VALID_FROM.le(now))
+                    .and(Tables.FW_NODE_RELATION.VALID_UNTIL.isNull().or(Tables.FW_NODE_RELATION.VALID_UNTIL.gt(now))))))
             .fetchOne(0, Boolean.class));
     }
 
     public Optional<NodeRelationDtos.RelationView> findForUpdate(UUID id) {
-        return Optional.ofNullable(relationSelect().where(RELATION_ID.eq(id)).forUpdate().fetchOne())
+        return Optional.ofNullable(relationSelect().where(Tables.FW_NODE_RELATION.ID.eq(id)).forUpdate().fetchOne())
             .map(this::map);
     }
 
     public List<ExistingRelation> findLiveBySourceNodeType(UUID sourceNodeTypeId, OffsetDateTime now) {
-        var r = RELATION.as("r");
-        var targetNode = NODE.as("target_node");
-        var targetType = NODE_TYPE.as("target_type");
+        var r = Tables.FW_NODE_RELATION.as("r");
+        var targetNode = Tables.FW_NODE.as("target_node");
+        var targetType = Tables.FW_NODE_TYPE.as("target_type");
         Field<UUID> rId = field(name("r", "id"), UUID.class);
         Field<UUID> rSourceNodeId = field(name("r", "source_node_id"), UUID.class);
         Field<String> rRelationType = field(name("r", "relation_type"), String.class);
@@ -212,12 +189,12 @@ public class NodeRelationRepository {
                                            OffsetDateTime now) {
         return switch (cardinality) {
             case CARDINALITY_ONE_TO_ONE ->
-                hasGroupedDuplicate(sourceNodeTypeId, relationType, RELATION_SOURCE_NODE_ID, now)
-                    || hasGroupedDuplicate(sourceNodeTypeId, relationType, RELATION_TARGET_NODE_ID, now);
+                hasGroupedDuplicate(sourceNodeTypeId, relationType, Tables.FW_NODE_RELATION.SOURCE_NODE_ID, now)
+                    || hasGroupedDuplicate(sourceNodeTypeId, relationType, Tables.FW_NODE_RELATION.TARGET_NODE_ID, now);
             case CARDINALITY_ONE_TO_MANY ->
-                hasGroupedDuplicate(sourceNodeTypeId, relationType, RELATION_TARGET_NODE_ID, now);
+                hasGroupedDuplicate(sourceNodeTypeId, relationType, Tables.FW_NODE_RELATION.TARGET_NODE_ID, now);
             case CARDINALITY_MANY_TO_ONE ->
-                hasGroupedDuplicate(sourceNodeTypeId, relationType, RELATION_SOURCE_NODE_ID, now);
+                hasGroupedDuplicate(sourceNodeTypeId, relationType, Tables.FW_NODE_RELATION.SOURCE_NODE_ID, now);
             case CARDINALITY_MANY_TO_MANY -> false;
             default -> throw new IllegalArgumentException("Unsupported relation cardinality: " + cardinality);
         };
@@ -226,11 +203,11 @@ public class NodeRelationRepository {
     private boolean hasGroupedDuplicate(UUID sourceNodeTypeId, String relationType, Field<UUID> groupColumn,
                                         OffsetDateTime now) {
         return dsl.fetchExists(select(groupColumn)
-            .from(RELATION)
-            .where(RELATION_SOURCE_NODE_TYPE_ID.eq(sourceNodeTypeId)
-                .and(RELATION_TYPE.eq(relationType))
-                .and(RELATION_STATUS.in(NodeRelationStatus.liveCodes()))
-                .and(RELATION_VALID_UNTIL.isNull().or(RELATION_VALID_UNTIL.gt(now))))
+            .from(Tables.FW_NODE_RELATION)
+            .where(Tables.FW_NODE_RELATION.SOURCE_NODE_TYPE_ID.eq(sourceNodeTypeId)
+                .and(Tables.FW_NODE_RELATION.RELATION_TYPE.eq(relationType))
+                .and(Tables.FW_NODE_RELATION.STATUS.in(NodeRelationStatus.liveCodes()))
+                .and(Tables.FW_NODE_RELATION.VALID_UNTIL.isNull().or(Tables.FW_NODE_RELATION.VALID_UNTIL.gt(now))))
             .groupBy(groupColumn)
             .having(count().gt(inline(1)))
             .limit(1));
@@ -240,54 +217,54 @@ public class NodeRelationRepository {
                                     OffsetDateTime now) {
         Field<JSONB> base = field(
             "jsonb_build_object('mode', {0}, 'sourceNodeTypeId', {1}::text, 'relationType', {2}, 'sourceNodeId', {3}::text)",
-            JSONB.class, val(mode), RELATION_SOURCE_NODE_TYPE_ID, RELATION_TYPE, RELATION_SOURCE_NODE_ID);
+            JSONB.class, val(mode), Tables.FW_NODE_RELATION.SOURCE_NODE_TYPE_ID, Tables.FW_NODE_RELATION.RELATION_TYPE, Tables.FW_NODE_RELATION.SOURCE_NODE_ID);
         Field<JSONB> withTarget = field(
             "CASE WHEN {0} <> {1} THEN jsonb_build_object('targetNodeId', {2}::text) ELSE '{}'::jsonb END",
-            JSONB.class, val(mode), inline(UNIQUENESS_PER_SOURCE), RELATION_TARGET_NODE_ID);
+            JSONB.class, val(mode), inline(UNIQUENESS_PER_SOURCE), Tables.FW_NODE_RELATION.TARGET_NODE_ID);
         Field<JSONB> withDeclarer = field(
             "CASE WHEN {0} = {1} THEN jsonb_build_object('declaredByNodeId', {2}::text) ELSE '{}'::jsonb END",
-            JSONB.class, val(mode), inline(UNIQUENESS_PER_DECLARER), RELATION_DECLARED_BY_NODE_ID);
+            JSONB.class, val(mode), inline(UNIQUENESS_PER_DECLARER), Tables.FW_NODE_RELATION.DECLARED_BY_NODE_ID);
         Field<JSONB> withAction = field(
             "CASE WHEN {0} IN ({1},{2},{3}) AND jsonb_typeof({4}->'actionId') = 'string' "
                 + "THEN jsonb_build_object('actionId', {4}->>'actionId') ELSE '{}'::jsonb END",
-            JSONB.class, RELATION_TYPE,
+            JSONB.class, Tables.FW_NODE_RELATION.RELATION_TYPE,
             inline(AUTH_GRANTS_ACTION), inline(NodeCodes.APP_GRANTS_ACTION),
-            inline(NodeCodes.APP_REQUESTS_ACTION), RELATION_ATTRIBUTES);
+            inline(NodeCodes.APP_REQUESTS_ACTION), Tables.FW_NODE_RELATION.ATTRIBUTES);
         Field<JSONB> nextKey = field("{0} || {1} || {2} || {3}", JSONB.class,
             base, withTarget, withDeclarer, withAction);
-        return dsl.update(RELATION)
-            .set(RELATION_UNIQUENESS_KEY, nextKey)
-            .set(RELATION_REVISION, RELATION_REVISION.plus(1))
-            .set(RELATION_UPDATED_AT, now)
-            .where(RELATION_SOURCE_NODE_TYPE_ID.eq(sourceNodeTypeId)
-                .and(RELATION_TYPE.eq(relationType))
-                .and(RELATION_STATUS.in(NodeRelationStatus.liveCodes()))
-                .and(RELATION_VALID_UNTIL.isNull().or(RELATION_VALID_UNTIL.gt(now))))
+        return dsl.update(Tables.FW_NODE_RELATION)
+            .set(Tables.FW_NODE_RELATION.UNIQUENESS_KEY, nextKey)
+            .set(Tables.FW_NODE_RELATION.REVISION, Tables.FW_NODE_RELATION.REVISION.plus(1))
+            .set(Tables.FW_NODE_RELATION.UPDATED_AT, now)
+            .where(Tables.FW_NODE_RELATION.SOURCE_NODE_TYPE_ID.eq(sourceNodeTypeId)
+                .and(Tables.FW_NODE_RELATION.RELATION_TYPE.eq(relationType))
+                .and(Tables.FW_NODE_RELATION.STATUS.in(NodeRelationStatus.liveCodes()))
+                .and(Tables.FW_NODE_RELATION.VALID_UNTIL.isNull().or(Tables.FW_NODE_RELATION.VALID_UNTIL.gt(now))))
             .execute();
     }
 
     public boolean hasUniquenessViolation(UUID sourceNodeTypeId, String relationType, String mode,
                                          OffsetDateTime now) {
-        Condition live = RELATION_SOURCE_NODE_TYPE_ID.eq(sourceNodeTypeId)
-            .and(RELATION_TYPE.eq(relationType))
-            .and(RELATION_STATUS.in(NodeRelationStatus.liveCodes()))
-            .and(RELATION_VALID_UNTIL.isNull().or(RELATION_VALID_UNTIL.gt(now)));
+        Condition live = Tables.FW_NODE_RELATION.SOURCE_NODE_TYPE_ID.eq(sourceNodeTypeId)
+            .and(Tables.FW_NODE_RELATION.RELATION_TYPE.eq(relationType))
+            .and(Tables.FW_NODE_RELATION.STATUS.in(NodeRelationStatus.liveCodes()))
+            .and(Tables.FW_NODE_RELATION.VALID_UNTIL.isNull().or(Tables.FW_NODE_RELATION.VALID_UNTIL.gt(now)));
 
         Field<String> actionIdentity = NodeCodes.isActionScopedRelation(relationType)
             ? field("CASE WHEN jsonb_typeof({0}->'actionId') = 'string' THEN {0}->>'actionId' END",
-                String.class, RELATION_ATTRIBUTES)
+                String.class, Tables.FW_NODE_RELATION.ATTRIBUTES)
             : null;
 
         List<Field<?>> groupFields = switch (mode) {
-            case UNIQUENESS_GLOBAL -> listOf(RELATION_SOURCE_NODE_ID, RELATION_TARGET_NODE_ID, actionIdentity);
-            case UNIQUENESS_PER_SOURCE -> listOf(RELATION_SOURCE_NODE_ID, actionIdentity);
+            case UNIQUENESS_GLOBAL -> listOf(Tables.FW_NODE_RELATION.SOURCE_NODE_ID, Tables.FW_NODE_RELATION.TARGET_NODE_ID, actionIdentity);
+            case UNIQUENESS_PER_SOURCE -> listOf(Tables.FW_NODE_RELATION.SOURCE_NODE_ID, actionIdentity);
             case UNIQUENESS_PER_DECLARER -> listOf(
-                RELATION_SOURCE_NODE_ID, RELATION_TARGET_NODE_ID, RELATION_DECLARED_BY_NODE_ID, actionIdentity);
+                Tables.FW_NODE_RELATION.SOURCE_NODE_ID, Tables.FW_NODE_RELATION.TARGET_NODE_ID, Tables.FW_NODE_RELATION.DECLARED_BY_NODE_ID, actionIdentity);
             default -> throw new IllegalArgumentException("Unsupported relation uniqueness: " + mode);
         };
 
         return dsl.fetchExists(select(groupFields.get(0))
-            .from(RELATION)
+            .from(Tables.FW_NODE_RELATION)
             .where(live)
             .groupBy(groupFields.toArray(Field[]::new))
             .having(count().gt(inline(1)))
@@ -300,12 +277,12 @@ public class NodeRelationRepository {
 
     public boolean hasCycle(UUID sourceNodeTypeId, String relationType, OffsetDateTime now) {
         var edges = name("edges").as(
-            select(RELATION_SOURCE_NODE_ID.as("source_id"), RELATION_TARGET_NODE_ID.as("target_id"))
-                .from(RELATION)
-                .where(RELATION_SOURCE_NODE_TYPE_ID.eq(sourceNodeTypeId)
-                    .and(RELATION_TYPE.eq(relationType))
-                    .and(RELATION_STATUS.in(NodeRelationStatus.liveCodes()))
-                    .and(RELATION_VALID_UNTIL.isNull().or(RELATION_VALID_UNTIL.gt(now)))));
+            select(Tables.FW_NODE_RELATION.SOURCE_NODE_ID.as("source_id"), Tables.FW_NODE_RELATION.TARGET_NODE_ID.as("target_id"))
+                .from(Tables.FW_NODE_RELATION)
+                .where(Tables.FW_NODE_RELATION.SOURCE_NODE_TYPE_ID.eq(sourceNodeTypeId)
+                    .and(Tables.FW_NODE_RELATION.RELATION_TYPE.eq(relationType))
+                    .and(Tables.FW_NODE_RELATION.STATUS.in(NodeRelationStatus.liveCodes()))
+                    .and(Tables.FW_NODE_RELATION.VALID_UNTIL.isNull().or(Tables.FW_NODE_RELATION.VALID_UNTIL.gt(now)))));
         Field<UUID> edgeSource = field(name("edges", "source_id"), UUID.class);
         Field<UUID> edgeTarget = field(name("edges", "target_id"), UUID.class);
         Field<UUID> reachStart = field(name("reach", "start_id"), UUID.class);
@@ -340,32 +317,32 @@ public class NodeRelationRepository {
     public boolean hasLiveKey(String key, UUID excludingId, OffsetDateTime now) {
         Condition excluding = excludingId == null
             ? noCondition()
-            : RELATION_ID.ne(excludingId);
-        return dsl.fetchExists(selectOne().from(RELATION)
-            .where(RELATION_UNIQUENESS_KEY.eq(JSONB.valueOf(key))
-                .and(RELATION_STATUS.in(NodeRelationStatus.liveCodes()))
-                .and(RELATION_VALID_UNTIL.isNull().or(RELATION_VALID_UNTIL.gt(now)))
+            : Tables.FW_NODE_RELATION.ID.ne(excludingId);
+        return dsl.fetchExists(selectOne().from(Tables.FW_NODE_RELATION)
+            .where(Tables.FW_NODE_RELATION.UNIQUENESS_KEY.eq(JSONB.valueOf(key))
+                .and(Tables.FW_NODE_RELATION.STATUS.in(NodeRelationStatus.liveCodes()))
+                .and(Tables.FW_NODE_RELATION.VALID_UNTIL.isNull().or(Tables.FW_NODE_RELATION.VALID_UNTIL.gt(now)))
                 .and(excluding)));
     }
 
     public boolean hasCardinalityConflict(UUID sourceNodeTypeId, String relationType, UUID sourceId,
                                           UUID targetId, String cardinality, UUID excludingId, OffsetDateTime now) {
-        Condition excluding = excludingId == null ? noCondition() : RELATION_ID.ne(excludingId);
-        Condition live = RELATION_SOURCE_NODE_TYPE_ID.eq(sourceNodeTypeId)
-            .and(RELATION_TYPE.eq(relationType))
-            .and(RELATION_STATUS.in(NodeRelationStatus.liveCodes()))
-            .and(RELATION_VALID_UNTIL.isNull().or(RELATION_VALID_UNTIL.gt(now)))
+        Condition excluding = excludingId == null ? noCondition() : Tables.FW_NODE_RELATION.ID.ne(excludingId);
+        Condition live = Tables.FW_NODE_RELATION.SOURCE_NODE_TYPE_ID.eq(sourceNodeTypeId)
+            .and(Tables.FW_NODE_RELATION.RELATION_TYPE.eq(relationType))
+            .and(Tables.FW_NODE_RELATION.STATUS.in(NodeRelationStatus.liveCodes()))
+            .and(Tables.FW_NODE_RELATION.VALID_UNTIL.isNull().or(Tables.FW_NODE_RELATION.VALID_UNTIL.gt(now)))
             .and(excluding);
 
         Condition endpoint = switch (cardinality) {
-            case CARDINALITY_ONE_TO_ONE -> RELATION_SOURCE_NODE_ID.eq(sourceId).or(RELATION_TARGET_NODE_ID.eq(targetId));
-            case CARDINALITY_ONE_TO_MANY -> RELATION_TARGET_NODE_ID.eq(targetId);
-            case CARDINALITY_MANY_TO_ONE -> RELATION_SOURCE_NODE_ID.eq(sourceId);
+            case CARDINALITY_ONE_TO_ONE -> Tables.FW_NODE_RELATION.SOURCE_NODE_ID.eq(sourceId).or(Tables.FW_NODE_RELATION.TARGET_NODE_ID.eq(targetId));
+            case CARDINALITY_ONE_TO_MANY -> Tables.FW_NODE_RELATION.TARGET_NODE_ID.eq(targetId);
+            case CARDINALITY_MANY_TO_ONE -> Tables.FW_NODE_RELATION.SOURCE_NODE_ID.eq(sourceId);
             case CARDINALITY_MANY_TO_MANY -> null;
             default -> throw new IllegalArgumentException("Unsupported relation cardinality: " + cardinality);
         };
         if (endpoint == null) return false;
-        return dsl.fetchExists(selectOne().from(RELATION).where(live.and(endpoint)));
+        return dsl.fetchExists(selectOne().from(Tables.FW_NODE_RELATION).where(live.and(endpoint)));
     }
 
     public boolean createsCycle(UUID sourceNodeTypeId, UUID sourceId, UUID targetId, String relationType,
@@ -374,15 +351,15 @@ public class NodeRelationRepository {
         var reachable = name("reachable").as(
             select(val(targetId).as("node_id"))
                 .union(
-                    select(RELATION_TARGET_NODE_ID)
-                        .from(RELATION)
+                    select(Tables.FW_NODE_RELATION.TARGET_NODE_ID)
+                        .from(Tables.FW_NODE_RELATION)
                         .join(org.jooq.impl.DSL.table(name("reachable")).as("p"))
-                        .on(RELATION_SOURCE_NODE_ID.eq(field(name("p", "node_id"), UUID.class)))
-                        .where(RELATION_SOURCE_NODE_TYPE_ID.eq(sourceNodeTypeId)
-                            .and(RELATION_TYPE.eq(relationType))
-                            .and(RELATION_STATUS.eq(NodeRelationStatus.ACTIVE.code()))
-                            .and(RELATION_VALID_FROM.le(now))
-                            .and(RELATION_VALID_UNTIL.isNull().or(RELATION_VALID_UNTIL.gt(now))))));
+                        .on(Tables.FW_NODE_RELATION.SOURCE_NODE_ID.eq(field(name("p", "node_id"), UUID.class)))
+                        .where(Tables.FW_NODE_RELATION.SOURCE_NODE_TYPE_ID.eq(sourceNodeTypeId)
+                            .and(Tables.FW_NODE_RELATION.RELATION_TYPE.eq(relationType))
+                            .and(Tables.FW_NODE_RELATION.STATUS.eq(NodeRelationStatus.ACTIVE.code()))
+                            .and(Tables.FW_NODE_RELATION.VALID_FROM.le(now))
+                            .and(Tables.FW_NODE_RELATION.VALID_UNTIL.isNull().or(Tables.FW_NODE_RELATION.VALID_UNTIL.gt(now))))));
         return dsl.withRecursive(reachable)
             .select(reachableNode)
             .from(reachable)
@@ -391,40 +368,40 @@ public class NodeRelationRepository {
     }
 
     public int updateValidity(UUID id, OffsetDateTime validUntil, long expectedRevision, OffsetDateTime now) {
-        return dsl.update(RELATION)
-            .set(RELATION_VALID_UNTIL, validUntil)
-            .set(RELATION_REVISION, RELATION_REVISION.plus(1))
-            .set(RELATION_UPDATED_AT, now)
-            .where(RELATION_ID.eq(id)
-                .and(RELATION_REVISION.eq(expectedRevision))
-                .and(RELATION_STATUS.in(NodeRelationStatus.liveCodes())))
+        return dsl.update(Tables.FW_NODE_RELATION)
+            .set(Tables.FW_NODE_RELATION.VALID_UNTIL, validUntil)
+            .set(Tables.FW_NODE_RELATION.REVISION, Tables.FW_NODE_RELATION.REVISION.plus(1))
+            .set(Tables.FW_NODE_RELATION.UPDATED_AT, now)
+            .where(Tables.FW_NODE_RELATION.ID.eq(id)
+                .and(Tables.FW_NODE_RELATION.REVISION.eq(expectedRevision))
+                .and(Tables.FW_NODE_RELATION.STATUS.in(NodeRelationStatus.liveCodes())))
             .execute();
     }
 
     public int transition(UUID id, String fromStatus, String toStatus, long expectedRevision, OffsetDateTime now) {
-        return dsl.update(RELATION)
-            .set(RELATION_STATUS, toStatus)
-            .set(RELATION_REVISION, RELATION_REVISION.plus(1))
-            .set(RELATION_UPDATED_AT, now)
-            .where(RELATION_ID.eq(id)
-                .and(RELATION_STATUS.eq(fromStatus))
-                .and(RELATION_REVISION.eq(expectedRevision)))
+        return dsl.update(Tables.FW_NODE_RELATION)
+            .set(Tables.FW_NODE_RELATION.STATUS, toStatus)
+            .set(Tables.FW_NODE_RELATION.REVISION, Tables.FW_NODE_RELATION.REVISION.plus(1))
+            .set(Tables.FW_NODE_RELATION.UPDATED_AT, now)
+            .where(Tables.FW_NODE_RELATION.ID.eq(id)
+                .and(Tables.FW_NODE_RELATION.STATUS.eq(fromStatus))
+                .and(Tables.FW_NODE_RELATION.REVISION.eq(expectedRevision)))
             .execute();
     }
 
     public NodeRelationDtos.PageView list(UUID sourceId, UUID targetId, String relationType,
                                           String status, int page, int size) {
         Condition condition = noCondition();
-        if (sourceId != null) condition = condition.and(RELATION_SOURCE_NODE_ID.eq(sourceId));
-        if (targetId != null) condition = condition.and(RELATION_TARGET_NODE_ID.eq(targetId));
+        if (sourceId != null) condition = condition.and(Tables.FW_NODE_RELATION.SOURCE_NODE_ID.eq(sourceId));
+        if (targetId != null) condition = condition.and(Tables.FW_NODE_RELATION.TARGET_NODE_ID.eq(targetId));
         if (relationType != null && !relationType.isBlank())
-            condition = condition.and(RELATION_TYPE.eq(relationType));
+            condition = condition.and(Tables.FW_NODE_RELATION.RELATION_TYPE.eq(relationType));
         if (status != null && !status.isBlank())
-            condition = condition.and(RELATION_STATUS.eq(status));
-        long total = dsl.fetchCount(dsl.selectFrom(RELATION).where(condition));
+            condition = condition.and(Tables.FW_NODE_RELATION.STATUS.eq(status));
+        long total = dsl.fetchCount(dsl.selectFrom(Tables.FW_NODE_RELATION).where(condition));
         List<NodeRelationDtos.RelationView> items = relationSelect()
             .where(condition)
-            .orderBy(RELATION_CREATED_AT.desc(), RELATION_ID.asc())
+            .orderBy(Tables.FW_NODE_RELATION.CREATED_AT.desc(), Tables.FW_NODE_RELATION.ID.asc())
             .limit(size).offset((long) page * size).fetch().map(this::map);
         return new NodeRelationDtos.PageView(items, page, size, total);
     }
@@ -432,21 +409,21 @@ public class NodeRelationRepository {
     @SuppressWarnings("unchecked")
     private org.jooq.SelectJoinStep<Record> relationSelect() {
         return (org.jooq.SelectJoinStep<Record>) (org.jooq.SelectJoinStep<?>) dsl.select(
-                RELATION_ID, RELATION_SOURCE_NODE_ID, RELATION_TYPE, RELATION_TARGET_NODE_ID,
-                RELATION_DECLARED_BY_NODE_ID, RELATION_STATUS, RELATION_UNIQUENESS_KEY,
-                RELATION_ATTRIBUTES, RELATION_VALID_FROM, RELATION_VALID_UNTIL,
-                RELATION_REVISION, RELATION_CREATED_AT, RELATION_UPDATED_AT)
-            .from(RELATION);
+                Tables.FW_NODE_RELATION.ID, Tables.FW_NODE_RELATION.SOURCE_NODE_ID, Tables.FW_NODE_RELATION.RELATION_TYPE, Tables.FW_NODE_RELATION.TARGET_NODE_ID,
+                Tables.FW_NODE_RELATION.DECLARED_BY_NODE_ID, Tables.FW_NODE_RELATION.STATUS, Tables.FW_NODE_RELATION.UNIQUENESS_KEY,
+                Tables.FW_NODE_RELATION.ATTRIBUTES, Tables.FW_NODE_RELATION.VALID_FROM, Tables.FW_NODE_RELATION.VALID_UNTIL,
+                Tables.FW_NODE_RELATION.REVISION, Tables.FW_NODE_RELATION.CREATED_AT, Tables.FW_NODE_RELATION.UPDATED_AT)
+            .from(Tables.FW_NODE_RELATION);
     }
 
     private NodeRelationDtos.RelationView map(Record r) {
         return new NodeRelationDtos.RelationView(
-            r.get(RELATION_ID), r.get(RELATION_SOURCE_NODE_ID),
-            r.get(RELATION_TYPE), r.get(RELATION_TARGET_NODE_ID),
-            r.get(RELATION_DECLARED_BY_NODE_ID), r.get(RELATION_STATUS), false,
-            json(r.get(RELATION_UNIQUENESS_KEY)), json(r.get(RELATION_ATTRIBUTES)),
-            r.get(RELATION_VALID_FROM), r.get(RELATION_VALID_UNTIL), r.get(RELATION_REVISION),
-            r.get(RELATION_CREATED_AT), r.get(RELATION_UPDATED_AT));
+            r.get(Tables.FW_NODE_RELATION.ID), r.get(Tables.FW_NODE_RELATION.SOURCE_NODE_ID),
+            r.get(Tables.FW_NODE_RELATION.RELATION_TYPE), r.get(Tables.FW_NODE_RELATION.TARGET_NODE_ID),
+            r.get(Tables.FW_NODE_RELATION.DECLARED_BY_NODE_ID), r.get(Tables.FW_NODE_RELATION.STATUS), false,
+            json(r.get(Tables.FW_NODE_RELATION.UNIQUENESS_KEY)), json(r.get(Tables.FW_NODE_RELATION.ATTRIBUTES)),
+            r.get(Tables.FW_NODE_RELATION.VALID_FROM), r.get(Tables.FW_NODE_RELATION.VALID_UNTIL), r.get(Tables.FW_NODE_RELATION.REVISION),
+            r.get(Tables.FW_NODE_RELATION.CREATED_AT), r.get(Tables.FW_NODE_RELATION.UPDATED_AT));
     }
 
     private JsonNode json(Object value) {
