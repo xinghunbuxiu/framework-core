@@ -33,7 +33,7 @@ class RuntimeEventRecorderAuthTest {
             RuntimeEventRecorder.Outcome.SUCCEEDED, "CONSENT_APPROVED", humanId, null, null,
             "OAuth consent approved");
 
-        verify(dsl).insertInto(ObservabilityTables.FW_RUNTIME_EVENT);
+        verify(dsl).insertInto(FW_RUNTIME_EVENT);
     }
 
     @Test
