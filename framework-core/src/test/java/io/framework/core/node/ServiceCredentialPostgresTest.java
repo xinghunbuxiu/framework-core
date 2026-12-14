@@ -215,6 +215,9 @@ class ServiceCredentialPostgresTest {
         assertThat(jdbc.queryForObject("SELECT client_secret_hash FROM fw_auth_oauth_client WHERE id=?",
             String.class, recordId)).isNotEqualTo(firstSecret);
 
+        String originalSecretHash = jdbc.queryForObject("""
+            SELECT client_secret_hash FROM fw_auth_oauth_client WHERE id=?
+            """, String.class, recordId);
         jdbc.execute("""
             ALTER TABLE fw_auth_oauth_client_audit_event
             ADD CONSTRAINT ck_test_reject_oauth_client_rotate
@@ -226,9 +229,7 @@ class ServiceCredentialPostgresTest {
             assertThat(oauthClients.get(recordId).revision()).isEqualTo(1);
             assertThat(jdbc.queryForObject("""
                 SELECT client_secret_hash FROM fw_auth_oauth_client WHERE id=?
-                """, String.class, recordId)).isEqualTo(jdbc.queryForObject("""
-                SELECT client_secret_hash FROM fw_auth_oauth_client WHERE id=?
-                """, String.class, recordId));
+                """, String.class, recordId)).isEqualTo(originalSecretHash);
         } finally {
             jdbc.execute("ALTER TABLE fw_auth_oauth_client_audit_event DROP CONSTRAINT ck_test_reject_oauth_client_rotate");
         }
