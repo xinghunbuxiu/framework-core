@@ -1,6 +1,7 @@
 package io.framework.core.auth.audit;
 
 import static io.framework.core.jooq.Tables.FW_AUTHZ_DECISION_EVENT;
+import static io.framework.core.auth.audit.AuthorizationDecisionAuditAttributes.ATTR_APP_NODE_ID;
 
 import io.framework.api.security.AuthenticatedContext;
 import org.jooq.DSLContext;
