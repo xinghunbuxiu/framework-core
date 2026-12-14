@@ -6,10 +6,8 @@ import static io.framework.core.jooq.Tables.FW_NODE_RELATION;
 
 import io.framework.core.node.PlatformBootstrap;
 import org.jooq.DSLContext;
-import org.jooq.Field;
 import org.jooq.Record;
 import org.jooq.Select;
-import org.jooq.Table;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,8 +27,6 @@ import static io.framework.core.auth.authorization.AuthorizationCodes.SYS_APP_SE
 import static io.framework.core.auth.authorization.AuthorizationCodes.SYS_INSTANCE_OF_APP;
 import static io.framework.core.auth.authorization.AuthorizationCodes.SYS_INSTANCE_USES_IDENTITY;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
-import static org.jooq.impl.DSL.field;
-import static org.jooq.impl.DSL.name;
 import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.selectOne;
 import static org.jooq.impl.DSL.val;
@@ -49,26 +45,10 @@ public class AppPrincipalGuard {
             throw denied("Instance and SERVICE Identity are required");
         }
 
-        Table<?> n = FW_NODE.as("n");
-        Table<?> t = FW_NODE_TYPE.as("t");
-        Table<?> ownerNode = FW_NODE.as("owner_node");
-        Table<?> parentNode = FW_NODE.as("parent_node");
-
-        Field<UUID> nId = field(name("n", "id"), UUID.class);
-        Field<String> nStatus = field(name("n", "status"), String.class);
-        Field<Long> nRevision = field(name("n", "revision"), Long.class);
-        Field<UUID> nOwnerNodeId = field(name("n", "owner_node_id"), UUID.class);
-        Field<UUID> nParentNodeId = field(name("n", "parent_node_id"), UUID.class);
-        Field<UUID> nTypeId = field(name("n", "type_id"), UUID.class);
-
-        Field<UUID> tId = field(name("t", "id"), UUID.class);
-        Field<String> tNamespace = field(name("t", "namespace"), String.class);
-        Field<String> tCode = field(name("t", "code"), String.class);
-
-        Field<UUID> ownerId = field(name("owner_node", "id"), UUID.class);
-        Field<String> ownerStatus = field(name("owner_node", "status"), String.class);
-        Field<UUID> parentId = field(name("parent_node", "id"), UUID.class);
-        Field<String> parentStatus = field(name("parent_node", "status"), String.class);
+        var n = FW_NODE.as("n");
+        var t = FW_NODE_TYPE.as("t");
+        var ownerNode = FW_NODE.as("owner_node");
+        var parentNode = FW_NODE.as("parent_node");
 
         // Lock all three principal Nodes, their NodeTypes, and their owner/parent
         // Nodes in one ordered read. This avoids a second APP lookup with a
@@ -81,16 +61,16 @@ public class AppPrincipalGuard {
             .union(select(val(identityId)));
 
         var nodeRows = dsl.select(
-                nId.as("id"), nStatus.as("status"), nRevision.as("revision"),
-                nOwnerNodeId.as("owner_node_id"), nParentNodeId.as("parent_node_id"),
-                ownerStatus.as("owner_status"), parentStatus.as("parent_status"),
-                tNamespace.as("namespace"), tCode.as("code"))
+                n.ID.as("id"), n.STATUS.as("status"), n.REVISION.as("revision"),
+                n.OWNER_NODE_ID.as("owner_node_id"), n.PARENT_NODE_ID.as("parent_node_id"),
+                ownerNode.STATUS.as("owner_status"), parentNode.STATUS.as("parent_status"),
+                t.NAMESPACE.as("namespace"), t.CODE.as("code"))
             .from(n)
-            .join(t).on(tId.eq(nTypeId))
-            .join(ownerNode).on(ownerId.eq(nOwnerNodeId))
-            .join(parentNode).on(parentId.eq(nParentNodeId))
-            .where(nId.in(principalIds))
-            .orderBy(nId)
+            .join(t).on(t.ID.eq(n.TYPE_ID))
+            .join(ownerNode).on(ownerNode.ID.eq(n.OWNER_NODE_ID))
+            .join(parentNode).on(parentNode.ID.eq(n.PARENT_NODE_ID))
+            .where(n.ID.in(principalIds))
+            .orderBy(n.ID)
             .forShare().of(n, t, ownerNode, parentNode)
             .fetch();
 
@@ -107,9 +87,8 @@ public class AppPrincipalGuard {
             throw denied("Instance or SERVICE Identity is not an active Framework identity with active Owner and Parent");
         }
 
-        Field<UUID> relationId = field(name("id"), UUID.class);
         var relations = dsl.select(
-                relationId, FW_NODE_RELATION.SOURCE_NODE_ID, FW_NODE_RELATION.RELATION_TYPE, FW_NODE_RELATION.TARGET_NODE_ID,
+                FW_NODE_RELATION.ID, FW_NODE_RELATION.SOURCE_NODE_ID, FW_NODE_RELATION.RELATION_TYPE, FW_NODE_RELATION.TARGET_NODE_ID,
                 FW_NODE_RELATION.STATUS, FW_NODE_RELATION.VALID_FROM, FW_NODE_RELATION.VALID_UNTIL)
             .from(FW_NODE_RELATION)
             .where(FW_NODE_RELATION.RELATION_TYPE.eq(SYS_INSTANCE_USES_IDENTITY)
@@ -119,7 +98,7 @@ public class AppPrincipalGuard {
                     .and(FW_NODE_RELATION.SOURCE_NODE_ID.eq(instanceId)))
                 .or(FW_NODE_RELATION.RELATION_TYPE.eq(SYS_APP_SERVICE_IDENTITY)
                     .and(FW_NODE_RELATION.TARGET_NODE_ID.eq(identityId))))
-            .orderBy(relationId)
+            .orderBy(FW_NODE_RELATION.ID)
             .forShare()
             .fetch();
 
