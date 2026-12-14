@@ -238,7 +238,7 @@ class ServiceCredentialPostgresTest {
 
     @Test
     void serviceCredentialLifecycleAuthenticatesRotatesAndRevokes() {
-        var issued = credentials.create(adminContext(), instanceId, identityId, OffsetDateTime.now().plusHours(1));
+        var issued = credentials.create(adminContext(), adminContext(), instanceId, identityId, OffsetDateTime.now().plusHours(1));
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM fw_auth_service_credential_audit_event
             WHERE credential_id=? AND operation='CREATE' AND actor_type='HUMAN'
@@ -258,7 +258,7 @@ class ServiceCredentialPostgresTest {
         assertThatThrownBy(() -> credentials.authenticate(issued.clientId(), "wrong-secret"))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
 
-        var suspended = credentials.suspend(adminContext(), issued.id(), issued.revision());
+        var suspended = credentials.suspend(adminContext(), adminContext(), issued.id(), issued.revision());
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM fw_auth_service_credential_audit_event
             WHERE credential_id=? AND operation='SUSPEND'
@@ -268,10 +268,10 @@ class ServiceCredentialPostgresTest {
         assertThatThrownBy(() -> credentials.authenticate(issued.clientId(), issued.clientSecret()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
 
-        var resumed = credentials.resume(adminContext(), issued.id(), suspended.revision());
+        var resumed = credentials.resume(adminContext(), adminContext(), issued.id(), suspended.revision());
         assertThat(resumed.status()).isEqualTo("ACTIVE");
 
-        var rotated = credentials.rotate(adminContext(), issued.id(), resumed.revision());
+        var rotated = credentials.rotate(adminContext(), adminContext(), issued.id(), resumed.revision());
         assertThat(jdbc.queryForObject("""
             SELECT related_credential_id FROM fw_auth_service_credential_audit_event
             WHERE credential_id=? AND operation='ROTATE'
@@ -283,7 +283,7 @@ class ServiceCredentialPostgresTest {
         assertThat(credentials.authenticate(rotated.clientId(), rotated.clientSecret()).appNodeId())
             .isEqualTo(appId);
 
-        var revoked = credentials.revoke(adminContext(), rotated.id(), rotated.revision());
+        var revoked = credentials.revoke(adminContext(), adminContext(), rotated.id(), rotated.revision());
         assertThat(revoked.status()).isEqualTo("REVOKED");
         assertThatThrownBy(() -> credentials.authenticate(rotated.clientId(), rotated.clientSecret()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
@@ -291,14 +291,14 @@ class ServiceCredentialPostgresTest {
 
     @Test
     void credentialStateRollsBackWhenLifecycleAuditCannotBeWritten() {
-        var issued = credentials.create(adminContext(), instanceId, identityId, null);
+        var issued = credentials.create(adminContext(), adminContext(), instanceId, identityId, null);
         jdbc.execute("""
             ALTER TABLE fw_auth_service_credential_audit_event
             ADD CONSTRAINT ck_test_reject_service_credential_suspend
             CHECK (reason_code <> 'ADMIN_SUSPENDED') NOT VALID
             """);
         try {
-            assertThatThrownBy(() -> credentials.suspend(adminContext(), issued.id(), issued.revision()))
+            assertThatThrownBy(() -> credentials.suspend(adminContext(), adminContext(), issued.id(), issued.revision()))
                 .isInstanceOf(RuntimeException.class);
             assertThat(credentials.get(issued.id()).status()).isEqualTo("ACTIVE");
             assertThat(jdbc.queryForObject("""
@@ -312,7 +312,7 @@ class ServiceCredentialPostgresTest {
 
     @Test
     void credentialCannotAuthenticateWhenSystemRelationChainIsBroken() {
-        var issued = credentials.create(instanceId, identityId, null);
+        var issued = credentials.create(adminContext(), instanceId, identityId, null);
         var identityRelation = relations.list(instanceId, identityId,
             "SYS.INSTANCE_USES_IDENTITY", "ACTIVE", 0, 10).items().get(0);
         relations.revoke(identityRelation.id(), identityRelation.revision());
@@ -323,7 +323,7 @@ class ServiceCredentialPostgresTest {
 
     @Test
     void expiredCredentialIsReleasedBeforeIssuingReplacement() {
-        var issued = credentials.create(instanceId, identityId, OffsetDateTime.now().plusHours(1));
+        var issued = credentials.create(adminContext(), instanceId, identityId, OffsetDateTime.now().plusHours(1));
         jdbc.update("""
             UPDATE fw_auth_client_credential
             SET expires_at=CURRENT_TIMESTAMP - INTERVAL '1 second'
@@ -333,7 +333,7 @@ class ServiceCredentialPostgresTest {
         assertThatThrownBy(() -> credentials.authenticate(issued.clientId(), issued.clientSecret()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
 
-        var replacement = credentials.create(instanceId, identityId, null);
+        var replacement = credentials.create(adminContext(), instanceId, identityId, null);
         assertThat(replacement.id()).isNotEqualTo(issued.id());
         assertThat(credentials.get(issued.id()).status()).isEqualTo("EXPIRED");
     }
@@ -341,14 +341,14 @@ class ServiceCredentialPostgresTest {
 
     @Test
     void expiredCredentialCannotRotateAndScheduledExpiryOwnsStateTransition() {
-        var issued = credentials.create(instanceId, identityId, OffsetDateTime.now().plusHours(1));
+        var issued = credentials.create(adminContext(), instanceId, identityId, OffsetDateTime.now().plusHours(1));
         jdbc.update("""
             UPDATE fw_auth_client_credential
             SET expires_at=CURRENT_TIMESTAMP - INTERVAL '1 second'
             WHERE id=?
             """, issued.id());
 
-        assertThatThrownBy(() -> credentials.rotate(issued.id(), issued.revision()))
+        assertThatThrownBy(() -> credentials.rotate(adminContext(), issued.id(), issued.revision()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         // The failed rotate transaction must not attempt an update and then roll it back.
         // Expiration state is maintained by the dedicated scheduled cleanup operation.
@@ -365,7 +365,7 @@ class ServiceCredentialPostgresTest {
 
     @Test
     void serviceAccessTokenIsSignedAndOnlineRevocationIsImmediate() {
-        var issued = credentials.create(instanceId, identityId, OffsetDateTime.now().plusHours(1));
+        var issued = credentials.create(adminContext(), instanceId, identityId, OffsetDateTime.now().plusHours(1));
         var access = tokens.issue(issued.clientId(), issued.clientSecret());
         assertThat(access.tokenType()).isEqualTo("Bearer");
         assertThat(access.expiresIn()).isEqualTo(300);
@@ -377,16 +377,16 @@ class ServiceCredentialPostgresTest {
         assertThatThrownBy(() -> tokens.validate(tampered))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
 
-        credentials.revoke(issued.id(), issued.revision());
+        credentials.revoke(adminContext(), issued.id(), issued.revision());
         assertThatThrownBy(() -> tokens.validate(access.accessToken()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
 
     @Test
     void serviceAccessTokenIsInvalidatedWhenCredentialIsSuspended() {
-        var issued = credentials.create(instanceId, identityId, null);
+        var issued = credentials.create(adminContext(), instanceId, identityId, null);
         var access = tokens.issue(issued.clientId(), issued.clientSecret());
-        credentials.suspend(issued.id(), issued.revision());
+        credentials.suspend(adminContext(), issued.id(), issued.revision());
         assertThatThrownBy(() -> tokens.validate(access.accessToken()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
@@ -394,7 +394,7 @@ class ServiceCredentialPostgresTest {
 
     @Test
     void serviceAccessTokenIsInvalidatedWhenSystemRelationIsRevoked() {
-        var issued = credentials.create(instanceId, identityId, null);
+        var issued = credentials.create(adminContext(), instanceId, identityId, null);
         var access = tokens.issue(issued.clientId(), issued.clientSecret());
         var relation = relations.list(instanceId, identityId,
             "SYS.INSTANCE_USES_IDENTITY", "ACTIVE", 0, 10).items().get(0);
@@ -405,7 +405,7 @@ class ServiceCredentialPostgresTest {
 
     @Test
     void serviceAccessTokenIsInvalidatedWhenPrincipalRevisionChanges() {
-        var issued = credentials.create(instanceId, identityId, null);
+        var issued = credentials.create(adminContext(), instanceId, identityId, null);
         var access = tokens.issue(issued.clientId(), issued.clientSecret());
         jdbc.update("UPDATE fw_node SET revision=revision+1 WHERE id=?", appId);
         assertThatThrownBy(() -> tokens.validate(access.accessToken()))
@@ -417,7 +417,7 @@ class ServiceCredentialPostgresTest {
     void serviceTokenIsInvalidatedWhenInstanceOwnerBecomesInactive() {
         UUID ownerId = activeNode(PlatformBootstrap.APP_TYPE_ID, "Alternate Owner");
         jdbc.update("UPDATE fw_node SET owner_node_id=? WHERE id=?", ownerId, instanceId);
-        var issued = credentials.create(instanceId, identityId, null);
+        var issued = credentials.create(adminContext(), instanceId, identityId, null);
         var access = tokens.issue(issued.clientId(), issued.clientSecret());
 
         jdbc.update("UPDATE fw_node SET status='DISABLED',revision=revision+1 WHERE id=?", ownerId);
@@ -429,7 +429,7 @@ class ServiceCredentialPostgresTest {
     void serviceTokenIsInvalidatedWhenInstanceParentBecomesInactive() {
         UUID parentId = activeNode(PlatformBootstrap.APP_TYPE_ID, "Alternate Parent");
         jdbc.update("UPDATE fw_node SET parent_node_id=? WHERE id=?", parentId, instanceId);
-        var issued = credentials.create(instanceId, identityId, null);
+        var issued = credentials.create(adminContext(), instanceId, identityId, null);
         var access = tokens.issue(issued.clientId(), issued.clientSecret());
 
         jdbc.update("UPDATE fw_node SET status='DISABLED',revision=revision+1 WHERE id=?", parentId);
@@ -440,7 +440,7 @@ class ServiceCredentialPostgresTest {
 
     @Test
     void httpGateAuthenticatesBearerAndDispatchesToRegisteredNode() throws Exception {
-        var issued = credentials.create(instanceId, identityId, null);
+        var issued = credentials.create(adminContext(), instanceId, identityId, null);
         var access = tokens.issue(issued.clientId(), issued.clientSecret());
         String action = "test.service.echo";
         var inputSchema = objectMapper.readTree("""
