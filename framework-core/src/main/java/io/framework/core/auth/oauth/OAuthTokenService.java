@@ -57,10 +57,6 @@ public class OAuthTokenService {
         this.codeAudit = codeAudit;
     }
 
-    public OAuthTokenService(DSLContext dsl, OAuthClientService clients, ObjectMapper mapper) {
-        this(dsl, clients, mapper, new OAuthAuthorizationCodeAuditRepository(dsl));
-    }
-
     @Transactional(readOnly = true)
     public TokenIntrospection introspect(String accessToken, String expectedResource) {
         if (accessToken == null || accessToken.isBlank()
