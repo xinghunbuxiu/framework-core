@@ -75,7 +75,7 @@ public class AppPrincipalGuard {
         // different lock order and prevents owner/parent status changing mid-check.
         Select<org.jooq.Record1<UUID>> principalIds = select(FW_NODE_RELATION.TARGET_NODE_ID)
             .from(FW_NODE_RELATION)
-            .where(FW_NODE_RELATION.TYPE.eq(SYS_INSTANCE_OF_APP)
+            .where(FW_NODE_RELATION.RELATION_TYPE.eq(SYS_INSTANCE_OF_APP)
                 .and(FW_NODE_RELATION.SOURCE_NODE_ID.eq(instanceId)))
             .union(select(val(instanceId)))
             .union(select(val(identityId)));
@@ -109,15 +109,15 @@ public class AppPrincipalGuard {
 
         Field<UUID> relationId = field(name("id"), UUID.class);
         var relations = dsl.select(
-                relationId, FW_NODE_RELATION.SOURCE_NODE_ID, FW_NODE_RELATION.TYPE, FW_NODE_RELATION.TARGET_NODE_ID,
+                relationId, FW_NODE_RELATION.SOURCE_NODE_ID, FW_NODE_RELATION.RELATION_TYPE, FW_NODE_RELATION.TARGET_NODE_ID,
                 FW_NODE_RELATION.STATUS, FW_NODE_RELATION.VALID_FROM, FW_NODE_RELATION.VALID_UNTIL)
             .from(FW_NODE_RELATION)
-            .where(FW_NODE_RELATION.TYPE.eq(SYS_INSTANCE_USES_IDENTITY)
+            .where(FW_NODE_RELATION.RELATION_TYPE.eq(SYS_INSTANCE_USES_IDENTITY)
                     .and(FW_NODE_RELATION.SOURCE_NODE_ID.eq(instanceId))
                     .and(FW_NODE_RELATION.TARGET_NODE_ID.eq(identityId))
-                .or(FW_NODE_RELATION.TYPE.eq(SYS_INSTANCE_OF_APP)
+                .or(FW_NODE_RELATION.RELATION_TYPE.eq(SYS_INSTANCE_OF_APP)
                     .and(FW_NODE_RELATION.SOURCE_NODE_ID.eq(instanceId)))
-                .or(FW_NODE_RELATION.TYPE.eq(SYS_APP_SERVICE_IDENTITY)
+                .or(FW_NODE_RELATION.RELATION_TYPE.eq(SYS_APP_SERVICE_IDENTITY)
                     .and(FW_NODE_RELATION.TARGET_NODE_ID.eq(identityId))))
             .orderBy(relationId)
             .forShare()
@@ -134,7 +134,7 @@ public class AppPrincipalGuard {
             OffsetDateTime until = relation.get(FW_NODE_RELATION.VALID_UNTIL);
             if (until != null && !until.isAfter(now)) continue;
 
-            String type = relation.get(FW_NODE_RELATION.TYPE);
+            String type = relation.get(FW_NODE_RELATION.RELATION_TYPE);
             UUID source = relation.get(FW_NODE_RELATION.SOURCE_NODE_ID);
             UUID target = relation.get(FW_NODE_RELATION.TARGET_NODE_ID);
             if (SYS_INSTANCE_USES_IDENTITY.equals(type)
@@ -164,7 +164,7 @@ public class AppPrincipalGuard {
             .from(FW_NODE_RELATION)
             .where(FW_NODE_RELATION.SOURCE_NODE_ID.eq(appId)
                 .and(FW_NODE_RELATION.SOURCE_NODE_TYPE_ID.eq(PlatformBootstrap.APP_TYPE_ID))
-                .and(FW_NODE_RELATION.TYPE.eq(APP_SUSPENDED))
+                .and(FW_NODE_RELATION.RELATION_TYPE.eq(APP_SUSPENDED))
                 .and(FW_NODE_RELATION.TARGET_NODE_ID.eq(PlatformBootstrap.PLATFORM_NODE_ID))
                 .and(FW_NODE_RELATION.DECLARED_BY_NODE_ID.eq(PlatformBootstrap.PLATFORM_NODE_ID))
                 .and(FW_NODE_RELATION.STATUS.eq(AuthorizationRelationStatus.ACTIVE.code()))
