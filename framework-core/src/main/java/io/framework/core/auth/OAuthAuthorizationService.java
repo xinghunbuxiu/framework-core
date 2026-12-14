@@ -2,8 +2,11 @@ package io.framework.core.auth;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.observability.RuntimeEventRecorder;
+import io.framework.core.observability.context.CorrelationContext;
 import org.jooq.DSLContext;
 import org.jooq.Record;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +32,8 @@ public class OAuthAuthorizationService {
     private final OAuthClientService clients;
     private final ObjectMapper mapper;
     private final SecureRandom random = new SecureRandom();
+    @Autowired(required = false)
+    private RuntimeEventRecorder runtimeEvents;
 
     public OAuthAuthorizationService(DSLContext dsl, OAuthClientService clients, ObjectMapper mapper) {
         this.dsl = dsl;
@@ -128,6 +133,8 @@ public class OAuthAuthorizationService {
                 SET status='DENIED',decided_at=CURRENT_TIMESTAMP
                 WHERE id=? AND status='PENDING'
                 """, requestId);
+            emitAuth("OAUTH_CONSENT", RuntimeEventRecorder.Outcome.REJECTED, "CONSENT_DENIED",
+                humanNodeId, null, "OAuth consent denied");
             return redirect(redirectUri, "error", "access_denied", state);
         }
 
@@ -167,7 +174,16 @@ public class OAuthAuthorizationService {
             SET status='APPROVED',decided_at=CURRENT_TIMESTAMP
             WHERE id=? AND status='PENDING'
             """, requestId);
+        emitAuth("OAUTH_CONSENT", RuntimeEventRecorder.Outcome.SUCCEEDED, "CONSENT_APPROVED",
+            humanNodeId, null, "OAuth consent approved");
         return redirect(redirectUri, "code", code, state);
+    }
+
+    private void emitAuth(String operation, RuntimeEventRecorder.Outcome outcome, String reasonCode,
+                          UUID humanNodeId, Integer httpStatus, String diagnostic) {
+        if (runtimeEvents == null) return;
+        runtimeEvents.recordAuthEvent(CorrelationContext.current(), "OAUTH", operation, outcome,
+            reasonCode, humanNodeId, null, httpStatus, diagnostic);
     }
 
     private String redirect(String redirectUri, String key, String value, String state) {

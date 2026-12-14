@@ -238,6 +238,33 @@ class OAuthTokenServicePostgresTest {
     }
 
     @Test
+    void humanSessionTeardownHardRevokesBoundOAuthGrantsAndCredentials() throws Exception {
+        String rawCode = issueAuthorizationCode();
+        var issued = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null);
+        assertThat(tokens.introspect(issued.accessToken(), RESOURCE).active()).isTrue();
+        assertThat(dsl.fetchOne("""
+            SELECT status FROM fw_auth_oauth_grant WHERE human_session_id=?
+            """, SESSION_ID).get("status", String.class)).isEqualTo("ACTIVE");
+
+        assertThat(tokens.revokeGrantsBoundToHumanSession(SESSION_ID)).isEqualTo(1);
+
+        assertThat(dsl.fetchOne("""
+            SELECT status FROM fw_auth_oauth_grant WHERE human_session_id=?
+            """, SESSION_ID).get("status", String.class)).isEqualTo("REVOKED");
+        assertThat(dsl.fetchOne("""
+            SELECT revoked_at IS NOT NULL AS revoked FROM fw_auth_oauth_access_token WHERE token_hash=?
+            """, hash(issued.accessToken())).get("revoked", Boolean.class)).isTrue();
+        assertThat(dsl.fetchOne("""
+            SELECT revoked_at IS NOT NULL AS revoked FROM fw_auth_oauth_refresh_token WHERE token_hash=?
+            """, hash(issued.refreshToken())).get("revoked", Boolean.class)).isTrue();
+        assertThat(tokens.introspect(issued.accessToken(), RESOURCE).active()).isFalse();
+        assertThatThrownBy(() -> tokens.refresh(new OAuthTokenService.TokenRequest(
+            "refresh_token", CLIENT_ID, null, null, null, issued.refreshToken(), RESOURCE), null))
+            .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
     void authorizationBeginRejectsInvalidRedirectResourceScopeAndPkce() throws Exception {
         String challenge = challenge(VERIFIER);
         assertThatThrownBy(() -> authorizations.begin(human, CLIENT_ID,

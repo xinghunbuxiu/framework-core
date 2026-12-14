@@ -82,6 +82,39 @@ public class RuntimeEventRecorder {
         }
     }
 
+    /**
+     * Best-effort Auth/OAuth lifecycle event. Never accepts secrets, passwords, or raw tokens.
+     */
+    public void recordAuthEvent(UUID correlationId, String component, String operation,
+                                Outcome outcome, String reasonCode, UUID humanNodeId,
+                                UUID serviceIdentityNodeId, Integer httpStatus,
+                                String diagnosticMessage) {
+        if (correlationId == null || operation == null || operation.isBlank()) return;
+        try {
+            dsl.execute("""
+                INSERT INTO fw_runtime_event
+                    (id, occurred_at, event_type, severity, correlation_id,
+                     component, operation, outcome, reason_code, http_status, duration_ms,
+                     human_node_id, app_node_id, service_identity_node_id, diagnostic_message)
+                VALUES (?, ?::timestamptz, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, ?, ?)
+                """,
+                UUID.randomUUID(), OffsetDateTime.now(ZoneOffset.UTC),
+                "AUTH_LIFECYCLE",
+                outcome == Outcome.SUCCEEDED || outcome == Outcome.OBSERVED ? "INFO" : "WARN",
+                correlationId,
+                bounded(component == null || component.isBlank() ? "AUTH" : component, 100),
+                bounded(operation, 150),
+                outcome.name(),
+                bounded(reasonCode, 100),
+                httpStatus,
+                humanNodeId,
+                serviceIdentityNodeId,
+                bounded(diagnosticMessage, 1000));
+        } catch (RuntimeException exception) {
+            log.warn("Runtime auth event persistence failed; security response is unaffected");
+        }
+    }
+
     private UUID appNodeId(AuthenticatedContext context) {
         if (context == null || context.attributes() == null) return null;
         Object value = context.attributes().get("appNodeId");
@@ -99,6 +132,6 @@ public class RuntimeEventRecorder {
     }
 
     public enum Outcome {
-        SUCCEEDED, REJECTED, FAILED
+        STARTED, SUCCEEDED, REJECTED, FAILED, OBSERVED
     }
 }

@@ -1,7 +1,10 @@
 package io.framework.core.auth;
 
+import io.framework.core.observability.RuntimeEventRecorder;
+import io.framework.core.observability.context.CorrelationContext;
 import org.jooq.DSLContext;
 import org.jooq.Record;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,11 +20,16 @@ import java.util.UUID;
 public class HumanRefreshTokenService {
     private final DSLContext dsl;
     private final HumanSessionService sessions;
+    private final OAuthTokenService oauthTokens;
     private final SecureRandom random = new SecureRandom();
+    @Autowired(required = false)
+    private RuntimeEventRecorder runtimeEvents;
 
-    public HumanRefreshTokenService(DSLContext dsl, HumanSessionService sessions) {
+    public HumanRefreshTokenService(DSLContext dsl, HumanSessionService sessions,
+                                    OAuthTokenService oauthTokens) {
         this.dsl = dsl;
         this.sessions = sessions;
+        this.oauthTokens = oauthTokens;
     }
 
     @Transactional
@@ -53,6 +61,9 @@ public class HumanRefreshTokenService {
         String status = row.get("status", String.class);
         if ("ROTATED".equals(status)) {
             revokeFamily(sessionId);
+            emitAuth("HUMAN_REFRESH_REUSE", RuntimeEventRecorder.Outcome.REJECTED,
+                "REFRESH_REUSE_DETECTED", HttpStatus.UNAUTHORIZED.value(),
+                "HUMAN refresh token reuse revoked session family");
             throw unauthorized();
         }
         if (!"ACTIVE".equals(status) || !Boolean.TRUE.equals(row.get("not_expired", Boolean.class))) {
@@ -102,6 +113,17 @@ public class HumanRefreshTokenService {
             SET status='REVOKED'
             WHERE session_id=? AND status='ACTIVE'
             """, sessionId);
+        // HUMAN session teardown must also hard-revoke delegated OAuth grants for that session.
+        oauthTokens.revokeGrantsBoundToHumanSession(sessionId);
+        emitAuth("HUMAN_SESSION_REVOKE", RuntimeEventRecorder.Outcome.SUCCEEDED,
+            "SESSION_FAMILY_REVOKED", null, "HUMAN session family revoked");
+    }
+
+    private void emitAuth(String operation, RuntimeEventRecorder.Outcome outcome,
+                          String reasonCode, Integer httpStatus, String diagnostic) {
+        if (runtimeEvents == null) return;
+        runtimeEvents.recordAuthEvent(CorrelationContext.current(), "AUTH", operation, outcome,
+            reasonCode, null, null, httpStatus, diagnostic);
     }
 
     private String generateToken() {

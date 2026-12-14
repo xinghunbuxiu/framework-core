@@ -2,9 +2,12 @@ package io.framework.core.auth;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.core.observability.RuntimeEventRecorder;
+import io.framework.core.observability.context.CorrelationContext;
 import org.jooq.DSLContext;
 import org.jooq.JSONB;
 import org.jooq.Record;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +30,8 @@ public class OAuthTokenService {
     private final OAuthClientService clients;
     private final ObjectMapper mapper;
     private final SecureRandom random = new SecureRandom();
+    @Autowired(required = false)
+    private RuntimeEventRecorder runtimeEvents;
 
     public OAuthTokenService(DSLContext dsl, OAuthClientService clients, ObjectMapper mapper) {
         this.dsl = dsl;
@@ -157,6 +162,9 @@ public class OAuthTokenService {
         if (token.get("consumed_at", java.time.OffsetDateTime.class) != null
             || token.get("replaced_by_id", UUID.class) != null) {
             revokeGrantAndFamily(grantId, familyId);
+            emitAuth("OAUTH", "REFRESH_REUSE", RuntimeEventRecorder.Outcome.REJECTED,
+                "REFRESH_REUSE_DETECTED", null, HttpStatus.UNAUTHORIZED.value(),
+                "OAuth refresh token reuse revoked grant family");
             throw unauthorized();
         }
         if (token.get("revoked_at", java.time.OffsetDateTime.class) != null
@@ -245,6 +253,43 @@ public class OAuthTokenService {
             row.get("resource_uri", String.class), row.get("scopes", JSONB.class),
             row.get("expires_at", java.time.OffsetDateTime.class),
             row.get("remaining_seconds", Long.class));
+    }
+
+    /**
+     * Hard-revokes every OAuth grant and credential bound to a HUMAN browser session.
+     * Used when the HUMAN session family is torn down (logout, refresh reuse, explicit revoke).
+     */
+    @Transactional
+    public int revokeGrantsBoundToHumanSession(UUID humanSessionId) {
+        if (humanSessionId == null) return 0;
+        int grants = dsl.execute("""
+            UPDATE fw_auth_oauth_grant
+            SET status='REVOKED',revoked_at=CURRENT_TIMESTAMP
+            WHERE human_session_id=? AND status='ACTIVE'
+            """, humanSessionId);
+        dsl.execute("""
+            UPDATE fw_auth_oauth_access_token
+            SET revoked_at=CURRENT_TIMESTAMP
+            WHERE human_session_id=? AND revoked_at IS NULL
+            """, humanSessionId);
+        dsl.execute("""
+            UPDATE fw_auth_oauth_refresh_token
+            SET revoked_at=CURRENT_TIMESTAMP
+            WHERE human_session_id=? AND revoked_at IS NULL
+            """, humanSessionId);
+        if (grants > 0) {
+            emitAuth("OAUTH", "GRANT_REVOKE_SESSION", RuntimeEventRecorder.Outcome.SUCCEEDED,
+                "HUMAN_SESSION_TEARDOWN", null, null,
+                "Revoked " + grants + " OAuth grant(s) bound to HUMAN session");
+        }
+        return grants;
+    }
+
+    private void emitAuth(String component, String operation, RuntimeEventRecorder.Outcome outcome,
+                          String reasonCode, UUID humanNodeId, Integer httpStatus, String diagnostic) {
+        if (runtimeEvents == null) return;
+        runtimeEvents.recordAuthEvent(CorrelationContext.current(), component, operation, outcome,
+            reasonCode, humanNodeId, null, httpStatus, diagnostic);
     }
 
     private void revokeGrantAndFamily(UUID grantId, UUID familyId) {

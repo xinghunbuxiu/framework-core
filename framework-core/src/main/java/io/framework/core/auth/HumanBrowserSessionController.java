@@ -1,9 +1,12 @@
 package io.framework.core.auth;
 
+import io.framework.core.observability.RuntimeEventRecorder;
+import io.framework.core.observability.context.CorrelationContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -35,6 +38,8 @@ public class HumanBrowserSessionController {
     private final HumanTokenService tokens;
     private final Set<String> allowedOrigins;
     private final boolean secureCookies;
+    @Autowired(required = false)
+    private RuntimeEventRecorder runtimeEvents;
 
     public HumanBrowserSessionController(
         HumanIdentityService identities,
@@ -172,13 +177,21 @@ public class HumanBrowserSessionController {
         HttpServletResponse response
     ) {
         requireAllowedOrigin(httpRequest);
-        var principal = identities.authenticatePassword(identifier, password);
-        tokens.revokeRefreshSession(previousRefreshToken);
-        writeCookies(response, tokens.issue(principal));
-        return ResponseEntity.status(HttpStatus.FOUND)
-            .cacheControl(org.springframework.http.CacheControl.noStore())
-            .location(URI.create(safeReturnTo(returnTo)))
-            .build();
+        try {
+            var principal = identities.authenticatePassword(identifier, password);
+            tokens.revokeRefreshSession(previousRefreshToken);
+            writeCookies(response, tokens.issue(principal));
+            emitAuth("HUMAN_LOGIN", RuntimeEventRecorder.Outcome.SUCCEEDED, "LOGIN_OK",
+                principal.humanIdentityNodeId(), HttpStatus.FOUND.value(), "Browser form login succeeded");
+            return ResponseEntity.status(HttpStatus.FOUND)
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .location(URI.create(safeReturnTo(returnTo)))
+                .build();
+        } catch (ResponseStatusException exception) {
+            emitAuth("HUMAN_LOGIN", RuntimeEventRecorder.Outcome.REJECTED, "LOGIN_FAILED",
+                null, exception.getStatusCode().value(), "Browser form login rejected");
+            throw exception;
+        }
     }
 
     @PostMapping("/login")
@@ -188,9 +201,17 @@ public class HumanBrowserSessionController {
         HttpServletResponse response
     ) {
         requireAllowedOrigin(httpRequest);
-        var principal = identities.authenticatePassword(request.identifier(), request.password());
-        writeCookies(response, tokens.issue(principal));
-        return new BrowserSessionView("ACTIVE");
+        try {
+            var principal = identities.authenticatePassword(request.identifier(), request.password());
+            writeCookies(response, tokens.issue(principal));
+            emitAuth("HUMAN_LOGIN", RuntimeEventRecorder.Outcome.SUCCEEDED, "LOGIN_OK",
+                principal.humanIdentityNodeId(), HttpStatus.OK.value(), "Browser JSON login succeeded");
+            return new BrowserSessionView("ACTIVE");
+        } catch (ResponseStatusException exception) {
+            emitAuth("HUMAN_LOGIN", RuntimeEventRecorder.Outcome.REJECTED, "LOGIN_FAILED",
+                null, exception.getStatusCode().value(), "Browser JSON login rejected");
+            throw exception;
+        }
     }
 
     @PostMapping("/refresh")
@@ -225,7 +246,16 @@ public class HumanBrowserSessionController {
         }
         tokens.revokeRefreshSession(refreshToken);
         clearCookies(response);
+        emitAuth("HUMAN_LOGOUT", RuntimeEventRecorder.Outcome.SUCCEEDED, "LOGOUT_OK",
+            null, HttpStatus.OK.value(), "Browser logout completed");
         return new BrowserSessionView("SIGNED_OUT");
+    }
+
+    private void emitAuth(String operation, RuntimeEventRecorder.Outcome outcome, String reasonCode,
+                          java.util.UUID humanNodeId, Integer httpStatus, String diagnostic) {
+        if (runtimeEvents == null) return;
+        runtimeEvents.recordAuthEvent(CorrelationContext.current(), "AUTH", operation, outcome,
+            reasonCode, humanNodeId, null, httpStatus, diagnostic);
     }
 
     private String safeReturnTo(String value) {

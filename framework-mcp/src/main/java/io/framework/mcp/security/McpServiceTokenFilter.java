@@ -11,6 +11,8 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.RestClientException;
@@ -30,6 +32,7 @@ public class McpServiceTokenFilter extends OncePerRequestFilter {
     public static final String OAUTH_ACCESS_TOKEN_ATTRIBUTE = "framework.mcp.oauthAccessToken";
     public static final String OAUTH_CONTEXT_ATTRIBUTE = "framework.mcp.oauthContext";
     public static final String CORRELATION_ATTRIBUTE = "framework.mcp.correlationId";
+    private static final Logger log = LoggerFactory.getLogger(McpServiceTokenFilter.class);
 
     private final GateClient gate;
     private final FrameworkServiceTokenProvider serviceTokens;
@@ -65,6 +68,8 @@ public class McpServiceTokenFilter extends OncePerRequestFilter {
         try {
             headerValidator.validate(new ServletHeaderAccessor(request));
         } catch (ServerTransportSecurityException exception) {
+            log.warn("mcp_auth outcome=REJECTED reason=ORIGIN_OR_HOST_DENIED status={}",
+                exception.getStatusCode());
             writeError(response, exception.getStatusCode(), "MCP origin or host is not allowed");
             return;
         }
@@ -73,6 +78,7 @@ public class McpServiceTokenFilter extends OncePerRequestFilter {
         if (authorization == null || !authorization.startsWith("Bearer ")
             || authorization.substring(7).isBlank()) {
             response.setHeader("WWW-Authenticate", "Bearer resource_metadata=\"" + resourceMetadataUri() + "\"");
+            log.warn("mcp_auth outcome=REJECTED reason=MISSING_OAUTH_TOKEN resource={}", resourceUri);
             writeError(response, HttpStatus.UNAUTHORIZED.value(), "An OAuth access token is required");
             return;
         }
@@ -93,12 +99,16 @@ public class McpServiceTokenFilter extends OncePerRequestFilter {
             OAuthTokenIntrospection oauth = gate.introspect(oauthAccessToken, resourceUri, serviceAuthorization);
             if (!oauth.active() || !resourceUri.equals(oauth.resource())) {
                 response.setHeader("WWW-Authenticate", "Bearer resource_metadata=\"" + resourceMetadataUri() + "\", error=\"invalid_token\"");
+                log.warn("mcp_auth outcome=REJECTED reason=INVALID_TOKEN correlationId={} resource={}",
+                    correlationId, resourceUri);
                 writeError(response, HttpStatus.UNAUTHORIZED.value(), "OAuth access token is invalid for this MCP resource");
                 return;
             }
             if (oauth.scope() == null
                 || !java.util.Arrays.asList(oauth.scope().split("\\s+")).contains("mcp:tools")) {
                 response.setHeader("WWW-Authenticate", "Bearer resource_metadata=\"" + resourceMetadataUri() + "\", error=\"insufficient_scope\", scope=\"mcp:tools\"");
+                log.warn("mcp_auth outcome=REJECTED reason=INSUFFICIENT_SCOPE correlationId={} resource={} clientId={}",
+                    correlationId, resourceUri, oauth.clientId());
                 writeError(response, HttpStatus.FORBIDDEN.value(), "OAuth token does not grant MCP tool access");
                 return;
             }
