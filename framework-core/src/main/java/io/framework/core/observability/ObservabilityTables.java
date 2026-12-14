@@ -1,42 +1,37 @@
 package io.framework.core.observability;
 
+import io.framework.core.jooq.Tables;
+import io.framework.core.jooq.tables.FwRuntimeEvent;
 import org.jooq.Field;
-import org.jooq.Record;
-import org.jooq.Table;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-import static org.jooq.impl.DSL.field;
-import static org.jooq.impl.DSL.name;
-import static org.jooq.impl.DSL.table;
-
-/** Typed jOOQ table/field handles for runtime event persistence. */
+/**
+ * Domain aliases over jOOQ-generated tables for runtime event persistence.
+ * Schema source of truth: {@code ./scripts/jooq-codegen.sh} → {@code io.framework.core.jooq}.
+ */
 public final class ObservabilityTables {
     private ObservabilityTables() {}
 
-    public static final Table<Record> EVENT = table(name("fw_runtime_event"));
+    public static final FwRuntimeEvent EVENT = Tables.FW_RUNTIME_EVENT;
 
-    public static final Field<UUID> ID = field(name("id"), UUID.class);
-    public static final Field<OffsetDateTime> OCCURRED_AT =
-        field(name("occurred_at"), OffsetDateTime.class);
-    public static final Field<String> EVENT_TYPE = field(name("event_type"), String.class);
-    public static final Field<String> SEVERITY = field(name("severity"), String.class);
-    public static final Field<UUID> CORRELATION_ID = field(name("correlation_id"), UUID.class);
-    public static final Field<UUID> PARENT_CORRELATION_ID =
-        field(name("parent_correlation_id"), UUID.class);
-    public static final Field<String> COMPONENT = field(name("component"), String.class);
-    public static final Field<String> OPERATION = field(name("operation"), String.class);
-    public static final Field<String> OUTCOME = field(name("outcome"), String.class);
-    public static final Field<String> REASON_CODE = field(name("reason_code"), String.class);
-    public static final Field<Short> HTTP_STATUS = field(name("http_status"), Short.class);
-    public static final Field<Long> DURATION_MS = field(name("duration_ms"), Long.class);
-    public static final Field<UUID> HUMAN_NODE_ID = field(name("human_node_id"), UUID.class);
-    public static final Field<UUID> APP_NODE_ID = field(name("app_node_id"), UUID.class);
-    public static final Field<UUID> SERVICE_IDENTITY_NODE_ID =
-        field(name("service_identity_node_id"), UUID.class);
-    public static final Field<String> DIAGNOSTIC_MESSAGE =
-        field(name("diagnostic_message"), String.class);
+    public static final Field<UUID> ID = EVENT.ID;
+    public static final Field<OffsetDateTime> OCCURRED_AT = EVENT.OCCURRED_AT;
+    public static final Field<String> EVENT_TYPE = EVENT.EVENT_TYPE;
+    public static final Field<String> SEVERITY = EVENT.SEVERITY;
+    public static final Field<UUID> CORRELATION_ID = EVENT.CORRELATION_ID;
+    public static final Field<UUID> PARENT_CORRELATION_ID = EVENT.PARENT_CORRELATION_ID;
+    public static final Field<String> COMPONENT = EVENT.COMPONENT;
+    public static final Field<String> OPERATION = EVENT.OPERATION;
+    public static final Field<String> OUTCOME = EVENT.OUTCOME;
+    public static final Field<String> REASON_CODE = EVENT.REASON_CODE;
+    public static final Field<Short> HTTP_STATUS = EVENT.HTTP_STATUS;
+    public static final Field<Long> DURATION_MS = EVENT.DURATION_MS;
+    public static final Field<UUID> HUMAN_NODE_ID = EVENT.HUMAN_NODE_ID;
+    public static final Field<UUID> APP_NODE_ID = EVENT.APP_NODE_ID;
+    public static final Field<UUID> SERVICE_IDENTITY_NODE_ID = EVENT.SERVICE_IDENTITY_NODE_ID;
+    public static final Field<String> DIAGNOSTIC_MESSAGE = EVENT.DIAGNOSTIC_MESSAGE;
 
     public static final String COMPONENT_GATE = "GATE";
     public static final String COMPONENT_AUTH = "AUTH";

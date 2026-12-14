@@ -24,6 +24,100 @@
   <build>
     <plugins>
       <plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin>
+      <plugin>
+        <groupId>org.flywaydb</groupId>
+        <artifactId>flyway-maven-plugin</artifactId>
+        <dependencies>
+          <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <version>${postgresql.version}</version>
+          </dependency>
+          <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-postgresql</artifactId>
+            <version>${flyway.version}</version>
+          </dependency>
+        </dependencies>
+      </plugin>
     </plugins>
   </build>
+  <profiles>
+    <!--
+      Manual regeneration only: ./scripts/jooq-codegen.sh
+      Generated sources are committed under src/main/java/io/framework/core/jooq
+      so default builds and CI never require a live database for codegen.
+    -->
+    <profile>
+      <id>jooq-codegen</id>
+      <properties>
+        <jooq.codegen.jdbc.url>jdbc:postgresql://localhost:5432/framework_jooq</jooq.codegen.jdbc.url>
+        <jooq.codegen.jdbc.user>framework</jooq.codegen.jdbc.user>
+        <jooq.codegen.jdbc.password>framework</jooq.codegen.jdbc.password>
+      </properties>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.jooq</groupId>
+            <artifactId>jooq-codegen-maven</artifactId>
+            <version>${jooq.version}</version>
+            <executions>
+              <execution>
+                <id>generate-jooq</id>
+                <phase>generate-sources</phase>
+                <goals>
+                  <goal>generate</goal>
+                </goals>
+                <configuration>
+                  <jdbc>
+                    <driver>org.postgresql.Driver</driver>
+                    <url>${jooq.codegen.jdbc.url}</url>
+                    <user>${jooq.codegen.jdbc.user}</user>
+                    <password>${jooq.codegen.jdbc.password}</password>
+                  </jdbc>
+                  <generator>
+                    <name>org.jooq.codegen.DefaultGenerator</name>
+                    <database>
+                      <name>org.jooq.meta.postgres.PostgresDatabase</name>
+                      <includes>fw_.*</includes>
+                      <excludes>flyway_.*</excludes>
+                      <inputSchema>public</inputSchema>
+                      <outputSchemaToDefault>true</outputSchemaToDefault>
+                      <forcedTypes>
+                        <forcedType>
+                          <name>JSONB</name>
+                          <includeTypes>jsonb</includeTypes>
+                        </forcedType>
+                      </forcedTypes>
+                    </database>
+                    <generate>
+                      <records>true</records>
+                      <pojos>false</pojos>
+                      <daos>false</daos>
+                      <interfaces>false</interfaces>
+                      <fluentSetters>true</fluentSetters>
+                      <javaTimeTypes>true</javaTimeTypes>
+                      <springAnnotations>false</springAnnotations>
+                    </generate>
+                    <target>
+                      <packageName>io.framework.core.jooq</packageName>
+                      <directory>src/main/java</directory>
+                      <clean>true</clean>
+                    </target>
+                  </generator>
+                </configuration>
+              </execution>
+            </executions>
+            <dependencies>
+              <dependency>
+                <groupId>org.postgresql</groupId>
+                <artifactId>postgresql</artifactId>
+                <version>${postgresql.version}</version>
+              </dependency>
+            </dependencies>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

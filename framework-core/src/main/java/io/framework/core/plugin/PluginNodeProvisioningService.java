@@ -9,7 +9,6 @@ import io.framework.core.node.PlatformBootstrap;
 import org.jooq.DSLContext;
 import org.jooq.JSONB;
 import org.jooq.Record;
-import org.jooq.Table;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -86,9 +85,9 @@ public class PluginNodeProvisioningService {
     public java.util.List<BoundNode> findBoundNodes(String pluginId) {
         if (pluginId == null || pluginId.isBlank())
             throw new IllegalArgumentException("pluginId is required");
-        Table<Record> b = BINDING.as("b");
-        Table<Record> n = NODE.as("n");
-        Table<Record> nt = NODE_TYPE.as("nt");
+        var b = BINDING.as("b");
+        var n = NODE.as("n");
+        var nt = NODE_TYPE.as("nt");
         var contributionKey = field(name("b", "contribution_key"), String.class);
         var nodeId = field(name("n", "id"), UUID.class);
         var nodeStatus = field(name("n", "status"), String.class);

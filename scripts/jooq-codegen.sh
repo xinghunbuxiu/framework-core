@@ -1,0 +1,99 @@
+#!/usr/bin/env sh
+# Regenerate committed jOOQ sources from Flyway migrations.
+# Prefers local PostgreSQL; falls back to Docker when JOOQ_CODEGEN_USE_DOCKER=1.
+# Writes into framework-core/src/main/java/io/framework/core/jooq/
+set -eu
+
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
+
+PG_DB=${JOOQ_CODEGEN_DB:-framework_jooq}
+PG_USER=${JOOQ_CODEGEN_USER:-framework}
+PG_PASSWORD=${JOOQ_CODEGEN_PASSWORD:-framework}
+PG_HOST=${JOOQ_CODEGEN_HOST:-localhost}
+PG_PORT=${JOOQ_CODEGEN_PORT:-5432}
+FLYWAY_VERSION=${JOOQ_CODEGEN_FLYWAY_VERSION:-10.17.3}
+
+cleanup_docker() {
+  if [ -n "${CONTAINER_NAME:-}" ]; then
+    docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+  fi
+}
+
+start_docker_postgres() {
+  CONTAINER_NAME=${JOOQ_CODEGEN_CONTAINER:-framework-jooq-codegen}
+  IMAGE=${JOOQ_CODEGEN_IMAGE:-postgres:16-alpine}
+  PG_PORT=${JOOQ_CODEGEN_PORT:-55432}
+  trap cleanup_docker EXIT
+  cleanup_docker
+  docker run -d --name "$CONTAINER_NAME" \
+    -e POSTGRES_DB="$PG_DB" \
+    -e POSTGRES_USER="$PG_USER" \
+    -e POSTGRES_PASSWORD="$PG_PASSWORD" \
+    -p "${PG_PORT}:5432" \
+    "$IMAGE" >/dev/null
+  echo "Waiting for Docker PostgreSQL on localhost:${PG_PORT}..."
+  i=0
+  while [ "$i" -lt 60 ]; do
+    if docker exec "$CONTAINER_NAME" pg_isready -U "$PG_USER" -d "$PG_DB" >/dev/null 2>&1; then
+      break
+    fi
+    i=$((i + 1))
+    sleep 1
+  done
+  docker exec "$CONTAINER_NAME" pg_isready -U "$PG_USER" -d "$PG_DB" >/dev/null
+}
+
+prepare_local_postgres() {
+  if ! command -v psql >/dev/null 2>&1; then
+    echo "psql not found; set JOOQ_CODEGEN_USE_DOCKER=1 or install PostgreSQL client tools" >&2
+    exit 1
+  fi
+  export PGPASSWORD="$PG_PASSWORD"
+  # Ensure role exists (ignore if already present / no superuser).
+  psql -h "$PG_HOST" -p "$PG_PORT" -d postgres -v ON_ERROR_STOP=0 <<SQL >/dev/null 2>&1 || true
+DO \$\$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${PG_USER}') THEN
+    CREATE ROLE ${PG_USER} LOGIN PASSWORD '${PG_PASSWORD}';
+  END IF;
+END \$\$;
+SQL
+  psql -h "$PG_HOST" -p "$PG_PORT" -d postgres -v ON_ERROR_STOP=1 <<SQL
+SELECT pg_terminate_backend(pid)
+FROM pg_stat_activity
+WHERE datname = '${PG_DB}' AND pid <> pg_backend_pid();
+DROP DATABASE IF EXISTS ${PG_DB};
+CREATE DATABASE ${PG_DB} OWNER ${PG_USER};
+SQL
+  echo "Prepared local database ${PG_DB} on ${PG_HOST}:${PG_PORT}"
+}
+
+if [ "${JOOQ_CODEGEN_USE_DOCKER:-0}" = "1" ]; then
+  start_docker_postgres
+else
+  prepare_local_postgres
+fi
+
+JDBC_URL="jdbc:postgresql://${PG_HOST}:${PG_PORT}/${PG_DB}"
+
+echo "Ensuring reactor artifacts are installed..."
+mvn -pl framework-api -am -q install -DskipTests
+
+echo "Running Flyway migrate..."
+mvn -pl framework-core -q \
+  org.flywaydb:flyway-maven-plugin:${FLYWAY_VERSION}:migrate \
+  -Dflyway.url="$JDBC_URL" \
+  -Dflyway.user="$PG_USER" \
+  -Dflyway.password="$PG_PASSWORD" \
+  -Dflyway.locations=filesystem:${ROOT}/framework-core/src/main/resources/db/migration
+
+echo "Running jOOQ codegen..."
+rm -rf framework-core/src/main/java/io/framework/core/jooq
+mvn -pl framework-core -q \
+  -Pjooq-codegen \
+  -Djooq.codegen.jdbc.url="$JDBC_URL" \
+  -Djooq.codegen.jdbc.user="$PG_USER" \
+  -Djooq.codegen.jdbc.password="$PG_PASSWORD" \
+  generate-sources
+
+echo "jOOQ codegen complete: framework-core/src/main/java/io/framework/core/jooq"

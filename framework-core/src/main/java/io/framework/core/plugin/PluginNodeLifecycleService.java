@@ -3,7 +3,6 @@ package io.framework.core.plugin;
 import io.framework.core.node.NodeStatus;
 import org.jooq.DSLContext;
 import org.jooq.Record;
-import org.jooq.Table;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -109,8 +108,8 @@ public class PluginNodeLifecycleService {
     }
 
     private List<Record> lockBoundNodes(String pluginId) {
-        Table<Record> b = BINDING.as("b");
-        Table<Record> n = NODE.as("n");
+        var b = BINDING.as("b");
+        var n = NODE.as("n");
         var nId = field(name("n", "id"), UUID.class);
         var nStatus = field(name("n", "status"), String.class);
         var nRevision = field(name("n", "revision"), Long.class);
@@ -140,8 +139,8 @@ public class PluginNodeLifecycleService {
         if (pluginId == null || pluginId.isBlank())
             throw new IllegalArgumentException("pluginId is required");
 
-        Table<Record> b = BINDING.as("b");
-        Table<Record> n = NODE.as("n");
+        var b = BINDING.as("b");
+        var n = NODE.as("n");
         var nId = field(name("n", "id"), UUID.class);
         var nStatus = field(name("n", "status"), String.class);
         var nRevision = field(name("n", "revision"), Long.class);
@@ -161,7 +160,7 @@ public class PluginNodeLifecycleService {
             .where(BINDING_PLUGIN_ID.eq(pluginId)
                 .and(BINDING_STATUS.eq(PluginBindingStatus.BOUND.code())));
 
-        Table<Record> dependent = NODE.as("dependent");
+        var dependent = NODE.as("dependent");
         var dependentId = field(name("dependent", "id"), UUID.class);
         var dependentStatus = field(name("dependent", "status"), String.class);
         var dependentParent = field(name("dependent", "parent_node_id"), UUID.class);
