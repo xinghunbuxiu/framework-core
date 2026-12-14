@@ -237,10 +237,129 @@ class OAuthTokenServicePostgresTest {
         assertThat(tokens.introspect(issued.accessToken(), RESOURCE).active()).isFalse();
     }
 
+    @Test
+    void authorizationBeginRejectsInvalidRedirectResourceScopeAndPkce() throws Exception {
+        String challenge = challenge(VERIFIER);
+        assertThatThrownBy(() -> authorizations.begin(human, CLIENT_ID,
+            "https://evil.example/callback", RESOURCE, List.of("mcp:tools"),
+            challenge, "S256", "state-a"))
+            .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> authorizations.begin(human, CLIENT_ID, REDIRECT,
+            "https://other.example/mcp", List.of("mcp:tools"), challenge, "S256", "state-a"))
+            .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> authorizations.begin(human, CLIENT_ID, REDIRECT, RESOURCE,
+            List.of("admin:all"), challenge, "S256", "state-a"))
+            .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> authorizations.begin(human, CLIENT_ID, REDIRECT, RESOURCE,
+            List.of("mcp:tools"), challenge, "plain", "state-a"))
+            .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> authorizations.begin(human, CLIENT_ID, REDIRECT, RESOURCE,
+            List.of("mcp:tools"), challenge, "S256", " "))
+            .isInstanceOf(ResponseStatusException.class);
+        assertThat(dsl.fetchCount(dsl.selectFrom("fw_auth_oauth_pending_authorization"))).isZero();
+        assertThat(dsl.fetchCount(dsl.selectFrom("fw_auth_oauth_grant"))).isZero();
+    }
+
+    @Test
+    void authorizationDenyRedirectsWithAccessDeniedAndCreatesNoGrantOrCode() throws Exception {
+        var pending = authorizations.begin(human, CLIENT_ID, REDIRECT, RESOURCE,
+            List.of("mcp:tools"), challenge(VERIFIER), "S256", "deny-state");
+
+        String redirect = authorizations.decide(human, pending.requestId(), pending.csrfToken(), false);
+
+        assertThat(URI.create(redirect).getRawQuery())
+            .contains("error=access_denied", "state=deny-state")
+            .doesNotContain("code=");
+        assertThat(dsl.fetchOne("""
+            SELECT status FROM fw_auth_oauth_pending_authorization WHERE id=?
+            """, pending.requestId()).get("status", String.class)).isEqualTo("DENIED");
+        assertThat(dsl.fetchCount(dsl.selectFrom("fw_auth_oauth_grant"))).isZero();
+        assertThat(dsl.fetchCount(dsl.selectFrom("fw_auth_oauth_authorization_code"))).isZero();
+    }
+
+    @Test
+    void authorizationCodeRejectsReplayWrongClientWrongRedirectAndExpiry() throws Exception {
+        String rawCode = issueAuthorizationCode();
+        var issued = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null);
+        assertThat(tokens.introspect(issued.accessToken(), RESOURCE).active()).isTrue();
+
+        assertThatThrownBy(() -> tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null))
+            .isInstanceOf(ResponseStatusException.class);
+
+        String secondCode = issueAuthorizationCode();
+        assertThatThrownBy(() -> tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, secondCode, "https://client.example/other",
+            VERIFIER, null, RESOURCE), null)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+            "authorization_code", "missing-client", secondCode, REDIRECT, VERIFIER, null, RESOURCE), null))
+            .isInstanceOf(ResponseStatusException.class);
+        assertThat(dsl.fetchOne("""
+            SELECT consumed_at FROM fw_auth_oauth_authorization_code WHERE code_hash=?
+            """, hash(secondCode)).get("consumed_at")).isNull();
+
+        dsl.execute("""
+            UPDATE fw_auth_oauth_authorization_code
+            SET created_at=CURRENT_TIMESTAMP - INTERVAL '2 minutes',
+                expires_at=CURRENT_TIMESTAMP - INTERVAL '1 second'
+            WHERE code_hash=?
+            """, hash(secondCode));
+        assertThatThrownBy(() -> tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, secondCode, REDIRECT, VERIFIER, null, RESOURCE), null))
+            .isInstanceOf(ResponseStatusException.class);
+        assertThat(tokens.introspect(issued.accessToken(), RESOURCE).active()).isTrue();
+    }
+
+    @Test
+    void confidentialClientRegistrationRequiresBasicAuthForCodeExchange() throws Exception {
+        OAuthClientService clients = new OAuthClientService(dsl, new ObjectMapper());
+        var confidential = clients.create(new OAuthClientDtos.CreateRequest(
+            "Confidential Client", "CONFIDENTIAL",
+            List.of(REDIRECT), List.of("mcp:tools"), List.of(RESOURCE)), HUMAN_ID);
+        assertThat(confidential.clientSecret()).startsWith("fws_oauth_");
+        assertThat(confidential.tokenEndpointAuthMethod()).isEqualTo("client_secret_basic");
+        assertThat(dsl.fetchOne("""
+            SELECT client_secret_hash FROM fw_auth_oauth_client WHERE client_id=?
+            """, confidential.clientId()).get("client_secret_hash", String.class))
+            .isNotEqualTo(confidential.clientSecret())
+            .isEqualTo(hash(confidential.clientSecret()));
+
+        var publicClient = clients.create(new OAuthClientDtos.CreateRequest(
+            "Public Client", "PUBLIC",
+            List.of(REDIRECT), List.of("mcp:tools"), List.of(RESOURCE)), HUMAN_ID);
+        assertThat(publicClient.clientSecret()).isNull();
+        assertThat(publicClient.tokenEndpointAuthMethod()).isEqualTo("none");
+
+        AuthenticatedContext humanForClient = human;
+        var pending = authorizations.begin(humanForClient, confidential.clientId(), REDIRECT, RESOURCE,
+            List.of("mcp:tools"), challenge(VERIFIER), "S256", "conf-state");
+        String redirect = authorizations.decide(humanForClient, pending.requestId(), pending.csrfToken(), true);
+        String rawCode = codeFromRedirect(redirect);
+
+        assertThatThrownBy(() -> tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+            "authorization_code", confidential.clientId(), rawCode, REDIRECT, VERIFIER, null, RESOURCE), null))
+            .isInstanceOf(ResponseStatusException.class);
+
+        String basic = "Basic " + Base64.getEncoder().encodeToString(
+            (confidential.clientId() + ":" + confidential.clientSecret())
+                .getBytes(StandardCharsets.UTF_8));
+        var issued = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+            "authorization_code", confidential.clientId(), rawCode, REDIRECT, VERIFIER, null, RESOURCE), basic);
+        assertThat(issued.accessToken()).isNotBlank();
+        assertThat(tokens.introspect(issued.accessToken(), RESOURCE).active()).isTrue();
+        assertThat(tokens.introspect(issued.accessToken(), RESOURCE).clientId())
+            .isEqualTo(confidential.clientId());
+    }
+
     private String issueAuthorizationCode() throws Exception {
         var pending = authorizations.begin(human, CLIENT_ID, REDIRECT, RESOURCE,
             List.of("mcp:tools"), challenge(VERIFIER), "S256", "test-state");
         String redirect = authorizations.decide(human, pending.requestId(), pending.csrfToken(), true);
+        return codeFromRedirect(redirect);
+    }
+
+    private static String codeFromRedirect(String redirect) {
         String query = URI.create(redirect).getRawQuery();
         for (String part : query.split("&")) {
             String[] pair = part.split("=", 2);

@@ -126,4 +126,36 @@ class OAuthAuthorizationControllerTest {
         verify(authorizations).decide(human, requestId, "csrf-value", true);
     }
 
+    @Test
+    void authorizeRejectsUnsupportedResponseTypeBeforeSessionLookup() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRequestURI("/oauth/authorize");
+        request.setQueryString("response_type=token");
+
+        assertThatThrownBy(() -> controller.authorize("valid-access", "token", "client-a",
+            "https://client.example/callback", "https://resource.example/mcp",
+            "mcp:tools", "A".repeat(43), "S256", "opaque", "text/html", request))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST));
+        verifyNoInteractions(humanTokens, authorizations);
+    }
+
+    @Test
+    void authorizationDecisionDenyReturnsAccessDeniedRedirectFromService() {
+        UUID requestId = UUID.randomUUID();
+        when(humanTokens.validate("valid-access")).thenReturn(human);
+        when(authorizations.decide(human, requestId, "csrf-value", false))
+            .thenReturn("https://client.example/callback?error=access_denied&state=state-value");
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(HttpHeaders.ORIGIN, "https://console.example");
+
+        var result = controller.decide("valid-access", requestId, "csrf-value", false, request);
+
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(result.getHeaders().getLocation().toString())
+            .contains("error=access_denied");
+        verify(authorizations).decide(human, requestId, "csrf-value", false);
+    }
+
 }
