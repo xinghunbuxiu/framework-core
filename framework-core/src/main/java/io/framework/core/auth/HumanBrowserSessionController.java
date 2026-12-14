@@ -139,7 +139,7 @@ public class HumanBrowserSessionController {
               <style>
                 body{font:16px system-ui,sans-serif;max-width:440px;margin:10vh auto;padding:24px;color:#202124}
                 main{border:1px solid #dadce0;border-radius:12px;padding:28px}
-                label{display:block;margin:16px 0 6px}input{box-sizing:border-box;width:100%;padding:11px;border:1px solid #aaa;border-radius:6px}
+                label{display:block;margin:16px 0 6px}input{box-sizing:border-box;width:100%%;padding:11px;border:1px solid #aaa;border-radius:6px}
                 button{margin-top:22px;padding:11px 20px;border:0;border-radius:7px;background:#1a73e8;color:white;cursor:pointer}
               </style>
             </head><body><main>
