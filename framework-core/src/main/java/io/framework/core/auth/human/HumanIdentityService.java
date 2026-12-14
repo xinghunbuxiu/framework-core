@@ -94,7 +94,7 @@ public class HumanIdentityService {
             .where(c.CREDENTIAL_TYPE.eq(HumanCredentialType.PASSWORD.code())
                 .and(c.NORMALIZED_IDENTIFIER.eq(normalize(identifier))))
             .forUpdate().of(c, n)
-            .fetchOne();.fetchOne();
+            .fetchOne();
         if (row == null) throw unauthorized();
 
         OffsetDateTime now = OffsetDateTime.now(clock);
