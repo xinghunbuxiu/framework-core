@@ -5,7 +5,7 @@ on:
   pull_request:
     branches: [main]
 permissions:
-  contents: read
+  contents: write
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -22,6 +22,19 @@ jobs:
           sh -n scripts/build-test-plugin.sh
       - name: Regenerate jOOQ from the migrated schema
         run: JOOQ_CODEGEN_USE_DOCKER=1 sh scripts/jooq-codegen.sh
+      - name: Commit regenerated schema sources and baseline
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add framework-core/src/main/java/io/framework/core/jooq/
+          git add framework-core/src/main/resources/db/baseline/framework-schema.sql
+          if git diff --cached --quiet; then
+            echo "Generated schema sources are already current."
+          else
+            git commit -m "chore(db): sync generated schema baseline [skip ci]"
+            git push origin HEAD:main
+          fi
       - name: Verify
         run: mvn --batch-mode --no-transfer-progress verify
       - name: Upload generated schema baseline and jOOQ sources
