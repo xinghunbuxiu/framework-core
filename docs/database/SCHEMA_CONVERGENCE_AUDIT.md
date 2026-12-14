@@ -145,7 +145,7 @@
 - `AuthRoleService` 已改为直接使用 `Tables.FW_NODE` 生成字段，并删除 `RoleAuthTables` 别名类。
 - `NodeRelationAuditRepository` 已直接使用 `FW_NODE_RELATION_AUDIT_EVENT` 生成字段，不再使用手写静态字段别名或 DSL 字段表达式读取迁移台账。
 - `NodeTables` 已移除旧迁移台账表及字段别名。
-- CI 已增加从 Flyway 重建临时 PostgreSQL、执行 jOOQ Codegen、再运行 Maven Verify 的步骤，并上传生成代码与 Schema 基线工件。生成代码的最终提交仍需以该 CI 工件为准。
+- CI 已增加从 Flyway 重建临时 PostgreSQL、执行 jOOQ Codegen、再运行 Maven Verify 的步骤；Codegen 生成的 22 张表类型、聚合元数据和 `framework-schema.sql` 已由 CI 自动提交到 main（`10aae38e51d5edbe49eb02d4c83d837722ce0b3f`）。
 
 ### 当前最终模型表数
 
