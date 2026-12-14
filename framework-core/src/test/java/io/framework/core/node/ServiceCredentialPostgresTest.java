@@ -112,6 +112,11 @@ class ServiceCredentialPostgresTest {
                     "input", Map.of("instanceNodeId", instanceId, "identityNodeId", identityId)))))
             .andExpect(status().isForbidden());
 
+        assertThatThrownBy(() -> credentials.create(
+            new AuthenticatedContext(null, null, administrator.humanIdentityNodeId(), Map.of()),
+            instanceId, identityId, null))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
         insertAdministratorMembership(administrator.humanIdentityNodeId());
         JsonNode issued = objectMapper.readTree(mockMvc.perform(post("/gate/invoke")
                 .header("X-Human-Authorization", "Bearer " + humanToken)
