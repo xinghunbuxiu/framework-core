@@ -389,7 +389,7 @@ class HumanGateIntegrationTest {
             instance, "SYS.INSTANCE_USES_IDENTITY", serviceIdentity,
             PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
 
-        var credential = serviceCredentials.create(adminContext(), adminContext(), instance, serviceIdentity, null);
+        var credential = serviceCredentials.create(adminContext(), instance, serviceIdentity, null);
         JsonNode serviceLogin = mapper.readTree(mockMvc.perform(post("/auth/service/token")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(Map.of(
@@ -704,7 +704,7 @@ class HumanGateIntegrationTest {
                         """))
                 .andExpect(status().isUnauthorized());
 
-            serviceCredentials.revoke(adminContext(), adminContext(), credential.id(), credential.revision());
+            serviceCredentials.revoke(adminContext(), credential.id(), credential.revision());
             mockMvc.perform(post("/gate/invoke")
                     .header("Authorization", "Bearer " + firstServiceToken)
                     .contentType(MediaType.APPLICATION_JSON)
