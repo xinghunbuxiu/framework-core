@@ -84,7 +84,7 @@ public class OAuthIntrospectionController {
                           Integer httpStatus, String diagnostic) {
         if (runtimeEvents == null) return;
         runtimeEvents.recordAuthEvent(CorrelationContext.current(), "OAUTH", operation, outcome,
-            reasonCode, humanNodeId, serviceNodeId, httpStatus, diagnostic);
+            reasonCode, humanNodeId, serviceNodeId, httpStatus);
     }
 
     private AuthenticatedContext requireTrustedService(String authorization) {
