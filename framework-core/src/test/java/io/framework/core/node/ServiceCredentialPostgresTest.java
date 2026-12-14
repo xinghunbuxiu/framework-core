@@ -238,7 +238,7 @@ class ServiceCredentialPostgresTest {
 
     @Test
     void serviceCredentialLifecycleAuthenticatesRotatesAndRevokes() {
-        var issued = credentials.create(adminContext(), adminContext(), instanceId, identityId, OffsetDateTime.now().plusHours(1));
+        var issued = credentials.create(adminContext(), instanceId, identityId, OffsetDateTime.now().plusHours(1));
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM fw_auth_service_credential_audit_event
             WHERE credential_id=? AND operation='CREATE' AND actor_type='HUMAN'
@@ -258,7 +258,7 @@ class ServiceCredentialPostgresTest {
         assertThatThrownBy(() -> credentials.authenticate(issued.clientId(), "wrong-secret"))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
 
-        var suspended = credentials.suspend(adminContext(), adminContext(), issued.id(), issued.revision());
+        var suspended = credentials.suspend(adminContext(), issued.id(), issued.revision());
         assertThat(jdbc.queryForObject("""
             SELECT count(*) FROM fw_auth_service_credential_audit_event
             WHERE credential_id=? AND operation='SUSPEND'
@@ -268,10 +268,10 @@ class ServiceCredentialPostgresTest {
         assertThatThrownBy(() -> credentials.authenticate(issued.clientId(), issued.clientSecret()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
 
-        var resumed = credentials.resume(adminContext(), adminContext(), issued.id(), suspended.revision());
+        var resumed = credentials.resume(adminContext(), issued.id(), suspended.revision());
         assertThat(resumed.status()).isEqualTo("ACTIVE");
 
-        var rotated = credentials.rotate(adminContext(), adminContext(), issued.id(), resumed.revision());
+        var rotated = credentials.rotate(adminContext(), issued.id(), resumed.revision());
         assertThat(jdbc.queryForObject("""
             SELECT related_credential_id FROM fw_auth_service_credential_audit_event
             WHERE credential_id=? AND operation='ROTATE'
@@ -283,7 +283,7 @@ class ServiceCredentialPostgresTest {
         assertThat(credentials.authenticate(rotated.clientId(), rotated.clientSecret()).appNodeId())
             .isEqualTo(appId);
 
-        var revoked = credentials.revoke(adminContext(), adminContext(), rotated.id(), rotated.revision());
+        var revoked = credentials.revoke(adminContext(), rotated.id(), rotated.revision());
         assertThat(revoked.status()).isEqualTo("REVOKED");
         assertThatThrownBy(() -> credentials.authenticate(rotated.clientId(), rotated.clientSecret()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
@@ -291,14 +291,14 @@ class ServiceCredentialPostgresTest {
 
     @Test
     void credentialStateRollsBackWhenLifecycleAuditCannotBeWritten() {
-        var issued = credentials.create(adminContext(), adminContext(), instanceId, identityId, null);
+        var issued = credentials.create(adminContext(), instanceId, identityId, null);
         jdbc.execute("""
             ALTER TABLE fw_auth_service_credential_audit_event
             ADD CONSTRAINT ck_test_reject_service_credential_suspend
             CHECK (reason_code <> 'ADMIN_SUSPENDED') NOT VALID
             """);
         try {
-            assertThatThrownBy(() -> credentials.suspend(adminContext(), adminContext(), issued.id(), issued.revision()))
+            assertThatThrownBy(() -> credentials.suspend(adminContext(), issued.id(), issued.revision()))
                 .isInstanceOf(RuntimeException.class);
             assertThat(credentials.get(issued.id()).status()).isEqualTo("ACTIVE");
             assertThat(jdbc.queryForObject("""
