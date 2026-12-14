@@ -7,7 +7,9 @@ import io.framework.core.node.NodeDtos;
 import io.framework.core.node.NodeService;
 import io.framework.core.node.AuthRoleRelationStore;
 import io.framework.core.node.NodeRelationDtos;
+import io.framework.core.node.NodeStatus;
 import io.framework.core.node.PlatformBootstrap;
+import io.framework.core.jooq.Tables;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,11 +21,6 @@ import java.util.regex.Pattern;
 
 import io.framework.core.auth.authorization.PlatformAdministratorGuard;
 
-import static io.framework.core.auth.role.RoleAuthTables.NODE;
-import static io.framework.core.auth.role.RoleAuthTables.NODE_ACTIVE;
-import static io.framework.core.auth.role.RoleAuthTables.NODE_ID;
-import static io.framework.core.auth.role.RoleAuthTables.NODE_STATUS;
-import static io.framework.core.auth.role.RoleAuthTables.NODE_TYPE_ID;
 import static org.jooq.impl.DSL.selectOne;
 /**
  * Owns durable HUMAN role membership and exact-action grants.
@@ -192,18 +189,18 @@ public class AuthRoleService {
     }
 
     private void requireActiveHuman(UUID nodeId) {
-        if (!dsl.fetchExists(selectOne().from(NODE)
-            .where(NODE_ID.eq(nodeId)
-                .and(NODE_TYPE_ID.eq(PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID))
-                .and(NODE_STATUS.eq(NODE_ACTIVE)))))
+        if (!dsl.fetchExists(selectOne().from(Tables.FW_NODE)
+            .where(Tables.FW_NODE.ID.eq(nodeId)
+                .and(Tables.FW_NODE.TYPE_ID.eq(PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID))
+                .and(Tables.FW_NODE.STATUS.eq(NodeStatus.ACTIVE.code())))))
             throw new IllegalArgumentException("Active HUMAN identity is required: " + nodeId);
     }
 
     private void requireActiveRole(UUID nodeId) {
-        if (!dsl.fetchExists(selectOne().from(NODE)
-            .where(NODE_ID.eq(nodeId)
-                .and(NODE_TYPE_ID.eq(PlatformBootstrap.AUTH_ROLE_TYPE_ID))
-                .and(NODE_STATUS.eq(NODE_ACTIVE)))))
+        if (!dsl.fetchExists(selectOne().from(Tables.FW_NODE)
+            .where(Tables.FW_NODE.ID.eq(nodeId)
+                .and(Tables.FW_NODE.TYPE_ID.eq(PlatformBootstrap.AUTH_ROLE_TYPE_ID))
+                .and(Tables.FW_NODE.STATUS.eq(NodeStatus.ACTIVE.code())))))
             throw new IllegalArgumentException("Active authorization role is required: " + nodeId);
     }
 
