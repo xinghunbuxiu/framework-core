@@ -1,5 +1,7 @@
 package io.framework.core.observability;
 
+import static io.framework.core.jooq.Tables.FW_RUNTIME_EVENT;
+
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
@@ -8,23 +10,6 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
-import static io.framework.core.observability.ObservabilityTables.APP_NODE_ID;
-import static io.framework.core.observability.ObservabilityTables.COMPONENT;
-import static io.framework.core.observability.ObservabilityTables.CORRELATION_ID;
-import static io.framework.core.observability.ObservabilityTables.DIAGNOSTIC_MESSAGE;
-import static io.framework.core.observability.ObservabilityTables.DURATION_MS;
-import static io.framework.core.observability.ObservabilityTables.EVENT;
-import static io.framework.core.observability.ObservabilityTables.EVENT_TYPE;
-import static io.framework.core.observability.ObservabilityTables.HTTP_STATUS;
-import static io.framework.core.observability.ObservabilityTables.HUMAN_NODE_ID;
-import static io.framework.core.observability.ObservabilityTables.ID;
-import static io.framework.core.observability.ObservabilityTables.OCCURRED_AT;
-import static io.framework.core.observability.ObservabilityTables.OPERATION;
-import static io.framework.core.observability.ObservabilityTables.OUTCOME;
-import static io.framework.core.observability.ObservabilityTables.PARENT_CORRELATION_ID;
-import static io.framework.core.observability.ObservabilityTables.REASON_CODE;
-import static io.framework.core.observability.ObservabilityTables.SERVICE_IDENTITY_NODE_ID;
-import static io.framework.core.observability.ObservabilityTables.SEVERITY;
 import static org.jooq.impl.DSL.noCondition;
 
 /** Read-only, paginated access to sanitized runtime event metadata. */
@@ -45,24 +30,24 @@ public class RuntimeEventRepository {
             throw new IllegalArgumentException("Page size must be between 1 and " + MAX_PAGE_SIZE);
 
         Condition condition = filter.condition();
-        long total = dsl.fetchCount(dsl.selectFrom(EVENT).where(condition));
+        long total = dsl.fetchCount(dsl.selectFrom(FW_RUNTIME_EVENT).where(condition));
         List<RuntimeEvent> rows = dsl.select(
-                ID, OCCURRED_AT, EVENT_TYPE, SEVERITY, CORRELATION_ID, PARENT_CORRELATION_ID,
-                COMPONENT, OPERATION, OUTCOME, REASON_CODE, HTTP_STATUS, DURATION_MS,
-                HUMAN_NODE_ID, APP_NODE_ID, SERVICE_IDENTITY_NODE_ID, DIAGNOSTIC_MESSAGE)
-            .from(EVENT)
+                FW_RUNTIME_EVENT.ID, FW_RUNTIME_EVENT.OCCURRED_AT, FW_RUNTIME_EVENT.EVENT_TYPE, FW_RUNTIME_EVENT.SEVERITY, FW_RUNTIME_EVENT.CORRELATION_ID, FW_RUNTIME_EVENT.PARENT_CORRELATION_ID,
+                FW_RUNTIME_EVENT.COMPONENT, FW_RUNTIME_EVENT.OPERATION, FW_RUNTIME_EVENT.OUTCOME, FW_RUNTIME_EVENT.REASON_CODE, FW_RUNTIME_EVENT.HTTP_STATUS, FW_RUNTIME_EVENT.DURATION_MS,
+                FW_RUNTIME_EVENT.HUMAN_NODE_ID, FW_RUNTIME_EVENT.APP_NODE_ID, FW_RUNTIME_EVENT.SERVICE_IDENTITY_NODE_ID, FW_RUNTIME_EVENT.DIAGNOSTIC_MESSAGE)
+            .from(FW_RUNTIME_EVENT)
             .where(condition)
-            .orderBy(OCCURRED_AT.desc(), ID.desc())
+            .orderBy(FW_RUNTIME_EVENT.OCCURRED_AT.desc(), FW_RUNTIME_EVENT.ID.desc())
             .limit(size)
             .offset(Math.multiplyExact((long) page, size))
             .fetch(row -> new RuntimeEvent(
-                row.get(ID), row.get(OCCURRED_AT),
-                row.get(EVENT_TYPE), row.get(SEVERITY),
-                row.get(CORRELATION_ID), row.get(PARENT_CORRELATION_ID),
-                row.get(COMPONENT), row.get(OPERATION), row.get(OUTCOME),
-                row.get(REASON_CODE), row.get(HTTP_STATUS), row.get(DURATION_MS),
-                row.get(HUMAN_NODE_ID), row.get(APP_NODE_ID),
-                row.get(SERVICE_IDENTITY_NODE_ID), row.get(DIAGNOSTIC_MESSAGE)));
+                row.get(FW_RUNTIME_EVENT.ID), row.get(FW_RUNTIME_EVENT.OCCURRED_AT),
+                row.get(FW_RUNTIME_EVENT.EVENT_TYPE), row.get(FW_RUNTIME_EVENT.SEVERITY),
+                row.get(FW_RUNTIME_EVENT.CORRELATION_ID), row.get(FW_RUNTIME_EVENT.PARENT_CORRELATION_ID),
+                row.get(FW_RUNTIME_EVENT.COMPONENT), row.get(FW_RUNTIME_EVENT.OPERATION), row.get(FW_RUNTIME_EVENT.OUTCOME),
+                row.get(FW_RUNTIME_EVENT.REASON_CODE), row.get(FW_RUNTIME_EVENT.HTTP_STATUS), row.get(FW_RUNTIME_EVENT.DURATION_MS),
+                row.get(FW_RUNTIME_EVENT.HUMAN_NODE_ID), row.get(FW_RUNTIME_EVENT.APP_NODE_ID),
+                row.get(FW_RUNTIME_EVENT.SERVICE_IDENTITY_NODE_ID), row.get(FW_RUNTIME_EVENT.DIAGNOSTIC_MESSAGE)));
         return new EventPage(rows, page, size, total);
     }
 
@@ -92,17 +77,17 @@ public class RuntimeEventRepository {
         private Condition condition() {
             Condition result = noCondition();
             if (correlationId != null)
-                result = result.and(CORRELATION_ID.eq(correlationId));
+                result = result.and(FW_RUNTIME_EVENT.CORRELATION_ID.eq(correlationId));
             if (eventType != null)
-                result = result.and(EVENT_TYPE.eq(eventType));
+                result = result.and(FW_RUNTIME_EVENT.EVENT_TYPE.eq(eventType));
             if (severity != null)
-                result = result.and(SEVERITY.eq(severity));
+                result = result.and(FW_RUNTIME_EVENT.SEVERITY.eq(severity));
             if (outcome != null)
-                result = result.and(OUTCOME.eq(outcome));
+                result = result.and(FW_RUNTIME_EVENT.OUTCOME.eq(outcome));
             if (occurredFrom != null)
-                result = result.and(OCCURRED_AT.ge(occurredFrom));
+                result = result.and(FW_RUNTIME_EVENT.OCCURRED_AT.ge(occurredFrom));
             if (occurredUntil != null)
-                result = result.and(OCCURRED_AT.lt(occurredUntil));
+                result = result.and(FW_RUNTIME_EVENT.OCCURRED_AT.lt(occurredUntil));
             return result;
         }
     }
