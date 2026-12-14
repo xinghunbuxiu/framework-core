@@ -108,36 +108,6 @@ public class FrameworkActionAuthorization {
         var grantRelation = FW_NODE_RELATION.as("grant_relation");
         var target = FW_NODE.as("target");
 
-        
-        
-        
-
-        
-        
-        
-        
-        
-        
-        
-        
-
-        
-        
-        
-
-        
-        
-        
-        
-        
-        
-        
-        
-        
-
-        
-        
-
         return dsl.fetchExists(selectOne()
             .from(human)
             .join(membership).on(membership.SOURCE_NODE_ID.eq(human.ID)
@@ -196,43 +166,6 @@ public class FrameworkActionAuthorization {
         var requestRelation = FW_NODE_RELATION.as("request_relation");
         var target = FW_NODE.as("target");
         var suspension = FW_NODE_RELATION.as("suspension");
-
-        
-        
-        
-
-        
-        
-        
-        
-        
-        
-        
-        
-        
-
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-
-        
-        
-
-        
-        
-        
-        
-        
-        
-        
-        
 
         return dsl.fetchExists(selectOne()
             .from(app)
