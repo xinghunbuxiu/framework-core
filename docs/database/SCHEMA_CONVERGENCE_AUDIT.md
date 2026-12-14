@@ -449,3 +449,16 @@ SERVICE Credential 生命周期审计尚未实现，不能标记为 DONE。下�
 V40 对 HUMAN/SYSTEM actor 互斥、操作集合、状态值、状态转换和 ROTATE 关联凭证设置数据库约束。该表不保存 Client ID、Secret Hash、Secret 原文或 Token。成功状态转换的事件必须由同一事务内的严格 Repository 写入；写入失败必须回滚状态变化。拒绝请求和认证失败观测继续使用独立 best-effort 运行事件，不写入该成功状态转换表。
 
 当前仅完成 Schema 与模型决策。Service 层接线、自动过期路径、只追加访问边界和 PostgreSQL 同事务测试仍未完成，不得标记为 DONE。
+
+
+### 实现进度更新（2026-12-15）
+
+V40 已进入服务层接线，原“尚未实现”结论由以下当前实现状态取代：
+
+- `ServiceCredentialService` 的人工管理方法现在接收 `AuthenticatedContext`，并在服务事务内通过 `PlatformAdministratorGuard` 重新验证 HUMAN 平台管理员身份。Gate Handler 传递认证上下文，不再丢弃操作者；请求 Schema 不接受 actor 字段。
+- 新增 `ServiceCredentialAuditRepository`，只提供严格 INSERT。它使用与凭证服务相同的 Spring 管理 `DSLContext`；审计写入异常向外传播，不吞掉异常，不调用 best-effort RuntimeEventRecorder。
+- CREATE、ROTATE、SUSPEND、RESUME、REVOKE 成功转换均写入 HUMAN 审计事件。ROTATE 事件以旧凭证为 `credential_id`，以新凭证为 `related_credential_id`，表示旧凭证 ACTIVE → REVOKED 的轮换事实。
+- 两条自动过期路径（定时 `expireDue` 与创建前 `expireDueForInstance`）统一改为锁定到期记录、逐条更新并逐条写入 SYSTEM/`SERVICE_CREDENTIAL_EXPIRY` 事件；不再批量更新而遗漏审计。创建前过期和新凭证创建在同一个事务中。
+- `ServiceCredentialPostgresTest` 增加生命周期事件、轮换关联、自动过期和审计写入失败回滚测试；`HumanGateIntegrationTest` 的直接服务调用改用已登记的管理员测试上下文。
+
+**尚待 CI 验证**：上述服务实现与 PostgreSQL 集成测试尚未获得最终全绿结果。在 CI 成功前，不将本节标记为完成。审计表数据库级 UPDATE/DELETE 防护仍未实现；当前“追加式”边界由 Repository 仅暴露 INSERT 的应用接口保证，不声称对数据库所有者具备防篡改能力。
