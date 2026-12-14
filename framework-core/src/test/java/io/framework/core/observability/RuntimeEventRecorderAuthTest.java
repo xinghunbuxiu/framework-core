@@ -1,5 +1,7 @@
 package io.framework.core.observability;
 
+import static io.framework.core.jooq.Tables.FW_RUNTIME_EVENT;
+
 import org.jooq.DSLContext;
 import org.jooq.Table;
 import org.junit.jupiter.api.Test;
@@ -31,7 +33,7 @@ class RuntimeEventRecorderAuthTest {
             RuntimeEventRecorder.Outcome.SUCCEEDED, "CONSENT_APPROVED", humanId, null, null,
             "OAuth consent approved");
 
-        verify(dsl).insertInto(ObservabilityTables.EVENT);
+        verify(dsl).insertInto(ObservabilityTables.FW_RUNTIME_EVENT);
     }
 
     @Test
