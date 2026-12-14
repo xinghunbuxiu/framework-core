@@ -1,5 +1,7 @@
 package io.framework.core.auth.audit;
 
+import static io.framework.core.jooq.Tables.FW_AUTHZ_DECISION_EVENT;
+
 import io.framework.api.security.AuthenticatedContext;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Repository;
@@ -7,19 +9,6 @@ import org.springframework.stereotype.Repository;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-import static io.framework.core.auth.audit.AuditAuthTables.ACTION_ID;
-import static io.framework.core.auth.audit.AuditAuthTables.APP_NODE_ID;
-import static io.framework.core.auth.audit.AuditAuthTables.ATTR_APP_NODE_ID;
-import static io.framework.core.auth.audit.AuditAuthTables.CLIENT_ID;
-import static io.framework.core.auth.audit.AuditAuthTables.CORRELATION_ID;
-import static io.framework.core.auth.audit.AuditAuthTables.DECISION;
-import static io.framework.core.auth.audit.AuditAuthTables.DECISION_EVENT;
-import static io.framework.core.auth.audit.AuditAuthTables.EVALUATED_AT;
-import static io.framework.core.auth.audit.AuditAuthTables.HUMAN_NODE_ID;
-import static io.framework.core.auth.audit.AuditAuthTables.ID;
-import static io.framework.core.auth.audit.AuditAuthTables.REASON_CODE;
-import static io.framework.core.auth.audit.AuditAuthTables.SERVICE_IDENTITY_NODE_ID;
-import static io.framework.core.auth.audit.AuditAuthTables.TARGET_NODE_ID;
 import static org.jooq.impl.DSL.noCondition;
 import static org.jooq.impl.DSL.selectFrom;
 
@@ -35,10 +24,10 @@ public class AuthorizationDecisionAuditRepository {
                        String decision, String reasonCode, OffsetDateTime evaluatedAt,
                        UUID correlationId) {
         UUID appNodeId = appNodeId(context);
-        dsl.insertInto(DECISION_EVENT)
+        dsl.insertInto(FW_AUTHZ_DECISION_EVENT)
             .columns(
-                ID, TARGET_NODE_ID, ACTION_ID, SERVICE_IDENTITY_NODE_ID, APP_NODE_ID,
-                HUMAN_NODE_ID, CLIENT_ID, DECISION, REASON_CODE, EVALUATED_AT, CORRELATION_ID)
+                FW_AUTHZ_DECISION_EVENT.ID, FW_AUTHZ_DECISION_EVENT.TARGET_NODE_ID, FW_AUTHZ_DECISION_EVENT.ACTION_ID, FW_AUTHZ_DECISION_EVENT.SERVICE_IDENTITY_NODE_ID, FW_AUTHZ_DECISION_EVENT.APP_NODE_ID,
+                FW_AUTHZ_DECISION_EVENT.HUMAN_NODE_ID, FW_AUTHZ_DECISION_EVENT.CLIENT_ID, FW_AUTHZ_DECISION_EVENT.DECISION, FW_AUTHZ_DECISION_EVENT.REASON_CODE, FW_AUTHZ_DECISION_EVENT.EVALUATED_AT, FW_AUTHZ_DECISION_EVENT.CORRELATION_ID)
             .values(
                 UUID.randomUUID(), targetNodeId, actionId,
                 context == null ? null : context.serviceNodeId(),
@@ -53,13 +42,13 @@ public class AuthorizationDecisionAuditRepository {
     public static final int MAX_PAGE_SIZE = 100;
 
     public AuditPage findForHuman(UUID humanNodeId, AuditFilter filter, int page, int size) {
-        if (humanNodeId == null) throw new IllegalArgumentException("HUMAN Node ID is required");
-        return find(HUMAN_NODE_ID.eq(humanNodeId), filter, page, size);
+        if (humanNodeId == null) throw new IllegalArgumentException("HUMAN Node FW_AUTHZ_DECISION_EVENT.ID is required");
+        return find(FW_AUTHZ_DECISION_EVENT.HUMAN_NODE_ID.eq(humanNodeId), filter, page, size);
     }
 
     public AuditPage findForApp(UUID appNodeId, AuditFilter filter, int page, int size) {
-        if (appNodeId == null) throw new IllegalArgumentException("App Node ID is required");
-        return find(APP_NODE_ID.eq(appNodeId), filter, page, size);
+        if (appNodeId == null) throw new IllegalArgumentException("App Node FW_AUTHZ_DECISION_EVENT.ID is required");
+        return find(FW_AUTHZ_DECISION_EVENT.APP_NODE_ID.eq(appNodeId), filter, page, size);
     }
 
     public AuditPage findAllForPlatformAdministrator(AuditFilter filter, int page, int size) {
@@ -74,37 +63,37 @@ public class AuthorizationDecisionAuditRepository {
         long offset = Math.multiplyExact((long) page, size);
 
         org.jooq.Condition condition = readerScope.and(filter.condition());
-        long total = dsl.fetchCount(selectFrom(DECISION_EVENT).where(condition));
+        long total = dsl.fetchCount(selectFrom(FW_AUTHZ_DECISION_EVENT).where(condition));
         var rows = dsl.select(
-                ID,
-                TARGET_NODE_ID,
-                ACTION_ID,
-                SERVICE_IDENTITY_NODE_ID,
-                APP_NODE_ID,
-                HUMAN_NODE_ID,
-                CLIENT_ID,
-                DECISION,
-                REASON_CODE,
-                EVALUATED_AT,
-                CORRELATION_ID)
-            .from(DECISION_EVENT)
+                FW_AUTHZ_DECISION_EVENT.ID,
+                FW_AUTHZ_DECISION_EVENT.TARGET_NODE_ID,
+                FW_AUTHZ_DECISION_EVENT.ACTION_ID,
+                FW_AUTHZ_DECISION_EVENT.SERVICE_IDENTITY_NODE_ID,
+                FW_AUTHZ_DECISION_EVENT.APP_NODE_ID,
+                FW_AUTHZ_DECISION_EVENT.HUMAN_NODE_ID,
+                FW_AUTHZ_DECISION_EVENT.CLIENT_ID,
+                FW_AUTHZ_DECISION_EVENT.DECISION,
+                FW_AUTHZ_DECISION_EVENT.REASON_CODE,
+                FW_AUTHZ_DECISION_EVENT.EVALUATED_AT,
+                FW_AUTHZ_DECISION_EVENT.CORRELATION_ID)
+            .from(FW_AUTHZ_DECISION_EVENT)
             .where(condition)
-            .orderBy(EVALUATED_AT.desc(), ID.desc())
+            .orderBy(FW_AUTHZ_DECISION_EVENT.EVALUATED_AT.desc(), FW_AUTHZ_DECISION_EVENT.ID.desc())
             .limit(size)
             .offset(offset)
             .fetch()
             .map(row -> new AuditEvent(
-                row.get(ID),
-                row.get(TARGET_NODE_ID),
-                row.get(ACTION_ID),
-                row.get(SERVICE_IDENTITY_NODE_ID),
-                row.get(APP_NODE_ID),
-                row.get(HUMAN_NODE_ID),
-                row.get(CLIENT_ID),
-                row.get(DECISION),
-                row.get(REASON_CODE),
-                row.get(EVALUATED_AT),
-                row.get(CORRELATION_ID)));
+                row.get(FW_AUTHZ_DECISION_EVENT.ID),
+                row.get(FW_AUTHZ_DECISION_EVENT.TARGET_NODE_ID),
+                row.get(FW_AUTHZ_DECISION_EVENT.ACTION_ID),
+                row.get(FW_AUTHZ_DECISION_EVENT.SERVICE_IDENTITY_NODE_ID),
+                row.get(FW_AUTHZ_DECISION_EVENT.APP_NODE_ID),
+                row.get(FW_AUTHZ_DECISION_EVENT.HUMAN_NODE_ID),
+                row.get(FW_AUTHZ_DECISION_EVENT.CLIENT_ID),
+                row.get(FW_AUTHZ_DECISION_EVENT.DECISION),
+                row.get(FW_AUTHZ_DECISION_EVENT.REASON_CODE),
+                row.get(FW_AUTHZ_DECISION_EVENT.EVALUATED_AT),
+                row.get(FW_AUTHZ_DECISION_EVENT.CORRELATION_ID)));
         return new AuditPage(rows, page, size, total);
     }
 
@@ -119,7 +108,7 @@ public class AuthorizationDecisionAuditRepository {
     ) {
         public AuditFilter {
             if (actionId != null && actionId.isBlank())
-                throw new IllegalArgumentException("Action ID filter cannot be blank");
+                throw new IllegalArgumentException("Action FW_AUTHZ_DECISION_EVENT.ID filter cannot be blank");
             if (decision != null
                 && !AuthorizationDecision.ALLOW.matches(decision)
                 && !AuthorizationDecision.DENY.matches(decision))
@@ -138,19 +127,19 @@ public class AuthorizationDecisionAuditRepository {
         private org.jooq.Condition condition() {
             org.jooq.Condition result = noCondition();
             if (targetNodeId != null)
-                result = result.and(TARGET_NODE_ID.eq(targetNodeId));
+                result = result.and(FW_AUTHZ_DECISION_EVENT.TARGET_NODE_ID.eq(targetNodeId));
             if (actionId != null)
-                result = result.and(ACTION_ID.eq(actionId));
+                result = result.and(FW_AUTHZ_DECISION_EVENT.ACTION_ID.eq(actionId));
             if (decision != null)
-                result = result.and(DECISION.eq(decision));
+                result = result.and(FW_AUTHZ_DECISION_EVENT.DECISION.eq(decision));
             if (reasonCode != null)
-                result = result.and(REASON_CODE.eq(reasonCode));
+                result = result.and(FW_AUTHZ_DECISION_EVENT.REASON_CODE.eq(reasonCode));
             if (evaluatedFrom != null)
-                result = result.and(EVALUATED_AT.ge(evaluatedFrom));
+                result = result.and(FW_AUTHZ_DECISION_EVENT.EVALUATED_AT.ge(evaluatedFrom));
             if (evaluatedUntil != null)
-                result = result.and(EVALUATED_AT.lt(evaluatedUntil));
+                result = result.and(FW_AUTHZ_DECISION_EVENT.EVALUATED_AT.lt(evaluatedUntil));
             if (correlationId != null)
-                result = result.and(CORRELATION_ID.eq(correlationId));
+                result = result.and(FW_AUTHZ_DECISION_EVENT.CORRELATION_ID.eq(correlationId));
             return result;
         }
     }
