@@ -312,6 +312,113 @@ class OAuthTokenServicePostgresTest {
     }
 
     @Test
+    void introspectionTracksGrantClientIdentityCredentialRevisionAndTokenExpiry() throws Exception {
+        assertThat(tokens.introspect("missing-token", RESOURCE).active()).isFalse();
+
+        String grantCode = issueAuthorizationCode();
+        var grantToken = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, grantCode, REDIRECT, VERIFIER, null, RESOURCE), null);
+        assertThat(tokens.introspect(grantToken.accessToken(), RESOURCE).active()).isTrue();
+        assertThat(tokens.introspect(grantToken.accessToken(), RESOURCE).scope()).isEqualTo("mcp:tools");
+        dsl.execute("""
+            UPDATE fw_auth_oauth_grant SET status='REVOKED', revoked_at=CURRENT_TIMESTAMP
+            WHERE status='ACTIVE'
+            """);
+        assertThat(tokens.introspect(grantToken.accessToken(), RESOURCE).active()).isFalse();
+        assertThatThrownBy(() -> tokens.refresh(new OAuthTokenService.TokenRequest(
+            "refresh_token", CLIENT_ID, null, null, null, grantToken.refreshToken(), RESOURCE), null))
+            .isInstanceOf(ResponseStatusException.class);
+
+        String clientCode = issueAuthorizationCode();
+        var clientToken = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, clientCode, REDIRECT, VERIFIER, null, RESOURCE), null);
+        dsl.execute("""
+            UPDATE fw_auth_oauth_client
+            SET status='REVOKED', revoked_at=CURRENT_TIMESTAMP, revision=revision+1
+            WHERE client_id=?
+            """, CLIENT_ID);
+        assertThat(tokens.introspect(clientToken.accessToken(), RESOURCE).active()).isFalse();
+        dsl.execute("""
+            UPDATE fw_auth_oauth_client
+            SET status='ACTIVE', revoked_at=NULL, revision=revision+1
+            WHERE client_id=?
+            """, CLIENT_ID);
+
+        String identityCode = issueAuthorizationCode();
+        var identityToken = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, identityCode, REDIRECT, VERIFIER, null, RESOURCE), null);
+        dsl.execute("UPDATE fw_node SET status='DISABLED' WHERE id=?", HUMAN_ID);
+        assertThat(tokens.introspect(identityToken.accessToken(), RESOURCE).active()).isFalse();
+        dsl.execute("UPDATE fw_node SET status='ACTIVE' WHERE id=?", HUMAN_ID);
+
+        String credentialCode = issueAuthorizationCode();
+        var credentialToken = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, credentialCode, REDIRECT, VERIFIER, null, RESOURCE), null);
+        dsl.execute("""
+            UPDATE fw_auth_human_credential SET status='REVOKED' WHERE id=?
+            """, CREDENTIAL_ID);
+        assertThat(tokens.introspect(credentialToken.accessToken(), RESOURCE).active()).isFalse();
+        dsl.execute("""
+            UPDATE fw_auth_human_credential SET status='ACTIVE' WHERE id=?
+            """, CREDENTIAL_ID);
+
+        String revisionCode = issueAuthorizationCode();
+        var revisionToken = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, revisionCode, REDIRECT, VERIFIER, null, RESOURCE), null);
+        dsl.execute("UPDATE fw_node SET revision=revision+1 WHERE id=?", HUMAN_ID);
+        assertThat(tokens.introspect(revisionToken.accessToken(), RESOURCE).active()).isFalse();
+        dsl.execute("""
+            UPDATE fw_auth_human_session SET identity_revision=2 WHERE id=?
+            """, SESSION_ID);
+
+        String expiryCode = issueAuthorizationCode();
+        var expiryToken = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, expiryCode, REDIRECT, VERIFIER, null, RESOURCE), null);
+        dsl.execute("""
+            UPDATE fw_auth_oauth_access_token
+            SET created_at=CURRENT_TIMESTAMP - INTERVAL '10 minutes',
+                expires_at=CURRENT_TIMESTAMP - INTERVAL '1 second'
+            WHERE token_hash=?
+            """, hash(expiryToken.accessToken()));
+        assertThat(tokens.introspect(expiryToken.accessToken(), RESOURCE).active()).isFalse();
+        assertThat(dsl.fetchExists(dsl.selectOne().from("fw_auth_oauth_access_token")
+            .where(org.jooq.impl.DSL.field("token_hash").eq(expiryToken.accessToken())))).isFalse();
+    }
+
+    @Test
+    void expiredRefreshTokenCannotRotateAndReuseStillRevokesFamily() throws Exception {
+        String rawCode = issueAuthorizationCode();
+        var issued = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null);
+
+        dsl.execute("""
+            UPDATE fw_auth_oauth_refresh_token
+            SET created_at=CURRENT_TIMESTAMP - INTERVAL '40 days',
+                expires_at=CURRENT_TIMESTAMP - INTERVAL '1 day'
+            WHERE token_hash=?
+            """, hash(issued.refreshToken()));
+        assertThatThrownBy(() -> tokens.refresh(new OAuthTokenService.TokenRequest(
+            "refresh_token", CLIENT_ID, null, null, null, issued.refreshToken(), RESOURCE), null))
+            .isInstanceOf(ResponseStatusException.class);
+
+        String activeCode = issueAuthorizationCode();
+        var active = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, activeCode, REDIRECT, VERIFIER, null, RESOURCE), null);
+        var rotated = tokens.refresh(new OAuthTokenService.TokenRequest(
+            "refresh_token", CLIENT_ID, null, null, null, active.refreshToken(), RESOURCE), null);
+        assertThat(rotated.refreshToken()).isNotEqualTo(active.refreshToken());
+        assertThatThrownBy(() -> tokens.refresh(new OAuthTokenService.TokenRequest(
+            "refresh_token", CLIENT_ID, null, null, null, active.refreshToken(), RESOURCE), null))
+            .isInstanceOf(ResponseStatusException.class);
+        assertThat(tokens.introspect(rotated.accessToken(), RESOURCE).active()).isFalse();
+        assertThat(dsl.fetchOne("""
+            SELECT status FROM fw_auth_oauth_grant g
+            JOIN fw_auth_oauth_refresh_token r ON r.grant_id=g.id
+            WHERE r.token_hash=?
+            """, hash(rotated.refreshToken())).get("status", String.class)).isEqualTo("REVOKED");
+    }
+
+    @Test
     void confidentialClientRegistrationRequiresBasicAuthForCodeExchange() throws Exception {
         OAuthClientService clients = new OAuthClientService(dsl, new ObjectMapper());
         var confidential = clients.create(new OAuthClientDtos.CreateRequest(
