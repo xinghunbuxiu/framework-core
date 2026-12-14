@@ -39,7 +39,9 @@
 
 1. **No RFC 7009 `/oauth/revoke` endpoint.** Metadata correctly does **not** advertise revocation. Explicit client-initiated token revocation remains a follow-up.
 2. **Delegated HUMAN assertion remains a short-lived `human_access` JWT** (`HumanTokenService.issueDelegatedAccess`), not a Gate-audience-bound assertion type.
-3. **P2 audit coverage is partial:** Gate already has `AuthorizationDecisionAudit`; Auth lifecycle now uses `RuntimeEventRecorder`. OAuth client create/disable and authorization-code exchange are not yet fully evented end-to-end.
+3. **Auth lifecycle audit is PARTIAL:** current `AUTH_LIFECYCLE` events cover browser login/logout, consent, refresh-token reuse, session-bound grant revocation, inactive introspection, and delegated HUMAN issuance. SERVICE credential create/rotate/suspend/resume/revoke/expiry, OAuth Client create/secret rotation/revoke, authorization-code exchange, and ordinary OAuth refresh issuance are not fully evented.
+4. **Actor provenance is incomplete:** `ServiceCredentialService` mutation methods do not accept a validated administrator actor. `OAuthClientService` stores the creator only; secret rotation and revocation do not persist the acting administrator. A lifecycle event without a trusted actor is not sufficient audit evidence.
+5. **Lifecycle event payload contract needs hardening:** `RuntimeEventRecorder.recordAuthEvent` currently accepts a free-form diagnostic string and persists it. Callers currently pass fixed descriptions, but the API does not enforce that restriction. Replace this with stable event/reason codes and fixed diagnostics before broadening instrumentation.
 4. **Client-side MCP multi-connection Token Store isolation** remains an Agent Host responsibility (ADR-0017); Framework rejects cross-resource/wrong-installation tokens server-side.
 
 ## Deploy notes (manual)
