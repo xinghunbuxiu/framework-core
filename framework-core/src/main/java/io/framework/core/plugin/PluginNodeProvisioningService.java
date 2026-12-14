@@ -1,5 +1,6 @@
 package io.framework.core.plugin;
 
+import io.framework.core.jooq.Tables;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.plugin.PluginManifest;
 import io.framework.core.node.NodeSchemaValidator;
@@ -17,29 +18,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
-import static io.framework.core.plugin.PluginTables.BINDING;
-import static io.framework.core.plugin.PluginTables.BINDING_CONTRIBUTION_KEY;
-import static io.framework.core.plugin.PluginTables.BINDING_NODE_ID;
-import static io.framework.core.plugin.PluginTables.BINDING_NODE_TYPE_ID;
-import static io.framework.core.plugin.PluginTables.BINDING_PLUGIN_ID;
-import static io.framework.core.plugin.PluginTables.BINDING_STATUS;
-import static io.framework.core.plugin.PluginTables.NODE;
-import static io.framework.core.plugin.PluginTables.NODE_ATTR;
-import static io.framework.core.plugin.PluginTables.NODE_ATTR_ATTRIBUTES;
-import static io.framework.core.plugin.PluginTables.NODE_ATTR_NODE_ID;
-import static io.framework.core.plugin.PluginTables.NODE_DESCRIPTION;
-import static io.framework.core.plugin.PluginTables.NODE_ID;
-import static io.framework.core.plugin.PluginTables.NODE_NAME;
-import static io.framework.core.plugin.PluginTables.NODE_OWNER_NODE_ID;
-import static io.framework.core.plugin.PluginTables.NODE_PARENT_NODE_ID;
-import static io.framework.core.plugin.PluginTables.NODE_STATUS;
-import static io.framework.core.plugin.PluginTables.NODE_TYPE;
-import static io.framework.core.plugin.PluginTables.NODE_TYPE_ATTRIBUTES_SCHEMA;
-import static io.framework.core.plugin.PluginTables.NODE_TYPE_CODE;
-import static io.framework.core.plugin.PluginTables.NODE_TYPE_ID;
-import static io.framework.core.plugin.PluginTables.NODE_TYPE_NAMESPACE;
-import static io.framework.core.plugin.PluginTables.NODE_TYPE_PK;
-import static io.framework.core.plugin.PluginTables.NODE_TYPE_STATUS;
 import static org.jooq.impl.DSL.concat;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.inline;
@@ -85,9 +63,9 @@ public class PluginNodeProvisioningService {
     public java.util.List<BoundNode> findBoundNodes(String pluginId) {
         if (pluginId == null || pluginId.isBlank())
             throw new IllegalArgumentException("pluginId is required");
-        var b = BINDING.as("b");
-        var n = NODE.as("n");
-        var nt = NODE_TYPE.as("nt");
+        var b = Tables.FW_PLUGIN_NODE_BINDING.as("b");
+        var n = Tables.FW_NODE.as("n");
+        var nt = Tables.FW_NODE_TYPE.as("nt");
         var contributionKey = field(name("b", "contribution_key"), String.class);
         var nodeId = field(name("n", "id"), UUID.class);
         var nodeStatus = field(name("n", "status"), String.class);
@@ -117,45 +95,45 @@ public class PluginNodeProvisioningService {
         String namespace = typeParts[0];
         String typeCode = typeParts[1];
 
-        var type = dsl.select(NODE_TYPE_PK, NODE_TYPE_ATTRIBUTES_SCHEMA)
-            .from(NODE_TYPE)
-            .where(NODE_TYPE_NAMESPACE.eq(namespace)
-                .and(NODE_TYPE_CODE.eq(typeCode))
-                .and(NODE_TYPE_STATUS.eq(NodeTypeStatus.ACTIVE.code())))
+        var type = dsl.select(Tables.FW_NODE_TYPE.ID, Tables.FW_NODE_TYPE.ATTRIBUTES_SCHEMA)
+            .from(Tables.FW_NODE_TYPE)
+            .where(Tables.FW_NODE_TYPE.NAMESPACE.eq(namespace)
+                .and(Tables.FW_NODE_TYPE.CODE.eq(typeCode))
+                .and(Tables.FW_NODE_TYPE.STATUS.eq(NodeTypeStatus.ACTIVE.code())))
             .forShare()
             .fetchOne();
         if (type == null)
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "Plugin NodeType is not registered and active: " + contribution.nodeType());
 
-        UUID typeId = type.get(NODE_TYPE_PK);
-        var attributesSchema = readJson(type.get(NODE_TYPE_ATTRIBUTES_SCHEMA));
+        UUID typeId = type.get(Tables.FW_NODE_TYPE.ID);
+        var attributesSchema = readJson(type.get(Tables.FW_NODE_TYPE.ATTRIBUTES_SCHEMA));
         schemas.validate(attributesSchema, mapper.createObjectNode());
 
         UUID nodeId = stableNodeId(pluginId, contribution.contributionKey());
         UUID platformNodeId = PlatformBootstrap.PLATFORM_NODE_ID;
 
-        dsl.insertInto(BINDING)
-            .columns(BINDING_PLUGIN_ID, BINDING_CONTRIBUTION_KEY, BINDING_NODE_ID,
-                BINDING_NODE_TYPE_ID, BINDING_STATUS)
+        dsl.insertInto(Tables.FW_PLUGIN_NODE_BINDING)
+            .columns(Tables.FW_PLUGIN_NODE_BINDING.PLUGIN_ID, Tables.FW_PLUGIN_NODE_BINDING.CONTRIBUTION_KEY, Tables.FW_PLUGIN_NODE_BINDING.NODE_ID,
+                Tables.FW_PLUGIN_NODE_BINDING.NODE_TYPE_ID, Tables.FW_PLUGIN_NODE_BINDING.STATUS)
             .values(pluginId, contribution.contributionKey(), nodeId, typeId,
                 PluginBindingStatus.BOUND.code())
-            .onConflict(BINDING_PLUGIN_ID, BINDING_CONTRIBUTION_KEY)
+            .onConflict(Tables.FW_PLUGIN_NODE_BINDING.PLUGIN_ID, Tables.FW_PLUGIN_NODE_BINDING.CONTRIBUTION_KEY)
             .doNothing()
             .execute();
 
-        var binding = dsl.select(BINDING_NODE_ID, BINDING_NODE_TYPE_ID, BINDING_STATUS)
-            .from(BINDING)
-            .where(BINDING_PLUGIN_ID.eq(pluginId)
-                .and(BINDING_CONTRIBUTION_KEY.eq(contribution.contributionKey())))
+        var binding = dsl.select(Tables.FW_PLUGIN_NODE_BINDING.NODE_ID, Tables.FW_PLUGIN_NODE_BINDING.NODE_TYPE_ID, Tables.FW_PLUGIN_NODE_BINDING.STATUS)
+            .from(Tables.FW_PLUGIN_NODE_BINDING)
+            .where(Tables.FW_PLUGIN_NODE_BINDING.PLUGIN_ID.eq(pluginId)
+                .and(Tables.FW_PLUGIN_NODE_BINDING.CONTRIBUTION_KEY.eq(contribution.contributionKey())))
             .forUpdate()
             .fetchOne();
         if (binding == null)
             throw new IllegalStateException("Plugin Node binding disappeared during provisioning");
 
-        UUID boundNodeId = binding.get(BINDING_NODE_ID);
-        UUID boundTypeId = binding.get(BINDING_NODE_TYPE_ID);
-        String bindingStatus = binding.get(BINDING_STATUS);
+        UUID boundNodeId = binding.get(Tables.FW_PLUGIN_NODE_BINDING.NODE_ID);
+        UUID boundTypeId = binding.get(Tables.FW_PLUGIN_NODE_BINDING.NODE_TYPE_ID);
+        String bindingStatus = binding.get(Tables.FW_PLUGIN_NODE_BINDING.STATUS);
         if (!PluginBindingStatus.BOUND.matches(bindingStatus))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Released plugin Node binding cannot be provisioned again");
@@ -163,30 +141,30 @@ public class PluginNodeProvisioningService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Plugin Node identity or NodeType changed; an explicit migration is required");
 
-        var node = dsl.select(NODE_ID, NODE_TYPE_ID, NODE_STATUS, NODE_OWNER_NODE_ID, NODE_PARENT_NODE_ID)
-            .from(NODE)
-            .where(NODE_ID.eq(nodeId))
+        var node = dsl.select(Tables.FW_NODE.ID, Tables.FW_NODE.TYPE_ID, Tables.FW_NODE.STATUS, Tables.FW_NODE.OWNER_NODE_ID, Tables.FW_NODE.PARENT_NODE_ID)
+            .from(Tables.FW_NODE)
+            .where(Tables.FW_NODE.ID.eq(nodeId))
             .fetchOne();
         if (node == null) {
-            dsl.insertInto(NODE)
-                .columns(NODE_ID, NODE_TYPE_ID, NODE_NAME, NODE_STATUS,
-                    NODE_OWNER_NODE_ID, NODE_PARENT_NODE_ID, NODE_DESCRIPTION)
+            dsl.insertInto(Tables.FW_NODE)
+                .columns(Tables.FW_NODE.ID, Tables.FW_NODE.TYPE_ID, Tables.FW_NODE.NAME, Tables.FW_NODE.STATUS,
+                    Tables.FW_NODE.OWNER_NODE_ID, Tables.FW_NODE.PARENT_NODE_ID, Tables.FW_NODE.DESCRIPTION)
                 .values(nodeId, typeId, contribution.contributionKey(), NodeStatus.PENDING.code(),
                     platformNodeId, platformNodeId,
                     "Node contributed by plugin " + pluginId)
                 .execute();
-            dsl.insertInto(NODE_ATTR)
-                .columns(NODE_ATTR_NODE_ID, NODE_ATTR_ATTRIBUTES)
+            dsl.insertInto(Tables.FW_NODE_ATTR)
+                .columns(Tables.FW_NODE_ATTR.NODE_ID, Tables.FW_NODE_ATTR.ATTRIBUTES)
                 .values(nodeId, JSONB.valueOf("{}"))
                 .execute();
             return new ProvisionedNode(pluginId, contribution.contributionKey(),
                 nodeId, typeId, NodeStatus.PENDING.code());
         }
 
-        String nodeStatus = node.get(NODE_STATUS);
-        if (!typeId.equals(node.get(NODE_TYPE_ID))
-            || !platformNodeId.equals(node.get(NODE_OWNER_NODE_ID))
-            || !platformNodeId.equals(node.get(NODE_PARENT_NODE_ID))) {
+        String nodeStatus = node.get(Tables.FW_NODE.STATUS);
+        if (!typeId.equals(node.get(Tables.FW_NODE.TYPE_ID))
+            || !platformNodeId.equals(node.get(Tables.FW_NODE.OWNER_NODE_ID))
+            || !platformNodeId.equals(node.get(Tables.FW_NODE.PARENT_NODE_ID))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Stable plugin Node ID is occupied by a different Node");
         }
