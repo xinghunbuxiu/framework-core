@@ -1,5 +1,10 @@
 package io.framework.core.auth.human;
 
+import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_CREDENTIAL;
+import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_SESSION;
+import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_REFRESH_TOKEN;
+import static io.framework.core.jooq.Tables.FW_NODE;
+
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.jooq.Table;
@@ -12,19 +17,6 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-import static io.framework.core.auth.human.HumanAuthTables.CREDENTIAL;
-import static io.framework.core.auth.human.HumanAuthTables.IDENTITY_NODE_ACTIVE;
-import static io.framework.core.auth.human.HumanAuthTables.NODE;
-import static io.framework.core.auth.human.HumanAuthTables.SESSION;
-import static io.framework.core.auth.human.HumanAuthTables.SESSION_CREDENTIAL_ID;
-import static io.framework.core.auth.human.HumanAuthTables.SESSION_CREDENTIAL_REVISION;
-import static io.framework.core.auth.human.HumanAuthTables.SESSION_EXPIRES_AT;
-import static io.framework.core.auth.human.HumanAuthTables.SESSION_ID;
-import static io.framework.core.auth.human.HumanAuthTables.SESSION_IDENTITY_NODE_ID;
-import static io.framework.core.auth.human.HumanAuthTables.SESSION_IDENTITY_REVISION;
-import static io.framework.core.auth.human.HumanAuthTables.SESSION_REVOKED_AT;
-import static io.framework.core.auth.human.HumanAuthTables.SESSION_STATUS;
-import static io.framework.core.auth.human.HumanAuthTables.SESSION_UPDATED_AT;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.name;
@@ -45,14 +37,14 @@ public class HumanSessionService {
     public UUID create(HumanCredentialDtos.HumanPrincipal principal) {
         UUID id = UUID.randomUUID();
         OffsetDateTime expiresAt = OffsetDateTime.now(clock).plusDays(SESSION_TTL_DAYS);
-        dsl.insertInto(SESSION)
+        dsl.insertInto(FW_AUTH_HUMAN_SESSION)
             .columns(
-                SESSION_ID,
-                SESSION_IDENTITY_NODE_ID,
-                SESSION_CREDENTIAL_ID,
-                SESSION_IDENTITY_REVISION,
-                SESSION_CREDENTIAL_REVISION,
-                SESSION_EXPIRES_AT)
+                FW_AUTH_HUMAN_SESSION.ID,
+                FW_AUTH_HUMAN_SESSION.HUMAN_IDENTITY_NODE_ID,
+                FW_AUTH_HUMAN_SESSION.HUMAN_CREDENTIAL_ID,
+                FW_AUTH_HUMAN_SESSION.IDENTITY_REVISION,
+                FW_AUTH_HUMAN_SESSION.CREDENTIAL_REVISION,
+                FW_AUTH_HUMAN_SESSION.EXPIRES_AT)
             .values(
                 id,
                 principal.humanIdentityNodeId(),
@@ -66,9 +58,9 @@ public class HumanSessionService {
 
     @Transactional(readOnly = true, noRollbackFor = ResponseStatusException.class)
     public HumanCredentialDtos.HumanPrincipal validate(UUID sessionId) {
-        Table<?> s = SESSION.as("s");
-        Table<?> c = CREDENTIAL.as("c");
-        Table<?> n = NODE.as("n");
+        Table<?> s = FW_AUTH_HUMAN_SESSION.as("s");
+        Table<?> c = FW_AUTH_HUMAN_CREDENTIAL.as("c");
+        Table<?> n = FW_NODE.as("n");
 
         var sIdentityNodeId = field(name("s", "human_identity_node_id"), UUID.class);
         var sCredentialId = field(name("s", "human_credential_id"), UUID.class);
@@ -98,7 +90,7 @@ public class HumanSessionService {
             .fetchOne();
         if (row == null
             || !HumanCredentialStatus.ACTIVE.matches(row.get("credential_status", String.class))
-            || !IDENTITY_NODE_ACTIVE.equals(row.get("identity_status", String.class))
+            || !NodeStatus.ACTIVE.code().equals(row.get("identity_status", String.class))
             || row.get(sIdentityRevision).longValue()
                 != row.get("current_identity_revision", Long.class).longValue()
             || row.get(sCredentialRevision).longValue()
@@ -114,12 +106,12 @@ public class HumanSessionService {
 
     @Transactional
     public void revoke(UUID sessionId) {
-        dsl.update(SESSION)
-            .set(SESSION_STATUS, HumanSessionStatus.REVOKED.code())
-            .set(SESSION_REVOKED_AT, currentOffsetDateTime())
-            .set(SESSION_UPDATED_AT, currentOffsetDateTime())
-            .where(SESSION_ID.eq(sessionId)
-                .and(SESSION_STATUS.eq(HumanSessionStatus.ACTIVE.code())))
+        dsl.update(FW_AUTH_HUMAN_SESSION)
+            .set(FW_AUTH_HUMAN_SESSION.STATUS, HumanSessionStatus.REVOKED.code())
+            .set(FW_AUTH_HUMAN_SESSION.REVOKED_AT, currentOffsetDateTime())
+            .set(FW_AUTH_HUMAN_SESSION.UPDATED_AT, currentOffsetDateTime())
+            .where(FW_AUTH_HUMAN_SESSION.ID.eq(sessionId)
+                .and(FW_AUTH_HUMAN_SESSION.STATUS.eq(HumanSessionStatus.ACTIVE.code())))
             .execute();
     }
 
