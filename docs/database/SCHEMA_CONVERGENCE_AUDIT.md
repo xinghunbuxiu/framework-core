@@ -221,3 +221,52 @@ V38 移除 3 张过渡表后，当前 Schema 目标为 22 张业务表。该数�
 - 生成 Schema 基线稳定性：通过（两次独立 CI 重建未产生差异）。
 - 手写静态 `*Tables` 映射层与静态持久化字段重建审计：本轮已完成。
 - Flyway 历史压缩：仍不执行。V1–V38 保留，直到明确所有已部署环境、备份恢复和切换计划；这与只保留一份当前 Schema 快照并不冲突。
+## 11. Plugin Node Binding 与 Service Grant 边界审计（2026-12-14）
+
+### 结论
+
+本轮逐项检查 V9、V12、V3 迁移，Plugin Provisioning / Lifecycle / Installation / Runtime Coordinator / Service Grant / Service Access 实现，以及 Plugin Manifest 和 ADR-0006 的 NodeRelation 契约。
+
+| 模型 | 是否迁入 NodeRelation | 决策 | 理由 |
+|---|---|---|---|
+| `fw_plugin_node_binding` | 否 | 保留专用绑定表 | 它不是 Plugin Node 与业务 Node 之间的授权边，而是 `pluginId + contributionKey -> nodeId` 的稳定身份映射；保存插件贡献键、NodeType 快照和 BOUND/RELEASED 生命周期。pluginId 当前是安装/制品标识，不是 Node UUID。 |
+| `fw_plugin_service_grant` | 否 | 保留专用能力授权表 | 它授权插件访问 Framework 注册的 Service API，主体/客体分别是 pluginId 与 serviceId/contractVersion；不是 Role 对某个 Node Action 的授权。Service API 不要求先伪装成 Node。 |
+
+### 1. Plugin Node Binding 的语义
+
+- V9 的主键是 `(plugin_id, contribution_key)`，并对 `node_id` 建立唯一约束；这表达每个插件贡献键稳定映射到一个 Node。
+- `PluginNodeProvisioningService` 根据插件 ID 和贡献键生成稳定 Node UUID，并检查 NodeType 必须属于该插件自己的 APP namespace。
+- `PluginNodeLifecycleService` 用绑定表确定某插件拥有的完整 Node 集合，统一执行禁用、归档和释放；Node 本身不删除。
+- `PluginRuntimeCoordinator` 在安装、恢复、卸载期间依赖此映射将 Manifest contribution 与 Gate Node registration 对齐。
+
+NodeRelation 是两个 Node 之间的业务关系边，不能自然表达插件贡献键、安装器归属映射和绑定释放状态。若为了迁表而人为创建一个 Plugin Node，再建立 Plugin→Contribution Node 关系，会把安装器元数据伪装成业务关系，并增加不必要的 Node 身份和关系策略。因此当前专用表不是重复关系事实，不迁移。
+
+### 2. Plugin Service Grant 的语义
+
+- V12 主键是 `(plugin_id, service_id)`，并保存精确的 `contract_version`、GRANTED/REVOKED、revision 和授权/撤销时间。
+- Manifest 的 `requiredServices` 只是插件声明意图，不自动授予权限。
+- 平台通过 `PluginServiceGrantService` 单独授予；`PluginServiceAccessService` 只有在 Manifest 声明、平台授权和 Service Registry 版本三者一致时才解析服务。
+- ADR-0006 中 `AUTH.GRANTS_ACTION` 的客体是目标 Node，授权对象是该 Node Manifest 中的具体 Action；Plugin Service Grant 的客体是 Framework 内部 Service Contract。两者的信任边界、命名空间、版本约束和执行入口不同。
+
+因此，Service Grant 不是 Role→Node Action 的第二份授权事实。把它改成 NodeRelation 会要求把每个内部 Service Contract 建成 Node/Action，反而混淆 Framework 内部 API 能力与 Gate 面向 Node Action 的授权模型。保留专用表。
+
+### 3. 必须保持的安全边界
+
+1. Manifest 声明不得自动创建 Grant；只有平台管理路径可以授予或撤销。
+2. Service 解析必须同时验证 Manifest 声明、持久化 Grant 和 Registry 中的精确契约版本。
+3. NodeRelation 继续作为 Node 主体之间关系的唯一事实来源；Service Grant 不得被 Auth Role 授权查询当作 Node Action Grant。
+4. Plugin Node Binding 只负责贡献身份和生命周期映射，不得承载 Role、用户或 App 的业务授权。
+5. 不因这次“保留专用表”结论而增加 Plugin Node、Service Node 或额外 Relation Type。
+
+### 4. 后续独立改进项（不阻塞本次模型判定）
+
+当前 Service Grant 行记录最新状态和时间，但没有在该表中保留每次 grant/regrant/revoke 的完整历史、操作 HUMAN/平台主体及原因。若管理端需要可追溯的授权操作审计，应单独设计 append-only 审计事件并明确可信操作者来源；不要把操作历史塞进 NodeRelation，也不要把状态表误当成完整审计日志。
+
+另外，`PluginServiceAccessService` 的授权判断目前检查精确 Manifest requirement、Grant 和 Registry；运行时安装/启停由 `PluginRuntimeCoordinator` 与 Gate 生命周期控制。后续应通过集成测试明确验证禁用/卸载后的 Gate 注销与在途调用 drain，不应仅依赖 Grant 的 REVOKED 状态来替代运行时生命周期控制。
+
+### 最终判定
+
+- `fw_plugin_node_binding`：**保留**，属于插件贡献身份映射和生命周期状态，不是 NodeRelation。
+- `fw_plugin_service_grant`：**保留**，属于 Framework Service API 的平台能力授权，不是 Node Action 授权。
+- 当前没有证据表明这两张表与 NodeRelation 重复表达同一授权事实。
+- P1 的两项边界判定完成；不新增迁移、不删表、不改变运行时行为。
