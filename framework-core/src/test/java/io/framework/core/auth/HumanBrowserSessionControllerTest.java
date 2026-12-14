@@ -102,4 +102,53 @@ class HumanBrowserSessionControllerTest {
         assertThatThrownBy(() -> controller.loginPage("//attacker.example/oauth/authorize"))
             .isInstanceOf(ResponseStatusException.class);
     }
+
+    @Test
+    void continuePageOffersRefreshWithoutExposingRefreshCredential() {
+        var result = controller.continuePage(
+            "refresh-secret", "/oauth/authorize?client_id=client-a");
+
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(result.getBody())
+            .contains("Continue your session")
+            .contains("name=\"return_to\"")
+            .doesNotContain("refresh-secret");
+    }
+
+    @Test
+    void continueSessionRotatesBrowserTokensAndReturnsToLocalAuthorization() {
+        var issue = new HumanTokenService.TokenIssue(
+            "new-access", "Bearer", 300, java.util.UUID.randomUUID(), "new-refresh");
+        when(tokens.refresh("old-refresh")).thenReturn(issue);
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(HttpHeaders.ORIGIN, "https://console.example");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        var result = controller.continueSession(
+            "old-refresh", "/oauth/authorize?client_id=client-a", request, response);
+
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(result.getHeaders().getLocation().toString())
+            .isEqualTo("/oauth/authorize?client_id=client-a");
+        assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
+            .anySatisfy(value -> assertThat(value.toString()).contains("fw_human_access=new-access"));
+        assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
+            .anySatisfy(value -> assertThat(value.toString()).contains("fw_human_refresh=new-refresh"));
+    }
+
+    @Test
+    void continueSessionRejectsCrossOriginRefreshRequests() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(HttpHeaders.ORIGIN, "https://attacker.example");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> controller.continueSession(
+            "old-refresh", "/oauth/authorize", request, response))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN));
+        verifyNoInteractions(tokens);
+    }
+
 }
