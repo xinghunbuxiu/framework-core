@@ -335,6 +335,11 @@ class ServiceCredentialPostgresTest {
 
         var replacement = credentials.create(adminContext(), instanceId, identityId, null);
         assertThat(replacement.id()).isNotEqualTo(issued.id());
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM fw_auth_service_credential_audit_event
+            WHERE credential_id=? AND operation='EXPIRE' AND actor_type='SYSTEM'
+              AND actor_system_code='SERVICE_CREDENTIAL_EXPIRY'
+            """, Integer.class, issued.id())).isEqualTo(1);
         assertThat(credentials.get(issued.id()).status()).isEqualTo("EXPIRED");
     }
 
