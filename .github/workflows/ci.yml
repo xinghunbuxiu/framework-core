@@ -23,6 +23,7 @@ jobs:
         run: |
           node --check framework-test-console/app.js
           sh -n scripts/build-test-plugin.sh
+          sh -n scripts/jooq-codegen.sh
       - name: Regenerate jOOQ from the migrated schema
         run: JOOQ_CODEGEN_USE_DOCKER=1 sh scripts/jooq-codegen.sh
       - name: Commit regenerated schema sources and baseline
