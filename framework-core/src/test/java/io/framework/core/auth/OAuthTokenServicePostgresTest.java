@@ -192,6 +192,35 @@ class OAuthTokenServicePostgresTest {
     }
 
 
+
+    @Test
+    void authorizationDecisionRequiresMatchingHumanSessionAndCsrfToken() throws Exception {
+        var pending = authorizations.begin(human, CLIENT_ID, REDIRECT, RESOURCE,
+            List.of("mcp:tools"), challenge(VERIFIER), "S256", "csrf-state");
+
+        AuthenticatedContext otherSession = new AuthenticatedContext(null, null, HUMAN_ID,
+            Map.of("sessionId", UUID.randomUUID().toString()));
+        assertThatThrownBy(() -> authorizations.decide(
+            otherSession, pending.requestId(), pending.csrfToken(), true))
+            .isInstanceOf(ResponseStatusException.class);
+
+        assertThatThrownBy(() -> authorizations.decide(
+            human, pending.requestId(), "incorrect-csrf-token", true))
+            .isInstanceOf(ResponseStatusException.class);
+
+        assertThat(dsl.fetchOne("""
+            SELECT status FROM fw_auth_oauth_pending_authorization WHERE id=?
+            """, pending.requestId()).get("status", String.class)).isEqualTo("PENDING");
+        assertThat(dsl.fetchCount(dsl.selectFrom("fw_auth_oauth_grant"))).isZero();
+
+        String redirect = authorizations.decide(
+            human, pending.requestId(), pending.csrfToken(), true);
+        assertThat(URI.create(redirect).getRawQuery()).contains("state=csrf-state", "code=");
+        assertThat(dsl.fetchOne("""
+            SELECT status FROM fw_auth_oauth_pending_authorization WHERE id=?
+            """, pending.requestId()).get("status", String.class)).isEqualTo("APPROVED");
+    }
+
     private String issueAuthorizationCode() throws Exception {
         var pending = authorizations.begin(human, CLIENT_ID, REDIRECT, RESOURCE,
             List.of("mcp:tools"), challenge(VERIFIER), "S256", "test-state");
