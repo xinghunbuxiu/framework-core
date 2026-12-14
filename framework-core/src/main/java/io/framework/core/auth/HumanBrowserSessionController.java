@@ -49,6 +49,83 @@ public class HumanBrowserSessionController {
         this.secureCookies = secureCookies;
     }
 
+    @GetMapping("/continue")
+    public ResponseEntity<String> continuePage(
+        @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken,
+        @RequestParam(value = "return_to", required = false) String returnTo
+    ) {
+        String safeReturnTo = safeReturnTo(returnTo);
+        if (refreshToken == null || refreshToken.isBlank()) {
+            return ResponseEntity.status(HttpStatus.FOUND)
+                .location(loginLocation(safeReturnTo))
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .build();
+        }
+        String html = """
+            <!doctype html>
+            <html lang="en"><head>
+              <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>Continue to Framework</title>
+              <style>
+                body{font:16px system-ui,sans-serif;max-width:440px;margin:10vh auto;padding:24px;color:#202124}
+                main{border:1px solid #dadce0;border-radius:12px;padding:28px}
+                button{margin-top:18px;padding:11px 20px;border:0;border-radius:7px;background:#1a73e8;color:white;cursor:pointer}
+              </style>
+            </head><body><main>
+              <h1>Continue your session</h1>
+              <p>Your Framework session can be renewed securely.</p>
+              <form method="post" action="/auth/human/browser/continue">
+                <input type="hidden" name="return_to" value="%s">
+                <button type="submit">Continue</button>
+              </form>
+            </main></body></html>
+            """.formatted(escapeHtml(safeReturnTo));
+        return ResponseEntity.ok().contentType(MediaType.TEXT_HTML)
+            .cacheControl(org.springframework.http.CacheControl.noStore())
+            .header("X-Frame-Options", "DENY")
+            .header("Content-Security-Policy",
+                "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+            .body(html);
+    }
+
+    @PostMapping(value = "/continue", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+    public ResponseEntity<Void> continueSession(
+        @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken,
+        @RequestParam(value = "return_to", required = false) String returnTo,
+        HttpServletRequest httpRequest,
+        HttpServletResponse response
+    ) {
+        requireAllowedOrigin(httpRequest);
+        String safeReturnTo = safeReturnTo(returnTo);
+        if (refreshToken == null || refreshToken.isBlank()) {
+            return ResponseEntity.status(HttpStatus.FOUND)
+                .location(loginLocation(safeReturnTo))
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .build();
+        }
+        try {
+            writeCookies(response, tokens.refresh(refreshToken));
+        } catch (ResponseStatusException exception) {
+            if (exception.getStatusCode() != HttpStatus.UNAUTHORIZED) throw exception;
+            clearCookies(response);
+            return ResponseEntity.status(HttpStatus.FOUND)
+                .location(loginLocation(safeReturnTo))
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .build();
+        }
+        return ResponseEntity.status(HttpStatus.FOUND)
+            .cacheControl(org.springframework.http.CacheControl.noStore())
+            .location(URI.create(safeReturnTo))
+            .build();
+    }
+
+    private URI loginLocation(String returnTo) {
+        return URI.create(org.springframework.web.util.UriComponentsBuilder
+            .fromPath("/auth/human/browser/login")
+            .queryParam("return_to", returnTo)
+            .build().encode().toUriString());
+    }
+
     @GetMapping("/login")
     public ResponseEntity<String> loginPage(
         @RequestParam(value = "return_to", required = false) String returnTo
