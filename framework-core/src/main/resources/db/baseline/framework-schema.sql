@@ -2,7 +2,6 @@
 -- PostgreSQL database dump
 --
 
-\restrict u2jS1ea2L378requsq4xiE9QsLsXO9CvXzhD9HebQExWrQt0r5eMJ3AC0tEA19A
 
 
 SET statement_timeout = 0;
@@ -1330,5 +1329,4 @@ ALTER TABLE ONLY public.fw_runtime_event
 -- PostgreSQL database dump complete
 --
 
-\unrestrict u2jS1ea2L378requsq4xiE9QsLsXO9CvXzhD9HebQExWrQt0r5eMJ3AC0tEA19A
 
