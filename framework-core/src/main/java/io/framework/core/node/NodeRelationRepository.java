@@ -137,7 +137,7 @@ public class NodeRelationRepository {
                     .and(Tables.FW_NODE_RELATION.RELATION_TYPE.eq(AUTH_GRANTS_ACTION))
                     .and(Tables.FW_NODE_RELATION.TARGET_NODE_ID.eq(targetNodeId))
                     .and(Tables.FW_NODE_RELATION.DECLARED_BY_NODE_ID.eq(PlatformBootstrap.PLATFORM_NODE_ID))
-                    .and(NodeSqlExpressions.attrText(Tables.FW_NODE_RELATION.ATTRIBUTES, ATTR_ACTION_ID).eq(actionId))
+                    .and(attrText(Tables.FW_NODE_RELATION.ATTRIBUTES, ATTR_ACTION_ID).eq(actionId))
                     .and(Tables.FW_NODE_RELATION.STATUS.eq(NodeRelationStatus.ACTIVE.code()))
                     .and(Tables.FW_NODE_RELATION.VALID_FROM.le(now))
                     .and(Tables.FW_NODE_RELATION.VALID_UNTIL.isNull().or(Tables.FW_NODE_RELATION.VALID_UNTIL.gt(now))))))
