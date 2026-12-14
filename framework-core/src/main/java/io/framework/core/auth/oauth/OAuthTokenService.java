@@ -152,7 +152,6 @@ public class OAuthTokenService {
             row.get("token_expires_at", OffsetDateTime.class).toEpochSecond());
     }
 
-    @Transactional
     TokenResponse exchangeAuthorizationCode(TokenRequest request, String authorizationHeader) {
         String requestedClientId = request == null ? null : safeAuditClientId(request.clientId());
         if (request == null || !OAuthCodes.GRANT_AUTHORIZATION_CODE.equals(request.grantType())) {
