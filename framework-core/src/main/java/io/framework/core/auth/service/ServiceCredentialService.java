@@ -2,9 +2,12 @@ package io.framework.core.auth.service;
 
 import static io.framework.core.jooq.Tables.FW_AUTH_CLIENT_CREDENTIAL;
 
+import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.auth.authorization.AppPrincipalGuard;
+import io.framework.core.auth.authorization.PlatformAdministratorGuard;
 import org.jooq.DSLContext;
 import org.jooq.Record;
+import org.jooq.Condition;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,17 +28,29 @@ import static org.jooq.impl.DSL.selectOne;
 @Service
 public class ServiceCredentialService {
     private final DSLContext dsl;
+    private static final String ACTOR_HUMAN = "HUMAN";
+    private static final String ACTOR_SYSTEM = "SYSTEM";
+    private static final String SYSTEM_EXPIRY_CODE = "SERVICE_CREDENTIAL_EXPIRY";
+
     private final AppPrincipalGuard principalGuard;
+    private final PlatformAdministratorGuard administrators;
+    private final ServiceCredentialAuditRepository audit;
     private final SecureRandom random = new SecureRandom();
 
-    public ServiceCredentialService(DSLContext dsl, AppPrincipalGuard principalGuard) {
+    public ServiceCredentialService(DSLContext dsl, AppPrincipalGuard principalGuard,
+                                    PlatformAdministratorGuard administrators,
+                                    ServiceCredentialAuditRepository audit) {
         this.dsl = dsl;
         this.principalGuard = principalGuard;
+        this.administrators = administrators;
+        this.audit = audit;
     }
 
     @Transactional
-    public ServiceCredentialDtos.IssuedCredential create(UUID instanceId, UUID identityId,
+    public ServiceCredentialDtos.IssuedCredential create(AuthenticatedContext actorContext,
+                                                          UUID instanceId, UUID identityId,
                                                           OffsetDateTime expiresAt) {
+        UUID actorNodeId = administrators.requireHumanAdministrator(actorContext);
         validateExpiry(expiresAt);
         AppPrincipalGuard.PrincipalSnapshot principal = principalGuard.validate(instanceId, identityId);
         expireDueForInstance(instanceId);
@@ -45,11 +60,16 @@ public class ServiceCredentialService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "An active client credential already exists for this APP Instance");
         }
-        return issue(principal, expiresAt);
+        ServiceCredentialDtos.IssuedCredential issued = issue(principal, expiresAt);
+        appendHumanEvent(issued.id(), null, actorNodeId, "CREATE", null, "ACTIVE",
+            "ADMIN_CREATED", principal.appNodeId(), principal.instanceNodeId(), principal.identityNodeId());
+        return issued;
     }
 
     @Transactional
-    public ServiceCredentialDtos.IssuedCredential rotate(UUID credentialId, long expectedRevision) {
+    public ServiceCredentialDtos.IssuedCredential rotate(AuthenticatedContext actorContext,
+                                                          UUID credentialId, long expectedRevision) {
+        UUID actorNodeId = administrators.requireHumanAdministrator(actorContext);
         Record current = findForUpdate(credentialId);
         ensureMutableActive(current, expectedRevision);
         UUID instanceId = current.get(FW_AUTH_CLIENT_CREDENTIAL.INSTANCE_NODE_ID);
@@ -71,7 +91,10 @@ public class ServiceCredentialService {
                 .and(FW_AUTH_CLIENT_CREDENTIAL.STATUS.eq(ServiceCredentialStatus.ACTIVE.code())))
             .execute();
         if (changed != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "Credential revision conflict");
-        return issue(principal, expiresAt);
+        ServiceCredentialDtos.IssuedCredential rotated = issue(principal, expiresAt);
+        appendHumanEvent(credentialId, rotated.id(), actorNodeId, "ROTATE", "ACTIVE", "REVOKED",
+            "ADMIN_ROTATED", principal.appNodeId(), principal.instanceNodeId(), principal.identityNodeId());
+        return rotated;
     }
 
     @Transactional
@@ -134,13 +157,19 @@ public class ServiceCredentialService {
     }
 
     @Transactional
-    public ServiceCredentialDtos.CredentialView suspend(UUID credentialId, long expectedRevision) {
-        return transition(credentialId, expectedRevision,
-            ServiceCredentialStatus.ACTIVE, ServiceCredentialStatus.SUSPENDED);
+    public ServiceCredentialDtos.CredentialView suspend(AuthenticatedContext actorContext,
+                                                          UUID credentialId, long expectedRevision) {
+        UUID actorNodeId = administrators.requireHumanAdministrator(actorContext);
+        Record current = findForUpdate(credentialId);
+        ensureMutableActive(current, expectedRevision);
+        return transition(current, expectedRevision, ServiceCredentialStatus.ACTIVE,
+            ServiceCredentialStatus.SUSPENDED, actorNodeId, "SUSPEND", "ADMIN_SUSPENDED");
     }
 
     @Transactional
-    public ServiceCredentialDtos.CredentialView resume(UUID credentialId, long expectedRevision) {
+    public ServiceCredentialDtos.CredentialView resume(AuthenticatedContext actorContext,
+                                                        UUID credentialId, long expectedRevision) {
+        UUID actorNodeId = administrators.requireHumanAdministrator(actorContext);
         Record current = findForUpdate(credentialId);
         ensureMutableSuspended(current, expectedRevision);
         UUID instanceId = current.get(FW_AUTH_CLIENT_CREDENTIAL.INSTANCE_NODE_ID);
@@ -151,12 +180,14 @@ public class ServiceCredentialService {
         if (expiresAt != null && !expiresAt.isAfter(OffsetDateTime.now())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Expired credentials cannot be resumed");
         }
-        return transition(credentialId, expectedRevision,
-            ServiceCredentialStatus.SUSPENDED, ServiceCredentialStatus.ACTIVE);
+        return transition(current, expectedRevision, ServiceCredentialStatus.SUSPENDED,
+            ServiceCredentialStatus.ACTIVE, actorNodeId, "RESUME", "ADMIN_RESUMED");
     }
 
     @Transactional
-    public ServiceCredentialDtos.CredentialView revoke(UUID credentialId, long expectedRevision) {
+    public ServiceCredentialDtos.CredentialView revoke(AuthenticatedContext actorContext,
+                                                        UUID credentialId, long expectedRevision) {
+        UUID actorNodeId = administrators.requireHumanAdministrator(actorContext);
         Record current = findForUpdate(credentialId);
         String status = current.get(FW_AUTH_CLIENT_CREDENTIAL.STATUS);
         if (!ServiceCredentialStatus.ACTIVE.matches(status)
@@ -173,6 +204,10 @@ public class ServiceCredentialService {
             .set(FW_AUTH_CLIENT_CREDENTIAL.UPDATED_AT, currentOffsetDateTime())
             .where(FW_AUTH_CLIENT_CREDENTIAL.ID.eq(credentialId).and(FW_AUTH_CLIENT_CREDENTIAL.REVISION.eq(expectedRevision)))
             .execute();
+        appendHumanEvent(credentialId, null, actorNodeId, "REVOKE", status, "REVOKED",
+            "ADMIN_REVOKED", current.get(FW_AUTH_CLIENT_CREDENTIAL.APP_NODE_ID),
+            current.get(FW_AUTH_CLIENT_CREDENTIAL.INSTANCE_NODE_ID),
+            current.get(FW_AUTH_CLIENT_CREDENTIAL.IDENTITY_NODE_ID));
         return get(credentialId);
     }
 
@@ -188,15 +223,11 @@ public class ServiceCredentialService {
         return view(row);
     }
 
+    @Transactional
     public int expireDue() {
-        return dsl.update(FW_AUTH_CLIENT_CREDENTIAL)
-            .set(FW_AUTH_CLIENT_CREDENTIAL.STATUS, ServiceCredentialStatus.EXPIRED.code())
-            .set(FW_AUTH_CLIENT_CREDENTIAL.REVISION, FW_AUTH_CLIENT_CREDENTIAL.REVISION.plus(1))
-            .set(FW_AUTH_CLIENT_CREDENTIAL.UPDATED_AT, currentOffsetDateTime())
-            .where(FW_AUTH_CLIENT_CREDENTIAL.STATUS.eq(ServiceCredentialStatus.ACTIVE.code())
-                .and(FW_AUTH_CLIENT_CREDENTIAL.EXPIRES_AT.isNotNull())
-                .and(FW_AUTH_CLIENT_CREDENTIAL.EXPIRES_AT.le(currentOffsetDateTime())))
-            .execute();
+        return expireRows(FW_AUTH_CLIENT_CREDENTIAL.STATUS.eq(ServiceCredentialStatus.ACTIVE.code())
+            .and(FW_AUTH_CLIENT_CREDENTIAL.EXPIRES_AT.isNotNull())
+            .and(FW_AUTH_CLIENT_CREDENTIAL.EXPIRES_AT.le(currentOffsetDateTime())));
     }
 
     private ServiceCredentialDtos.IssuedCredential issue(AppPrincipalGuard.PrincipalSnapshot principal,
@@ -219,7 +250,9 @@ public class ServiceCredentialService {
     }
 
     private ServiceCredentialDtos.CredentialView transition(
-        UUID id, long revision, ServiceCredentialStatus from, ServiceCredentialStatus to) {
+        Record current, long revision, ServiceCredentialStatus from, ServiceCredentialStatus to,
+        UUID actorNodeId, String operation, String reasonCode) {
+        UUID id = current.get(FW_AUTH_CLIENT_CREDENTIAL.ID);
         int changed = dsl.update(FW_AUTH_CLIENT_CREDENTIAL)
             .set(FW_AUTH_CLIENT_CREDENTIAL.STATUS, to.code())
             .set(FW_AUTH_CLIENT_CREDENTIAL.REVISION, FW_AUTH_CLIENT_CREDENTIAL.REVISION.plus(1))
@@ -229,6 +262,10 @@ public class ServiceCredentialService {
                 .and(FW_AUTH_CLIENT_CREDENTIAL.REVISION.eq(revision)))
             .execute();
         if (changed != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "Credential state or revision conflict");
+        appendHumanEvent(id, null, actorNodeId, operation, from.code(), to.code(), reasonCode,
+            current.get(FW_AUTH_CLIENT_CREDENTIAL.APP_NODE_ID),
+            current.get(FW_AUTH_CLIENT_CREDENTIAL.INSTANCE_NODE_ID),
+            current.get(FW_AUTH_CLIENT_CREDENTIAL.IDENTITY_NODE_ID));
         return get(id);
     }
 
@@ -268,15 +305,51 @@ public class ServiceCredentialService {
     }
 
     private void expireDueForInstance(UUID instanceId) {
-        dsl.update(FW_AUTH_CLIENT_CREDENTIAL)
-            .set(FW_AUTH_CLIENT_CREDENTIAL.STATUS, ServiceCredentialStatus.EXPIRED.code())
-            .set(FW_AUTH_CLIENT_CREDENTIAL.REVISION, FW_AUTH_CLIENT_CREDENTIAL.REVISION.plus(1))
-            .set(FW_AUTH_CLIENT_CREDENTIAL.UPDATED_AT, currentOffsetDateTime())
-            .where(FW_AUTH_CLIENT_CREDENTIAL.INSTANCE_NODE_ID.eq(instanceId)
-                .and(FW_AUTH_CLIENT_CREDENTIAL.STATUS.eq(ServiceCredentialStatus.ACTIVE.code()))
-                .and(FW_AUTH_CLIENT_CREDENTIAL.EXPIRES_AT.isNotNull())
-                .and(FW_AUTH_CLIENT_CREDENTIAL.EXPIRES_AT.le(currentOffsetDateTime())))
-            .execute();
+        expireRows(FW_AUTH_CLIENT_CREDENTIAL.INSTANCE_NODE_ID.eq(instanceId)
+            .and(FW_AUTH_CLIENT_CREDENTIAL.STATUS.eq(ServiceCredentialStatus.ACTIVE.code()))
+            .and(FW_AUTH_CLIENT_CREDENTIAL.EXPIRES_AT.isNotNull())
+            .and(FW_AUTH_CLIENT_CREDENTIAL.EXPIRES_AT.le(currentOffsetDateTime())));
+    }
+
+    private int expireRows(Condition dueCondition) {
+        var due = dsl.select(
+                FW_AUTH_CLIENT_CREDENTIAL.ID, FW_AUTH_CLIENT_CREDENTIAL.APP_NODE_ID,
+                FW_AUTH_CLIENT_CREDENTIAL.INSTANCE_NODE_ID, FW_AUTH_CLIENT_CREDENTIAL.IDENTITY_NODE_ID,
+                FW_AUTH_CLIENT_CREDENTIAL.REVISION)
+            .from(FW_AUTH_CLIENT_CREDENTIAL)
+            .where(dueCondition)
+            .orderBy(FW_AUTH_CLIENT_CREDENTIAL.ID)
+            .forUpdate()
+            .fetch();
+        int expired = 0;
+        for (Record row : due) {
+            UUID id = row.get(FW_AUTH_CLIENT_CREDENTIAL.ID);
+            int changed = dsl.update(FW_AUTH_CLIENT_CREDENTIAL)
+                .set(FW_AUTH_CLIENT_CREDENTIAL.STATUS, ServiceCredentialStatus.EXPIRED.code())
+                .set(FW_AUTH_CLIENT_CREDENTIAL.REVISION, FW_AUTH_CLIENT_CREDENTIAL.REVISION.plus(1))
+                .set(FW_AUTH_CLIENT_CREDENTIAL.UPDATED_AT, currentOffsetDateTime())
+                .where(FW_AUTH_CLIENT_CREDENTIAL.ID.eq(id)
+                    .and(FW_AUTH_CLIENT_CREDENTIAL.STATUS.eq(ServiceCredentialStatus.ACTIVE.code()))
+                    .and(FW_AUTH_CLIENT_CREDENTIAL.REVISION.eq(row.get(FW_AUTH_CLIENT_CREDENTIAL.REVISION))))
+                .execute();
+            if (changed != 1) continue;
+            audit.append(new ServiceCredentialAuditRepository.Event(
+                id, null, ACTOR_SYSTEM, null, SYSTEM_EXPIRY_CODE, "EXPIRE", "ACTIVE", "EXPIRED",
+                "CREDENTIAL_EXPIRED", row.get(FW_AUTH_CLIENT_CREDENTIAL.APP_NODE_ID),
+                row.get(FW_AUTH_CLIENT_CREDENTIAL.INSTANCE_NODE_ID),
+                row.get(FW_AUTH_CLIENT_CREDENTIAL.IDENTITY_NODE_ID), null));
+            expired++;
+        }
+        return expired;
+    }
+
+    private void appendHumanEvent(UUID credentialId, UUID relatedCredentialId, UUID actorNodeId,
+                                  String operation, String beforeStatus, String afterStatus,
+                                  String reasonCode, UUID appNodeId, UUID instanceNodeId,
+                                  UUID identityNodeId) {
+        audit.append(new ServiceCredentialAuditRepository.Event(
+            credentialId, relatedCredentialId, ACTOR_HUMAN, actorNodeId, null, operation,
+            beforeStatus, afterStatus, reasonCode, appNodeId, instanceNodeId, identityNodeId, null));
     }
 
     private void validateExpiry(OffsetDateTime expiresAt) {
