@@ -420,7 +420,7 @@ Token Endpoint 按 Code Hash 查询并行级锁定记录，校验未消费、未
 
 ### 设计决策（实施前约束）
 
-1. Handler 从 `requireHumanAdministrator(context)` 获取可信 actor Node ID，并将其作为显式服务参数传递；HTTP/JSON 输入 Schema 不增加 actor 字段。
+1. Gate Handler 将可信 `AuthenticatedContext` 传入服务；服务事务内通过 `requireHumanAdministrator(context)` 再次验证并提取 actor Node ID。HTTP/JSON 输入 Schema 不增加 actor 字段。
 2. SERVICE Credential 管理服务必须在事务内部完成：锁定并验证目标凭证 → 校验状态/Revision → 状态变更 → 写入必需的 AUTH_LIFECYCLE 审计事件。审计写入失败必须使整个事务回滚。
 3. 必需审计写入不得复用 best-effort recorder 方法。应提供接受当前事务 `DSLContext` 的严格写入路径，或在服务事务中直接调用专用 Repository；不得在独立事务中二次写入。
 4. 事件至少记录稳定的 component/operation/outcome/reasonCode、actor HUMAN Node ID、credential record ID、目标 App/Instance/Identity Node ID、发生时间和可用的 correlation ID。必须明确资源类型，不能把 credential record UUID 误认为 Node UUID。
