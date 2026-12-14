@@ -9,15 +9,12 @@ import io.framework.core.jooq.tables.FwAuthClientCredential;
 import io.framework.core.jooq.tables.FwAuthHumanCredential;
 import io.framework.core.jooq.tables.FwAuthHumanRefreshToken;
 import io.framework.core.jooq.tables.FwAuthHumanSession;
-import io.framework.core.jooq.tables.FwAuthLegacyAuthorizationMigration;
 import io.framework.core.jooq.tables.FwAuthOauthAccessToken;
 import io.framework.core.jooq.tables.FwAuthOauthAuthorizationCode;
 import io.framework.core.jooq.tables.FwAuthOauthClient;
 import io.framework.core.jooq.tables.FwAuthOauthGrant;
 import io.framework.core.jooq.tables.FwAuthOauthPendingAuthorization;
 import io.framework.core.jooq.tables.FwAuthOauthRefreshToken;
-import io.framework.core.jooq.tables.FwAuthRoleMembership;
-import io.framework.core.jooq.tables.FwAuthRolePermission;
 import io.framework.core.jooq.tables.FwAuthzDecisionEvent;
 import io.framework.core.jooq.tables.FwNode;
 import io.framework.core.jooq.tables.FwNodeRelation;
@@ -37,7 +34,7 @@ import org.jooq.impl.Internal;
 /**
  * A class modelling indexes of tables in the default schema.
  */
-@SuppressWarnings({ "all", "unchecked", "rawtypes", "this-escape" })
+@SuppressWarnings({ "all", "unchecked", "rawtypes" })
 public class Indexes {
 
     // -------------------------------------------------------------------------
@@ -61,7 +58,6 @@ public class Indexes {
     public static final Index IX_FW_AUTH_HUMAN_REFRESH_TOKEN_SESSION = Internal.createIndex(DSL.name("ix_fw_auth_human_refresh_token_session"), FwAuthHumanRefreshToken.FW_AUTH_HUMAN_REFRESH_TOKEN, new OrderField[] { FwAuthHumanRefreshToken.FW_AUTH_HUMAN_REFRESH_TOKEN.SESSION_ID, FwAuthHumanRefreshToken.FW_AUTH_HUMAN_REFRESH_TOKEN.STATUS }, false);
     public static final Index IX_FW_AUTH_HUMAN_SESSION_CREDENTIAL = Internal.createIndex(DSL.name("ix_fw_auth_human_session_credential"), FwAuthHumanSession.FW_AUTH_HUMAN_SESSION, new OrderField[] { FwAuthHumanSession.FW_AUTH_HUMAN_SESSION.HUMAN_CREDENTIAL_ID, FwAuthHumanSession.FW_AUTH_HUMAN_SESSION.STATUS }, false);
     public static final Index IX_FW_AUTH_HUMAN_SESSION_IDENTITY_STATUS = Internal.createIndex(DSL.name("ix_fw_auth_human_session_identity_status"), FwAuthHumanSession.FW_AUTH_HUMAN_SESSION, new OrderField[] { FwAuthHumanSession.FW_AUTH_HUMAN_SESSION.HUMAN_IDENTITY_NODE_ID, FwAuthHumanSession.FW_AUTH_HUMAN_SESSION.STATUS, FwAuthHumanSession.FW_AUTH_HUMAN_SESSION.EXPIRES_AT }, false);
-    public static final Index IX_FW_AUTH_LEGACY_AUTHORIZATION_PENDING = Internal.createIndex(DSL.name("ix_fw_auth_legacy_authorization_pending"), FwAuthLegacyAuthorizationMigration.FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION, new OrderField[] { FwAuthLegacyAuthorizationMigration.FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.RECORD_TYPE, FwAuthLegacyAuthorizationMigration.FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.CAPTURED_AT, FwAuthLegacyAuthorizationMigration.FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.LEGACY_ID }, false);
     public static final Index IX_FW_AUTH_OAUTH_ACCESS_GRANT = Internal.createIndex(DSL.name("ix_fw_auth_oauth_access_grant"), FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN, new OrderField[] { FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID, FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN.EXPIRES_AT }, false);
     public static final Index IX_FW_AUTH_OAUTH_ACCESS_SESSION = Internal.createIndex(DSL.name("ix_fw_auth_oauth_access_session"), FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN, new OrderField[] { FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_SESSION_ID, FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN.EXPIRES_AT }, false);
     public static final Index IX_FW_AUTH_OAUTH_CLIENT_CREATOR = Internal.createIndex(DSL.name("ix_fw_auth_oauth_client_creator"), FwAuthOauthClient.FW_AUTH_OAUTH_CLIENT, new OrderField[] { FwAuthOauthClient.FW_AUTH_OAUTH_CLIENT.CREATED_BY_HUMAN_NODE_ID, FwAuthOauthClient.FW_AUTH_OAUTH_CLIENT.STATUS }, false);
@@ -73,10 +69,6 @@ public class Indexes {
     public static final Index IX_FW_AUTH_OAUTH_PENDING_SESSION = Internal.createIndex(DSL.name("ix_fw_auth_oauth_pending_session"), FwAuthOauthPendingAuthorization.FW_AUTH_OAUTH_PENDING_AUTHORIZATION, new OrderField[] { FwAuthOauthPendingAuthorization.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.HUMAN_SESSION_ID, FwAuthOauthPendingAuthorization.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.STATUS, FwAuthOauthPendingAuthorization.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.EXPIRES_AT }, false);
     public static final Index IX_FW_AUTH_OAUTH_REFRESH_FAMILY = Internal.createIndex(DSL.name("ix_fw_auth_oauth_refresh_family"), FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN, new OrderField[] { FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN.FAMILY_ID }, false);
     public static final Index IX_FW_AUTH_OAUTH_REFRESH_GRANT = Internal.createIndex(DSL.name("ix_fw_auth_oauth_refresh_grant"), FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN, new OrderField[] { FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID, FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN.EXPIRES_AT }, false);
-    public static final Index IX_FW_AUTH_ROLE_MEMBERSHIP_ROLE_STATUS = Internal.createIndex(DSL.name("ix_fw_auth_role_membership_role_status"), FwAuthRoleMembership.FW_AUTH_ROLE_MEMBERSHIP, new OrderField[] { FwAuthRoleMembership.FW_AUTH_ROLE_MEMBERSHIP.ROLE_NODE_ID, FwAuthRoleMembership.FW_AUTH_ROLE_MEMBERSHIP.STATUS, FwAuthRoleMembership.FW_AUTH_ROLE_MEMBERSHIP.VALID_UNTIL }, false);
-    public static final Index IX_FW_AUTH_ROLE_MEMBERSHIP_SUBJECT_STATUS = Internal.createIndex(DSL.name("ix_fw_auth_role_membership_subject_status"), FwAuthRoleMembership.FW_AUTH_ROLE_MEMBERSHIP, new OrderField[] { FwAuthRoleMembership.FW_AUTH_ROLE_MEMBERSHIP.HUMAN_IDENTITY_NODE_ID, FwAuthRoleMembership.FW_AUTH_ROLE_MEMBERSHIP.STATUS, FwAuthRoleMembership.FW_AUTH_ROLE_MEMBERSHIP.VALID_UNTIL }, false);
-    public static final Index IX_FW_AUTH_ROLE_PERMISSION_ACTION_STATUS = Internal.createIndex(DSL.name("ix_fw_auth_role_permission_action_status"), FwAuthRolePermission.FW_AUTH_ROLE_PERMISSION, new OrderField[] { FwAuthRolePermission.FW_AUTH_ROLE_PERMISSION.ACTION, FwAuthRolePermission.FW_AUTH_ROLE_PERMISSION.STATUS, FwAuthRolePermission.FW_AUTH_ROLE_PERMISSION.VALID_UNTIL }, false);
-    public static final Index IX_FW_AUTH_ROLE_PERMISSION_ROLE_STATUS = Internal.createIndex(DSL.name("ix_fw_auth_role_permission_role_status"), FwAuthRolePermission.FW_AUTH_ROLE_PERMISSION, new OrderField[] { FwAuthRolePermission.FW_AUTH_ROLE_PERMISSION.ROLE_NODE_ID, FwAuthRolePermission.FW_AUTH_ROLE_PERMISSION.STATUS, FwAuthRolePermission.FW_AUTH_ROLE_PERMISSION.VALID_UNTIL }, false);
     public static final Index IX_FW_NODE_OWNER_STATUS = Internal.createIndex(DSL.name("ix_fw_node_owner_status"), FwNode.FW_NODE, new OrderField[] { FwNode.FW_NODE.OWNER_NODE_ID, FwNode.FW_NODE.STATUS }, false);
     public static final Index IX_FW_NODE_PARENT_STATUS = Internal.createIndex(DSL.name("ix_fw_node_parent_status"), FwNode.FW_NODE, new OrderField[] { FwNode.FW_NODE.PARENT_NODE_ID, FwNode.FW_NODE.STATUS }, false);
     public static final Index IX_FW_NODE_RELATION_DECLARER_STATUS = Internal.createIndex(DSL.name("ix_fw_node_relation_declarer_status"), FwNodeRelation.FW_NODE_RELATION, new OrderField[] { FwNodeRelation.FW_NODE_RELATION.DECLARED_BY_NODE_ID, FwNodeRelation.FW_NODE_RELATION.STATUS }, false);
@@ -91,8 +83,6 @@ public class Indexes {
     public static final Index IX_FW_PLUGIN_SERVICE_GRANT_STATUS = Internal.createIndex(DSL.name("ix_fw_plugin_service_grant_status"), FwPluginServiceGrant.FW_PLUGIN_SERVICE_GRANT, new OrderField[] { FwPluginServiceGrant.FW_PLUGIN_SERVICE_GRANT.PLUGIN_ID, FwPluginServiceGrant.FW_PLUGIN_SERVICE_GRANT.STATUS, FwPluginServiceGrant.FW_PLUGIN_SERVICE_GRANT.SERVICE_ID }, false);
     public static final Index UQ_FW_AUTH_CLIENT_CREDENTIAL_ACTIVE_INSTANCE = Internal.createIndex(DSL.name("uq_fw_auth_client_credential_active_instance"), FwAuthClientCredential.FW_AUTH_CLIENT_CREDENTIAL, new OrderField[] { FwAuthClientCredential.FW_AUTH_CLIENT_CREDENTIAL.INSTANCE_NODE_ID }, true);
     public static final Index UQ_FW_AUTH_HUMAN_CREDENTIAL_IDENTIFIER = Internal.createIndex(DSL.name("uq_fw_auth_human_credential_identifier"), FwAuthHumanCredential.FW_AUTH_HUMAN_CREDENTIAL, new OrderField[] { FwAuthHumanCredential.FW_AUTH_HUMAN_CREDENTIAL.CREDENTIAL_TYPE, FwAuthHumanCredential.FW_AUTH_HUMAN_CREDENTIAL.NORMALIZED_IDENTIFIER }, true);
-    public static final Index UQ_FW_AUTH_ROLE_MEMBERSHIP_LIVE = Internal.createIndex(DSL.name("uq_fw_auth_role_membership_live"), FwAuthRoleMembership.FW_AUTH_ROLE_MEMBERSHIP, new OrderField[] { FwAuthRoleMembership.FW_AUTH_ROLE_MEMBERSHIP.HUMAN_IDENTITY_NODE_ID, FwAuthRoleMembership.FW_AUTH_ROLE_MEMBERSHIP.ROLE_NODE_ID }, true);
-    public static final Index UQ_FW_AUTH_ROLE_PERMISSION_LIVE = Internal.createIndex(DSL.name("uq_fw_auth_role_permission_live"), FwAuthRolePermission.FW_AUTH_ROLE_PERMISSION, new OrderField[] { FwAuthRolePermission.FW_AUTH_ROLE_PERMISSION.ROLE_NODE_ID, FwAuthRolePermission.FW_AUTH_ROLE_PERMISSION.ACTION }, true);
     public static final Index UQ_FW_NODE_RELATION_LIVE_KEY = Internal.createIndex(DSL.name("uq_fw_node_relation_live_key"), FwNodeRelation.FW_NODE_RELATION, new OrderField[] { FwNodeRelation.FW_NODE_RELATION.UNIQUENESS_KEY }, true);
     public static final Index UQ_FW_NODE_SINGLE_PLATFORM = Internal.createIndex(DSL.name("uq_fw_node_single_platform"), FwNode.FW_NODE, new OrderField[] { FwNode.FW_NODE.TYPE_ID }, true);
 }

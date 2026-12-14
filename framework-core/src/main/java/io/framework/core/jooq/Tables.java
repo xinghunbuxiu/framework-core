@@ -9,15 +9,12 @@ import io.framework.core.jooq.tables.FwAuthClientCredential;
 import io.framework.core.jooq.tables.FwAuthHumanCredential;
 import io.framework.core.jooq.tables.FwAuthHumanRefreshToken;
 import io.framework.core.jooq.tables.FwAuthHumanSession;
-import io.framework.core.jooq.tables.FwAuthLegacyAuthorizationMigration;
 import io.framework.core.jooq.tables.FwAuthOauthAccessToken;
 import io.framework.core.jooq.tables.FwAuthOauthAuthorizationCode;
 import io.framework.core.jooq.tables.FwAuthOauthClient;
 import io.framework.core.jooq.tables.FwAuthOauthGrant;
 import io.framework.core.jooq.tables.FwAuthOauthPendingAuthorization;
 import io.framework.core.jooq.tables.FwAuthOauthRefreshToken;
-import io.framework.core.jooq.tables.FwAuthRoleMembership;
-import io.framework.core.jooq.tables.FwAuthRolePermission;
 import io.framework.core.jooq.tables.FwAuthzDecisionEvent;
 import io.framework.core.jooq.tables.FwNode;
 import io.framework.core.jooq.tables.FwNodeAttr;
@@ -34,7 +31,7 @@ import io.framework.core.jooq.tables.FwRuntimeEvent;
 /**
  * Convenience access to all tables in the default schema.
  */
-@SuppressWarnings({ "all", "unchecked", "rawtypes", "this-escape" })
+@SuppressWarnings({ "all", "unchecked", "rawtypes" })
 public class Tables {
 
     /**
@@ -61,11 +58,6 @@ public class Tables {
      * The table <code>fw_auth_human_session</code>.
      */
     public static final FwAuthHumanSession FW_AUTH_HUMAN_SESSION = FwAuthHumanSession.FW_AUTH_HUMAN_SESSION;
-
-    /**
-     * The table <code>fw_auth_legacy_authorization_migration</code>.
-     */
-    public static final FwAuthLegacyAuthorizationMigration FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION = FwAuthLegacyAuthorizationMigration.FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION;
 
     /**
      * The table <code>fw_auth_oauth_access_token</code>.
@@ -96,16 +88,6 @@ public class Tables {
      * The table <code>fw_auth_oauth_refresh_token</code>.
      */
     public static final FwAuthOauthRefreshToken FW_AUTH_OAUTH_REFRESH_TOKEN = FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN;
-
-    /**
-     * The table <code>fw_auth_role_membership</code>.
-     */
-    public static final FwAuthRoleMembership FW_AUTH_ROLE_MEMBERSHIP = FwAuthRoleMembership.FW_AUTH_ROLE_MEMBERSHIP;
-
-    /**
-     * The table <code>fw_auth_role_permission</code>.
-     */
-    public static final FwAuthRolePermission FW_AUTH_ROLE_PERMISSION = FwAuthRolePermission.FW_AUTH_ROLE_PERMISSION;
 
     /**
      * The table <code>fw_authz_decision_event</code>.

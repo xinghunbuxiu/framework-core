@@ -9,15 +9,12 @@ import io.framework.core.jooq.tables.FwAuthClientCredential;
 import io.framework.core.jooq.tables.FwAuthHumanCredential;
 import io.framework.core.jooq.tables.FwAuthHumanRefreshToken;
 import io.framework.core.jooq.tables.FwAuthHumanSession;
-import io.framework.core.jooq.tables.FwAuthLegacyAuthorizationMigration;
 import io.framework.core.jooq.tables.FwAuthOauthAccessToken;
 import io.framework.core.jooq.tables.FwAuthOauthAuthorizationCode;
 import io.framework.core.jooq.tables.FwAuthOauthClient;
 import io.framework.core.jooq.tables.FwAuthOauthGrant;
 import io.framework.core.jooq.tables.FwAuthOauthPendingAuthorization;
 import io.framework.core.jooq.tables.FwAuthOauthRefreshToken;
-import io.framework.core.jooq.tables.FwAuthRoleMembership;
-import io.framework.core.jooq.tables.FwAuthRolePermission;
 import io.framework.core.jooq.tables.FwAuthzDecisionEvent;
 import io.framework.core.jooq.tables.FwNode;
 import io.framework.core.jooq.tables.FwNodeAttr;
@@ -34,15 +31,12 @@ import io.framework.core.jooq.tables.records.FwAuthClientCredentialRecord;
 import io.framework.core.jooq.tables.records.FwAuthHumanCredentialRecord;
 import io.framework.core.jooq.tables.records.FwAuthHumanRefreshTokenRecord;
 import io.framework.core.jooq.tables.records.FwAuthHumanSessionRecord;
-import io.framework.core.jooq.tables.records.FwAuthLegacyAuthorizationMigrationRecord;
 import io.framework.core.jooq.tables.records.FwAuthOauthAccessTokenRecord;
 import io.framework.core.jooq.tables.records.FwAuthOauthAuthorizationCodeRecord;
 import io.framework.core.jooq.tables.records.FwAuthOauthClientRecord;
 import io.framework.core.jooq.tables.records.FwAuthOauthGrantRecord;
 import io.framework.core.jooq.tables.records.FwAuthOauthPendingAuthorizationRecord;
 import io.framework.core.jooq.tables.records.FwAuthOauthRefreshTokenRecord;
-import io.framework.core.jooq.tables.records.FwAuthRoleMembershipRecord;
-import io.framework.core.jooq.tables.records.FwAuthRolePermissionRecord;
 import io.framework.core.jooq.tables.records.FwAuthzDecisionEventRecord;
 import io.framework.core.jooq.tables.records.FwNodeAttrRecord;
 import io.framework.core.jooq.tables.records.FwNodeRecord;
@@ -66,7 +60,7 @@ import org.jooq.impl.Internal;
  * A class modelling foreign key relationships and constraints of tables in the
  * default schema.
  */
-@SuppressWarnings({ "all", "unchecked", "rawtypes", "this-escape" })
+@SuppressWarnings({ "all", "unchecked", "rawtypes" })
 public class Keys {
 
     // -------------------------------------------------------------------------
@@ -81,7 +75,6 @@ public class Keys {
     public static final UniqueKey<FwAuthHumanRefreshTokenRecord> FW_AUTH_HUMAN_REFRESH_TOKEN_PKEY = Internal.createUniqueKey(FwAuthHumanRefreshToken.FW_AUTH_HUMAN_REFRESH_TOKEN, DSL.name("fw_auth_human_refresh_token_pkey"), new TableField[] { FwAuthHumanRefreshToken.FW_AUTH_HUMAN_REFRESH_TOKEN.ID }, true);
     public static final UniqueKey<FwAuthHumanRefreshTokenRecord> FW_AUTH_HUMAN_REFRESH_TOKEN_TOKEN_HASH_KEY = Internal.createUniqueKey(FwAuthHumanRefreshToken.FW_AUTH_HUMAN_REFRESH_TOKEN, DSL.name("fw_auth_human_refresh_token_token_hash_key"), new TableField[] { FwAuthHumanRefreshToken.FW_AUTH_HUMAN_REFRESH_TOKEN.TOKEN_HASH }, true);
     public static final UniqueKey<FwAuthHumanSessionRecord> FW_AUTH_HUMAN_SESSION_PKEY = Internal.createUniqueKey(FwAuthHumanSession.FW_AUTH_HUMAN_SESSION, DSL.name("fw_auth_human_session_pkey"), new TableField[] { FwAuthHumanSession.FW_AUTH_HUMAN_SESSION.ID }, true);
-    public static final UniqueKey<FwAuthLegacyAuthorizationMigrationRecord> PK_FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION = Internal.createUniqueKey(FwAuthLegacyAuthorizationMigration.FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION, DSL.name("pk_fw_auth_legacy_authorization_migration"), new TableField[] { FwAuthLegacyAuthorizationMigration.FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.RECORD_TYPE, FwAuthLegacyAuthorizationMigration.FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.LEGACY_ID }, true);
     public static final UniqueKey<FwAuthOauthAccessTokenRecord> FW_AUTH_OAUTH_ACCESS_TOKEN_PKEY = Internal.createUniqueKey(FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN, DSL.name("fw_auth_oauth_access_token_pkey"), new TableField[] { FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN.ID }, true);
     public static final UniqueKey<FwAuthOauthAccessTokenRecord> FW_AUTH_OAUTH_ACCESS_TOKEN_TOKEN_HASH_KEY = Internal.createUniqueKey(FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN, DSL.name("fw_auth_oauth_access_token_token_hash_key"), new TableField[] { FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN.TOKEN_HASH }, true);
     public static final UniqueKey<FwAuthOauthAuthorizationCodeRecord> FW_AUTH_OAUTH_AUTHORIZATION_CODE_CODE_HASH_KEY = Internal.createUniqueKey(FwAuthOauthAuthorizationCode.FW_AUTH_OAUTH_AUTHORIZATION_CODE, DSL.name("fw_auth_oauth_authorization_code_code_hash_key"), new TableField[] { FwAuthOauthAuthorizationCode.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_HASH }, true);
@@ -95,8 +88,6 @@ public class Keys {
     public static final UniqueKey<FwAuthOauthPendingAuthorizationRecord> FW_AUTH_OAUTH_PENDING_AUTHORIZATION_PKEY = Internal.createUniqueKey(FwAuthOauthPendingAuthorization.FW_AUTH_OAUTH_PENDING_AUTHORIZATION, DSL.name("fw_auth_oauth_pending_authorization_pkey"), new TableField[] { FwAuthOauthPendingAuthorization.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.ID }, true);
     public static final UniqueKey<FwAuthOauthRefreshTokenRecord> FW_AUTH_OAUTH_REFRESH_TOKEN_PKEY = Internal.createUniqueKey(FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN, DSL.name("fw_auth_oauth_refresh_token_pkey"), new TableField[] { FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN.ID }, true);
     public static final UniqueKey<FwAuthOauthRefreshTokenRecord> FW_AUTH_OAUTH_REFRESH_TOKEN_TOKEN_HASH_KEY = Internal.createUniqueKey(FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN, DSL.name("fw_auth_oauth_refresh_token_token_hash_key"), new TableField[] { FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN.TOKEN_HASH }, true);
-    public static final UniqueKey<FwAuthRoleMembershipRecord> FW_AUTH_ROLE_MEMBERSHIP_PKEY = Internal.createUniqueKey(FwAuthRoleMembership.FW_AUTH_ROLE_MEMBERSHIP, DSL.name("fw_auth_role_membership_pkey"), new TableField[] { FwAuthRoleMembership.FW_AUTH_ROLE_MEMBERSHIP.ID }, true);
-    public static final UniqueKey<FwAuthRolePermissionRecord> FW_AUTH_ROLE_PERMISSION_PKEY = Internal.createUniqueKey(FwAuthRolePermission.FW_AUTH_ROLE_PERMISSION, DSL.name("fw_auth_role_permission_pkey"), new TableField[] { FwAuthRolePermission.FW_AUTH_ROLE_PERMISSION.ID }, true);
     public static final UniqueKey<FwAuthzDecisionEventRecord> FW_AUTHZ_DECISION_EVENT_PKEY = Internal.createUniqueKey(FwAuthzDecisionEvent.FW_AUTHZ_DECISION_EVENT, DSL.name("fw_authz_decision_event_pkey"), new TableField[] { FwAuthzDecisionEvent.FW_AUTHZ_DECISION_EVENT.ID }, true);
     public static final UniqueKey<FwNodeRecord> FW_NODE_PKEY = Internal.createUniqueKey(FwNode.FW_NODE, DSL.name("fw_node_pkey"), new TableField[] { FwNode.FW_NODE.ID }, true);
     public static final UniqueKey<FwNodeAttrRecord> FW_NODE_ATTR_PKEY = Internal.createUniqueKey(FwNodeAttr.FW_NODE_ATTR, DSL.name("fw_node_attr_pkey"), new TableField[] { FwNodeAttr.FW_NODE_ATTR.NODE_ID }, true);
@@ -119,7 +110,6 @@ public class Keys {
     public static final ForeignKey<FwAppActionRequestReviewRecord, FwNodeRelationRecord> FW_APP_ACTION_REQUEST_REVIEW__FW_APP_ACTION_REQUEST_REVIEW_GRANT_RELATION_ID_FKEY = Internal.createForeignKey(FwAppActionRequestReview.FW_APP_ACTION_REQUEST_REVIEW, DSL.name("fw_app_action_request_review_grant_relation_id_fkey"), new TableField[] { FwAppActionRequestReview.FW_APP_ACTION_REQUEST_REVIEW.GRANT_RELATION_ID }, Keys.FW_NODE_RELATION_PKEY, new TableField[] { FwNodeRelation.FW_NODE_RELATION.ID }, true);
     public static final ForeignKey<FwAppActionRequestReviewRecord, FwNodeRelationRecord> FW_APP_ACTION_REQUEST_REVIEW__FW_APP_ACTION_REQUEST_REVIEW_REQUEST_RELATION_ID_FKEY = Internal.createForeignKey(FwAppActionRequestReview.FW_APP_ACTION_REQUEST_REVIEW, DSL.name("fw_app_action_request_review_request_relation_id_fkey"), new TableField[] { FwAppActionRequestReview.FW_APP_ACTION_REQUEST_REVIEW.REQUEST_RELATION_ID }, Keys.FW_NODE_RELATION_PKEY, new TableField[] { FwNodeRelation.FW_NODE_RELATION.ID }, true);
     public static final ForeignKey<FwAppActionRequestReviewRecord, FwNodeRecord> FW_APP_ACTION_REQUEST_REVIEW__FW_APP_ACTION_REQUEST_REVIEW_REVIEWED_BY_HUMAN_NODE_ID_FKEY = Internal.createForeignKey(FwAppActionRequestReview.FW_APP_ACTION_REQUEST_REVIEW, DSL.name("fw_app_action_request_review_reviewed_by_human_node_id_fkey"), new TableField[] { FwAppActionRequestReview.FW_APP_ACTION_REQUEST_REVIEW.REVIEWED_BY_HUMAN_NODE_ID }, Keys.FW_NODE_PKEY, new TableField[] { FwNode.FW_NODE.ID }, true);
-    public static final ForeignKey<FwAuthLegacyAuthorizationMigrationRecord, FwNodeRelationRecord> FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION__FW_AUTH_LEGACY_AUTHORIZATION_MIGRATI_CONVERTED_RELATION_ID_FKEY = Internal.createForeignKey(FwAuthLegacyAuthorizationMigration.FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION, DSL.name("fw_auth_legacy_authorization_migrati_converted_relation_id_fkey"), new TableField[] { FwAuthLegacyAuthorizationMigration.FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.CONVERTED_RELATION_ID }, Keys.FW_NODE_RELATION_PKEY, new TableField[] { FwNodeRelation.FW_NODE_RELATION.ID }, true);
     public static final ForeignKey<FwAuthOauthAccessTokenRecord, FwAuthOauthGrantRecord> FW_AUTH_OAUTH_ACCESS_TOKEN__FK_FW_AUTH_OAUTH_ACCESS_GRANT_BINDING = Internal.createForeignKey(FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN, DSL.name("fk_fw_auth_oauth_access_grant_binding"), new TableField[] { FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID, FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN.CLIENT_ID, FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_NODE_ID, FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_SESSION_ID, FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN.RESOURCE_URI }, Keys.UQ_FW_AUTH_OAUTH_GRANT_IDENTITY_RESOURCE, new TableField[] { FwAuthOauthGrant.FW_AUTH_OAUTH_GRANT.ID, FwAuthOauthGrant.FW_AUTH_OAUTH_GRANT.CLIENT_ID, FwAuthOauthGrant.FW_AUTH_OAUTH_GRANT.HUMAN_NODE_ID, FwAuthOauthGrant.FW_AUTH_OAUTH_GRANT.HUMAN_SESSION_ID, FwAuthOauthGrant.FW_AUTH_OAUTH_GRANT.RESOURCE_URI }, true);
     public static final ForeignKey<FwAuthOauthAccessTokenRecord, FwAuthOauthClientRecord> FW_AUTH_OAUTH_ACCESS_TOKEN__FW_AUTH_OAUTH_ACCESS_TOKEN_CLIENT_ID_FKEY = Internal.createForeignKey(FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN, DSL.name("fw_auth_oauth_access_token_client_id_fkey"), new TableField[] { FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN.CLIENT_ID }, Keys.FW_AUTH_OAUTH_CLIENT_CLIENT_ID_KEY, new TableField[] { FwAuthOauthClient.FW_AUTH_OAUTH_CLIENT.CLIENT_ID }, true);
     public static final ForeignKey<FwAuthOauthAccessTokenRecord, FwAuthOauthGrantRecord> FW_AUTH_OAUTH_ACCESS_TOKEN__FW_AUTH_OAUTH_ACCESS_TOKEN_GRANT_ID_FKEY = Internal.createForeignKey(FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN, DSL.name("fw_auth_oauth_access_token_grant_id_fkey"), new TableField[] { FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID }, Keys.FW_AUTH_OAUTH_GRANT_PKEY, new TableField[] { FwAuthOauthGrant.FW_AUTH_OAUTH_GRANT.ID }, true);
