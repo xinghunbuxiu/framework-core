@@ -1,7 +1,6 @@
 package io.framework.core.node;
 
 import io.framework.core.jooq.Tables;
-import io.framework.core.jooq.tables.FwAuthLegacyAuthorizationMigration;
 import io.framework.core.jooq.tables.FwNode;
 import io.framework.core.jooq.tables.FwNodeAttr;
 import io.framework.core.jooq.tables.FwNodeRelation;
@@ -31,8 +30,6 @@ public final class NodeTables {
     public static final FwNodeRelationAuditEvent RELATION_AUDIT = Tables.FW_NODE_RELATION_AUDIT_EVENT;
     public static final FwPlatformRoleCatalogEntry PLATFORM_ROLE_CATALOG =
         Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY;
-    public static final FwAuthLegacyAuthorizationMigration LEGACY_MIGRATION =
-        Tables.FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION;
 
     public static final Field<UUID> NODE_ID = NODE.ID;
     public static final Field<UUID> NODE_TYPE_ID = NODE.TYPE_ID;
@@ -98,15 +95,6 @@ public final class NodeTables {
     public static final Field<String> CATALOG_ROLE_KEY = PLATFORM_ROLE_CATALOG.ROLE_KEY;
     public static final Field<UUID> CATALOG_ROLE_NODE_ID = PLATFORM_ROLE_CATALOG.ROLE_NODE_ID;
     public static final Field<Integer> CATALOG_VERSION = PLATFORM_ROLE_CATALOG.CATALOG_VERSION;
-
-    public static final Field<String> LEGACY_RECORD_TYPE = LEGACY_MIGRATION.RECORD_TYPE;
-    public static final Field<UUID> LEGACY_ID = LEGACY_MIGRATION.LEGACY_ID;
-    public static final Field<JSONB> LEGACY_RECORD = LEGACY_MIGRATION.LEGACY_RECORD;
-    public static final Field<String> LEGACY_MIGRATION_STATUS = LEGACY_MIGRATION.MIGRATION_STATUS;
-    public static final Field<UUID> LEGACY_CONVERTED_RELATION_ID = LEGACY_MIGRATION.CONVERTED_RELATION_ID;
-    public static final Field<String> LEGACY_LAST_ERROR = LEGACY_MIGRATION.LAST_ERROR;
-    public static final Field<OffsetDateTime> LEGACY_CAPTURED_AT = LEGACY_MIGRATION.CAPTURED_AT;
-    public static final Field<OffsetDateTime> LEGACY_UPDATED_AT = LEGACY_MIGRATION.UPDATED_AT;
 
     /** {@code jsonb->>'key'} text extraction against an attributes column. */
     public static Field<String> attrText(Field<JSONB> attributes, String key) {
