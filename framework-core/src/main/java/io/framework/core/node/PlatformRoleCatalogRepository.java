@@ -1,5 +1,6 @@
 package io.framework.core.node;
 
+import io.framework.core.jooq.Tables;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.springframework.stereotype.Repository;
@@ -7,10 +8,6 @@ import org.springframework.stereotype.Repository;
 import java.util.Optional;
 import java.util.UUID;
 
-import static io.framework.core.node.NodeTables.CATALOG_ROLE_KEY;
-import static io.framework.core.node.NodeTables.CATALOG_ROLE_NODE_ID;
-import static io.framework.core.node.NodeTables.CATALOG_VERSION;
-import static io.framework.core.node.NodeTables.PLATFORM_ROLE_CATALOG;
 import static org.jooq.impl.DSL.function;
 import static org.jooq.impl.DSL.inline;
 import static org.jooq.impl.DSL.selectOne;
@@ -32,43 +29,43 @@ public class PlatformRoleCatalogRepository {
     }
 
     public Optional<Entry> findByKey(String roleKey) {
-        return Optional.ofNullable(dsl.select(CATALOG_ROLE_KEY, CATALOG_ROLE_NODE_ID, CATALOG_VERSION)
-            .from(PLATFORM_ROLE_CATALOG)
-            .where(CATALOG_ROLE_KEY.eq(roleKey))
+        return Optional.ofNullable(dsl.select(Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.ROLE_KEY, Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.ROLE_NODE_ID, Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.CATALOG_VERSION)
+            .from(Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY)
+            .where(Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.ROLE_KEY.eq(roleKey))
             .fetchOne())
             .map(this::map);
     }
 
     public Optional<Entry> findByNodeId(UUID roleNodeId) {
-        return Optional.ofNullable(dsl.select(CATALOG_ROLE_KEY, CATALOG_ROLE_NODE_ID, CATALOG_VERSION)
-            .from(PLATFORM_ROLE_CATALOG)
-            .where(CATALOG_ROLE_NODE_ID.eq(roleNodeId))
+        return Optional.ofNullable(dsl.select(Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.ROLE_KEY, Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.ROLE_NODE_ID, Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.CATALOG_VERSION)
+            .from(Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY)
+            .where(Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.ROLE_NODE_ID.eq(roleNodeId))
             .fetchOne())
             .map(this::map);
     }
 
     public java.util.List<Entry> findAll() {
-        return dsl.select(CATALOG_ROLE_KEY, CATALOG_ROLE_NODE_ID, CATALOG_VERSION)
-            .from(PLATFORM_ROLE_CATALOG)
-            .orderBy(CATALOG_ROLE_KEY)
+        return dsl.select(Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.ROLE_KEY, Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.ROLE_NODE_ID, Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.CATALOG_VERSION)
+            .from(Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY)
+            .orderBy(Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.ROLE_KEY)
             .fetch(this::map);
     }
 
     public boolean containsNode(UUID nodeId) {
-        return dsl.fetchExists(selectOne().from(PLATFORM_ROLE_CATALOG)
-            .where(CATALOG_ROLE_NODE_ID.eq(nodeId)));
+        return dsl.fetchExists(selectOne().from(Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY)
+            .where(Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.ROLE_NODE_ID.eq(nodeId)));
     }
 
     public void insert(String roleKey, UUID roleNodeId, int catalogVersion) {
-        dsl.insertInto(PLATFORM_ROLE_CATALOG)
-            .columns(CATALOG_ROLE_KEY, CATALOG_ROLE_NODE_ID, CATALOG_VERSION)
+        dsl.insertInto(Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY)
+            .columns(Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.ROLE_KEY, Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.ROLE_NODE_ID, Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.CATALOG_VERSION)
             .values(roleKey, roleNodeId, catalogVersion)
             .execute();
     }
 
     private Entry map(Record row) {
-        return new Entry(row.get(CATALOG_ROLE_KEY),
-            row.get(CATALOG_ROLE_NODE_ID), row.get(CATALOG_VERSION));
+        return new Entry(row.get(Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.ROLE_KEY),
+            row.get(Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.ROLE_NODE_ID), row.get(Tables.FW_PLATFORM_ROLE_CATALOG_ENTRY.CATALOG_VERSION));
     }
 
     public record Entry(String roleKey, UUID roleNodeId, int catalogVersion) {}
