@@ -60,7 +60,7 @@ public class OAuthAuthorizationController {
         } catch (ResponseStatusException exception) {
             if (exception.getStatusCode() != HttpStatus.UNAUTHORIZED) throw exception;
             String returnTo = servletRequest.getRequestURI() + "?" + servletRequest.getQueryString();
-            String login = UriComponentsBuilder.fromPath("/auth/human/browser/login")
+            String login = UriComponentsBuilder.fromPath("/auth/human/browser/continue")
                 .queryParam("return_to", returnTo).build().encode().toUriString();
             return ResponseEntity.status(HttpStatus.FOUND).cacheControl(CacheControl.noStore())
                 .location(URI.create(login)).<Object>build();
