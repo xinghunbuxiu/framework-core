@@ -45,9 +45,6 @@ public final class NodeCodes {
     public static final String AUDIT_REVOKE = "REVOKE";
     public static final String AUDIT_EXPIRE = "EXPIRE";
 
-    public static final String LEGACY_ROLE_MEMBERSHIP = "ROLE_MEMBERSHIP";
-    public static final String LEGACY_ROLE_PERMISSION = "ROLE_PERMISSION";
-
     public static final String UNIQUENESS_GLOBAL = "GLOBAL";
     public static final String UNIQUENESS_PER_SOURCE = "PER_SOURCE";
     public static final String UNIQUENESS_PER_DECLARER = "PER_DECLARER";
