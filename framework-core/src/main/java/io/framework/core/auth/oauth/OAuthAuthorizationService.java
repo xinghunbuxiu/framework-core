@@ -216,7 +216,7 @@ public class OAuthAuthorizationService {
                           UUID humanNodeId, Integer httpStatus, String diagnostic) {
         if (runtimeEvents == null) return;
         runtimeEvents.recordAuthEvent(CorrelationContext.current(), "OAUTH", operation, outcome,
-            reasonCode, humanNodeId, null, httpStatus, diagnostic);
+            reasonCode, humanNodeId, null, httpStatus);
     }
 
     private String redirect(String redirectUri, String key, String value, String state) {
