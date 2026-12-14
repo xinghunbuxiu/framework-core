@@ -180,3 +180,19 @@ Bootstrap reconciliation follows these rules:
 7. App business roles remain App-owned and are not entries in the Framework platform catalog.
 
 This registry is declaration provenance, not a second role or permission store. The shared Node and relation models remain authoritative for role identity, membership, grants, and lifecycle evidence.
+
+
+## Development schema convergence: retire legacy role tables (2026-12-14)
+
+The previous V13/V23/V24 migration checkpoint described a lossless legacy-data migration path. The development project has since explicitly chosen a clean database rebuild instead of carrying old development authorization records forward. This decision is limited to rebuildable development databases; it is not a production data migration strategy.
+
+The active authorization model is now exclusively NodeRelation:
+
+- HUMAN → AUTH_ROLE membership: `AUTH.MEMBER_OF`.
+- AUTH_ROLE → target Node Action grant: `AUTH.GRANTS_ACTION`.
+- `AuthRoleService` reads and writes these relations through `AuthRoleRelationStore`.
+- `NodeRelationAuditRepository.findTerminalAt` reads only `fw_node_relation_audit_event`; it no longer queries the legacy migration ledger.
+
+V38 drops `fw_auth_role_membership`, `fw_auth_role_permission`, and `fw_auth_legacy_authorization_migration`. The legacy Permission importer and migration status service have been removed. New development databases start without legacy role rows; role Nodes, memberships and grants are created through the current Node/NodeRelation lifecycle. Any environment containing role records that must be retained must not apply V38 without a separately reviewed export/import plan.
+
+The historical V13/V23/V24 migration files remain temporarily so the current Flyway chain can still build a fresh database through V38. They will be removed only as part of the planned migration-chain squash after the generated Schema baseline is verified.
