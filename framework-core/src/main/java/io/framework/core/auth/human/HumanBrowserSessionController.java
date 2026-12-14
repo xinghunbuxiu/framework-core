@@ -255,7 +255,7 @@ public class HumanBrowserSessionController {
                           java.util.UUID humanNodeId, Integer httpStatus, String diagnostic) {
         if (runtimeEvents == null) return;
         runtimeEvents.recordAuthEvent(CorrelationContext.current(), "AUTH", operation, outcome,
-            reasonCode, humanNodeId, null, httpStatus, diagnostic);
+            reasonCode, humanNodeId, null, httpStatus);
     }
 
     private String safeReturnTo(String value) {
