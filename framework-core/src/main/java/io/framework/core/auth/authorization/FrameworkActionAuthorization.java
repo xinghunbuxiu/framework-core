@@ -2,8 +2,8 @@ package io.framework.core.auth.authorization;
 
 import static io.framework.core.jooq.Tables.FW_NODE;
 import static io.framework.core.jooq.Tables.FW_NODE_RELATION;
-import static io.framework.core.jooq.JooqExpressions.attrText;
-import static io.framework.core.jooq.JooqExpressions.uuidText;
+import static io.framework.core.database.JooqExpressions.attrText;
+import static io.framework.core.database.JooqExpressions.uuidText;
 
 import io.framework.api.app.AppManifestSnapshot;
 import io.framework.api.security.AuthenticatedContext;
