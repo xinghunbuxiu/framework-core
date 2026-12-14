@@ -1,7 +1,7 @@
 package io.framework.core.gate;
 
 import io.framework.api.node.NodeManifest;
-import io.framework.core.auth.ServiceTokenService;
+import io.framework.core.auth.service.ServiceTokenService;
 import io.framework.core.node.NodeAvailability;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.MediaType;

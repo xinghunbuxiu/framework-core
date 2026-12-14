@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.node.NodeHandler;
 import io.framework.api.node.NodeManifest;
 import io.framework.api.security.AuthenticatedContext;
-import io.framework.core.auth.PlatformAdministratorGuard;
+import io.framework.core.auth.authorization.PlatformAdministratorGuard;
 import io.framework.core.observability.RuntimeEventRepository;
 import io.framework.core.observability.DatabaseDiagnosticsService;
 import io.framework.core.gate.GateRegistry;

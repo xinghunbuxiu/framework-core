@@ -1,8 +1,8 @@
 package io.framework.core.node;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.framework.core.auth.HumanCredentialDtos;
-import io.framework.core.auth.HumanIdentityService;
+import io.framework.core.auth.human.HumanCredentialDtos;
+import io.framework.core.auth.human.HumanIdentityService;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.event.EventListener;

@@ -1,8 +1,8 @@
 package io.framework.core.node;
 
 import io.framework.core.FrameworkCoreApplication;
-import io.framework.core.auth.HumanIdentityService;
-import io.framework.core.auth.HumanTokenService;
+import io.framework.core.auth.human.HumanIdentityService;
+import io.framework.core.auth.human.HumanTokenService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

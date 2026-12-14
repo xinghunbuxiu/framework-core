@@ -2,7 +2,7 @@ package io.framework.core.node;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.security.AuthenticatedContext;
-import io.framework.core.auth.PlatformAdministratorGuard;
+import io.framework.core.auth.authorization.PlatformAdministratorGuard;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;

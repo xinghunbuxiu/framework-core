@@ -1,0 +1,184 @@
+package io.framework.core.auth.authorization;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import io.framework.api.app.AppManifestSnapshot;
+import io.framework.api.node.NodeManifest;
+import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.gate.GateRegistry;
+import io.framework.core.node.AppAuthorizationRelationStore;
+import io.framework.core.node.NodeRelationDtos;
+import io.framework.core.node.NodeRelationService;
+import io.framework.core.node.RelationActorResolver;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+/**
+ * Reviews App-owned action requests. A decision and its resulting grant commit atomically.
+ * Request intent is never interpreted as an authorization grant.
+ */
+@Service
+public class AppAuthorizationService {
+    private final PlatformAdministratorGuard administratorGuard;
+    private final AppAuthorizationRelationStore relations;
+    private final AppAuthorizationReviewRepository reviews;
+    private final GateRegistry gate;
+    private final AppManifestAuthorization manifestAuthorization;
+    private final NodeRelationService nodeRelations;
+    private final RelationActorResolver actorResolver;
+    private final Clock clock;
+
+    public AppAuthorizationService(PlatformAdministratorGuard administratorGuard,
+                                   AppAuthorizationRelationStore relations,
+                                   AppAuthorizationReviewRepository reviews,
+                                   GateRegistry gate, AppManifestAuthorization manifestAuthorization,
+                                   NodeRelationService nodeRelations, RelationActorResolver actorResolver,
+                                   Clock clock) {
+        this.administratorGuard = administratorGuard;
+        this.relations = relations;
+        this.reviews = reviews;
+        this.gate = gate;
+        this.manifestAuthorization = manifestAuthorization;
+        this.nodeRelations = nodeRelations;
+        this.actorResolver = actorResolver;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public NodeRelationDtos.RelationView submitRequest(String actionId, String manifestVersion,
+                                                        AuthenticatedContext appContext) {
+        RelationActorResolver.RelationActor actor = actorResolver.resolve(appContext);
+        if (!"SERVICE".equals(actor.kind()) || actor.declarerNodeId() == null)
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                "App action requests require one authenticated SERVICE principal");
+        if (actionId == null || actionId.isBlank() || manifestVersion == null || manifestVersion.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "A registered action ID and App Manifest version are required");
+        AppManifestSnapshot manifest =
+            manifestAuthorization.requireCurrentDeclaration(actor.declarerNodeId(), manifestVersion, actionId);
+        GateRegistry.RegisteredEntry entry = gate.find(actionId);
+        if (entry == null)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "Requested action is not registered in Gate");
+        NodeManifest.Entry declaration = entry.declaration();
+        if (declaration.exposure() != NodeManifest.Exposure.EXTERNAL
+            || declaration.clientAuthentication() != NodeManifest.Requirement.REQUIRED
+            || declaration.authorization() != NodeManifest.Requirement.REQUIRED)
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "App requests are limited to external actions requiring SERVICE authentication and Framework authorization");
+        var attributes = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()
+            .put("actionId", actionId)
+            .put("manifestVersion", manifestVersion)
+            .put("manifestHash", manifest.sha256());
+        return nodeRelations.create(new NodeRelationDtos.CreateRequest(
+            actor.declarerNodeId(), "APP.REQUESTS_ACTION", entry.nodeId(),
+            actor.declarerNodeId(), null, null, attributes), appContext);
+    }
+
+    @Transactional
+    public Review review(UUID requestRelationId, Decision decision, String reason,
+                         AuthenticatedContext actorContext) {
+        UUID reviewerHumanNodeId = administratorGuard.requireHumanAdministrator(actorContext);
+        if (requestRelationId == null || decision == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Request relation ID and review decision are required");
+        String normalizedReason = normalizeReason(reason);
+
+        NodeRelationDtos.RelationView request = relations.findRequestForUpdate(requestRelationId);
+        if (!request.effective() || !"ACTIVE".equals(request.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Only an active, effective App action request can be reviewed");
+        if (reviews.find(requestRelationId).isPresent())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "App action request has already received a review decision");
+
+        String actionId = requiredText(request.attributes(), "actionId");
+        String manifestVersion = requiredText(request.attributes(), "manifestVersion");
+        AppManifestSnapshot manifest =
+            manifestAuthorization.requireCurrentDeclaration(request.sourceNodeId(), manifestVersion, actionId);
+        String requestedManifestHash = requiredText(request.attributes(), "manifestHash");
+        if (!manifest.sha256().equals(requestedManifestHash))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "App action request does not match the immutable published Manifest content");
+
+        GateRegistry.RegisteredEntry entry = gate.find(actionId);
+        if (entry == null || !entry.nodeId().equals(request.targetNodeId()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Requested action is not currently registered by the target Node");
+        if (entry.declaration().exposure() != NodeManifest.Exposure.EXTERNAL
+            || entry.declaration().clientAuthentication() != NodeManifest.Requirement.REQUIRED
+            || entry.declaration().authorization() != NodeManifest.Requirement.REQUIRED)
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "App grants are valid only for externally exposed actions requiring client authentication and Framework authorization");
+
+        OffsetDateTime reviewedAt = OffsetDateTime.now(clock);
+        UUID grantRelationId = null;
+        if (decision == Decision.APPROVED) {
+            NodeRelationDtos.RelationView grant =
+                relations.approve(requestRelationId, request, actorContext);
+            grantRelationId = grant.id();
+        } else {
+            // A rejected request is terminal, allowing a later resubmission as a new relation.
+            // The review row preserves the semantic distinction between rejection and revocation.
+            relations.reject(requestRelationId, request, actorContext);
+        }
+        reviews.insert(requestRelationId, decision.name(), reviewerHumanNodeId,
+            normalizedReason, grantRelationId, reviewedAt);
+        return new Review(requestRelationId, decision, reviewerHumanNodeId,
+            normalizedReason, grantRelationId, reviewedAt);
+    }
+
+    @Transactional
+    public NodeRelationDtos.RelationView revokeGrant(UUID grantRelationId, long expectedRevision,
+                                                     AuthenticatedContext actorContext) {
+        administratorGuard.requireHumanAdministrator(actorContext);
+        if (grantRelationId == null || expectedRevision < 1)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Grant relation ID and positive expected revision are required");
+        AppAuthorizationReviewRepository.Review review = reviews.findByGrantRelationId(grantRelationId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "Approved App action grant review not found"));
+        if (!"APPROVED".equals(review.decision()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Only an approved App action grant can be revoked");
+        return relations.revokeGrant(grantRelationId, expectedRevision, actorContext);
+    }
+
+    @Transactional(readOnly = true)
+    public Review findReview(UUID requestRelationId, AuthenticatedContext actorContext) {
+        administratorGuard.requireHumanAdministrator(actorContext);
+        return reviews.find(requestRelationId)
+            .map(record -> new Review(record.requestRelationId(),
+                Decision.valueOf(record.decision()), record.reviewerHumanNodeId(),
+                record.reason(), record.grantRelationId(), record.reviewedAt()))
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "App action request has not been reviewed"));
+    }
+
+    private String requiredText(JsonNode attributes, String field) {
+        JsonNode value = attributes == null ? null : attributes.get(field);
+        if (value == null || !value.isTextual() || value.asText().isBlank())
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "App action request is missing " + field);
+        return value.asText();
+    }
+
+    private String normalizeReason(String reason) {
+        if (reason == null || reason.isBlank()) return null;
+        String normalized = reason.trim();
+        if (normalized.length() > 1000)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Review reason must not exceed 1000 characters");
+        return normalized;
+    }
+
+    public enum Decision { APPROVED, REJECTED }
+
+    public record Review(UUID requestRelationId, Decision decision, UUID reviewerHumanNodeId,
+                         String reason, UUID grantRelationId, OffsetDateTime reviewedAt) {}
+}

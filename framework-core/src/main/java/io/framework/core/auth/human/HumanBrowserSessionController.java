@@ -1,0 +1,313 @@
+package io.framework.core.auth.human;
+
+import io.framework.core.observability.RuntimeEventRecorder;
+import io.framework.core.observability.context.CorrelationContext;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Duration;
+import java.net.URI;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * Browser-only HUMAN session handoff for interactive authorization flows.
+ * The existing JSON bearer-token API remains unchanged for non-browser clients.
+ */
+@RestController
+@RequestMapping("/auth/human/browser")
+public class HumanBrowserSessionController {
+    public static final String ACCESS_COOKIE = "fw_human_access";
+    public static final String REFRESH_COOKIE = "fw_human_refresh";
+    private static final Duration ACCESS_COOKIE_TTL = Duration.ofMinutes(5);
+    private static final Duration REFRESH_COOKIE_TTL = Duration.ofDays(30);
+
+    private final HumanIdentityService identities;
+    private final HumanTokenService tokens;
+    private final Set<String> allowedOrigins;
+    private final boolean secureCookies;
+    @Autowired(required = false)
+    private RuntimeEventRecorder runtimeEvents;
+
+    public HumanBrowserSessionController(
+        HumanIdentityService identities,
+        HumanTokenService tokens,
+        @Value("${framework.auth.browser.allowed-origins:}") String configuredOrigins,
+        @Value("${framework.auth.browser.cookie-secure:true}") boolean secureCookies
+    ) {
+        this.identities = identities;
+        this.tokens = tokens;
+        this.allowedOrigins = Arrays.stream(configuredOrigins.split(","))
+            .map(String::trim).filter(value -> !value.isEmpty()).collect(Collectors.toUnmodifiableSet());
+        this.secureCookies = secureCookies;
+    }
+
+    @GetMapping("/continue")
+    public ResponseEntity<String> continuePage(
+        @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken,
+        @RequestParam(value = "return_to", required = false) String returnTo
+    ) {
+        String safeReturnTo = safeReturnTo(returnTo);
+        if (refreshToken == null || refreshToken.isBlank()) {
+            return ResponseEntity.status(HttpStatus.FOUND)
+                .location(loginLocation(safeReturnTo))
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .build();
+        }
+        String html = """
+            <!doctype html>
+            <html lang="en"><head>
+              <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>Continue to Framework</title>
+              <style>
+                body{font:16px system-ui,sans-serif;max-width:440px;margin:10vh auto;padding:24px;color:#202124}
+                main{border:1px solid #dadce0;border-radius:12px;padding:28px}
+                button{margin-top:18px;padding:11px 20px;border:0;border-radius:7px;background:#1a73e8;color:white;cursor:pointer}
+              </style>
+            </head><body><main>
+              <h1>Continue your session</h1>
+              <p>Your Framework session can be renewed securely.</p>
+              <form method="post" action="/auth/human/browser/continue">
+                <input type="hidden" name="return_to" value="%s">
+                <button type="submit">Continue</button>
+              </form>
+            </main></body></html>
+            """.formatted(escapeHtml(safeReturnTo));
+        return ResponseEntity.ok().contentType(MediaType.TEXT_HTML)
+            .cacheControl(org.springframework.http.CacheControl.noStore())
+            .header("X-Frame-Options", "DENY")
+            .header("Content-Security-Policy",
+                "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+            .body(html);
+    }
+
+    @PostMapping(value = "/continue", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+    public ResponseEntity<Void> continueSession(
+        @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken,
+        @RequestParam(value = "return_to", required = false) String returnTo,
+        HttpServletRequest httpRequest,
+        HttpServletResponse response
+    ) {
+        requireAllowedOrigin(httpRequest);
+        String safeReturnTo = safeReturnTo(returnTo);
+        if (refreshToken == null || refreshToken.isBlank()) {
+            return ResponseEntity.status(HttpStatus.FOUND)
+                .location(loginLocation(safeReturnTo))
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .build();
+        }
+        try {
+            writeCookies(response, tokens.refresh(refreshToken));
+        } catch (ResponseStatusException exception) {
+            if (exception.getStatusCode() != HttpStatus.UNAUTHORIZED) throw exception;
+            clearCookies(response);
+            return ResponseEntity.status(HttpStatus.FOUND)
+                .location(loginLocation(safeReturnTo))
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .build();
+        }
+        return ResponseEntity.status(HttpStatus.FOUND)
+            .cacheControl(org.springframework.http.CacheControl.noStore())
+            .location(URI.create(safeReturnTo))
+            .build();
+    }
+
+    private URI loginLocation(String returnTo) {
+        return URI.create(org.springframework.web.util.UriComponentsBuilder
+            .fromPath("/auth/human/browser/login")
+            .queryParam("return_to", returnTo)
+            .build().encode().toUriString());
+    }
+
+    @GetMapping("/login")
+    public ResponseEntity<String> loginPage(
+        @RequestParam(value = "return_to", required = false) String returnTo
+    ) {
+        String safeReturnTo = safeReturnTo(returnTo);
+        String html = """
+            <!doctype html>
+            <html lang="en"><head>
+              <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>Sign in to Framework</title>
+              <style>
+                body{font:16px system-ui,sans-serif;max-width:440px;margin:10vh auto;padding:24px;color:#202124}
+                main{border:1px solid #dadce0;border-radius:12px;padding:28px}
+                label{display:block;margin:16px 0 6px}input{box-sizing:border-box;width:100%%;padding:11px;border:1px solid #aaa;border-radius:6px}
+                button{margin-top:22px;padding:11px 20px;border:0;border-radius:7px;background:#1a73e8;color:white;cursor:pointer}
+              </style>
+            </head><body><main>
+              <h1>Sign in</h1><p>Sign in to continue to the requested Framework authorization.</p>
+              <form method="post" action="/auth/human/browser/login">
+                <input type="hidden" name="return_to" value="%s">
+                <label for="identifier">Account</label>
+                <input id="identifier" name="identifier" autocomplete="username" required>
+                <label for="password">Password</label>
+                <input id="password" name="password" type="password" autocomplete="current-password" required>
+                <button type="submit">Sign in</button>
+              </form>
+            </main></body></html>
+            """.formatted(escapeHtml(safeReturnTo));
+        return ResponseEntity.ok().contentType(MediaType.TEXT_HTML)
+            .cacheControl(org.springframework.http.CacheControl.noStore())
+            .header("X-Frame-Options", "DENY")
+            .header("Content-Security-Policy",
+                "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+            .body(html);
+    }
+
+    @PostMapping(value = "/login", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+    public ResponseEntity<Void> browserLogin(
+        @RequestParam("identifier") String identifier,
+        @RequestParam("password") String password,
+        @RequestParam(value = "return_to", required = false) String returnTo,
+        @CookieValue(name = REFRESH_COOKIE, required = false) String previousRefreshToken,
+        HttpServletRequest httpRequest,
+        HttpServletResponse response
+    ) {
+        requireAllowedOrigin(httpRequest);
+        try {
+            var principal = identities.authenticatePassword(identifier, password);
+            tokens.revokeRefreshSession(previousRefreshToken);
+            writeCookies(response, tokens.issue(principal));
+            emitAuth("HUMAN_LOGIN", RuntimeEventRecorder.Outcome.SUCCEEDED, "LOGIN_OK",
+                principal.humanIdentityNodeId(), HttpStatus.FOUND.value(), "Browser form login succeeded");
+            return ResponseEntity.status(HttpStatus.FOUND)
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .location(URI.create(safeReturnTo(returnTo)))
+                .build();
+        } catch (ResponseStatusException exception) {
+            emitAuth("HUMAN_LOGIN", RuntimeEventRecorder.Outcome.REJECTED, "LOGIN_FAILED",
+                null, exception.getStatusCode().value(), "Browser form login rejected");
+            throw exception;
+        }
+    }
+
+    @PostMapping("/login")
+    public BrowserSessionView login(
+        @Valid @RequestBody LoginRequest request,
+        HttpServletRequest httpRequest,
+        HttpServletResponse response
+    ) {
+        requireAllowedOrigin(httpRequest);
+        try {
+            var principal = identities.authenticatePassword(request.identifier(), request.password());
+            writeCookies(response, tokens.issue(principal));
+            emitAuth("HUMAN_LOGIN", RuntimeEventRecorder.Outcome.SUCCEEDED, "LOGIN_OK",
+                principal.humanIdentityNodeId(), HttpStatus.OK.value(), "Browser JSON login succeeded");
+            return new BrowserSessionView("ACTIVE");
+        } catch (ResponseStatusException exception) {
+            emitAuth("HUMAN_LOGIN", RuntimeEventRecorder.Outcome.REJECTED, "LOGIN_FAILED",
+                null, exception.getStatusCode().value(), "Browser JSON login rejected");
+            throw exception;
+        }
+    }
+
+    @PostMapping("/refresh")
+    public BrowserSessionView refresh(
+        @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken,
+        HttpServletRequest httpRequest,
+        HttpServletResponse response
+    ) {
+        requireAllowedOrigin(httpRequest);
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Browser refresh session is required");
+        }
+        writeCookies(response, tokens.refresh(refreshToken));
+        return new BrowserSessionView("ACTIVE");
+    }
+
+    @PostMapping("/logout")
+    public BrowserSessionView logout(
+        @CookieValue(name = ACCESS_COOKIE, required = false) String accessToken,
+        @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken,
+        HttpServletRequest httpRequest,
+        HttpServletResponse response
+    ) {
+        requireAllowedOrigin(httpRequest);
+        if (accessToken != null && !accessToken.isBlank()) {
+            try {
+                var context = tokens.validate(accessToken);
+                tokens.revokeSession((String) context.attributes().get("sessionId"));
+            } catch (ResponseStatusException ignored) {
+                // An expired access cookie must not prevent logout through the refresh credential.
+            }
+        }
+        tokens.revokeRefreshSession(refreshToken);
+        clearCookies(response);
+        emitAuth("HUMAN_LOGOUT", RuntimeEventRecorder.Outcome.SUCCEEDED, "LOGOUT_OK",
+            null, HttpStatus.OK.value(), "Browser logout completed");
+        return new BrowserSessionView("SIGNED_OUT");
+    }
+
+    private void emitAuth(String operation, RuntimeEventRecorder.Outcome outcome, String reasonCode,
+                          java.util.UUID humanNodeId, Integer httpStatus, String diagnostic) {
+        if (runtimeEvents == null) return;
+        runtimeEvents.recordAuthEvent(CorrelationContext.current(), "AUTH", operation, outcome,
+            reasonCode, humanNodeId, null, httpStatus, diagnostic);
+    }
+
+    private String safeReturnTo(String value) {
+        if (value == null || value.isBlank()) return "/";
+        try {
+            URI uri = URI.create(value);
+            if (uri.isAbsolute() || uri.getRawAuthority() != null || uri.getFragment() != null
+                || !"/oauth/authorize".equals(uri.getPath()) || value.startsWith("//")
+                || value.contains("\\")) {
+                throw new IllegalArgumentException("Unsafe return path");
+            }
+            return value;
+        } catch (IllegalArgumentException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "return_to must be a local OAuth authorization path");
+        }
+    }
+
+    private String escapeHtml(String value) {
+        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            .replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    private void requireAllowedOrigin(HttpServletRequest request) {
+        String origin = request.getHeader(HttpHeaders.ORIGIN);
+        if (origin == null || origin.isBlank() || !allowedOrigins.contains(origin)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Browser request Origin is not allowed");
+        }
+    }
+
+    private void writeCookies(HttpServletResponse response, HumanTokenService.TokenIssue issue) {
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie(
+            ACCESS_COOKIE, issue.accessToken(), ACCESS_COOKIE_TTL, "/").toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie(
+            REFRESH_COOKIE, issue.refreshToken(), REFRESH_COOKIE_TTL, "/auth/human/browser").toString());
+    }
+
+    private void clearCookies(HttpServletResponse response) {
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie(ACCESS_COOKIE, "", Duration.ZERO, "/").toString());
+        response.addHeader(HttpHeaders.SET_COOKIE,
+            cookie(REFRESH_COOKIE, "", Duration.ZERO, "/auth/human/browser").toString());
+    }
+
+    private ResponseCookie cookie(String name, String value, Duration maxAge, String path) {
+        return ResponseCookie.from(name, value)
+            .httpOnly(true)
+            .secure(secureCookies)
+            .sameSite("Lax")
+            .path(path)
+            .maxAge(maxAge)
+            .build();
+    }
+
+    public record LoginRequest(@NotBlank String identifier, @NotBlank String password) {}
+    public record BrowserSessionView(String status) {}
+}

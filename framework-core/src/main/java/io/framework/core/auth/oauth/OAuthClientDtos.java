@@ -1,0 +1,51 @@
+package io.framework.core.auth.oauth;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+
+public final class OAuthClientDtos {
+    private OAuthClientDtos() {}
+
+    public record CreateRequest(
+        String clientName,
+        String clientType,
+        List<String> redirectUris,
+        List<String> allowedScopes,
+        List<String> allowedResources
+    ) {}
+
+    public record IssuedClient(
+        UUID id,
+        String clientId,
+        String clientSecret,
+        String clientName,
+        String clientType,
+        String tokenEndpointAuthMethod,
+        List<String> redirectUris,
+        List<String> grantTypes,
+        List<String> responseTypes,
+        List<String> allowedScopes,
+        List<String> allowedResources,
+        String status,
+        long revision
+    ) {}
+
+    public record ClientView(
+        UUID id,
+        String clientId,
+        String clientName,
+        String clientType,
+        String tokenEndpointAuthMethod,
+        List<String> redirectUris,
+        List<String> grantTypes,
+        List<String> responseTypes,
+        List<String> allowedScopes,
+        List<String> allowedResources,
+        String status,
+        long revision,
+        UUID createdByHumanNodeId,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt
+    ) {}
+}

@@ -3,7 +3,7 @@ package io.framework.core.gate;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.core.FrameworkCoreApplication;
-import io.framework.core.auth.HumanIdentityService;
+import io.framework.core.auth.human.HumanIdentityService;
 import io.framework.core.node.PlatformBootstrap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

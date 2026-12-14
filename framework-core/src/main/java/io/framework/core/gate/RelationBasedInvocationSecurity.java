@@ -2,9 +2,9 @@ package io.framework.core.gate;
 
 import io.framework.api.node.NodeManifest;
 import io.framework.api.security.AuthenticatedContext;
-import io.framework.core.auth.HumanTokenService;
-import io.framework.core.auth.FrameworkActionAuthorization;
-import io.framework.core.auth.ServiceTokenService;
+import io.framework.core.auth.human.HumanTokenService;
+import io.framework.core.auth.authorization.FrameworkActionAuthorization;
+import io.framework.core.auth.service.ServiceTokenService;
 import io.framework.core.observability.RuntimeEventRecorder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;

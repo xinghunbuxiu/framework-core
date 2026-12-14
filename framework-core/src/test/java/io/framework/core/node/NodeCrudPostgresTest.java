@@ -4,7 +4,7 @@ import io.framework.core.FrameworkCoreApplication;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.api.node.NodeManifest;
 import io.framework.core.gate.GateRegistry;
-import io.framework.core.auth.FrameworkActionAuthorization;
+import io.framework.core.auth.authorization.FrameworkActionAuthorization;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers
 @SpringBootTest(classes = FrameworkCoreApplication.class)
-@Import({io.framework.core.auth.TestAppManifestResolverConfiguration.class,
+@Import({io.framework.core.auth.authorization.TestAppManifestResolverConfiguration.class,
     NodeCrudPostgresTest.ClockTestConfiguration.class})
 class NodeCrudPostgresTest {
     private static final UUID PLATFORM_TYPE = UUID.fromString("00000000-0000-4000-8000-000000000001");
@@ -56,11 +56,11 @@ class NodeCrudPostgresTest {
 
     @Autowired NodeService service;
     @Autowired AppRegistryService appRegistryService;
-    @Autowired io.framework.core.auth.HumanIdentityService humanIdentityService;
+    @Autowired io.framework.core.auth.human.HumanIdentityService humanIdentityService;
     @Autowired FrameworkActionAuthorization frameworkActionAuthorization;
     @Autowired NodeAttrService nodeAttrService;
     @Autowired NodeRelationService nodeRelationService;
-    @Autowired io.framework.core.auth.AuthRoleService authRoleService;
+    @Autowired io.framework.core.auth.role.AuthRoleService authRoleService;
     @Autowired GateRegistry gateRegistry;
     @Autowired AuthRolePermissionMigrationService permissionMigrationService;
     @Autowired NodeRelationExpiryScheduler relationExpiryScheduler;
