@@ -18,6 +18,13 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 
 import io.framework.core.auth.authorization.PlatformAdministratorGuard;
+
+import static io.framework.core.auth.role.RoleAuthTables.NODE;
+import static io.framework.core.auth.role.RoleAuthTables.NODE_ACTIVE;
+import static io.framework.core.auth.role.RoleAuthTables.NODE_ID;
+import static io.framework.core.auth.role.RoleAuthTables.NODE_STATUS;
+import static io.framework.core.auth.role.RoleAuthTables.NODE_TYPE_ID;
+import static org.jooq.impl.DSL.selectOne;
 /**
  * Owns durable HUMAN role membership and exact-action grants.
  *
@@ -185,24 +192,18 @@ public class AuthRoleService {
     }
 
     private void requireActiveHuman(UUID nodeId) {
-        org.jooq.Record row = dsl.fetchOne("""
-            SELECT EXISTS (
-                SELECT 1 FROM fw_node
-                WHERE id=? AND type_id=? AND status='ACTIVE'
-            ) AS present
-            """, nodeId, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
-        if (!Boolean.TRUE.equals(row.get("present", Boolean.class)))
+        if (!dsl.fetchExists(selectOne().from(NODE)
+            .where(NODE_ID.eq(nodeId)
+                .and(NODE_TYPE_ID.eq(PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID))
+                .and(NODE_STATUS.eq(NODE_ACTIVE)))))
             throw new IllegalArgumentException("Active HUMAN identity is required: " + nodeId);
     }
 
     private void requireActiveRole(UUID nodeId) {
-        org.jooq.Record row = dsl.fetchOne("""
-            SELECT EXISTS (
-                SELECT 1 FROM fw_node
-                WHERE id=? AND type_id=? AND status='ACTIVE'
-            ) AS present
-            """, nodeId, PlatformBootstrap.AUTH_ROLE_TYPE_ID);
-        if (!Boolean.TRUE.equals(row.get("present", Boolean.class)))
+        if (!dsl.fetchExists(selectOne().from(NODE)
+            .where(NODE_ID.eq(nodeId)
+                .and(NODE_TYPE_ID.eq(PlatformBootstrap.AUTH_ROLE_TYPE_ID))
+                .and(NODE_STATUS.eq(NODE_ACTIVE)))))
             throw new IllegalArgumentException("Active authorization role is required: " + nodeId);
     }
 

@@ -2,9 +2,14 @@ package io.framework.core.auth.authorization;
 
 import io.framework.api.app.AppManifestSnapshot;
 import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.auth.audit.AuthorizationDecision;
+import io.framework.core.auth.audit.AuthorizationDecisionAuditRepository;
 import io.framework.core.node.PlatformBootstrap;
-import org.springframework.http.HttpStatus;
 import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.JSONB;
+import org.jooq.Table;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -12,7 +17,23 @@ import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-import io.framework.core.auth.audit.AuthorizationDecisionAuditRepository;
+import static io.framework.core.auth.authorization.AuthorizationAuthTables.NODE;
+import static io.framework.core.auth.authorization.AuthorizationAuthTables.RELATION;
+import static io.framework.core.auth.authorization.AuthorizationAuthTables.attrText;
+import static io.framework.core.auth.authorization.AuthorizationAuthTables.uuidText;
+import static io.framework.core.auth.authorization.AuthorizationCodes.APP_GRANTS_ACTION;
+import static io.framework.core.auth.authorization.AuthorizationCodes.APP_REQUESTS_ACTION;
+import static io.framework.core.auth.authorization.AuthorizationCodes.APP_SUSPENDED;
+import static io.framework.core.auth.authorization.AuthorizationCodes.ATTR_ACTION_ID;
+import static io.framework.core.auth.authorization.AuthorizationCodes.ATTR_MANIFEST_HASH;
+import static io.framework.core.auth.authorization.AuthorizationCodes.ATTR_MANIFEST_VERSION;
+import static io.framework.core.auth.authorization.AuthorizationCodes.ATTR_REQUEST_RELATION_ID;
+import static io.framework.core.auth.authorization.AuthorizationCodes.AUTH_GRANTS_ACTION;
+import static io.framework.core.auth.authorization.AuthorizationCodes.AUTH_MEMBER_OF;
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.name;
+import static org.jooq.impl.DSL.selectOne;
+
 /**
  * Evaluates exact Framework action grants for each authenticated principal.
  * Business-resource ownership and tenant/store policies remain with the target Node.
@@ -61,62 +82,98 @@ public class FrameworkActionAuthorization {
                 manifestVersion = manifest.version();
                 manifestHash = manifest.sha256();
             } catch (ResponseStatusException exception) {
-                audit.append(targetNodeId, action, context, "DENY",
+                audit.append(targetNodeId, action, context, AuthorizationDecision.DENY.code(),
                     manifestReasonCode(exception), now, correlationId);
                 throw exception;
             }
             if (!hasAppGrant(context, appNodeId, targetNodeId, action, manifestVersion, manifestHash, now))
                 deny(targetNodeId, action, context, "APP_ACTION_GRANT_MISSING", now, correlationId);
         }
-        audit.append(targetNodeId, action, context, "ALLOW", "ACTION_GRANTS_MATCHED", now, correlationId);
+        audit.append(targetNodeId, action, context, AuthorizationDecision.ALLOW.code(),
+            "ACTION_GRANTS_MATCHED", now, correlationId);
     }
 
     private void deny(UUID targetNodeId, String action, AuthenticatedContext context,
                       String reasonCode, OffsetDateTime evaluatedAt, UUID correlationId) {
-        audit.append(targetNodeId, action, context, "DENY", reasonCode, evaluatedAt, correlationId);
+        audit.append(targetNodeId, action, context, AuthorizationDecision.DENY.code(),
+            reasonCode, evaluatedAt, correlationId);
         throw new ResponseStatusException(HttpStatus.FORBIDDEN,
             "Framework authorization denied: " + reasonCode);
     }
 
     private boolean hasHumanGrant(UUID humanNodeId, UUID targetNodeId, String action, OffsetDateTime now) {
         if (humanNodeId == null) return false;
-        org.jooq.Record row = dsl.fetchOne("""
-            SELECT EXISTS (
-                SELECT 1
-                FROM fw_node human
-                JOIN fw_node_relation membership
-                  ON membership.source_node_id=human.id
-                 AND membership.source_node_type_id=?
-                 AND membership.relation_type='AUTH.MEMBER_OF'
-                 AND membership.declared_by_node_id=?
-                 AND membership.status='ACTIVE'
-                 AND membership.valid_from<=?::timestamptz
-                 AND (membership.valid_until IS NULL OR membership.valid_until>?::timestamptz)
-                JOIN fw_node role
-                  ON role.id=membership.target_node_id
-                 AND role.type_id=?
-                 AND role.status='ACTIVE'
-                JOIN fw_node_relation grant_relation
-                  ON grant_relation.source_node_id=role.id
-                 AND grant_relation.source_node_type_id=?
-                 AND grant_relation.relation_type='AUTH.GRANTS_ACTION'
-                 AND grant_relation.target_node_id=?
-                 AND grant_relation.declared_by_node_id=?
-                 AND grant_relation.status='ACTIVE'
-                 AND grant_relation.attributes->>'actionId'=?
-                 AND grant_relation.valid_from<=?::timestamptz
-                 AND (grant_relation.valid_until IS NULL OR grant_relation.valid_until>?::timestamptz)
-                JOIN fw_node target
-                  ON target.id=grant_relation.target_node_id
-                 AND target.status='ACTIVE'
-                WHERE human.id=? AND human.type_id=? AND human.status='ACTIVE'
-            ) AS allowed
-            """,
-            PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, PlatformBootstrap.PLATFORM_NODE_ID, now, now,
-            PlatformBootstrap.AUTH_ROLE_TYPE_ID,
-            PlatformBootstrap.AUTH_ROLE_TYPE_ID, targetNodeId, PlatformBootstrap.PLATFORM_NODE_ID,
-            action, now, now, humanNodeId, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
-        return Boolean.TRUE.equals(row.get("allowed", Boolean.class));
+
+        Table<?> human = NODE.as("human");
+        Table<?> membership = RELATION.as("membership");
+        Table<?> role = NODE.as("role");
+        Table<?> grantRelation = RELATION.as("grant_relation");
+        Table<?> target = NODE.as("target");
+
+        Field<UUID> humanId = field(name("human", "id"), UUID.class);
+        Field<UUID> humanTypeId = field(name("human", "type_id"), UUID.class);
+        Field<String> humanStatus = field(name("human", "status"), String.class);
+
+        Field<UUID> membershipSourceNodeId = field(name("membership", "source_node_id"), UUID.class);
+        Field<UUID> membershipSourceNodeTypeId =
+            field(name("membership", "source_node_type_id"), UUID.class);
+        Field<String> membershipRelationType = field(name("membership", "relation_type"), String.class);
+        Field<UUID> membershipDeclaredByNodeId =
+            field(name("membership", "declared_by_node_id"), UUID.class);
+        Field<String> membershipStatus = field(name("membership", "status"), String.class);
+        Field<OffsetDateTime> membershipValidFrom =
+            field(name("membership", "valid_from"), OffsetDateTime.class);
+        Field<OffsetDateTime> membershipValidUntil =
+            field(name("membership", "valid_until"), OffsetDateTime.class);
+        Field<UUID> membershipTargetNodeId = field(name("membership", "target_node_id"), UUID.class);
+
+        Field<UUID> roleId = field(name("role", "id"), UUID.class);
+        Field<UUID> roleTypeId = field(name("role", "type_id"), UUID.class);
+        Field<String> roleStatus = field(name("role", "status"), String.class);
+
+        Field<UUID> grantSourceNodeId = field(name("grant_relation", "source_node_id"), UUID.class);
+        Field<UUID> grantSourceNodeTypeId =
+            field(name("grant_relation", "source_node_type_id"), UUID.class);
+        Field<String> grantRelationType = field(name("grant_relation", "relation_type"), String.class);
+        Field<UUID> grantTargetNodeId = field(name("grant_relation", "target_node_id"), UUID.class);
+        Field<UUID> grantDeclaredByNodeId =
+            field(name("grant_relation", "declared_by_node_id"), UUID.class);
+        Field<String> grantStatus = field(name("grant_relation", "status"), String.class);
+        Field<JSONB> grantAttributes = field(name("grant_relation", "attributes"), JSONB.class);
+        Field<OffsetDateTime> grantValidFrom =
+            field(name("grant_relation", "valid_from"), OffsetDateTime.class);
+        Field<OffsetDateTime> grantValidUntil =
+            field(name("grant_relation", "valid_until"), OffsetDateTime.class);
+
+        Field<UUID> targetId = field(name("target", "id"), UUID.class);
+        Field<String> targetStatus = field(name("target", "status"), String.class);
+
+        return dsl.fetchExists(selectOne()
+            .from(human)
+            .join(membership).on(membershipSourceNodeId.eq(humanId)
+                .and(membershipSourceNodeTypeId.eq(PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID))
+                .and(membershipRelationType.eq(AUTH_MEMBER_OF))
+                .and(membershipDeclaredByNodeId.eq(PlatformBootstrap.PLATFORM_NODE_ID))
+                .and(membershipStatus.eq(AuthorizationRelationStatus.ACTIVE.code()))
+                .and(membershipValidFrom.le(now))
+                .and(membershipValidUntil.isNull().or(membershipValidUntil.gt(now))))
+            .join(role).on(roleId.eq(membershipTargetNodeId)
+                .and(roleTypeId.eq(PlatformBootstrap.AUTH_ROLE_TYPE_ID))
+                .and(roleStatus.eq(AuthorizationNodeStatus.ACTIVE.code())))
+            .join(grantRelation).on(grantSourceNodeId.eq(roleId)
+                .and(grantSourceNodeTypeId.eq(PlatformBootstrap.AUTH_ROLE_TYPE_ID))
+                .and(grantRelationType.eq(AUTH_GRANTS_ACTION))
+                .and(grantTargetNodeId.eq(targetNodeId))
+                .and(grantDeclaredByNodeId.eq(PlatformBootstrap.PLATFORM_NODE_ID))
+                .and(grantStatus.eq(AuthorizationRelationStatus.ACTIVE.code()))
+                .and(attrText(grantAttributes, ATTR_ACTION_ID).eq(action))
+                .and(grantValidFrom.le(now))
+                .and(grantValidUntil.isNull().or(grantValidUntil.gt(now))))
+            .join(target).on(targetId.eq(grantTargetNodeId)
+                .and(targetStatus.eq(AuthorizationNodeStatus.ACTIVE.code())))
+            .where(humanId.eq(humanNodeId)
+                .and(humanTypeId.eq(PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID))
+                .and(humanStatus.eq(AuthorizationNodeStatus.ACTIVE.code()))));
     }
 
     private UUID appNodeId(AuthenticatedContext context) {
@@ -143,57 +200,100 @@ public class FrameworkActionAuthorization {
                                 String action, String manifestVersion, String manifestHash, OffsetDateTime now) {
         if (context.serviceNodeId() == null || context.clientId() == null
             || appNodeId == null || manifestVersion == null || manifestHash == null) return false;
-        org.jooq.Record row = dsl.fetchOne("""
-            SELECT EXISTS (
-                SELECT 1
-                FROM fw_node app
-                JOIN fw_node_relation grant_relation
-                  ON grant_relation.source_node_id=app.id
-                 AND grant_relation.source_node_type_id=?
-                 AND grant_relation.relation_type='APP.GRANTS_ACTION'
-                 AND grant_relation.target_node_id=?
-                 AND grant_relation.declared_by_node_id=?
-                 AND grant_relation.status='ACTIVE'
-                 AND grant_relation.attributes->>'actionId'=?
-                 AND grant_relation.valid_from<=?::timestamptz
-                 AND (grant_relation.valid_until IS NULL OR grant_relation.valid_until>?::timestamptz)
-                JOIN fw_node_relation request_relation
-                  ON request_relation.id::text=grant_relation.attributes->>'requestRelationId'
-                 AND request_relation.source_node_id=app.id
-                 AND request_relation.source_node_type_id=?
-                 AND request_relation.relation_type='APP.REQUESTS_ACTION'
-                 AND request_relation.target_node_id=grant_relation.target_node_id
-                 AND request_relation.declared_by_node_id=app.id
-                 AND request_relation.status='ACTIVE'
-                 AND request_relation.attributes->>'actionId'=grant_relation.attributes->>'actionId'
-                 AND request_relation.attributes->>'manifestVersion'=?
-                 AND request_relation.attributes->>'manifestHash'=?
-                 AND request_relation.valid_from<=?::timestamptz
-                 AND (request_relation.valid_until IS NULL OR request_relation.valid_until>?::timestamptz)
-                JOIN fw_node target
-                  ON target.id=grant_relation.target_node_id
-                 AND target.status='ACTIVE'
-                WHERE app.id=? AND app.type_id=? AND app.status='ACTIVE'
-                  AND NOT EXISTS (
-                    SELECT 1
-                    FROM fw_node_relation suspension
-                    WHERE suspension.source_node_id=app.id
-                      AND suspension.source_node_type_id=?
-                      AND suspension.relation_type='APP.SUSPENDED'
-                      AND suspension.target_node_id=?
-                      AND suspension.declared_by_node_id=?
-                      AND suspension.status='ACTIVE'
-                      AND suspension.valid_from<=?::timestamptz
-                      AND (suspension.valid_until IS NULL OR suspension.valid_until>?::timestamptz)
-                  )
-            ) AS allowed
-            """,
-            PlatformBootstrap.APP_TYPE_ID, targetNodeId, PlatformBootstrap.PLATFORM_NODE_ID,
-            action, now, now, PlatformBootstrap.APP_TYPE_ID, manifestVersion, manifestHash, now, now,
-            appNodeId, PlatformBootstrap.APP_TYPE_ID,
-            PlatformBootstrap.APP_TYPE_ID, PlatformBootstrap.PLATFORM_NODE_ID,
-            PlatformBootstrap.PLATFORM_NODE_ID, now, now);
-        return Boolean.TRUE.equals(row.get("allowed", Boolean.class));
+
+        Table<?> app = NODE.as("app");
+        Table<?> grantRelation = RELATION.as("grant_relation");
+        Table<?> requestRelation = RELATION.as("request_relation");
+        Table<?> target = NODE.as("target");
+        Table<?> suspension = RELATION.as("suspension");
+
+        Field<UUID> appId = field(name("app", "id"), UUID.class);
+        Field<UUID> appTypeId = field(name("app", "type_id"), UUID.class);
+        Field<String> appStatus = field(name("app", "status"), String.class);
+
+        Field<UUID> grantSourceNodeId = field(name("grant_relation", "source_node_id"), UUID.class);
+        Field<UUID> grantSourceNodeTypeId =
+            field(name("grant_relation", "source_node_type_id"), UUID.class);
+        Field<String> grantRelationType = field(name("grant_relation", "relation_type"), String.class);
+        Field<UUID> grantTargetNodeId = field(name("grant_relation", "target_node_id"), UUID.class);
+        Field<UUID> grantDeclaredByNodeId =
+            field(name("grant_relation", "declared_by_node_id"), UUID.class);
+        Field<String> grantStatus = field(name("grant_relation", "status"), String.class);
+        Field<JSONB> grantAttributes = field(name("grant_relation", "attributes"), JSONB.class);
+        Field<OffsetDateTime> grantValidFrom =
+            field(name("grant_relation", "valid_from"), OffsetDateTime.class);
+        Field<OffsetDateTime> grantValidUntil =
+            field(name("grant_relation", "valid_until"), OffsetDateTime.class);
+
+        Field<UUID> requestId = field(name("request_relation", "id"), UUID.class);
+        Field<UUID> requestSourceNodeId = field(name("request_relation", "source_node_id"), UUID.class);
+        Field<UUID> requestSourceNodeTypeId =
+            field(name("request_relation", "source_node_type_id"), UUID.class);
+        Field<String> requestRelationType = field(name("request_relation", "relation_type"), String.class);
+        Field<UUID> requestTargetNodeId = field(name("request_relation", "target_node_id"), UUID.class);
+        Field<UUID> requestDeclaredByNodeId =
+            field(name("request_relation", "declared_by_node_id"), UUID.class);
+        Field<String> requestStatus = field(name("request_relation", "status"), String.class);
+        Field<JSONB> requestAttributes = field(name("request_relation", "attributes"), JSONB.class);
+        Field<OffsetDateTime> requestValidFrom =
+            field(name("request_relation", "valid_from"), OffsetDateTime.class);
+        Field<OffsetDateTime> requestValidUntil =
+            field(name("request_relation", "valid_until"), OffsetDateTime.class);
+
+        Field<UUID> targetId = field(name("target", "id"), UUID.class);
+        Field<String> targetStatus = field(name("target", "status"), String.class);
+
+        Field<UUID> suspensionSourceNodeId = field(name("suspension", "source_node_id"), UUID.class);
+        Field<UUID> suspensionSourceNodeTypeId =
+            field(name("suspension", "source_node_type_id"), UUID.class);
+        Field<String> suspensionRelationType = field(name("suspension", "relation_type"), String.class);
+        Field<UUID> suspensionTargetNodeId = field(name("suspension", "target_node_id"), UUID.class);
+        Field<UUID> suspensionDeclaredByNodeId =
+            field(name("suspension", "declared_by_node_id"), UUID.class);
+        Field<String> suspensionStatus = field(name("suspension", "status"), String.class);
+        Field<OffsetDateTime> suspensionValidFrom =
+            field(name("suspension", "valid_from"), OffsetDateTime.class);
+        Field<OffsetDateTime> suspensionValidUntil =
+            field(name("suspension", "valid_until"), OffsetDateTime.class);
+
+        return dsl.fetchExists(selectOne()
+            .from(app)
+            .join(grantRelation).on(grantSourceNodeId.eq(appId)
+                .and(grantSourceNodeTypeId.eq(PlatformBootstrap.APP_TYPE_ID))
+                .and(grantRelationType.eq(APP_GRANTS_ACTION))
+                .and(grantTargetNodeId.eq(targetNodeId))
+                .and(grantDeclaredByNodeId.eq(PlatformBootstrap.PLATFORM_NODE_ID))
+                .and(grantStatus.eq(AuthorizationRelationStatus.ACTIVE.code()))
+                .and(attrText(grantAttributes, ATTR_ACTION_ID).eq(action))
+                .and(grantValidFrom.le(now))
+                .and(grantValidUntil.isNull().or(grantValidUntil.gt(now))))
+            .join(requestRelation).on(uuidText(requestId).eq(attrText(grantAttributes, ATTR_REQUEST_RELATION_ID))
+                .and(requestSourceNodeId.eq(appId))
+                .and(requestSourceNodeTypeId.eq(PlatformBootstrap.APP_TYPE_ID))
+                .and(requestRelationType.eq(APP_REQUESTS_ACTION))
+                .and(requestTargetNodeId.eq(grantTargetNodeId))
+                .and(requestDeclaredByNodeId.eq(appId))
+                .and(requestStatus.eq(AuthorizationRelationStatus.ACTIVE.code()))
+                .and(attrText(requestAttributes, ATTR_ACTION_ID).eq(attrText(grantAttributes, ATTR_ACTION_ID)))
+                .and(attrText(requestAttributes, ATTR_MANIFEST_VERSION).eq(manifestVersion))
+                .and(attrText(requestAttributes, ATTR_MANIFEST_HASH).eq(manifestHash))
+                .and(requestValidFrom.le(now))
+                .and(requestValidUntil.isNull().or(requestValidUntil.gt(now))))
+            .join(target).on(targetId.eq(grantTargetNodeId)
+                .and(targetStatus.eq(AuthorizationNodeStatus.ACTIVE.code())))
+            .where(appId.eq(appNodeId)
+                .and(appTypeId.eq(PlatformBootstrap.APP_TYPE_ID))
+                .and(appStatus.eq(AuthorizationNodeStatus.ACTIVE.code()))
+                .andNotExists(selectOne()
+                    .from(suspension)
+                    .where(suspensionSourceNodeId.eq(appId)
+                        .and(suspensionSourceNodeTypeId.eq(PlatformBootstrap.APP_TYPE_ID))
+                        .and(suspensionRelationType.eq(APP_SUSPENDED))
+                        .and(suspensionTargetNodeId.eq(PlatformBootstrap.PLATFORM_NODE_ID))
+                        .and(suspensionDeclaredByNodeId.eq(PlatformBootstrap.PLATFORM_NODE_ID))
+                        .and(suspensionStatus.eq(AuthorizationRelationStatus.ACTIVE.code()))
+                        .and(suspensionValidFrom.le(now))
+                        .and(suspensionValidUntil.isNull().or(suspensionValidUntil.gt(now)))))));
     }
 
 }

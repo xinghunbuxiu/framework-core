@@ -206,7 +206,7 @@ public class HumanBrowserSessionController {
             writeCookies(response, tokens.issue(principal));
             emitAuth("HUMAN_LOGIN", RuntimeEventRecorder.Outcome.SUCCEEDED, "LOGIN_OK",
                 principal.humanIdentityNodeId(), HttpStatus.OK.value(), "Browser JSON login succeeded");
-            return new BrowserSessionView("ACTIVE");
+            return new BrowserSessionView(HumanBrowserSessionStatus.ACTIVE.code());
         } catch (ResponseStatusException exception) {
             emitAuth("HUMAN_LOGIN", RuntimeEventRecorder.Outcome.REJECTED, "LOGIN_FAILED",
                 null, exception.getStatusCode().value(), "Browser JSON login rejected");
@@ -225,7 +225,7 @@ public class HumanBrowserSessionController {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Browser refresh session is required");
         }
         writeCookies(response, tokens.refresh(refreshToken));
-        return new BrowserSessionView("ACTIVE");
+        return new BrowserSessionView(HumanBrowserSessionStatus.ACTIVE.code());
     }
 
     @PostMapping("/logout")
@@ -248,7 +248,7 @@ public class HumanBrowserSessionController {
         clearCookies(response);
         emitAuth("HUMAN_LOGOUT", RuntimeEventRecorder.Outcome.SUCCEEDED, "LOGOUT_OK",
             null, HttpStatus.OK.value(), "Browser logout completed");
-        return new BrowserSessionView("SIGNED_OUT");
+        return new BrowserSessionView(HumanBrowserSessionStatus.SIGNED_OUT.code());
     }
 
     private void emitAuth(String operation, RuntimeEventRecorder.Outcome outcome, String reasonCode,

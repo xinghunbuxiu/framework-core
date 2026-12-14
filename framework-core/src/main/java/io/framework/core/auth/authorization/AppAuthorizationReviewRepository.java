@@ -9,6 +9,14 @@ import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
+import static io.framework.core.auth.authorization.AuthorizationAuthTables.REVIEW;
+import static io.framework.core.auth.authorization.AuthorizationAuthTables.REVIEW_DECISION;
+import static io.framework.core.auth.authorization.AuthorizationAuthTables.REVIEW_DECISION_REASON;
+import static io.framework.core.auth.authorization.AuthorizationAuthTables.REVIEW_GRANT_RELATION_ID;
+import static io.framework.core.auth.authorization.AuthorizationAuthTables.REVIEW_REQUEST_RELATION_ID;
+import static io.framework.core.auth.authorization.AuthorizationAuthTables.REVIEW_REVIEWED_AT;
+import static io.framework.core.auth.authorization.AuthorizationAuthTables.REVIEW_REVIEWED_BY_HUMAN_NODE_ID;
+
 @Repository
 public class AppAuthorizationReviewRepository {
     private final DSLContext dsl;
@@ -20,12 +28,11 @@ public class AppAuthorizationReviewRepository {
     public void insert(UUID requestRelationId, String decision, UUID reviewerHumanNodeId,
                        String reason, UUID grantRelationId, OffsetDateTime reviewedAt) {
         try {
-            dsl.execute("""
-                INSERT INTO fw_app_action_request_review
-                    (request_relation_id,decision,reviewed_by_human_node_id,
-                     decision_reason,grant_relation_id,reviewed_at)
-                VALUES (?,?,?,?,?,?::timestamptz)
-                """, requestRelationId, decision, reviewerHumanNodeId, reason, grantRelationId, reviewedAt);
+            dsl.insertInto(REVIEW)
+                .columns(REVIEW_REQUEST_RELATION_ID, REVIEW_DECISION, REVIEW_REVIEWED_BY_HUMAN_NODE_ID,
+                    REVIEW_DECISION_REASON, REVIEW_GRANT_RELATION_ID, REVIEW_REVIEWED_AT)
+                .values(requestRelationId, decision, reviewerHumanNodeId, reason, grantRelationId, reviewedAt)
+                .execute();
         } catch (DuplicateKeyException exception) {
             throw new AppAuthorizationConflictException(
                 "App action request has already received a review decision", exception);
@@ -33,33 +40,33 @@ public class AppAuthorizationReviewRepository {
     }
 
     public Optional<Review> find(UUID requestRelationId) {
-        Record row = dsl.fetchOne("""
-            SELECT request_relation_id,decision,reviewed_by_human_node_id,
-                   decision_reason,grant_relation_id,reviewed_at
-            FROM fw_app_action_request_review
-            WHERE request_relation_id=?
-            """, requestRelationId);
+        Record row = dsl.select(
+                REVIEW_REQUEST_RELATION_ID, REVIEW_DECISION, REVIEW_REVIEWED_BY_HUMAN_NODE_ID,
+                REVIEW_DECISION_REASON, REVIEW_GRANT_RELATION_ID, REVIEW_REVIEWED_AT)
+            .from(REVIEW)
+            .where(REVIEW_REQUEST_RELATION_ID.eq(requestRelationId))
+            .fetchOne();
         return Optional.ofNullable(row).map(this::map);
     }
 
     public Optional<Review> findByGrantRelationId(UUID grantRelationId) {
-        Record row = dsl.fetchOne("""
-            SELECT request_relation_id,decision,reviewed_by_human_node_id,
-                   decision_reason,grant_relation_id,reviewed_at
-            FROM fw_app_action_request_review
-            WHERE grant_relation_id=?
-            """, grantRelationId);
+        Record row = dsl.select(
+                REVIEW_REQUEST_RELATION_ID, REVIEW_DECISION, REVIEW_REVIEWED_BY_HUMAN_NODE_ID,
+                REVIEW_DECISION_REASON, REVIEW_GRANT_RELATION_ID, REVIEW_REVIEWED_AT)
+            .from(REVIEW)
+            .where(REVIEW_GRANT_RELATION_ID.eq(grantRelationId))
+            .fetchOne();
         return Optional.ofNullable(row).map(this::map);
     }
 
     private Review map(Record row) {
         return new Review(
-            row.get("request_relation_id", UUID.class),
-            row.get("decision", String.class),
-            row.get("reviewed_by_human_node_id", UUID.class),
-            row.get("decision_reason", String.class),
-            row.get("grant_relation_id", UUID.class),
-            row.get("reviewed_at", OffsetDateTime.class));
+            row.get(REVIEW_REQUEST_RELATION_ID),
+            row.get(REVIEW_DECISION),
+            row.get(REVIEW_REVIEWED_BY_HUMAN_NODE_ID),
+            row.get(REVIEW_DECISION_REASON),
+            row.get(REVIEW_GRANT_RELATION_ID),
+            row.get(REVIEW_REVIEWED_AT));
     }
 
     public record Review(UUID requestRelationId, String decision, UUID reviewerHumanNodeId,

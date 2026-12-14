@@ -8,6 +8,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.UUID;
 
 import io.framework.core.auth.authorization.PlatformAdministratorGuard;
+
+import static io.framework.core.auth.audit.AuditAuthTables.ATTR_APP_NODE_ID;
 /** Applies the reader identity boundary before delegating scoped queries to the repository. */
 @Service
 public class AuthorizationDecisionAuditService {
@@ -43,7 +45,7 @@ public class AuthorizationDecisionAuditService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                 "A single authenticated SERVICE principal is required to read App audit events");
         }
-        Object appValue = context.attributes().get("appNodeId");
+        Object appValue = context.attributes().get(ATTR_APP_NODE_ID);
         if (!(appValue instanceof String appText) || appText.isBlank()) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                 "Validated SERVICE context does not contain an App identity");

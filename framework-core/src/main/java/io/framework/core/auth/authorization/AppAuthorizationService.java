@@ -53,7 +53,7 @@ public class AppAuthorizationService {
     public NodeRelationDtos.RelationView submitRequest(String actionId, String manifestVersion,
                                                         AuthenticatedContext appContext) {
         RelationActorResolver.RelationActor actor = actorResolver.resolve(appContext);
-        if (!"SERVICE".equals(actor.kind()) || actor.declarerNodeId() == null)
+        if (!AuthorizationCodes.ACTOR_SERVICE.equals(actor.kind()) || actor.declarerNodeId() == null)
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                 "App action requests require one authenticated SERVICE principal");
         if (actionId == null || actionId.isBlank() || manifestVersion == null || manifestVersion.isBlank())
@@ -72,11 +72,11 @@ public class AppAuthorizationService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                 "App requests are limited to external actions requiring SERVICE authentication and Framework authorization");
         var attributes = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode()
-            .put("actionId", actionId)
-            .put("manifestVersion", manifestVersion)
-            .put("manifestHash", manifest.sha256());
+            .put(AuthorizationCodes.ATTR_ACTION_ID, actionId)
+            .put(AuthorizationCodes.ATTR_MANIFEST_VERSION, manifestVersion)
+            .put(AuthorizationCodes.ATTR_MANIFEST_HASH, manifest.sha256());
         return nodeRelations.create(new NodeRelationDtos.CreateRequest(
-            actor.declarerNodeId(), "APP.REQUESTS_ACTION", entry.nodeId(),
+            actor.declarerNodeId(), AuthorizationCodes.APP_REQUESTS_ACTION, entry.nodeId(),
             actor.declarerNodeId(), null, null, attributes), appContext);
     }
 
@@ -90,18 +90,18 @@ public class AppAuthorizationService {
         String normalizedReason = normalizeReason(reason);
 
         NodeRelationDtos.RelationView request = relations.findRequestForUpdate(requestRelationId);
-        if (!request.effective() || !"ACTIVE".equals(request.status()))
+        if (!request.effective() || !AuthorizationRelationStatus.ACTIVE.matches(request.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Only an active, effective App action request can be reviewed");
         if (reviews.find(requestRelationId).isPresent())
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "App action request has already received a review decision");
 
-        String actionId = requiredText(request.attributes(), "actionId");
-        String manifestVersion = requiredText(request.attributes(), "manifestVersion");
+        String actionId = requiredText(request.attributes(), AuthorizationCodes.ATTR_ACTION_ID);
+        String manifestVersion = requiredText(request.attributes(), AuthorizationCodes.ATTR_MANIFEST_VERSION);
         AppManifestSnapshot manifest =
             manifestAuthorization.requireCurrentDeclaration(request.sourceNodeId(), manifestVersion, actionId);
-        String requestedManifestHash = requiredText(request.attributes(), "manifestHash");
+        String requestedManifestHash = requiredText(request.attributes(), AuthorizationCodes.ATTR_MANIFEST_HASH);
         if (!manifest.sha256().equals(requestedManifestHash))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "App action request does not match the immutable published Manifest content");
@@ -127,7 +127,7 @@ public class AppAuthorizationService {
             // The review row preserves the semantic distinction between rejection and revocation.
             relations.reject(requestRelationId, request, actorContext);
         }
-        reviews.insert(requestRelationId, decision.name(), reviewerHumanNodeId,
+        reviews.insert(requestRelationId, decision.code(), reviewerHumanNodeId,
             normalizedReason, grantRelationId, reviewedAt);
         return new Review(requestRelationId, decision, reviewerHumanNodeId,
             normalizedReason, grantRelationId, reviewedAt);
@@ -143,7 +143,7 @@ public class AppAuthorizationService {
         AppAuthorizationReviewRepository.Review review = reviews.findByGrantRelationId(grantRelationId)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                 "Approved App action grant review not found"));
-        if (!"APPROVED".equals(review.decision()))
+        if (!Decision.APPROVED.matches(review.decision()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Only an approved App action grant can be revoked");
         return relations.revokeGrant(grantRelationId, expectedRevision, actorContext);
@@ -177,7 +177,18 @@ public class AppAuthorizationService {
         return normalized;
     }
 
-    public enum Decision { APPROVED, REJECTED }
+    public enum Decision {
+        APPROVED,
+        REJECTED;
+
+        public String code() {
+            return name();
+        }
+
+        public boolean matches(String raw) {
+            return code().equals(raw);
+        }
+    }
 
     public record Review(UUID requestRelationId, Decision decision, UUID reviewerHumanNodeId,
                          String reason, UUID grantRelationId, OffsetDateTime reviewedAt) {}

@@ -2,12 +2,26 @@ package io.framework.core.auth.audit;
 
 import io.framework.api.security.AuthenticatedContext;
 import org.jooq.DSLContext;
-
-import static org.jooq.impl.DSL.*;
 import org.springframework.stereotype.Repository;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
+
+import static io.framework.core.auth.audit.AuditAuthTables.ACTION_ID;
+import static io.framework.core.auth.audit.AuditAuthTables.APP_NODE_ID;
+import static io.framework.core.auth.audit.AuditAuthTables.ATTR_APP_NODE_ID;
+import static io.framework.core.auth.audit.AuditAuthTables.CLIENT_ID;
+import static io.framework.core.auth.audit.AuditAuthTables.CORRELATION_ID;
+import static io.framework.core.auth.audit.AuditAuthTables.DECISION;
+import static io.framework.core.auth.audit.AuditAuthTables.DECISION_EVENT;
+import static io.framework.core.auth.audit.AuditAuthTables.EVALUATED_AT;
+import static io.framework.core.auth.audit.AuditAuthTables.HUMAN_NODE_ID;
+import static io.framework.core.auth.audit.AuditAuthTables.ID;
+import static io.framework.core.auth.audit.AuditAuthTables.REASON_CODE;
+import static io.framework.core.auth.audit.AuditAuthTables.SERVICE_IDENTITY_NODE_ID;
+import static io.framework.core.auth.audit.AuditAuthTables.TARGET_NODE_ID;
+import static org.jooq.impl.DSL.noCondition;
+import static org.jooq.impl.DSL.selectFrom;
 
 @Repository
 public class AuthorizationDecisionAuditRepository {
@@ -21,18 +35,18 @@ public class AuthorizationDecisionAuditRepository {
                        String decision, String reasonCode, OffsetDateTime evaluatedAt,
                        UUID correlationId) {
         UUID appNodeId = appNodeId(context);
-        dsl.execute("""
-            INSERT INTO fw_authz_decision_event
-                (id,target_node_id,action_id,service_identity_node_id,app_node_id,
-                 human_node_id,client_id,decision,reason_code,evaluated_at,correlation_id)
-            VALUES (?,?,?,?,?,?,?,?,?,?::timestamptz,?)
-            """,
-            UUID.randomUUID(), targetNodeId, actionId,
-            context == null ? null : context.serviceNodeId(),
-            appNodeId,
-            context == null ? null : context.humanNodeId(),
-            context == null ? null : context.clientId(),
-            decision, reasonCode, evaluatedAt, correlationId);
+        dsl.insertInto(DECISION_EVENT)
+            .columns(
+                ID, TARGET_NODE_ID, ACTION_ID, SERVICE_IDENTITY_NODE_ID, APP_NODE_ID,
+                HUMAN_NODE_ID, CLIENT_ID, DECISION, REASON_CODE, EVALUATED_AT, CORRELATION_ID)
+            .values(
+                UUID.randomUUID(), targetNodeId, actionId,
+                context == null ? null : context.serviceNodeId(),
+                appNodeId,
+                context == null ? null : context.humanNodeId(),
+                context == null ? null : context.clientId(),
+                decision, reasonCode, evaluatedAt, correlationId)
+            .execute();
     }
 
 
@@ -40,12 +54,12 @@ public class AuthorizationDecisionAuditRepository {
 
     public AuditPage findForHuman(UUID humanNodeId, AuditFilter filter, int page, int size) {
         if (humanNodeId == null) throw new IllegalArgumentException("HUMAN Node ID is required");
-        return find(field(name("human_node_id"), UUID.class).eq(humanNodeId), filter, page, size);
+        return find(HUMAN_NODE_ID.eq(humanNodeId), filter, page, size);
     }
 
     public AuditPage findForApp(UUID appNodeId, AuditFilter filter, int page, int size) {
         if (appNodeId == null) throw new IllegalArgumentException("App Node ID is required");
-        return find(field(name("app_node_id"), UUID.class).eq(appNodeId), filter, page, size);
+        return find(APP_NODE_ID.eq(appNodeId), filter, page, size);
     }
 
     public AuditPage findAllForPlatformAdministrator(AuditFilter filter, int page, int size) {
@@ -60,40 +74,37 @@ public class AuthorizationDecisionAuditRepository {
         long offset = Math.multiplyExact((long) page, size);
 
         org.jooq.Condition condition = readerScope.and(filter.condition());
-        var events = table(name("fw_authz_decision_event"));
-        var id = field(name("id"), UUID.class);
-        var evaluatedAt = field(name("evaluated_at"), OffsetDateTime.class);
-        long total = dsl.fetchCount(selectFrom(events).where(condition));
+        long total = dsl.fetchCount(selectFrom(DECISION_EVENT).where(condition));
         var rows = dsl.select(
-                id,
-                field(name("target_node_id"), UUID.class),
-                field(name("action_id"), String.class),
-                field(name("service_identity_node_id"), UUID.class),
-                field(name("app_node_id"), UUID.class),
-                field(name("human_node_id"), UUID.class),
-                field(name("client_id"), String.class),
-                field(name("decision"), String.class),
-                field(name("reason_code"), String.class),
-                evaluatedAt,
-                field(name("correlation_id"), UUID.class))
-            .from(events)
+                ID,
+                TARGET_NODE_ID,
+                ACTION_ID,
+                SERVICE_IDENTITY_NODE_ID,
+                APP_NODE_ID,
+                HUMAN_NODE_ID,
+                CLIENT_ID,
+                DECISION,
+                REASON_CODE,
+                EVALUATED_AT,
+                CORRELATION_ID)
+            .from(DECISION_EVENT)
             .where(condition)
-            .orderBy(evaluatedAt.desc(), id.desc())
+            .orderBy(EVALUATED_AT.desc(), ID.desc())
             .limit(size)
             .offset(offset)
             .fetch()
             .map(row -> new AuditEvent(
-                row.get(id),
-                row.get(field(name("target_node_id"), UUID.class)),
-                row.get(field(name("action_id"), String.class)),
-                row.get(field(name("service_identity_node_id"), UUID.class)),
-                row.get(field(name("app_node_id"), UUID.class)),
-                row.get(field(name("human_node_id"), UUID.class)),
-                row.get(field(name("client_id"), String.class)),
-                row.get(field(name("decision"), String.class)),
-                row.get(field(name("reason_code"), String.class)),
-                row.get(evaluatedAt),
-                row.get(field(name("correlation_id"), UUID.class))));
+                row.get(ID),
+                row.get(TARGET_NODE_ID),
+                row.get(ACTION_ID),
+                row.get(SERVICE_IDENTITY_NODE_ID),
+                row.get(APP_NODE_ID),
+                row.get(HUMAN_NODE_ID),
+                row.get(CLIENT_ID),
+                row.get(DECISION),
+                row.get(REASON_CODE),
+                row.get(EVALUATED_AT),
+                row.get(CORRELATION_ID)));
         return new AuditPage(rows, page, size, total);
     }
 
@@ -109,7 +120,9 @@ public class AuthorizationDecisionAuditRepository {
         public AuditFilter {
             if (actionId != null && actionId.isBlank())
                 throw new IllegalArgumentException("Action ID filter cannot be blank");
-            if (decision != null && !decision.equals("ALLOW") && !decision.equals("DENY"))
+            if (decision != null
+                && !AuthorizationDecision.ALLOW.matches(decision)
+                && !AuthorizationDecision.DENY.matches(decision))
                 throw new IllegalArgumentException("Decision filter must be ALLOW or DENY");
             if (reasonCode != null && reasonCode.isBlank())
                 throw new IllegalArgumentException("Reason code filter cannot be blank");
@@ -125,19 +138,19 @@ public class AuthorizationDecisionAuditRepository {
         private org.jooq.Condition condition() {
             org.jooq.Condition result = noCondition();
             if (targetNodeId != null)
-                result = result.and(field(name("target_node_id"), UUID.class).eq(targetNodeId));
+                result = result.and(TARGET_NODE_ID.eq(targetNodeId));
             if (actionId != null)
-                result = result.and(field(name("action_id"), String.class).eq(actionId));
+                result = result.and(ACTION_ID.eq(actionId));
             if (decision != null)
-                result = result.and(field(name("decision"), String.class).eq(decision));
+                result = result.and(DECISION.eq(decision));
             if (reasonCode != null)
-                result = result.and(field(name("reason_code"), String.class).eq(reasonCode));
+                result = result.and(REASON_CODE.eq(reasonCode));
             if (evaluatedFrom != null)
-                result = result.and(field(name("evaluated_at"), OffsetDateTime.class).ge(evaluatedFrom));
+                result = result.and(EVALUATED_AT.ge(evaluatedFrom));
             if (evaluatedUntil != null)
-                result = result.and(field(name("evaluated_at"), OffsetDateTime.class).lt(evaluatedUntil));
+                result = result.and(EVALUATED_AT.lt(evaluatedUntil));
             if (correlationId != null)
-                result = result.and(field(name("correlation_id"), UUID.class).eq(correlationId));
+                result = result.and(CORRELATION_ID.eq(correlationId));
             return result;
         }
     }
@@ -164,7 +177,7 @@ public class AuthorizationDecisionAuditRepository {
 
     private UUID appNodeId(AuthenticatedContext context) {
         if (context == null) return null;
-        Object value = context.attributes().get("appNodeId");
+        Object value = context.attributes().get(ATTR_APP_NODE_ID);
         if (!(value instanceof String text) || text.isBlank()) return null;
         try {
             return UUID.fromString(text);

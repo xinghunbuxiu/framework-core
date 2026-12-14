@@ -1,10 +1,13 @@
 package io.framework.core.auth.authorization;
 
 import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.auth.audit.AuthorizationDecision;
+import io.framework.core.auth.audit.AuthorizationDecisionAuditRepository;
 import org.jooq.DSLContext;
-import org.jooq.Record;
+import org.jooq.Select;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.web.server.ResponseStatusException;
@@ -15,19 +18,19 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import org.mockito.ArgumentCaptor;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-import io.framework.core.auth.audit.AuthorizationDecisionAuditRepository;
 @ExtendWith(MockitoExtension.class)
 class FrameworkActionAuthorizationTest {
     @Mock DSLContext dsl;
-    @Mock Record humanGrantRow;
-    @Mock Record appGrantRow;
     @Mock AuthorizationDecisionAuditRepository audit;
     @Mock AppManifestAuthorization manifests;
 
@@ -37,21 +40,19 @@ class FrameworkActionAuthorizationTest {
 
     @Test
     void acceptsHumanOnlyActionWhenExactRoleGrantExists() {
-        when(dsl.fetchOne(anyString(), any(Object[].class))).thenReturn(humanGrantRow);
-        when(humanGrantRow.get("allowed", Boolean.class)).thenReturn(true);
+        when(dsl.fetchExists(any(Select.class))).thenReturn(true);
 
         authorization().authorize(UUID.randomUUID(), "profile.read",
             new AuthenticatedContext(null, null, UUID.randomUUID(), Map.of()), false, true);
 
-        verify(dsl).fetchOne(anyString(), any(Object[].class));
-        verify(audit).append(any(), eq("profile.read"), any(), eq("ALLOW"),
+        verify(dsl).fetchExists(any(Select.class));
+        verify(audit).append(any(), eq("profile.read"), any(), eq(AuthorizationDecision.ALLOW.code()),
             eq("ACTION_GRANTS_MATCHED"), any(), isNull());
     }
 
     @Test
     void acceptsAppOnlyActionWhenApprovedRequestAndExactGrantExist() {
-        when(dsl.fetchOne(anyString(), any(Object[].class))).thenReturn(appGrantRow);
-        when(appGrantRow.get("allowed", Boolean.class)).thenReturn(true);
+        when(dsl.fetchExists(any(Select.class))).thenReturn(true);
         UUID appNodeId = UUID.randomUUID();
         var context = new AuthenticatedContext("client", UUID.randomUUID(), null,
             Map.of("appNodeId", appNodeId.toString()));
@@ -61,22 +62,21 @@ class FrameworkActionAuthorizationTest {
 
         authorization().authorize(UUID.randomUUID(), "profile.read", context, true, false);
 
-        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<Object[]> parameters = ArgumentCaptor.forClass(Object[].class);
-        verify(dsl).fetchOne(sql.capture(), parameters.capture());
-        assertThat(sql.getValue())
-            .contains("request_relation.attributes->>'manifestVersion'=?")
-            .contains("request_relation.attributes->>'manifestHash'=?");
-        assertThat(java.util.Arrays.asList(parameters.getValue()))
-            .contains("1", "a".repeat(64));
-        verify(audit).append(any(), eq("profile.read"), eq(context), eq("ALLOW"),
+        ArgumentCaptor<Select> query = ArgumentCaptor.forClass(Select.class);
+        verify(dsl).fetchExists(query.capture());
+        String sql = query.getValue().toString();
+        assertThat(sql)
+            .contains("manifestVersion")
+            .contains("manifestHash")
+            .contains("1")
+            .contains("a".repeat(64));
+        verify(audit).append(any(), eq("profile.read"), eq(context), eq(AuthorizationDecision.ALLOW.code()),
             eq("ACTION_GRANTS_MATCHED"), any(), isNull());
     }
 
     @Test
     void appGrantCannotSubstituteForMissingHumanGrant() {
-        when(dsl.fetchOne(anyString(), any(Object[].class))).thenReturn(humanGrantRow);
-        when(humanGrantRow.get("allowed", Boolean.class)).thenReturn(false);
+        when(dsl.fetchExists(any(Select.class))).thenReturn(false);
         var context = new AuthenticatedContext("client", UUID.randomUUID(), UUID.randomUUID(),
             Map.of("appNodeId", UUID.randomUUID().toString()));
 
@@ -84,16 +84,14 @@ class FrameworkActionAuthorizationTest {
             "profile.read", context, true, true))
             .isInstanceOf(ResponseStatusException.class);
 
-        verify(dsl).fetchOne(anyString(), any(Object[].class));
-        verify(audit).append(any(), eq("profile.read"), eq(context), eq("DENY"),
+        verify(dsl).fetchExists(any(Select.class));
+        verify(audit).append(any(), eq("profile.read"), eq(context), eq(AuthorizationDecision.DENY.code()),
             eq("HUMAN_ACTION_GRANT_MISSING"), any(), isNull());
     }
 
     @Test
     void humanGrantCannotSubstituteForMissingAppApproval() {
-        when(dsl.fetchOne(anyString(), any(Object[].class))).thenReturn(humanGrantRow, appGrantRow);
-        when(humanGrantRow.get("allowed", Boolean.class)).thenReturn(true);
-        when(appGrantRow.get("allowed", Boolean.class)).thenReturn(false);
+        when(dsl.fetchExists(any(Select.class))).thenReturn(true, false);
         UUID appNodeId = UUID.randomUUID();
         var context = new AuthenticatedContext("client", UUID.randomUUID(), UUID.randomUUID(),
             Map.of("appNodeId", appNodeId.toString()));
@@ -105,8 +103,8 @@ class FrameworkActionAuthorizationTest {
             "profile.read", context, true, true))
             .isInstanceOf(ResponseStatusException.class);
 
-        verify(dsl, times(2)).fetchOne(anyString(), any(Object[].class));
-        verify(audit).append(any(), eq("profile.read"), eq(context), eq("DENY"),
+        verify(dsl, times(2)).fetchExists(any(Select.class));
+        verify(audit).append(any(), eq("profile.read"), eq(context), eq(AuthorizationDecision.DENY.code()),
             eq("APP_ACTION_GRANT_MISSING"), any(), isNull());
     }
 
@@ -116,8 +114,8 @@ class FrameworkActionAuthorizationTest {
             "profile.read", new AuthenticatedContext(null, null, null, Map.of()), false, false))
             .isInstanceOf(ResponseStatusException.class);
 
-        verify(dsl, never()).fetchOne(anyString(), any(Object[].class));
-        verify(audit).append(any(), eq("profile.read"), any(), eq("DENY"),
+        verify(dsl, never()).fetchExists(any(Select.class));
+        verify(audit).append(any(), eq("profile.read"), any(), eq(AuthorizationDecision.DENY.code()),
             eq("NO_REQUIRED_PRINCIPAL"), any(), isNull());
     }
 
@@ -130,15 +128,14 @@ class FrameworkActionAuthorizationTest {
             "profile.read", context, true, false))
             .isInstanceOf(ResponseStatusException.class);
 
-        verify(dsl, never()).fetchOne(anyString(), any(Object[].class));
-        verify(audit).append(any(), eq("profile.read"), eq(context), eq("DENY"),
+        verify(dsl, never()).fetchExists(any(Select.class));
+        verify(audit).append(any(), eq("profile.read"), eq(context), eq(AuthorizationDecision.DENY.code()),
             eq("APP_IDENTITY_MISSING"), any(), isNull());
     }
 
     @Test
     void auditFailurePreventsAuthorizationSuccess() {
-        when(dsl.fetchOne(anyString(), any(Object[].class))).thenReturn(humanGrantRow);
-        when(humanGrantRow.get("allowed", Boolean.class)).thenReturn(true);
+        when(dsl.fetchExists(any(Select.class))).thenReturn(true);
         doThrow(new org.springframework.dao.DataAccessResourceFailureException("audit unavailable"))
             .when(audit).append(any(), anyString(), any(), anyString(), anyString(), any(), isNull());
 
