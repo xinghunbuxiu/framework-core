@@ -90,12 +90,12 @@ public class OAuthAuthorizationService {
 
         String csrfToken = randomToken(32);
         UUID requestId = UUID.randomUUID();
-        dsl.insertInto(PENDING)
+        dsl.insertInto(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION)
             .columns(
-                PENDING_ID, PENDING_CLIENT_ID, PENDING_HUMAN_NODE_ID, PENDING_HUMAN_SESSION_ID,
-                PENDING_REDIRECT_URI, PENDING_RESOURCE_URI, PENDING_SCOPES, PENDING_CODE_CHALLENGE,
-                PENDING_CODE_CHALLENGE_METHOD, PENDING_STATE_VALUE, PENDING_CSRF_TOKEN_HASH,
-                PENDING_STATUS, PENDING_EXPIRES_AT)
+                Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.ID, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.CLIENT_ID, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.HUMAN_NODE_ID, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.HUMAN_SESSION_ID,
+                Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.REDIRECT_URI, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.RESOURCE_URI, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.SCOPES, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.CODE_CHALLENGE,
+                Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.CODE_CHALLENGE_METHOD, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.STATE_VALUE, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.CSRF_TOKEN_HASH,
+                Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.STATUS, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.EXPIRES_AT)
             .values(
                 requestId, clientId, humanNodeId, sessionId, redirectUri, resourceUri,
                 JSONB.valueOf(json(scopes)), codeChallenge, OAuthCodes.PKCE_S256, state, hash(csrfToken),
@@ -117,41 +117,41 @@ public class OAuthAuthorizationService {
         UUID humanNodeId = requireHuman(human);
         UUID sessionId = sessionId(human);
         Record pending = dsl.select(
-                PENDING_ID, PENDING_CLIENT_ID, PENDING_HUMAN_NODE_ID, PENDING_HUMAN_SESSION_ID,
-                PENDING_REDIRECT_URI, PENDING_RESOURCE_URI, PENDING_SCOPES, PENDING_CODE_CHALLENGE,
-                PENDING_CODE_CHALLENGE_METHOD, PENDING_STATE_VALUE, PENDING_CSRF_TOKEN_HASH,
-                PENDING_STATUS, PENDING_EXPIRES_AT)
-            .from(PENDING)
-            .where(PENDING_ID.eq(requestId)
-                .and(PENDING_HUMAN_NODE_ID.eq(humanNodeId))
-                .and(PENDING_HUMAN_SESSION_ID.eq(sessionId)))
+                Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.ID, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.CLIENT_ID, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.HUMAN_NODE_ID, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.HUMAN_SESSION_ID,
+                Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.REDIRECT_URI, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.RESOURCE_URI, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.SCOPES, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.CODE_CHALLENGE,
+                Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.CODE_CHALLENGE_METHOD, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.STATE_VALUE, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.CSRF_TOKEN_HASH,
+                Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.STATUS, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.EXPIRES_AT)
+            .from(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION)
+            .where(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.ID.eq(requestId)
+                .and(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.HUMAN_NODE_ID.eq(humanNodeId))
+                .and(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.HUMAN_SESSION_ID.eq(sessionId)))
             .forUpdate()
             .fetchOne();
-        if (pending == null || !OAuthPendingStatus.PENDING.matches(pending.get(PENDING_STATUS)))
+        if (pending == null || !OAuthPendingStatus.PENDING.matches(pending.get(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.STATUS)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "OAuth authorization request is no longer pending");
-        if (!pending.get(PENDING_EXPIRES_AT).isAfter(OffsetDateTime.now())) {
-            dsl.update(PENDING)
-                .set(PENDING_STATUS, OAuthPendingStatus.EXPIRED.code())
-                .set(PENDING_DECIDED_AT, currentOffsetDateTime())
-                .where(PENDING_ID.eq(requestId)
-                    .and(PENDING_STATUS.eq(OAuthPendingStatus.PENDING.code())))
+        if (!pending.get(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.EXPIRES_AT).isAfter(OffsetDateTime.now())) {
+            dsl.update(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION)
+                .set(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.STATUS, OAuthPendingStatus.EXPIRED.code())
+                .set(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.DECIDED_AT, currentOffsetDateTime())
+                .where(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.ID.eq(requestId)
+                    .and(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.STATUS.eq(OAuthPendingStatus.PENDING.code())))
                 .execute();
             throw new ResponseStatusException(HttpStatus.GONE, "OAuth authorization request has expired");
         }
         if (csrfToken == null || csrfToken.isBlank()
             || !MessageDigest.isEqual(
-                pending.get(PENDING_CSRF_TOKEN_HASH).getBytes(StandardCharsets.US_ASCII),
+                pending.get(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.CSRF_TOKEN_HASH).getBytes(StandardCharsets.US_ASCII),
                 hash(csrfToken).getBytes(StandardCharsets.US_ASCII)))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "OAuth authorization CSRF validation failed");
 
-        String redirectUri = pending.get(PENDING_REDIRECT_URI);
-        String state = pending.get(PENDING_STATE_VALUE);
+        String redirectUri = pending.get(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.REDIRECT_URI);
+        String state = pending.get(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.STATE_VALUE);
         if (!approved) {
-            dsl.update(PENDING)
-                .set(PENDING_STATUS, OAuthPendingStatus.DENIED.code())
-                .set(PENDING_DECIDED_AT, currentOffsetDateTime())
-                .where(PENDING_ID.eq(requestId)
-                    .and(PENDING_STATUS.eq(OAuthPendingStatus.PENDING.code())))
+            dsl.update(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION)
+                .set(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.STATUS, OAuthPendingStatus.DENIED.code())
+                .set(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.DECIDED_AT, currentOffsetDateTime())
+                .where(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.ID.eq(requestId)
+                    .and(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.STATUS.eq(OAuthPendingStatus.PENDING.code())))
                 .execute();
             emitAuth("OAUTH_CONSENT", RuntimeEventRecorder.Outcome.REJECTED, "CONSENT_DENIED",
                 humanNodeId, null, "OAuth consent denied");
@@ -160,9 +160,9 @@ public class OAuthAuthorizationService {
 
         UUID grantId = UUID.randomUUID();
         // Grant client_id is the public OAuth client identifier, not the grant's UUID.
-        String oauthClientId = pending.get(PENDING_CLIENT_ID);
-        String resourceUri = pending.get(PENDING_RESOURCE_URI);
-        JSONB scopes = pending.get(PENDING_SCOPES);
+        String oauthClientId = pending.get(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.CLIENT_ID);
+        String resourceUri = pending.get(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.RESOURCE_URI);
+        JSONB scopes = pending.get(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.SCOPES);
 
         Table<?> s = FW_AUTH_HUMAN_SESSION.as("s");
         var sId = field(name("s", "id"), UUID.class);
@@ -193,22 +193,22 @@ public class OAuthAuthorizationService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "HUMAN session is no longer active");
 
         String code = randomToken(32);
-        int codeInserted = dsl.insertInto(AUTHORIZATION_CODE)
+        int codeInserted = dsl.insertInto(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE)
             .columns(
-                CODE_ID, CODE_HASH, CODE_GRANT_ID, CODE_CLIENT_ID, CODE_REDIRECT_URI,
-                CODE_CHALLENGE, CODE_CHALLENGE_METHOD, CODE_RESOURCE_URI, CODE_SCOPES, CODE_EXPIRES_AT)
+                Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.ID, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_HASH, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.GRANT_ID, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CLIENT_ID, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.REDIRECT_URI,
+                Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_CHALLENGE, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_CHALLENGE_METHOD, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.RESOURCE_URI, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.SCOPES, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.EXPIRES_AT)
             .values(
                 UUID.randomUUID(), hash(code), grantId, oauthClientId, redirectUri,
-                pending.get(PENDING_CODE_CHALLENGE), OAuthCodes.PKCE_S256, resourceUri, scopes,
+                pending.get(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.CODE_CHALLENGE), OAuthCodes.PKCE_S256, resourceUri, scopes,
                 OffsetDateTime.now().plusSeconds(AUTHORIZATION_CODE_TTL_SECONDS))
             .execute();
         if (codeInserted != 1) throw new IllegalStateException("OAuth authorization code was not persisted");
 
-        dsl.update(PENDING)
-            .set(PENDING_STATUS, OAuthPendingStatus.APPROVED.code())
-            .set(PENDING_DECIDED_AT, currentOffsetDateTime())
-            .where(PENDING_ID.eq(requestId)
-                .and(PENDING_STATUS.eq(OAuthPendingStatus.PENDING.code())))
+        dsl.update(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION)
+            .set(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.STATUS, OAuthPendingStatus.APPROVED.code())
+            .set(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.DECIDED_AT, currentOffsetDateTime())
+            .where(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.ID.eq(requestId)
+                .and(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.STATUS.eq(OAuthPendingStatus.PENDING.code())))
             .execute();
         emitAuth("OAUTH_CONSENT", RuntimeEventRecorder.Outcome.SUCCEEDED, "CONSENT_APPROVED",
             humanNodeId, null, "OAuth consent approved");
