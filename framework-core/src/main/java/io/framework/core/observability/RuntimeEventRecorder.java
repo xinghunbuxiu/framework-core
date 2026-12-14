@@ -42,7 +42,7 @@ public class RuntimeEventRecorder {
             dsl.insertInto(FW_RUNTIME_EVENT)
                 .columns(FW_RUNTIME_EVENT.ID, FW_RUNTIME_EVENT.OCCURRED_AT, FW_RUNTIME_EVENT.EVENT_TYPE, FW_RUNTIME_EVENT.SEVERITY, FW_RUNTIME_EVENT.CORRELATION_ID,
                     FW_RUNTIME_EVENT.COMPONENT, FW_RUNTIME_EVENT.OPERATION, FW_RUNTIME_EVENT.OUTCOME, FW_RUNTIME_EVENT.REASON_CODE, FW_RUNTIME_EVENT.DURATION_MS,
-                    FW_RUNTIME_EVENT.HUMAN_NODE_ID, FW_RUNTIME_EVENT.APP_NODE_ID, FW_RUNTIME_EVENT.SERVICE_IDENTITY_NODE_ID, FW_RUNTIME_EVENT.DIAGNOSTIC_MESSAGE)
+                    FW_RUNTIME_EVENT.HUMAN_NODE_ID, FW_RUNTIME_EVENT.APP_NODE_ID, FW_RUNTIME_EVENT.SERVICE_IDENTITY_NODE_ID)
                 .values(
                     UUID.randomUUID(), OffsetDateTime.now(ZoneOffset.UTC),
                     RuntimeEventType.GATE_INVOCATION.code(),
@@ -94,9 +94,8 @@ public class RuntimeEventRecorder {
      */
     public void recordAuthEvent(UUID correlationId, String component, String operation,
                                 Outcome outcome, String reasonCode, UUID humanNodeId,
-                                UUID serviceIdentityNodeId, Integer httpStatus,
-                                String diagnosticMessage) {
-        if (correlationId == null || operation == null || operation.isBlank()) return;
+                                UUID serviceIdentityNodeId, Integer httpStatus) {
+        if (operation == null || operation.isBlank() || outcome == null) return;
         try {
             dsl.insertInto(FW_RUNTIME_EVENT)
                 .columns(FW_RUNTIME_EVENT.ID, FW_RUNTIME_EVENT.OCCURRED_AT, FW_RUNTIME_EVENT.EVENT_TYPE, FW_RUNTIME_EVENT.SEVERITY, FW_RUNTIME_EVENT.CORRELATION_ID,
@@ -116,8 +115,7 @@ public class RuntimeEventRecorder {
                     null,
                     humanNodeId,
                     null,
-                    serviceIdentityNodeId,
-                    bounded(diagnosticMessage, 1000))
+                    serviceIdentityNodeId)
                 .execute();
         } catch (RuntimeException exception) {
             log.warn("Runtime auth event persistence failed; security response is unaffected");
