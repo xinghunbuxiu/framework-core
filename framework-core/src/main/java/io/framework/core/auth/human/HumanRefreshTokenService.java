@@ -8,7 +8,6 @@ import io.framework.core.observability.RuntimeEventRecorder;
 import io.framework.core.observability.context.CorrelationContext;
 import org.jooq.DSLContext;
 import org.jooq.Record;
-import org.jooq.Table;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -23,8 +22,6 @@ import java.util.Base64;
 import java.util.UUID;
 
 import static org.jooq.impl.DSL.currentOffsetDateTime;
-import static org.jooq.impl.DSL.field;
-import static org.jooq.impl.DSL.name;
 import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.val;
 
@@ -47,17 +44,14 @@ public class HumanRefreshTokenService {
     @Transactional
     public String issue(UUID sessionId) {
         String raw = generateToken();
-        Table<?> s = FW_AUTH_HUMAN_SESSION.as("s");
-        var sId = field(name("s", "id"), UUID.class);
-        var sStatus = field(name("s", "status"), String.class);
-        var sExpiresAt = field(name("s", "expires_at"), OffsetDateTime.class);
+        var s = FW_AUTH_HUMAN_SESSION.as("s");
         int inserted = dsl.insertInto(FW_AUTH_HUMAN_REFRESH_TOKEN)
             .columns(FW_AUTH_HUMAN_REFRESH_TOKEN.ID, FW_AUTH_HUMAN_REFRESH_TOKEN.SESSION_ID, FW_AUTH_HUMAN_REFRESH_TOKEN.TOKEN_HASH, FW_AUTH_HUMAN_REFRESH_TOKEN.EXPIRES_AT)
-            .select(select(val(UUID.randomUUID()), sId, val(hash(raw)), sExpiresAt)
+            .select(select(val(UUID.randomUUID()), s.ID, val(hash(raw)), s.EXPIRES_AT)
                 .from(s)
-                .where(sId.eq(sessionId)
-                    .and(sStatus.eq(HumanSessionStatus.ACTIVE.code()))
-                    .and(sExpiresAt.gt(currentOffsetDateTime()))))
+                .where(s.ID.eq(sessionId)
+                    .and(s.STATUS.eq(HumanSessionStatus.ACTIVE.code()))
+                    .and(s.EXPIRES_AT.gt(currentOffsetDateTime()))))
             .execute();
         if (inserted != 1) throw unauthorized();
         return raw;
@@ -105,17 +99,14 @@ public class HumanRefreshTokenService {
             throw unauthorized();
         }
 
-        Table<?> s = FW_AUTH_HUMAN_SESSION.as("s");
-        var sId = field(name("s", "id"), UUID.class);
-        var sStatus = field(name("s", "status"), String.class);
-        var sExpiresAt = field(name("s", "expires_at"), OffsetDateTime.class);
+        var s = FW_AUTH_HUMAN_SESSION.as("s");
         int inserted = dsl.insertInto(FW_AUTH_HUMAN_REFRESH_TOKEN)
             .columns(FW_AUTH_HUMAN_REFRESH_TOKEN.ID, FW_AUTH_HUMAN_REFRESH_TOKEN.SESSION_ID, FW_AUTH_HUMAN_REFRESH_TOKEN.TOKEN_HASH, FW_AUTH_HUMAN_REFRESH_TOKEN.EXPIRES_AT)
-            .select(select(val(replacementId), sId, val(hash(replacement)), sExpiresAt)
+            .select(select(val(replacementId), s.ID, val(hash(replacement)), s.EXPIRES_AT)
                 .from(s)
-                .where(sId.eq(sessionId)
-                    .and(sStatus.eq(HumanSessionStatus.ACTIVE.code()))
-                    .and(sExpiresAt.gt(currentOffsetDateTime()))))
+                .where(s.ID.eq(sessionId)
+                    .and(s.STATUS.eq(HumanSessionStatus.ACTIVE.code()))
+                    .and(s.EXPIRES_AT.gt(currentOffsetDateTime()))))
             .execute();
         if (inserted != 1) throw unauthorized();
         return new Rotation(sessionId, principal, replacement);
