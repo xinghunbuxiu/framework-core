@@ -219,6 +219,46 @@ FROM fw_auth_legacy_authorization_migration staged
 WHERE staged.record_type='ROLE_MEMBERSHIP'
   AND staged.migration_status='PENDING';
 
+INSERT INTO fw_node_relation_audit_event
+    (id,relation_id,actor_kind,actor_node_id,declared_by_node_id,
+     operation,decision,decision_context,occurred_at)
+SELECT
+    gen_random_uuid(),
+    staged.legacy_id,
+    'HUMAN',
+    (staged.legacy_record->>'granted_by_human_identity_node_id')::uuid,
+    '00000000-0000-4000-8000-000000000002'::uuid,
+    CASE
+        WHEN staged.legacy_record->>'status'='REVOKED' THEN 'REVOKE'
+        ELSE 'EXPIRE'
+    END,
+    'ALLOW',
+    jsonb_build_object(
+        'origin','legacy-authorization-migration',
+        'legacyRecordType','ROLE_MEMBERSHIP',
+        'legacyRecordId',staged.legacy_id::text,
+        'legacyStatus',staged.legacy_record->>'status',
+        'terminalTimestampSource',
+            CASE
+                WHEN NULLIF(staged.legacy_record->>'revoked_at','') IS NOT NULL THEN 'revoked_at'
+                ELSE 'valid_until'
+            END
+    ),
+    COALESCE(
+        NULLIF(staged.legacy_record->>'revoked_at','')::timestamptz,
+        NULLIF(staged.legacy_record->>'valid_until','')::timestamptz
+    )
+FROM fw_auth_legacy_authorization_migration staged
+WHERE staged.record_type='ROLE_MEMBERSHIP'
+  AND staged.migration_status='PENDING'
+  AND (
+      staged.legacy_record->>'status' IN ('REVOKED','EXPIRED')
+      OR (
+          staged.legacy_record->>'status'='ACTIVE'
+          AND NULLIF(staged.legacy_record->>'valid_until','')::timestamptz <= CURRENT_TIMESTAMP
+      )
+  );
+
 UPDATE fw_auth_legacy_authorization_migration staged
 SET migration_status='CONVERTED',
     converted_relation_id=staged.legacy_id,
