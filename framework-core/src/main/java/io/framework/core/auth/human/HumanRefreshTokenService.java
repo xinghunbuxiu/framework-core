@@ -1,9 +1,11 @@
 package io.framework.core.auth.human;
 
+import io.framework.core.auth.oauth.OAuthTokenService;
 import io.framework.core.observability.RuntimeEventRecorder;
 import io.framework.core.observability.context.CorrelationContext;
 import org.jooq.DSLContext;
 import org.jooq.Record;
+import org.jooq.Table;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -13,10 +15,30 @@ import org.springframework.web.server.ResponseStatusException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.time.OffsetDateTime;
 import java.util.Base64;
 import java.util.UUID;
 
-import io.framework.core.auth.oauth.OAuthTokenService;
+import static io.framework.core.auth.human.HumanAuthTables.REFRESH_CONSUMED_AT;
+import static io.framework.core.auth.human.HumanAuthTables.REFRESH_EXPIRES_AT;
+import static io.framework.core.auth.human.HumanAuthTables.REFRESH_ID;
+import static io.framework.core.auth.human.HumanAuthTables.REFRESH_REPLACED_BY_ID;
+import static io.framework.core.auth.human.HumanAuthTables.REFRESH_SESSION_ID;
+import static io.framework.core.auth.human.HumanAuthTables.REFRESH_STATUS;
+import static io.framework.core.auth.human.HumanAuthTables.REFRESH_TOKEN;
+import static io.framework.core.auth.human.HumanAuthTables.REFRESH_TOKEN_HASH;
+import static io.framework.core.auth.human.HumanAuthTables.SESSION;
+import static io.framework.core.auth.human.HumanAuthTables.SESSION_EXPIRES_AT;
+import static io.framework.core.auth.human.HumanAuthTables.SESSION_ID;
+import static io.framework.core.auth.human.HumanAuthTables.SESSION_REVOKED_AT;
+import static io.framework.core.auth.human.HumanAuthTables.SESSION_STATUS;
+import static io.framework.core.auth.human.HumanAuthTables.SESSION_UPDATED_AT;
+import static org.jooq.impl.DSL.currentOffsetDateTime;
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.name;
+import static org.jooq.impl.DSL.select;
+import static org.jooq.impl.DSL.val;
+
 @Service
 public class HumanRefreshTokenService {
     private final DSLContext dsl;
@@ -36,12 +58,18 @@ public class HumanRefreshTokenService {
     @Transactional
     public String issue(UUID sessionId) {
         String raw = generateToken();
-        int inserted = dsl.execute("""
-            INSERT INTO fw_auth_human_refresh_token(id,session_id,token_hash,expires_at)
-            SELECT ?,s.id,?,s.expires_at
-            FROM fw_auth_human_session s
-            WHERE s.id=? AND s.status='ACTIVE' AND s.expires_at>CURRENT_TIMESTAMP
-            """, UUID.randomUUID(), hash(raw), sessionId);
+        Table<?> s = SESSION.as("s");
+        var sId = field(name("s", "id"), UUID.class);
+        var sStatus = field(name("s", "status"), String.class);
+        var sExpiresAt = field(name("s", "expires_at"), OffsetDateTime.class);
+        int inserted = dsl.insertInto(REFRESH_TOKEN)
+            .columns(REFRESH_ID, REFRESH_SESSION_ID, REFRESH_TOKEN_HASH, REFRESH_EXPIRES_AT)
+            .select(select(val(UUID.randomUUID()), sId, val(hash(raw)), sExpiresAt)
+                .from(s)
+                .where(sId.eq(sessionId)
+                    .and(sStatus.eq(HumanSessionStatus.ACTIVE.code()))
+                    .and(sExpiresAt.gt(currentOffsetDateTime()))))
+            .execute();
         if (inserted != 1) throw unauthorized();
         return raw;
     }
@@ -49,46 +77,57 @@ public class HumanRefreshTokenService {
     @Transactional(noRollbackFor = ResponseStatusException.class)
     public Rotation rotate(String presentedToken) {
         if (presentedToken == null || presentedToken.isBlank()) throw unauthorized();
-        Record row = dsl.fetchOne("""
-            SELECT id,session_id,status,expires_at,(expires_at>CURRENT_TIMESTAMP) AS not_expired
-            FROM fw_auth_human_refresh_token
-            WHERE token_hash=?
-            FOR UPDATE
-            """, hash(presentedToken));
+        Record row = dsl.select(
+                REFRESH_ID, REFRESH_SESSION_ID, REFRESH_STATUS, REFRESH_EXPIRES_AT,
+                REFRESH_EXPIRES_AT.gt(currentOffsetDateTime()).as("not_expired"))
+            .from(REFRESH_TOKEN)
+            .where(REFRESH_TOKEN_HASH.eq(hash(presentedToken)))
+            .forUpdate()
+            .fetchOne();
         if (row == null) throw unauthorized();
 
-        UUID tokenId = row.get("id", UUID.class);
-        UUID sessionId = row.get("session_id", UUID.class);
-        String status = row.get("status", String.class);
-        if ("ROTATED".equals(status)) {
+        UUID tokenId = row.get(REFRESH_ID);
+        UUID sessionId = row.get(REFRESH_SESSION_ID);
+        String status = row.get(REFRESH_STATUS);
+        if (HumanRefreshTokenStatus.ROTATED.matches(status)) {
             revokeFamily(sessionId);
             emitAuth("HUMAN_REFRESH_REUSE", RuntimeEventRecorder.Outcome.REJECTED,
                 "REFRESH_REUSE_DETECTED", HttpStatus.UNAUTHORIZED.value(),
                 "HUMAN refresh token reuse revoked session family");
             throw unauthorized();
         }
-        if (!"ACTIVE".equals(status) || !Boolean.TRUE.equals(row.get("not_expired", Boolean.class))) {
+        if (!HumanRefreshTokenStatus.ACTIVE.matches(status)
+            || !Boolean.TRUE.equals(row.get("not_expired", Boolean.class))) {
             throw unauthorized();
         }
 
         HumanCredentialDtos.HumanPrincipal principal = sessions.validate(sessionId);
         String replacement = generateToken();
         UUID replacementId = UUID.randomUUID();
-        int updated = dsl.execute("""
-            UPDATE fw_auth_human_refresh_token
-            SET status='ROTATED',consumed_at=CURRENT_TIMESTAMP,replaced_by_id=?
-            WHERE id=? AND status='ACTIVE'
-            """, replacementId, tokenId);
+        int updated = dsl.update(REFRESH_TOKEN)
+            .set(REFRESH_STATUS, HumanRefreshTokenStatus.ROTATED.code())
+            .set(REFRESH_CONSUMED_AT, currentOffsetDateTime())
+            .set(REFRESH_REPLACED_BY_ID, replacementId)
+            .where(REFRESH_ID.eq(tokenId)
+                .and(REFRESH_STATUS.eq(HumanRefreshTokenStatus.ACTIVE.code())))
+            .execute();
         if (updated != 1) {
             revokeFamily(sessionId);
             throw unauthorized();
         }
-        int inserted = dsl.execute("""
-            INSERT INTO fw_auth_human_refresh_token(id,session_id,token_hash,expires_at)
-            SELECT ?,s.id,?,s.expires_at
-            FROM fw_auth_human_session s
-            WHERE s.id=? AND s.status='ACTIVE' AND s.expires_at>CURRENT_TIMESTAMP
-            """, replacementId, hash(replacement), sessionId);
+
+        Table<?> s = SESSION.as("s");
+        var sId = field(name("s", "id"), UUID.class);
+        var sStatus = field(name("s", "status"), String.class);
+        var sExpiresAt = field(name("s", "expires_at"), OffsetDateTime.class);
+        int inserted = dsl.insertInto(REFRESH_TOKEN)
+            .columns(REFRESH_ID, REFRESH_SESSION_ID, REFRESH_TOKEN_HASH, REFRESH_EXPIRES_AT)
+            .select(select(val(replacementId), sId, val(hash(replacement)), sExpiresAt)
+                .from(s)
+                .where(sId.eq(sessionId)
+                    .and(sStatus.eq(HumanSessionStatus.ACTIVE.code()))
+                    .and(sExpiresAt.gt(currentOffsetDateTime()))))
+            .execute();
         if (inserted != 1) throw unauthorized();
         return new Rotation(sessionId, principal, replacement);
     }
@@ -96,24 +135,27 @@ public class HumanRefreshTokenService {
     @Transactional
     public void revokePresentedToken(String presentedToken) {
         if (presentedToken == null || presentedToken.isBlank()) return;
-        Record row = dsl.fetchOne("""
-            SELECT session_id FROM fw_auth_human_refresh_token WHERE token_hash=?
-            """, hash(presentedToken));
-        if (row != null) revokeFamily(row.get("session_id", UUID.class));
+        Record row = dsl.select(REFRESH_SESSION_ID)
+            .from(REFRESH_TOKEN)
+            .where(REFRESH_TOKEN_HASH.eq(hash(presentedToken)))
+            .fetchOne();
+        if (row != null) revokeFamily(row.get(REFRESH_SESSION_ID));
     }
 
     @Transactional
     public void revokeFamily(UUID sessionId) {
-        dsl.execute("""
-            UPDATE fw_auth_human_session
-            SET status='REVOKED',revoked_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP
-            WHERE id=? AND status='ACTIVE'
-            """, sessionId);
-        dsl.execute("""
-            UPDATE fw_auth_human_refresh_token
-            SET status='REVOKED'
-            WHERE session_id=? AND status='ACTIVE'
-            """, sessionId);
+        dsl.update(SESSION)
+            .set(SESSION_STATUS, HumanSessionStatus.REVOKED.code())
+            .set(SESSION_REVOKED_AT, currentOffsetDateTime())
+            .set(SESSION_UPDATED_AT, currentOffsetDateTime())
+            .where(SESSION_ID.eq(sessionId)
+                .and(SESSION_STATUS.eq(HumanSessionStatus.ACTIVE.code())))
+            .execute();
+        dsl.update(REFRESH_TOKEN)
+            .set(REFRESH_STATUS, HumanRefreshTokenStatus.REVOKED.code())
+            .where(REFRESH_SESSION_ID.eq(sessionId)
+                .and(REFRESH_STATUS.eq(HumanRefreshTokenStatus.ACTIVE.code())))
+            .execute();
         // HUMAN session teardown must also hard-revoke delegated OAuth grants for that session.
         oauthTokens.revokeGrantsBoundToHumanSession(sessionId);
         emitAuth("HUMAN_SESSION_REVOKE", RuntimeEventRecorder.Outcome.SUCCEEDED,

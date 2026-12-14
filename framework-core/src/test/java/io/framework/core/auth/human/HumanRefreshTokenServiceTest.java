@@ -9,7 +9,7 @@ import static org.mockito.Mockito.*;
 
 import io.framework.core.auth.oauth.OAuthTokenService;
 class HumanRefreshTokenServiceTest {
-    private final DSLContext dsl = mock(DSLContext.class);
+    private final DSLContext dsl = mock(DSLContext.class, RETURNS_DEEP_STUBS);
     private final HumanSessionService sessions = mock(HumanSessionService.class);
     private final OAuthTokenService oauthTokens = mock(OAuthTokenService.class);
     private final HumanRefreshTokenService refreshTokens =
