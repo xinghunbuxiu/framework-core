@@ -153,7 +153,7 @@ public class OAuthTokenService {
     }
 
     @Transactional
-    public TokenResponse exchangeAuthorizationCode(TokenRequest request, String authorizationHeader) {
+    TokenResponse exchangeAuthorizationCode(TokenRequest request, String authorizationHeader) {
         String requestedClientId = request == null ? null : safeAuditClientId(request.clientId());
         if (request == null || !OAuthCodes.GRANT_AUTHORIZATION_CODE.equals(request.grantType())) {
             throw exchangeFailure(HttpStatus.BAD_REQUEST, "Unsupported grant_type", requestedClientId,
