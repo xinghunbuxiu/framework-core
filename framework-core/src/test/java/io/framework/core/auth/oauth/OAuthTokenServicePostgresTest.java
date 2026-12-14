@@ -130,6 +130,7 @@ class OAuthTokenServicePostgresTest {
         executeMigration("V37__oauth_pending_authorization.sql");
         executeMigration("V41__oauth_authorization_code_exchange_audit.sql");
         executeMigration("V42__oauth_client_lifecycle_audit.sql");
+        executeMigration("V42__oauth_client_lifecycle_audit.sql");
 
         try (var statement = connection.createStatement()) {
             statement.execute("""
@@ -584,7 +585,14 @@ class OAuthTokenServicePostgresTest {
     void confidentialClientRegistrationRequiresBasicAuthForCodeExchange() throws Exception {
                 var confidential = clients.create(human, new OAuthClientDtos.CreateRequest(
             "Confidential Client", "CONFIDENTIAL",
-            List.of(REDIRECT), List.of("mcp:tools"), List.of(RESOURCE)), HUMAN_ID);
+            List.of(REDIRECT), List.of("mcp:tools"), List.of(RESOURCE)));
+        assertThat(dsl.fetchOne("""
+            SELECT count(*) AS event_count FROM fw_auth_oauth_client_audit_event
+            WHERE client_record_id=? AND client_id=? AND actor_node_id=?
+              AND operation='CREATE' AND reason_code='ADMIN_CREATED'
+              AND before_revision IS NULL AND after_revision=1
+            """, confidential.id(), confidential.clientId(), HUMAN_ID)
+            .get("event_count", Integer.class)).isEqualTo(1);
         assertThat(confidential.clientSecret()).startsWith("fws_oauth_");
         assertThat(confidential.tokenEndpointAuthMethod()).isEqualTo("client_secret_basic");
         assertThat(dsl.fetchOne("""
