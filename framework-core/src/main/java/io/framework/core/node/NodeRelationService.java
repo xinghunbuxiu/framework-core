@@ -351,7 +351,7 @@ public class NodeRelationService {
     NodeRelationDtos.RelationView importLegacyRoleActionGrant(
         UUID relationId, UUID roleNodeId, UUID targetNodeId, String actionId, UUID grantorHumanNodeId,
         String legacyStatus, long revision, OffsetDateTime validFrom, OffsetDateTime validUntil,
-        OffsetDateTime createdAt, OffsetDateTime updatedAt, OffsetDateTime now) {
+        OffsetDateTime revokedAt, OffsetDateTime createdAt, OffsetDateTime updatedAt, OffsetDateTime now) {
         var endpoints = activeEndpoints(roleNodeId, targetNodeId);
         var role = endpoints.source();
         var target = endpoints.target();
@@ -417,6 +417,23 @@ public class NodeRelationService {
             UUID.randomUUID(), relationId, NodeCodes.ACTOR_HUMAN, grantorHumanNodeId,
             PlatformBootstrap.PLATFORM_NODE_ID, NodeCodes.AUDIT_CREATE, NodeCodes.AUDIT_ALLOW,
             writeAttributes(auditContext), createdAt));
+        if (!NodeRelationStatus.ACTIVE.matches(status)) {
+            OffsetDateTime terminalAt = revokedAt != null ? revokedAt : validUntil;
+            if (terminalAt == null) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Terminal legacy permission must preserve its terminal timestamp");
+            }
+            ObjectNode terminalContext = objectMapper.createObjectNode()
+                .put("origin", "legacy-authorization-migration")
+                .put("legacyRecordType", "ROLE_PERMISSION")
+                .put("legacyRecordId", relationId.toString())
+                .put("legacyStatus", legacyStatus);
+            audit.append(new NodeRelationAuditRepository.Event(
+                UUID.randomUUID(), relationId, NodeCodes.ACTOR_HUMAN, grantorHumanNodeId,
+                PlatformBootstrap.PLATFORM_NODE_ID,
+                NodeRelationStatus.REVOKED.matches(status) ? NodeCodes.AUDIT_REVOKE : NodeCodes.AUDIT_EXPIRE,
+                NodeCodes.AUDIT_ALLOW, writeAttributes(terminalContext), terminalAt));
+        }
         return get(relationId, now);
     }
 
