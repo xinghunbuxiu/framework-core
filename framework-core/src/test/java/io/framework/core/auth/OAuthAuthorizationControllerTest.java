@@ -81,4 +81,49 @@ class OAuthAuthorizationControllerTest {
                 .isEqualTo(HttpStatus.FORBIDDEN));
         verifyNoInteractions(humanTokens, authorizations);
     }
+
+    @Test
+    void htmlConsentEscapesAllUntrustedValues() {
+        when(humanTokens.validate("valid-access")).thenReturn(human);
+        var pending = new OAuthAuthorizationService.PendingAuthorization(
+            UUID.randomUUID(), "<img src=x onerror=alert(1)>",
+            "https://resource.example/<script>alert(1)</script>",
+            List.of("<svg/onload=alert(1)>"), "https://client.example/callback",
+            "\" autofocus onfocus=alert(1)", 300);
+        when(authorizations.begin(eq(human), eq("client-a"), eq("https://client.example/callback"),
+            eq("https://resource.example/mcp"), eq(List.of("mcp:tools")),
+            eq("A".repeat(43)), eq("S256"), eq("opaque"))).thenReturn(pending);
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRequestURI("/oauth/authorize");
+        request.setQueryString("response_type=code");
+        var result = controller.authorize("valid-access", "code", "client-a",
+            "https://client.example/callback", "https://resource.example/mcp",
+            "mcp:tools", "A".repeat(43), "S256", "opaque", "text/html", request);
+
+        String html = result.getBody().toString();
+        assertThat(html).contains("&lt;img src=x onerror=alert(1)&gt;")
+            .contains("&lt;script&gt;alert(1)&lt;/script&gt;")
+            .contains("&lt;svg/onload=alert(1)&gt;")
+            .contains("&quot; autofocus onfocus=alert(1)");
+        assertThat(html).doesNotContain("<img", "<script>", "<svg");
+    }
+
+    @Test
+    void authorizationDecisionUsesAuthenticatedHumanAndReturnsServiceRedirect() {
+        UUID requestId = UUID.randomUUID();
+        when(humanTokens.validate("valid-access")).thenReturn(human);
+        when(authorizations.decide(human, requestId, "csrf-value", true))
+            .thenReturn("https://client.example/callback?code=opaque&state=state-value");
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(HttpHeaders.ORIGIN, "https://console.example");
+
+        var result = controller.decide("valid-access", requestId, "csrf-value", true, request);
+
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(result.getHeaders().getLocation().toString())
+            .isEqualTo("https://client.example/callback?code=opaque&state=state-value");
+        verify(authorizations).decide(human, requestId, "csrf-value", true);
+    }
+
 }
