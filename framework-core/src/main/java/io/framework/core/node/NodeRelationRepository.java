@@ -24,6 +24,7 @@ import static io.framework.core.node.NodeCodes.CARDINALITY_ONE_TO_ONE;
 import static io.framework.core.node.NodeCodes.UNIQUENESS_GLOBAL;
 import static io.framework.core.node.NodeCodes.UNIQUENESS_PER_DECLARER;
 import static io.framework.core.node.NodeCodes.UNIQUENESS_PER_SOURCE;
+import static io.framework.core.database.JooqExpressions.attrText;
 import static org.jooq.impl.DSL.count;
 import static org.jooq.impl.DSL.exists;
 import static org.jooq.impl.DSL.field;
@@ -121,7 +122,7 @@ public class NodeRelationRepository {
                 .and(Tables.FW_NODE_RELATION.RELATION_TYPE.eq(AUTH_GRANTS_ACTION))
                 .and(Tables.FW_NODE_RELATION.TARGET_NODE_ID.eq(targetNodeId))
                 .and(Tables.FW_NODE_RELATION.DECLARED_BY_NODE_ID.eq(PlatformBootstrap.PLATFORM_NODE_ID))
-                .and(NodeSqlExpressions.attrText(Tables.FW_NODE_RELATION.ATTRIBUTES, ATTR_ACTION_ID).eq(actionId)))
+                .and(attrText(Tables.FW_NODE_RELATION.ATTRIBUTES, ATTR_ACTION_ID).eq(actionId)))
             .orderBy(Tables.FW_NODE_RELATION.CREATED_AT.desc(), Tables.FW_NODE_RELATION.ID.desc())
             .limit(1)
             .fetchOne();
