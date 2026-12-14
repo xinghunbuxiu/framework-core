@@ -47,15 +47,15 @@ public class AuthRolePermissionMigrationService {
 
     public MigrationResult migratePending(int limit) {
         if (limit < 1) throw new IllegalArgumentException("Migration batch limit must be positive");
-        List<LegacyPermission> pending = dsl.select(LEGACY_ID, LEGACY_RECORD)
+        List<LegacyPermission> pending = dsl.select(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.LEGACY_ID, FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.LEGACY_RECORD)
             .from(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION)
-            .where(RECORD_TYPE.eq(NodeCodes.LEGACY_ROLE_PERMISSION)
-                .and(MIGRATION_STATUS.eq(LegacyMigrationStatus.PENDING.code())))
-            .orderBy(CAPTURED_AT, LEGACY_ID)
+            .where(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.RECORD_TYPE.eq(NodeCodes.LEGACY_ROLE_PERMISSION)
+                .and(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.MIGRATION_STATUS.eq(LegacyMigrationStatus.PENDING.code())))
+            .orderBy(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.CAPTURED_AT, FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.LEGACY_ID)
             .limit(limit)
             .fetch(row -> new LegacyPermission(
-                row.get(LEGACY_ID),
-                readRecord(row.get(LEGACY_RECORD))
+                row.get(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.LEGACY_ID),
+                readRecord(row.get(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.LEGACY_RECORD))
             ));
 
         int converted = 0;
@@ -93,14 +93,14 @@ public class AuthRolePermissionMigrationService {
 
         try {
             Boolean committed = transactions.execute(status -> {
-                Record statusRow = dsl.select(MIGRATION_STATUS)
+                Record statusRow = dsl.select(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.MIGRATION_STATUS)
                     .from(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION)
-                    .where(RECORD_TYPE.eq(NodeCodes.LEGACY_ROLE_PERMISSION)
-                        .and(LEGACY_ID.eq(legacy.id())))
+                    .where(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.RECORD_TYPE.eq(NodeCodes.LEGACY_ROLE_PERMISSION)
+                        .and(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.LEGACY_ID.eq(legacy.id())))
                     .forUpdate()
                     .fetchOne();
                 String migrationStatus = statusRow == null
-                    ? null : statusRow.get(MIGRATION_STATUS);
+                    ? null : statusRow.get(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.MIGRATION_STATUS);
                 if (!LegacyMigrationStatus.PENDING.matches(migrationStatus))
                     throw new MigrationDeferredException("Legacy permission is no longer pending");
                 GateRegistry.RegisteredEntry current = gate.find(actionId);
@@ -125,13 +125,13 @@ public class AuthRolePermissionMigrationService {
                 if (!relation.id().equals(legacy.id()))
                     throw new IllegalStateException("Imported relation ID differs from legacy permission ID");
                 int changed = dsl.update(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION)
-                    .set(MIGRATION_STATUS, LegacyMigrationStatus.CONVERTED.code())
-                    .set(CONVERTED_RELATION_ID, relation.id())
-                    .setNull(LAST_ERROR)
-                    .set(UPDATED_AT, currentOffsetDateTime())
-                    .where(RECORD_TYPE.eq(NodeCodes.LEGACY_ROLE_PERMISSION)
-                        .and(LEGACY_ID.eq(legacy.id()))
-                        .and(MIGRATION_STATUS.eq(LegacyMigrationStatus.PENDING.code())))
+                    .set(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.MIGRATION_STATUS, LegacyMigrationStatus.CONVERTED.code())
+                    .set(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.CONVERTED_RELATION_ID, relation.id())
+                    .setNull(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.LAST_ERROR)
+                    .set(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.UPDATED_AT, currentOffsetDateTime())
+                    .where(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.RECORD_TYPE.eq(NodeCodes.LEGACY_ROLE_PERMISSION)
+                        .and(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.LEGACY_ID.eq(legacy.id()))
+                        .and(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.MIGRATION_STATUS.eq(LegacyMigrationStatus.PENDING.code())))
                     .execute();
                 if (changed != 1) throw new IllegalStateException("Legacy permission staging state changed");
                 return Boolean.TRUE;
@@ -149,22 +149,22 @@ public class AuthRolePermissionMigrationService {
 
     private void defer(UUID id, String reason) {
         dsl.update(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION)
-            .set(LAST_ERROR, reason)
-            .set(UPDATED_AT, currentOffsetDateTime())
-            .where(RECORD_TYPE.eq(NodeCodes.LEGACY_ROLE_PERMISSION)
-                .and(LEGACY_ID.eq(id))
-                .and(MIGRATION_STATUS.eq(LegacyMigrationStatus.PENDING.code())))
+            .set(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.LAST_ERROR, reason)
+            .set(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.UPDATED_AT, currentOffsetDateTime())
+            .where(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.RECORD_TYPE.eq(NodeCodes.LEGACY_ROLE_PERMISSION)
+                .and(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.LEGACY_ID.eq(id))
+                .and(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.MIGRATION_STATUS.eq(LegacyMigrationStatus.PENDING.code())))
             .execute();
     }
 
     private void reject(UUID id, String reason) {
         dsl.update(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION)
-            .set(MIGRATION_STATUS, LegacyMigrationStatus.REJECTED.code())
-            .set(LAST_ERROR, reason)
-            .set(UPDATED_AT, currentOffsetDateTime())
-            .where(RECORD_TYPE.eq(NodeCodes.LEGACY_ROLE_PERMISSION)
-                .and(LEGACY_ID.eq(id))
-                .and(MIGRATION_STATUS.eq(LegacyMigrationStatus.PENDING.code())))
+            .set(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.MIGRATION_STATUS, LegacyMigrationStatus.REJECTED.code())
+            .set(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.LAST_ERROR, reason)
+            .set(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.UPDATED_AT, currentOffsetDateTime())
+            .where(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.RECORD_TYPE.eq(NodeCodes.LEGACY_ROLE_PERMISSION)
+                .and(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.LEGACY_ID.eq(id))
+                .and(FW_AUTH_LEGACY_AUTHORIZATION_MIGRATION.MIGRATION_STATUS.eq(LegacyMigrationStatus.PENDING.code())))
             .execute();
     }
 
