@@ -20,7 +20,11 @@ cleanup_docker() {
 }
 
 start_docker_postgres() {
-  CONTAINER_NAME=${JOOQ_CODEGEN_CONTAINER:-framework-jooq-codegen-$}
+  if [ -n "${JOOQ_CODEGEN_CONTAINER:-}" ]; then
+    CONTAINER_NAME=$JOOQ_CODEGEN_CONTAINER
+  else
+    CONTAINER_NAME="framework-jooq-codegen-$"
+  fi
   IMAGE=${JOOQ_CODEGEN_IMAGE:-postgres:16-alpine}
   PG_PORT=${JOOQ_CODEGEN_PORT:-55432}
   docker run -d --name "$CONTAINER_NAME" \
