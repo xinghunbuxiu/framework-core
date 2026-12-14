@@ -185,10 +185,35 @@ class HumanBrowserSessionControllerTest {
             "refresh-secret", "/oauth/authorize?client_id=client-a");
 
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(result.getHeaders().getCacheControl()).contains("no-store");
+        assertThat(result.getHeaders().getFirst("Content-Security-Policy"))
+            .contains("default-src 'none'", "form-action 'self'", "frame-ancestors 'none'");
+        assertThat(result.getHeaders().getFirst("X-Frame-Options")).isEqualTo("DENY");
         assertThat(result.getBody())
             .contains("Continue your session")
             .contains("name=\"return_to\"")
+            .contains("/oauth/authorize?client_id=client-a")
             .doesNotContain("refresh-secret");
+    }
+
+    @Test
+    void continuePageWithoutRefreshCookieRedirectsToLoginWithSafeReturnTo() {
+        var result = controller.continuePage(null, "/oauth/authorize?client_id=client-a");
+
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(result.getHeaders().getCacheControl()).contains("no-store");
+        assertThat(result.getHeaders().getLocation().toString())
+            .startsWith("/auth/human/browser/login?")
+            .contains("return_to=")
+            .contains("oauth");
+    }
+
+    @Test
+    void continuePageRejectsExternalReturnTo() {
+        assertThatThrownBy(() -> controller.continuePage("refresh-secret", "https://attacker.example/"))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST));
     }
 
     @Test
@@ -205,12 +230,67 @@ class HumanBrowserSessionControllerTest {
             "old-refresh", "/oauth/authorize?client_id=client-a", request, response);
 
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(result.getHeaders().getCacheControl()).contains("no-store");
         assertThat(result.getHeaders().getLocation().toString())
             .isEqualTo("/oauth/authorize?client_id=client-a");
+        verify(tokens).refresh("old-refresh");
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
-            .anySatisfy(value -> assertThat(value.toString()).contains("fw_human_access=new-access"));
+            .anySatisfy(value -> assertThat(value.toString())
+                .contains("fw_human_access=new-access", "Max-Age=300", "HttpOnly", "Secure", "SameSite=Lax"));
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
-            .anySatisfy(value -> assertThat(value.toString()).contains("fw_human_refresh=new-refresh"));
+            .anySatisfy(value -> assertThat(value.toString())
+                .contains("fw_human_refresh=new-refresh", "Path=/auth/human/browser",
+                    "Max-Age=2592000", "HttpOnly", "Secure", "SameSite=Lax"));
+    }
+
+    @Test
+    void continueSessionWithoutRefreshCookieRedirectsToLogin() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(HttpHeaders.ORIGIN, "https://console.example");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        var result = controller.continueSession(
+            " ", "/oauth/authorize?client_id=client-a", request, response);
+
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(result.getHeaders().getLocation().toString())
+            .startsWith("/auth/human/browser/login?");
+        verifyNoInteractions(tokens);
+        assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).isEmpty();
+    }
+
+    @Test
+    void continueSessionClearsCookiesAndRedirectsToLoginWhenRefreshFails() {
+        when(tokens.refresh("stale-refresh"))
+            .thenThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid or expired HUMAN refresh token"));
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(HttpHeaders.ORIGIN, "https://console.example");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        var result = controller.continueSession(
+            "stale-refresh", "/oauth/authorize?client_id=client-a", request, response);
+
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(result.getHeaders().getLocation().toString())
+            .startsWith("/auth/human/browser/login?");
+        assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).hasSize(2);
+        assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
+            .allSatisfy(value -> assertThat(value.toString()).contains("Max-Age=0"));
+    }
+
+    @Test
+    void continueSessionRejectsMaliciousReturnToEvenWhenRefreshWouldSucceed() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(HttpHeaders.ORIGIN, "https://console.example");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> controller.continueSession(
+            "old-refresh", "https://attacker.example/steal", request, response))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST));
+        verifyNoInteractions(tokens);
     }
 
     @Test
@@ -225,6 +305,60 @@ class HumanBrowserSessionControllerTest {
             .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN));
         verifyNoInteractions(tokens);
+    }
+
+    @Test
+    void logoutWithValidAccessRevokesSessionAndRefreshAndClearsCookies() {
+        java.util.UUID sessionId = java.util.UUID.randomUUID();
+        when(tokens.validate("live-access")).thenReturn(
+            new io.framework.api.security.AuthenticatedContext(
+                null, null, java.util.UUID.randomUUID(),
+                java.util.Map.of("sessionId", sessionId.toString())));
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(HttpHeaders.ORIGIN, "https://console.example");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        var result = controller.logout("live-access", "refresh-value", request, response);
+
+        assertThat(result.status()).isEqualTo("SIGNED_OUT");
+        verify(tokens).validate("live-access");
+        verify(tokens).revokeSession(sessionId.toString());
+        verify(tokens).revokeRefreshSession("refresh-value");
+        assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).hasSize(2);
+        assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
+            .allSatisfy(value -> assertThat(value.toString()).contains("Max-Age=0", "HttpOnly", "Secure"));
+    }
+
+    @Test
+    void logoutIsIdempotentWhenBothCookiesAreAlreadyAbsent() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(HttpHeaders.ORIGIN, "https://console.example");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        var result = controller.logout(null, null, request, response);
+
+        assertThat(result.status()).isEqualTo("SIGNED_OUT");
+        verify(tokens).revokeRefreshSession(null);
+        verify(tokens, never()).validate(anyString());
+        verify(tokens, never()).revokeSession(anyString());
+        assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).hasSize(2);
+        assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
+            .allSatisfy(value -> assertThat(value.toString()).contains("Max-Age=0"));
+    }
+
+    @Test
+    void logoutRejectsDisallowedOriginWithoutMutatingSession() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(HttpHeaders.ORIGIN, "https://attacker.example");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> controller.logout("live-access", "refresh-value", request, response))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN));
+        verifyNoInteractions(tokens);
+        assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).isEmpty();
     }
 
 }
