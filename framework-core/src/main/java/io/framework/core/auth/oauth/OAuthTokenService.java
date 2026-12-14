@@ -2,11 +2,14 @@ package io.framework.core.auth.oauth;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.core.auth.human.HumanCredentialStatus;
+import io.framework.core.auth.human.HumanSessionStatus;
 import io.framework.core.observability.RuntimeEventRecorder;
 import io.framework.core.observability.context.CorrelationContext;
 import org.jooq.DSLContext;
 import org.jooq.JSONB;
 import org.jooq.Record;
+import org.jooq.Table;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,10 +20,68 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+
+import static io.framework.core.auth.human.HumanAuthTables.CREDENTIAL;
+import static io.framework.core.auth.human.HumanAuthTables.IDENTITY_NODE_ACTIVE;
+import static io.framework.core.auth.human.HumanAuthTables.NODE;
+import static io.framework.core.auth.human.HumanAuthTables.SESSION;
+import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_CLIENT_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_EXPIRES_AT;
+import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_GRANT_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_HUMAN_NODE_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_HUMAN_SESSION_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_RESOURCE_URI;
+import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_REVOKED_AT;
+import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_SCOPES;
+import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_TOKEN;
+import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_TOKEN_HASH;
+import static io.framework.core.auth.oauth.OAuthAuthTables.AUTHORIZATION_CODE;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_CHALLENGE;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_CHALLENGE_METHOD;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_CLIENT_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_CONSUMED_AT;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_EXPIRES_AT;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_GRANT_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_HASH;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_REDIRECT_URI;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_RESOURCE_URI;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_SCOPES;
+import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT;
+import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_CLIENT_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_EXPIRES_AT;
+import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_HUMAN_NODE_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_HUMAN_SESSION_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_RESOURCE_URI;
+import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_REVOKED_AT;
+import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_SCOPES;
+import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_STATUS;
+import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_CLIENT_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_CONSUMED_AT;
+import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_EXPIRES_AT;
+import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_FAMILY_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_GRANT_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_HUMAN_NODE_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_HUMAN_SESSION_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_REPLACED_BY_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_REVOKED_AT;
+import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_TOKEN;
+import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_TOKEN_HASH;
+import static org.jooq.impl.DSL.currentOffsetDateTime;
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.name;
+import static org.jooq.impl.DSL.select;
+import static org.jooq.impl.DSL.val;
 
 @Service
 public class OAuthTokenService {
@@ -45,57 +106,97 @@ public class OAuthTokenService {
             || expectedResource == null || expectedResource.isBlank())
             return TokenIntrospection.inactive();
 
-        Record row = dsl.fetchOne("""
-            SELECT t.client_id,t.human_node_id,t.human_session_id,t.resource_uri,
-                   t.scopes,t.expires_at AS token_expires_at,t.revoked_at,
-                   g.status AS grant_status,g.expires_at AS grant_expires_at,
-                   c.status AS client_status,s.status AS session_status,s.expires_at AS session_expires_at,
-                   hc.status AS credential_status,hc.revision AS current_credential_revision,
-                   n.status AS identity_status,n.revision AS current_identity_revision,
-                   s.credential_revision,s.identity_revision
-            FROM fw_auth_oauth_access_token t
-            JOIN fw_auth_oauth_grant g ON g.id=t.grant_id
-            JOIN fw_auth_oauth_client c ON c.client_id=t.client_id
-            JOIN fw_auth_human_session s ON s.id=t.human_session_id
-              AND s.human_identity_node_id=t.human_node_id
-            JOIN fw_auth_human_credential hc ON hc.id=s.human_credential_id
-              AND hc.human_identity_node_id=s.human_identity_node_id
-            JOIN fw_node n ON n.id=s.human_identity_node_id
-            WHERE t.token_hash=?
-            """, hash(accessToken));
+        Table<?> t = ACCESS_TOKEN.as("t");
+        Table<?> g = GRANT.as("g");
+        Table<?> c = CLIENT.as("c");
+        Table<?> s = SESSION.as("s");
+        Table<?> hc = CREDENTIAL.as("hc");
+        Table<?> n = NODE.as("n");
+
+        var tClientId = field(name("t", "client_id"), String.class);
+        var tHumanNodeId = field(name("t", "human_node_id"), UUID.class);
+        var tHumanSessionId = field(name("t", "human_session_id"), UUID.class);
+        var tResourceUri = field(name("t", "resource_uri"), String.class);
+        var tScopes = field(name("t", "scopes"), JSONB.class);
+        var tExpiresAt = field(name("t", "expires_at"), OffsetDateTime.class);
+        var tRevokedAt = field(name("t", "revoked_at"), OffsetDateTime.class);
+        var tTokenHash = field(name("t", "token_hash"), String.class);
+        var tGrantId = field(name("t", "grant_id"), UUID.class);
+
+        var gId = field(name("g", "id"), UUID.class);
+        var gStatus = field(name("g", "status"), String.class);
+        var gExpiresAt = field(name("g", "expires_at"), OffsetDateTime.class);
+
+        var cClientId = field(name("c", "client_id"), String.class);
+        var cStatus = field(name("c", "status"), String.class);
+
+        var sId = field(name("s", "id"), UUID.class);
+        var sIdentityNodeId = field(name("s", "human_identity_node_id"), UUID.class);
+        var sCredentialId = field(name("s", "human_credential_id"), UUID.class);
+        var sStatus = field(name("s", "status"), String.class);
+        var sExpiresAt = field(name("s", "expires_at"), OffsetDateTime.class);
+        var sCredentialRevision = field(name("s", "credential_revision"), Long.class);
+        var sIdentityRevision = field(name("s", "identity_revision"), Long.class);
+
+        var hcId = field(name("hc", "id"), UUID.class);
+        var hcIdentityNodeId = field(name("hc", "human_identity_node_id"), UUID.class);
+        var hcStatus = field(name("hc", "status"), String.class);
+        var hcRevision = field(name("hc", "revision"), Long.class);
+
+        var nId = field(name("n", "id"), UUID.class);
+        var nStatus = field(name("n", "status"), String.class);
+        var nRevision = field(name("n", "revision"), Long.class);
+
+        Record row = dsl.select(
+                tClientId, tHumanNodeId, tHumanSessionId, tResourceUri, tScopes,
+                tExpiresAt.as("token_expires_at"), tRevokedAt,
+                gStatus.as("grant_status"), gExpiresAt.as("grant_expires_at"),
+                cStatus.as("client_status"), sStatus.as("session_status"),
+                sExpiresAt.as("session_expires_at"),
+                hcStatus.as("credential_status"), hcRevision.as("current_credential_revision"),
+                nStatus.as("identity_status"), nRevision.as("current_identity_revision"),
+                sCredentialRevision, sIdentityRevision)
+            .from(t)
+            .join(g).on(gId.eq(tGrantId))
+            .join(c).on(cClientId.eq(tClientId))
+            .join(s).on(sId.eq(tHumanSessionId).and(sIdentityNodeId.eq(tHumanNodeId)))
+            .join(hc).on(hcId.eq(sCredentialId).and(hcIdentityNodeId.eq(sIdentityNodeId)))
+            .join(n).on(nId.eq(sIdentityNodeId))
+            .where(tTokenHash.eq(hash(accessToken)))
+            .fetchOne();
         if (row == null) return TokenIntrospection.inactive();
 
-        java.time.OffsetDateTime now = java.time.OffsetDateTime.now();
-        boolean active = row.get("revoked_at", java.time.OffsetDateTime.class) == null
-            && row.get("token_expires_at", java.time.OffsetDateTime.class).isAfter(now)
-            && "ACTIVE".equals(row.get("grant_status", String.class))
-            && row.get("grant_expires_at", java.time.OffsetDateTime.class).isAfter(now)
-            && "ACTIVE".equals(row.get("client_status", String.class))
-            && "ACTIVE".equals(row.get("session_status", String.class))
-            && row.get("session_expires_at", java.time.OffsetDateTime.class).isAfter(now)
-            && "ACTIVE".equals(row.get("credential_status", String.class))
-            && "ACTIVE".equals(row.get("identity_status", String.class))
-            && row.get("credential_revision", Long.class).longValue()
+        OffsetDateTime now = OffsetDateTime.now();
+        boolean active = row.get(tRevokedAt) == null
+            && row.get("token_expires_at", OffsetDateTime.class).isAfter(now)
+            && OAuthGrantStatus.ACTIVE.matches(row.get("grant_status", String.class))
+            && row.get("grant_expires_at", OffsetDateTime.class).isAfter(now)
+            && OAuthClientStatus.ACTIVE.matches(row.get("client_status", String.class))
+            && HumanSessionStatus.ACTIVE.matches(row.get("session_status", String.class))
+            && row.get("session_expires_at", OffsetDateTime.class).isAfter(now)
+            && HumanCredentialStatus.ACTIVE.matches(row.get("credential_status", String.class))
+            && IDENTITY_NODE_ACTIVE.equals(row.get("identity_status", String.class))
+            && row.get(sCredentialRevision).longValue()
                 == row.get("current_credential_revision", Long.class).longValue()
-            && row.get("identity_revision", Long.class).longValue()
+            && row.get(sIdentityRevision).longValue()
                 == row.get("current_identity_revision", Long.class).longValue()
-            && expectedResource.equals(row.get("resource_uri", String.class));
+            && expectedResource.equals(row.get(tResourceUri));
         if (!active) return TokenIntrospection.inactive();
 
-        List<String> scopes = readScopes(row.get("scopes", JSONB.class));
-        return new TokenIntrospection(true, row.get("client_id", String.class),
-            row.get("human_node_id", UUID.class).toString(),
-            row.get("human_session_id", UUID.class).toString(),
-            row.get("resource_uri", String.class), String.join(" ", scopes),
-            row.get("token_expires_at", java.time.OffsetDateTime.class).toEpochSecond());
+        List<String> scopes = readScopes(row.get(tScopes));
+        return new TokenIntrospection(true, row.get(tClientId),
+            row.get(tHumanNodeId).toString(),
+            row.get(tHumanSessionId).toString(),
+            row.get(tResourceUri), String.join(" ", scopes),
+            row.get("token_expires_at", OffsetDateTime.class).toEpochSecond());
     }
 
     @Transactional
     public TokenResponse exchangeAuthorizationCode(TokenRequest request, String authorizationHeader) {
-        requireGrantType(request, "authorization_code");
+        requireGrantType(request, OAuthCodes.GRANT_AUTHORIZATION_CODE);
         ClientAuthentication authentication = authenticateClient(request.clientId(), authorizationHeader);
         OAuthClientDtos.ClientView client = authentication.client();
-        if (!client.grantTypes().contains("authorization_code"))
+        if (!client.grantTypes().contains(OAuthCodes.GRANT_AUTHORIZATION_CODE))
             throw unauthorized();
 
         if (request.code() == null || request.code().isBlank()
@@ -103,73 +204,75 @@ public class OAuthTokenService {
             || !validVerifier(request.codeVerifier()))
             throw badRequest("Authorization code, redirect_uri, resource, and PKCE verifier are required");
 
-        Record code = dsl.fetchOne("""
-            SELECT id,grant_id,client_id,redirect_uri,code_challenge,code_challenge_method,
-                   resource_uri,scopes,expires_at,consumed_at
-            FROM fw_auth_oauth_authorization_code
-            WHERE code_hash=?
-            FOR UPDATE
-            """, hash(request.code()));
-        if (code == null || code.get("consumed_at", java.time.OffsetDateTime.class) != null
-            || !code.get("expires_at", java.time.OffsetDateTime.class).isAfter(java.time.OffsetDateTime.now())
-            || !client.clientId().equals(code.get("client_id", String.class))
-            || !request.redirectUri().equals(code.get("redirect_uri", String.class))
-            || !request.resource().equals(code.get("resource_uri", String.class)))
+        Record code = dsl.select(
+                CODE_ID, CODE_GRANT_ID, CODE_CLIENT_ID, CODE_REDIRECT_URI, CODE_CHALLENGE,
+                CODE_CHALLENGE_METHOD, CODE_RESOURCE_URI, CODE_SCOPES, CODE_EXPIRES_AT, CODE_CONSUMED_AT)
+            .from(AUTHORIZATION_CODE)
+            .where(CODE_HASH.eq(hash(request.code())))
+            .forUpdate()
+            .fetchOne();
+        if (code == null || code.get(CODE_CONSUMED_AT) != null
+            || !code.get(CODE_EXPIRES_AT).isAfter(OffsetDateTime.now())
+            || !client.clientId().equals(code.get(CODE_CLIENT_ID))
+            || !request.redirectUri().equals(code.get(CODE_REDIRECT_URI))
+            || !request.resource().equals(code.get(CODE_RESOURCE_URI)))
             throw unauthorized();
 
-        String expectedChallenge = code.get("code_challenge", String.class);
+        String expectedChallenge = code.get(CODE_CHALLENGE);
         String actualChallenge = pkceChallenge(request.codeVerifier());
-        if (!"S256".equals(code.get("code_challenge_method", String.class))
+        if (!OAuthCodes.PKCE_S256.equals(code.get(CODE_CHALLENGE_METHOD))
             || !MessageDigest.isEqual(expectedChallenge.getBytes(StandardCharsets.US_ASCII),
                 actualChallenge.getBytes(StandardCharsets.US_ASCII)))
             throw unauthorized();
 
-        GrantContext grant = activeGrant(code.get("grant_id", UUID.class), client.clientId(),
+        GrantContext grant = activeGrant(code.get(CODE_GRANT_ID), client.clientId(),
             request.resource());
-        int consumed = dsl.execute("""
-            UPDATE fw_auth_oauth_authorization_code
-            SET consumed_at=CURRENT_TIMESTAMP
-            WHERE id=? AND consumed_at IS NULL AND expires_at>CURRENT_TIMESTAMP
-            """, code.get("id", UUID.class));
+        int consumed = dsl.update(AUTHORIZATION_CODE)
+            .set(CODE_CONSUMED_AT, currentOffsetDateTime())
+            .where(CODE_ID.eq(code.get(CODE_ID))
+                .and(CODE_CONSUMED_AT.isNull())
+                .and(CODE_EXPIRES_AT.gt(currentOffsetDateTime())))
+            .execute();
         if (consumed != 1) throw unauthorized();
 
-        List<String> scopes = readScopes(code.get("scopes", JSONB.class));
+        List<String> scopes = readScopes(code.get(CODE_SCOPES));
         return issueTokens(grant, scopes, null);
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
     public TokenResponse refresh(TokenRequest request, String authorizationHeader) {
-        requireGrantType(request, "refresh_token");
+        requireGrantType(request, OAuthCodes.GRANT_REFRESH_TOKEN);
         ClientAuthentication authentication = authenticateClient(request.clientId(), authorizationHeader);
         OAuthClientDtos.ClientView client = authentication.client();
-        if (!client.grantTypes().contains("refresh_token"))
+        if (!client.grantTypes().contains(OAuthCodes.GRANT_REFRESH_TOKEN))
             throw unauthorized();
         if (request.refreshToken() == null || request.refreshToken().isBlank()
             || request.resource() == null)
             throw badRequest("refresh_token and resource are required");
 
-        Record token = dsl.fetchOne("""
-            SELECT id,family_id,grant_id,client_id,human_node_id,human_session_id,
-                   expires_at,consumed_at,revoked_at,replaced_by_id
-            FROM fw_auth_oauth_refresh_token
-            WHERE token_hash=?
-            FOR UPDATE
-            """, hash(request.refreshToken()));
+        Record token = dsl.select(
+                REFRESH_ID, REFRESH_FAMILY_ID, REFRESH_GRANT_ID, REFRESH_CLIENT_ID,
+                REFRESH_HUMAN_NODE_ID, REFRESH_HUMAN_SESSION_ID, REFRESH_EXPIRES_AT,
+                REFRESH_CONSUMED_AT, REFRESH_REVOKED_AT, REFRESH_REPLACED_BY_ID)
+            .from(REFRESH_TOKEN)
+            .where(REFRESH_TOKEN_HASH.eq(hash(request.refreshToken())))
+            .forUpdate()
+            .fetchOne();
         if (token == null) throw unauthorized();
 
-        UUID grantId = token.get("grant_id", UUID.class);
-        UUID familyId = token.get("family_id", UUID.class);
-        if (token.get("consumed_at", java.time.OffsetDateTime.class) != null
-            || token.get("replaced_by_id", UUID.class) != null) {
+        UUID grantId = token.get(REFRESH_GRANT_ID);
+        UUID familyId = token.get(REFRESH_FAMILY_ID);
+        if (token.get(REFRESH_CONSUMED_AT) != null
+            || token.get(REFRESH_REPLACED_BY_ID) != null) {
             revokeGrantAndFamily(grantId, familyId);
             emitAuth("OAUTH", "REFRESH_REUSE", RuntimeEventRecorder.Outcome.REJECTED,
                 "REFRESH_REUSE_DETECTED", null, HttpStatus.UNAUTHORIZED.value(),
                 "OAuth refresh token reuse revoked grant family");
             throw unauthorized();
         }
-        if (token.get("revoked_at", java.time.OffsetDateTime.class) != null
-            || !token.get("expires_at", java.time.OffsetDateTime.class).isAfter(java.time.OffsetDateTime.now())
-            || !client.clientId().equals(token.get("client_id", String.class)))
+        if (token.get(REFRESH_REVOKED_AT) != null
+            || !token.get(REFRESH_EXPIRES_AT).isAfter(OffsetDateTime.now())
+            || !client.clientId().equals(token.get(REFRESH_CLIENT_ID)))
             throw unauthorized();
 
         GrantContext grant = activeGrant(grantId, client.clientId(), request.resource());
@@ -180,11 +283,13 @@ public class OAuthTokenService {
             replacementId, familyId, replacementRefresh));
 
         // Insert the replacement first because replaced_by_id is protected by an immediate FK.
-        int consumed = dsl.execute("""
-            UPDATE fw_auth_oauth_refresh_token
-            SET consumed_at=CURRENT_TIMESTAMP,replaced_by_id=?
-            WHERE id=? AND consumed_at IS NULL AND revoked_at IS NULL
-            """, replacementId, token.get("id", UUID.class));
+        int consumed = dsl.update(REFRESH_TOKEN)
+            .set(REFRESH_CONSUMED_AT, currentOffsetDateTime())
+            .set(REFRESH_REPLACED_BY_ID, replacementId)
+            .where(REFRESH_ID.eq(token.get(REFRESH_ID))
+                .and(REFRESH_CONSUMED_AT.isNull())
+                .and(REFRESH_REVOKED_AT.isNull()))
+            .execute();
         if (consumed != 1) {
             revokeGrantAndFamily(grantId, familyId);
             throw unauthorized();
@@ -198,15 +303,17 @@ public class OAuthTokenService {
         long expiresIn = Math.min(ACCESS_TOKEN_TTL_SECONDS, grant.remainingSeconds());
         if (expiresIn < 1) throw unauthorized();
 
-        dsl.execute("""
-            INSERT INTO fw_auth_oauth_access_token
-              (id,token_hash,grant_id,client_id,human_node_id,human_session_id,
-               resource_uri,scopes,expires_at)
-            VALUES (?,?,?,?,?,?,?,?::jsonb,
-                    CURRENT_TIMESTAMP + (? * INTERVAL '1 second'))
-            """, UUID.randomUUID(), hash(accessToken), grant.grantId(), grant.clientId(),
-            grant.humanNodeId(), grant.humanSessionId(), grant.resourceUri(),
-            json(scopes), expiresIn);
+        dsl.insertInto(ACCESS_TOKEN)
+            .columns(
+                ACCESS_ID, ACCESS_TOKEN_HASH, ACCESS_GRANT_ID, ACCESS_CLIENT_ID,
+                ACCESS_HUMAN_NODE_ID, ACCESS_HUMAN_SESSION_ID, ACCESS_RESOURCE_URI,
+                ACCESS_SCOPES, ACCESS_EXPIRES_AT)
+            .values(
+                UUID.randomUUID(), hash(accessToken), grant.grantId(), grant.clientId(),
+                grant.humanNodeId(), grant.humanSessionId(), grant.resourceUri(),
+                JSONB.valueOf(json(scopes)),
+                OffsetDateTime.now().plusSeconds(expiresIn))
+            .execute();
 
         String refreshToken;
         UUID refreshId;
@@ -220,39 +327,70 @@ public class OAuthTokenService {
             refreshId = replacement.id();
             familyId = replacement.familyId();
         }
-        int refreshInserted = dsl.execute("""
-            INSERT INTO fw_auth_oauth_refresh_token
-              (id,token_hash,family_id,grant_id,client_id,human_node_id,human_session_id,expires_at)
-            SELECT ?,?,?,?,?,?,?,g.expires_at
-            FROM fw_auth_oauth_grant g
-            WHERE g.id=? AND g.status='ACTIVE'
-            """, refreshId, hash(refreshToken), familyId, grant.grantId(), grant.clientId(),
-            grant.humanNodeId(), grant.humanSessionId(), grant.grantId());
+
+        Table<?> g = GRANT.as("g");
+        var gId = field(name("g", "id"), UUID.class);
+        var gExpiresAt = field(name("g", "expires_at"), OffsetDateTime.class);
+        var gStatus = field(name("g", "status"), String.class);
+        int refreshInserted = dsl.insertInto(REFRESH_TOKEN)
+            .columns(
+                REFRESH_ID, REFRESH_TOKEN_HASH, REFRESH_FAMILY_ID, REFRESH_GRANT_ID,
+                REFRESH_CLIENT_ID, REFRESH_HUMAN_NODE_ID, REFRESH_HUMAN_SESSION_ID, REFRESH_EXPIRES_AT)
+            .select(select(
+                    val(refreshId),
+                    val(hash(refreshToken)),
+                    val(familyId),
+                    val(grant.grantId()),
+                    val(grant.clientId()),
+                    val(grant.humanNodeId()),
+                    val(grant.humanSessionId()),
+                    gExpiresAt)
+                .from(g)
+                .where(gId.eq(grant.grantId())
+                    .and(gStatus.eq(OAuthGrantStatus.ACTIVE.code()))))
+            .execute();
         if (refreshInserted != 1)
             throw new IllegalStateException("OAuth refresh token could not be persisted for the active grant");
 
-        return new TokenResponse(accessToken, "Bearer", expiresIn, refreshToken,
+        return new TokenResponse(accessToken, OAuthCodes.TOKEN_TYPE_BEARER, expiresIn, refreshToken,
             String.join(" ", scopes), grant.resourceUri());
     }
 
     private GrantContext activeGrant(UUID grantId, String clientId, String resourceUri) {
-        Record row = dsl.fetchOne("""
-            SELECT g.id,g.client_id,g.human_node_id,g.human_session_id,g.resource_uri,g.scopes,
-                   g.expires_at,
-                   FLOOR(EXTRACT(EPOCH FROM (g.expires_at-CURRENT_TIMESTAMP)))::bigint AS remaining_seconds
-            FROM fw_auth_oauth_grant g
-            JOIN fw_auth_human_session s ON s.id=g.human_session_id
-              AND s.human_identity_node_id=g.human_node_id
-            WHERE g.id=? AND g.client_id=? AND g.resource_uri=?
-              AND g.status='ACTIVE' AND g.expires_at>CURRENT_TIMESTAMP
-              AND s.status='ACTIVE' AND s.expires_at>CURRENT_TIMESTAMP
-            """, grantId, clientId, resourceUri);
+        Table<?> g = GRANT.as("g");
+        Table<?> s = SESSION.as("s");
+        var gId = field(name("g", "id"), UUID.class);
+        var gClientId = field(name("g", "client_id"), String.class);
+        var gHumanNodeId = field(name("g", "human_node_id"), UUID.class);
+        var gHumanSessionId = field(name("g", "human_session_id"), UUID.class);
+        var gResourceUri = field(name("g", "resource_uri"), String.class);
+        var gScopes = field(name("g", "scopes"), JSONB.class);
+        var gExpiresAt = field(name("g", "expires_at"), OffsetDateTime.class);
+        var gStatus = field(name("g", "status"), String.class);
+        var sId = field(name("s", "id"), UUID.class);
+        var sIdentityNodeId = field(name("s", "human_identity_node_id"), UUID.class);
+        var sStatus = field(name("s", "status"), String.class);
+        var sExpiresAt = field(name("s", "expires_at"), OffsetDateTime.class);
+
+        Record row = dsl.select(
+                gId, gClientId, gHumanNodeId, gHumanSessionId, gResourceUri, gScopes, gExpiresAt)
+            .from(g)
+            .join(s).on(sId.eq(gHumanSessionId).and(sIdentityNodeId.eq(gHumanNodeId)))
+            .where(gId.eq(grantId)
+                .and(gClientId.eq(clientId))
+                .and(gResourceUri.eq(resourceUri))
+                .and(gStatus.eq(OAuthGrantStatus.ACTIVE.code()))
+                .and(gExpiresAt.gt(currentOffsetDateTime()))
+                .and(sStatus.eq(HumanSessionStatus.ACTIVE.code()))
+                .and(sExpiresAt.gt(currentOffsetDateTime())))
+            .fetchOne();
         if (row == null) throw unauthorized();
-        return new GrantContext(row.get("id", UUID.class), row.get("client_id", String.class),
-            row.get("human_node_id", UUID.class), row.get("human_session_id", UUID.class),
-            row.get("resource_uri", String.class), row.get("scopes", JSONB.class),
-            row.get("expires_at", java.time.OffsetDateTime.class),
-            row.get("remaining_seconds", Long.class));
+        OffsetDateTime expiresAt = row.get(gExpiresAt);
+        long remainingSeconds = Duration.between(OffsetDateTime.now(), expiresAt).getSeconds();
+        return new GrantContext(row.get(gId), row.get(gClientId),
+            row.get(gHumanNodeId), row.get(gHumanSessionId),
+            row.get(gResourceUri), row.get(gScopes),
+            expiresAt, remainingSeconds);
     }
 
     /**
@@ -262,21 +400,22 @@ public class OAuthTokenService {
     @Transactional
     public int revokeGrantsBoundToHumanSession(UUID humanSessionId) {
         if (humanSessionId == null) return 0;
-        int grants = dsl.execute("""
-            UPDATE fw_auth_oauth_grant
-            SET status='REVOKED',revoked_at=CURRENT_TIMESTAMP
-            WHERE human_session_id=? AND status='ACTIVE'
-            """, humanSessionId);
-        dsl.execute("""
-            UPDATE fw_auth_oauth_access_token
-            SET revoked_at=CURRENT_TIMESTAMP
-            WHERE human_session_id=? AND revoked_at IS NULL
-            """, humanSessionId);
-        dsl.execute("""
-            UPDATE fw_auth_oauth_refresh_token
-            SET revoked_at=CURRENT_TIMESTAMP
-            WHERE human_session_id=? AND revoked_at IS NULL
-            """, humanSessionId);
+        int grants = dsl.update(GRANT)
+            .set(GRANT_STATUS, OAuthGrantStatus.REVOKED.code())
+            .set(GRANT_REVOKED_AT, currentOffsetDateTime())
+            .where(GRANT_HUMAN_SESSION_ID.eq(humanSessionId)
+                .and(GRANT_STATUS.eq(OAuthGrantStatus.ACTIVE.code())))
+            .execute();
+        dsl.update(ACCESS_TOKEN)
+            .set(ACCESS_REVOKED_AT, currentOffsetDateTime())
+            .where(ACCESS_HUMAN_SESSION_ID.eq(humanSessionId)
+                .and(ACCESS_REVOKED_AT.isNull()))
+            .execute();
+        dsl.update(REFRESH_TOKEN)
+            .set(REFRESH_REVOKED_AT, currentOffsetDateTime())
+            .where(REFRESH_HUMAN_SESSION_ID.eq(humanSessionId)
+                .and(REFRESH_REVOKED_AT.isNull()))
+            .execute();
         if (grants > 0) {
             emitAuth("OAUTH", "GRANT_REVOKE_SESSION", RuntimeEventRecorder.Outcome.SUCCEEDED,
                 "HUMAN_SESSION_TEARDOWN", null, null,
@@ -293,21 +432,22 @@ public class OAuthTokenService {
     }
 
     private void revokeGrantAndFamily(UUID grantId, UUID familyId) {
-        dsl.execute("""
-            UPDATE fw_auth_oauth_grant
-            SET status='REVOKED',revoked_at=CURRENT_TIMESTAMP
-            WHERE id=? AND status='ACTIVE'
-            """, grantId);
-        dsl.execute("""
-            UPDATE fw_auth_oauth_access_token
-            SET revoked_at=CURRENT_TIMESTAMP
-            WHERE grant_id=? AND revoked_at IS NULL
-            """, grantId);
-        dsl.execute("""
-            UPDATE fw_auth_oauth_refresh_token
-            SET revoked_at=CURRENT_TIMESTAMP
-            WHERE family_id=? AND revoked_at IS NULL
-            """, familyId);
+        dsl.update(GRANT)
+            .set(GRANT_STATUS, OAuthGrantStatus.REVOKED.code())
+            .set(GRANT_REVOKED_AT, currentOffsetDateTime())
+            .where(GRANT_ID.eq(grantId)
+                .and(GRANT_STATUS.eq(OAuthGrantStatus.ACTIVE.code())))
+            .execute();
+        dsl.update(ACCESS_TOKEN)
+            .set(ACCESS_REVOKED_AT, currentOffsetDateTime())
+            .where(ACCESS_GRANT_ID.eq(grantId)
+                .and(ACCESS_REVOKED_AT.isNull()))
+            .execute();
+        dsl.update(REFRESH_TOKEN)
+            .set(REFRESH_REVOKED_AT, currentOffsetDateTime())
+            .where(REFRESH_FAMILY_ID.eq(familyId)
+                .and(REFRESH_REVOKED_AT.isNull()))
+            .execute();
     }
 
     private ClientAuthentication authenticateClient(String bodyClientId, String authorizationHeader) {
@@ -421,7 +561,7 @@ public class OAuthTokenService {
     private record RefreshReplacement(UUID id, UUID familyId, String refreshToken) {}
     private record GrantContext(
         UUID grantId, String clientId, UUID humanNodeId, UUID humanSessionId,
-        String resourceUri, JSONB scopes, java.time.OffsetDateTime grantExpiresAt,
+        String resourceUri, JSONB scopes, OffsetDateTime grantExpiresAt,
         long remainingSeconds
     ) {}
 }

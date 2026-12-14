@@ -21,10 +21,31 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT_ALLOWED_RESOURCES;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT_ALLOWED_SCOPES;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT_CREATED_AT;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT_CREATED_BY_HUMAN_NODE_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT_GRANT_TYPES;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT_ID;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT_NAME;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT_PK;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT_RESPONSE_TYPES;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT_REDIRECT_URIS;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT_REVISION;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT_REVOKED_AT;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT_SECRET_HASH;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT_STATUS;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT_TOKEN_ENDPOINT_AUTH_METHOD;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT_TYPE;
+import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT_UPDATED_AT;
+import static org.jooq.impl.DSL.currentOffsetDateTime;
+
 @Service
 public class OAuthClientService {
-    private static final Set<String> SUPPORTED_GRANTS = Set.of("authorization_code", "refresh_token");
-    private static final Set<String> SUPPORTED_RESPONSES = Set.of("code");
+    private static final Set<String> SUPPORTED_GRANTS = Set.of(
+        OAuthCodes.GRANT_AUTHORIZATION_CODE, OAuthCodes.GRANT_REFRESH_TOKEN);
+    private static final Set<String> SUPPORTED_RESPONSES = Set.of(OAuthCodes.RESPONSE_CODE);
     private final DSLContext dsl;
     private final ObjectMapper mapper;
     private final SecureRandom random = new SecureRandom();
@@ -41,43 +62,56 @@ public class OAuthClientService {
             throw badRequest("Client name and creator are required");
         }
         String type = request.clientType() == null ? "" : request.clientType().trim().toUpperCase(Locale.ROOT);
-        if (!Set.of("PUBLIC", "CONFIDENTIAL").contains(type))
+        if (!OAuthClientType.PUBLIC.matches(type) && !OAuthClientType.CONFIDENTIAL.matches(type))
             throw badRequest("clientType must be PUBLIC or CONFIDENTIAL");
         List<String> redirects = validateRedirects(request.redirectUris());
         List<String> scopes = validateValues(request.allowedScopes(), "scope");
         List<String> resources = validateResources(request.allowedResources());
         String clientId = "fwo_" + randomToken(24);
-        String secret = "CONFIDENTIAL".equals(type) ? "fws_oauth_" + randomToken(32) : null;
+        String secret = OAuthClientType.CONFIDENTIAL.matches(type) ? "fws_oauth_" + randomToken(32) : null;
         UUID id = UUID.randomUUID();
-        String method = "CONFIDENTIAL".equals(type) ? "client_secret_basic" : "none";
-        dsl.execute("""
-            INSERT INTO fw_auth_oauth_client
-              (id,client_id,client_secret_hash,client_name,client_type,token_endpoint_auth_method,
-               redirect_uris,grant_types,response_types,allowed_scopes,allowed_resources,
-               status,created_by_human_node_id)
-            VALUES (?,?,?, ?,?,?,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,'ACTIVE',?)
-            """, id, clientId, secret == null ? null : hash(secret), request.clientName().trim(),
-            type, method, json(redirects), json(List.copyOf(SUPPORTED_GRANTS)),
-            json(List.copyOf(SUPPORTED_RESPONSES)), json(scopes), json(resources), creatorHumanNodeId);
+        String method = OAuthClientType.CONFIDENTIAL.matches(type)
+            ? OAuthCodes.AUTH_METHOD_CLIENT_SECRET_BASIC
+            : OAuthCodes.AUTH_METHOD_NONE;
+        dsl.insertInto(CLIENT)
+            .columns(
+                CLIENT_PK, CLIENT_ID, CLIENT_SECRET_HASH, CLIENT_NAME, CLIENT_TYPE,
+                CLIENT_TOKEN_ENDPOINT_AUTH_METHOD, CLIENT_REDIRECT_URIS, CLIENT_GRANT_TYPES,
+                CLIENT_RESPONSE_TYPES, CLIENT_ALLOWED_SCOPES, CLIENT_ALLOWED_RESOURCES,
+                CLIENT_STATUS, CLIENT_CREATED_BY_HUMAN_NODE_ID)
+            .values(
+                id, clientId, secret == null ? null : hash(secret), request.clientName().trim(),
+                type, method,
+                JSONB.valueOf(json(redirects)),
+                JSONB.valueOf(json(List.copyOf(SUPPORTED_GRANTS))),
+                JSONB.valueOf(json(List.copyOf(SUPPORTED_RESPONSES))),
+                JSONB.valueOf(json(scopes)),
+                JSONB.valueOf(json(resources)),
+                OAuthClientStatus.ACTIVE.code(),
+                creatorHumanNodeId)
+            .execute();
         return new OAuthClientDtos.IssuedClient(id, clientId, secret, request.clientName().trim(),
             type, method, redirects, List.copyOf(SUPPORTED_GRANTS), List.copyOf(SUPPORTED_RESPONSES),
-            scopes, resources, "ACTIVE", 1);
+            scopes, resources, OAuthClientStatus.ACTIVE.code(), 1);
     }
 
     @Transactional
     public OAuthClientDtos.IssuedClient rotateSecret(UUID id, long expectedRevision) {
         Record row = findForUpdate(id);
-        if (!"CONFIDENTIAL".equals(row.get("client_type", String.class)))
+        if (!OAuthClientType.CONFIDENTIAL.matches(row.get(CLIENT_TYPE)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "PUBLIC clients do not have a Client Secret");
-        if (!"ACTIVE".equals(row.get("status", String.class))
-            || row.get("revision", Long.class) != expectedRevision)
+        if (!OAuthClientStatus.ACTIVE.matches(row.get(CLIENT_STATUS))
+            || row.get(CLIENT_REVISION) != expectedRevision)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "OAuth client state or revision conflict");
         String secret = "fws_oauth_" + randomToken(32);
-        int changed = dsl.execute("""
-            UPDATE fw_auth_oauth_client
-            SET client_secret_hash=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP
-            WHERE id=? AND status='ACTIVE' AND revision=?
-            """, hash(secret), id, expectedRevision);
+        int changed = dsl.update(CLIENT)
+            .set(CLIENT_SECRET_HASH, hash(secret))
+            .set(CLIENT_REVISION, CLIENT_REVISION.plus(1))
+            .set(CLIENT_UPDATED_AT, currentOffsetDateTime())
+            .where(CLIENT_PK.eq(id)
+                .and(CLIENT_STATUS.eq(OAuthClientStatus.ACTIVE.code()))
+                .and(CLIENT_REVISION.eq(expectedRevision)))
+            .execute();
         if (changed != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "OAuth client revision conflict");
         OAuthClientDtos.ClientView view = get(id);
         return new OAuthClientDtos.IssuedClient(view.id(), view.clientId(), secret, view.clientName(),
@@ -87,15 +121,17 @@ public class OAuthClientService {
 
     @Transactional
     public OAuthClientDtos.ClientView revoke(UUID id, long expectedRevision) {
-        int changed = dsl.execute("""
-            UPDATE fw_auth_oauth_client
-            SET status='REVOKED',revoked_at=CURRENT_TIMESTAMP,revision=revision+1,
-                updated_at=CURRENT_TIMESTAMP
-            WHERE id=? AND status IN ('ACTIVE','SUSPENDED') AND revision=?
-            """, id, expectedRevision);
+        int changed = dsl.update(CLIENT)
+            .set(CLIENT_STATUS, OAuthClientStatus.REVOKED.code())
+            .set(CLIENT_REVOKED_AT, currentOffsetDateTime())
+            .set(CLIENT_REVISION, CLIENT_REVISION.plus(1))
+            .set(CLIENT_UPDATED_AT, currentOffsetDateTime())
+            .where(CLIENT_PK.eq(id)
+                .and(CLIENT_STATUS.in(OAuthClientStatus.ACTIVE.code(), OAuthClientStatus.SUSPENDED.code()))
+                .and(CLIENT_REVISION.eq(expectedRevision)))
+            .execute();
         if (changed != 1) {
-            if (dsl.fetchExists(dsl.selectOne().from("fw_auth_oauth_client")
-                .where(org.jooq.impl.DSL.field("id").eq(id))))
+            if (dsl.fetchExists(dsl.selectOne().from(CLIENT).where(CLIENT_PK.eq(id))))
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "OAuth client state or revision conflict");
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "OAuth client not found");
         }
@@ -105,7 +141,7 @@ public class OAuthClientService {
     @Transactional(readOnly = true)
     public OAuthClientDtos.ClientView findActiveByClientId(String clientId) {
         Record row = findByClientId(clientId);
-        if (row == null || !"ACTIVE".equals(row.get("status", String.class)))
+        if (row == null || !OAuthClientStatus.ACTIVE.matches(row.get(CLIENT_STATUS)))
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "OAuth client is invalid or inactive");
         return view(row);
     }
@@ -113,15 +149,15 @@ public class OAuthClientService {
     @Transactional(readOnly = true)
     public OAuthClientDtos.ClientView authenticateTokenEndpointClient(String clientId, String clientSecret) {
         Record row = findByClientId(clientId);
-        if (row == null || !"ACTIVE".equals(row.get("status", String.class)))
+        if (row == null || !OAuthClientStatus.ACTIVE.matches(row.get(CLIENT_STATUS)))
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "OAuth client authentication failed");
 
-        String type = row.get("client_type", String.class);
-        String storedHash = row.get("client_secret_hash", String.class);
-        if ("PUBLIC".equals(type)) {
+        String type = row.get(CLIENT_TYPE);
+        String storedHash = row.get(CLIENT_SECRET_HASH);
+        if (OAuthClientType.PUBLIC.matches(type)) {
             if (clientSecret != null && !clientSecret.isBlank())
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Public OAuth clients do not authenticate with a secret");
-        } else if ("CONFIDENTIAL".equals(type)) {
+        } else if (OAuthClientType.CONFIDENTIAL.matches(type)) {
             if (clientSecret == null || clientSecret.isBlank() || storedHash == null
                 || !MessageDigest.isEqual(
                     storedHash.getBytes(StandardCharsets.US_ASCII),
@@ -136,59 +172,71 @@ public class OAuthClientService {
 
     private Record findByClientId(String clientId) {
         if (clientId == null || clientId.isBlank()) return null;
-        return dsl.fetchOne("""
-            SELECT id,client_id,client_secret_hash,client_name,client_type,token_endpoint_auth_method,
-                   redirect_uris,grant_types,response_types,allowed_scopes,allowed_resources,
-                   status,revision,created_by_human_node_id,created_at,updated_at
-            FROM fw_auth_oauth_client WHERE client_id=?
-            """, clientId);
+        return dsl.select(
+                CLIENT_PK, CLIENT_ID, CLIENT_SECRET_HASH, CLIENT_NAME, CLIENT_TYPE,
+                CLIENT_TOKEN_ENDPOINT_AUTH_METHOD, CLIENT_REDIRECT_URIS, CLIENT_GRANT_TYPES,
+                CLIENT_RESPONSE_TYPES, CLIENT_ALLOWED_SCOPES, CLIENT_ALLOWED_RESOURCES,
+                CLIENT_STATUS, CLIENT_REVISION, CLIENT_CREATED_BY_HUMAN_NODE_ID,
+                CLIENT_CREATED_AT, CLIENT_UPDATED_AT)
+            .from(CLIENT)
+            .where(CLIENT_ID.eq(clientId))
+            .fetchOne();
     }
 
     @Transactional(readOnly = true)
     public List<OAuthClientDtos.ClientView> list() {
-        return dsl.fetch("""
-            SELECT id,client_id,client_name,client_type,token_endpoint_auth_method,
-                   redirect_uris,grant_types,response_types,allowed_scopes,allowed_resources,
-                   status,revision,created_by_human_node_id,created_at,updated_at
-            FROM fw_auth_oauth_client ORDER BY created_at DESC,id
-            """).map(this::view);
+        return dsl.select(
+                CLIENT_PK, CLIENT_ID, CLIENT_NAME, CLIENT_TYPE, CLIENT_TOKEN_ENDPOINT_AUTH_METHOD,
+                CLIENT_REDIRECT_URIS, CLIENT_GRANT_TYPES, CLIENT_RESPONSE_TYPES,
+                CLIENT_ALLOWED_SCOPES, CLIENT_ALLOWED_RESOURCES, CLIENT_STATUS, CLIENT_REVISION,
+                CLIENT_CREATED_BY_HUMAN_NODE_ID, CLIENT_CREATED_AT, CLIENT_UPDATED_AT)
+            .from(CLIENT)
+            .orderBy(CLIENT_CREATED_AT.desc(), CLIENT_PK)
+            .fetch()
+            .map(this::view);
     }
 
     @Transactional(readOnly = true)
     public OAuthClientDtos.ClientView get(UUID id) {
-        Record row = dsl.fetchOne("""
-            SELECT id,client_id,client_name,client_type,token_endpoint_auth_method,
-                   redirect_uris,grant_types,response_types,allowed_scopes,allowed_resources,
-                   status,revision,created_by_human_node_id,created_at,updated_at
-            FROM fw_auth_oauth_client WHERE id=?
-            """, id);
+        Record row = dsl.select(
+                CLIENT_PK, CLIENT_ID, CLIENT_NAME, CLIENT_TYPE, CLIENT_TOKEN_ENDPOINT_AUTH_METHOD,
+                CLIENT_REDIRECT_URIS, CLIENT_GRANT_TYPES, CLIENT_RESPONSE_TYPES,
+                CLIENT_ALLOWED_SCOPES, CLIENT_ALLOWED_RESOURCES, CLIENT_STATUS, CLIENT_REVISION,
+                CLIENT_CREATED_BY_HUMAN_NODE_ID, CLIENT_CREATED_AT, CLIENT_UPDATED_AT)
+            .from(CLIENT)
+            .where(CLIENT_PK.eq(id))
+            .fetchOne();
         if (row == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "OAuth client not found");
         return view(row);
     }
 
     private Record findForUpdate(UUID id) {
-        Record row = dsl.fetchOne("SELECT id,client_type,status,revision FROM fw_auth_oauth_client WHERE id=? FOR UPDATE", id);
+        Record row = dsl.select(CLIENT_PK, CLIENT_TYPE, CLIENT_STATUS, CLIENT_REVISION)
+            .from(CLIENT)
+            .where(CLIENT_PK.eq(id))
+            .forUpdate()
+            .fetchOne();
         if (row == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "OAuth client not found");
         return row;
     }
 
     private OAuthClientDtos.ClientView view(Record row) {
-        return new OAuthClientDtos.ClientView(row.get("id", UUID.class), row.get("client_id", String.class),
-            row.get("client_name", String.class), row.get("client_type", String.class),
-            row.get("token_endpoint_auth_method", String.class), values(row, "redirect_uris"),
-            values(row, "grant_types"), values(row, "response_types"), values(row, "allowed_scopes"),
-            values(row, "allowed_resources"), row.get("status", String.class),
-            row.get("revision", Long.class), row.get("created_by_human_node_id", UUID.class),
-            row.get("created_at", java.time.OffsetDateTime.class),
-            row.get("updated_at", java.time.OffsetDateTime.class));
+        return new OAuthClientDtos.ClientView(row.get(CLIENT_PK), row.get(CLIENT_ID),
+            row.get(CLIENT_NAME), row.get(CLIENT_TYPE),
+            row.get(CLIENT_TOKEN_ENDPOINT_AUTH_METHOD), values(row, CLIENT_REDIRECT_URIS),
+            values(row, CLIENT_GRANT_TYPES), values(row, CLIENT_RESPONSE_TYPES),
+            values(row, CLIENT_ALLOWED_SCOPES), values(row, CLIENT_ALLOWED_RESOURCES),
+            row.get(CLIENT_STATUS), row.get(CLIENT_REVISION),
+            row.get(CLIENT_CREATED_BY_HUMAN_NODE_ID),
+            row.get(CLIENT_CREATED_AT), row.get(CLIENT_UPDATED_AT));
     }
 
-    private List<String> values(Record row, String column) {
+    private List<String> values(Record row, org.jooq.Field<JSONB> column) {
         try {
-            JSONB value = row.get(column, JSONB.class);
+            JSONB value = row.get(column);
             return mapper.readValue(value.data(), new TypeReference<List<String>>() {});
         } catch (Exception exception) {
-            throw new IllegalStateException("Stored OAuth client JSON is invalid: " + column, exception);
+            throw new IllegalStateException("Stored OAuth client JSON is invalid: " + column.getName(), exception);
         }
     }
 
