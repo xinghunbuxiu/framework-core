@@ -1,6 +1,5 @@
 package io.framework.core.node;
 
-import io.framework.core.node.NodeSqlExpressions;
 import io.framework.core.jooq.Tables;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
