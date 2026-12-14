@@ -84,7 +84,10 @@ class HumanBrowserSessionControllerTest {
         assertThat(result.getBody())
             .contains("name=\"return_to\"")
             .contains("/oauth/authorize?client_id=client-a&amp;state=opaque")
-            .contains("Content-Security-Policy");
+            .contains("/oauth/authorize?client_id=client-a&amp;state=opaque");
+        assertThat(result.getHeaders().getFirst("Content-Security-Policy"))
+            .contains("default-src 'none'", "form-action 'self'", "frame-ancestors 'none'");
+        assertThat(result.getHeaders().getFirst("X-Frame-Options")).isEqualTo("DENY");
     }
 
     @Test
