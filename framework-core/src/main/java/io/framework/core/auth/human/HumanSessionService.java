@@ -73,19 +73,19 @@ public class HumanSessionService {
                 .and(s.STATUS.eq(HumanSessionStatus.ACTIVE.code()))
                 .and(s.EXPIRES_AT.gt(currentOffsetDateTime()))
                 .and(c.HUMAN_IDENTITY_NODE_ID.eq(s.HUMAN_IDENTITY_NODE_ID)))
-            .fetchOne();.fetchOne();
+            .fetchOne();
         if (row == null
             || !HumanCredentialStatus.ACTIVE.matches(row.get("credential_status", String.class))
             || !NodeStatus.ACTIVE.code().equals(row.get("identity_status", String.class))
-            || row.get(sIdentityRevision).longValue()
+            || row.get(s.IDENTITY_REVISION).longValue()
                 != row.get("current_identity_revision", Long.class).longValue()
-            || row.get(sCredentialRevision).longValue()
+            || row.get(s.CREDENTIAL_REVISION).longValue()
                 != row.get("current_credential_revision", Long.class).longValue()) {
             throw unauthorized();
         }
         return new HumanCredentialDtos.HumanPrincipal(
-            row.get(sIdentityNodeId),
-            row.get(sCredentialId),
+            row.get(s.HUMAN_IDENTITY_NODE_ID),
+            row.get(s.HUMAN_CREDENTIAL_ID),
             row.get("current_credential_revision", Long.class),
             row.get("current_identity_revision", Long.class));
     }
