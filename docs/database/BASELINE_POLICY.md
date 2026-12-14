@@ -31,7 +31,7 @@ framework-core/src/main/resources/db/baseline/framework-schema.sql
 
 基线用于快速重建研发数据库和核对 Schema。它不会自动替代已部署环境的迁移历史。
 
-在所有已部署数据库完成版本核对、备份和基线切换之前，必须保留 V1–V37。删除已被 Flyway 记录为执行过的迁移文件，可能导致 `flyway validate` 报告缺失迁移。
+在所有已部署数据库完成版本核对、备份和基线切换之前，必须保留 V1–V38。删除已被 Flyway 记录为执行过的迁移文件，可能导致 `flyway validate` 报告缺失迁移。
 
 旧迁移历史只有在以下条件全部满足后才可压缩：
 
@@ -46,3 +46,10 @@ framework-core/src/main/resources/db/baseline/framework-schema.sql
 ## 开发数据库清理
 
 本仓库不保存开发者个人数据库副本。开发数据库应由基线/迁移脚本重建。需要保留的唯一数据库结构记录是上述 Schema-only 基线；业务测试数据由自动化测试夹具按需创建。
+
+
+## 研发阶段旧授权表退役说明（2026-12-14）
+
+V38 删除旧角色成员关系表、旧角色权限表及其迁移台账。此迁移会丢弃这些表中的全部记录，前提是目标数据库属于可重建的研发环境。不得将该迁移直接应用于含有需要保留的授权数据的环境。新环境的角色身份仍由 AUTH_ROLE Node 表示，成员关系和 Action 授权统一写入 `fw_node_relation`。
+
+Codegen 现在应从 V1–V38 完整迁移后的 Schema 生成；生成目录先清空再重建，避免已退役表的旧 Java 类型残留。CI 将运行该 Codegen 流程并上传生成工件与 Schema-only 基线。
