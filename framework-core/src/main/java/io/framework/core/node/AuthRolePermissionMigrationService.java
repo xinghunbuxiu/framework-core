@@ -118,6 +118,7 @@ public class AuthRolePermissionMigrationService {
                     positiveLong(record, "revision"),
                     timestamp(record, "valid_from"),
                     optionalTimestamp(record, "valid_until"),
+                    optionalTimestamp(record, "revoked_at"),
                     timestamp(record, "created_at"),
                     timestamp(record, "updated_at"),
                     OffsetDateTime.now(clock)
