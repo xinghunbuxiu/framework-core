@@ -1,5 +1,9 @@
 package io.framework.core.auth.authorization;
 
+import static io.framework.core.jooq.Tables.FW_NODE;
+import static io.framework.core.jooq.Tables.FW_NODE_TYPE;
+import static io.framework.core.jooq.Tables.FW_NODE_RELATION;
+
 import io.framework.core.node.PlatformBootstrap;
 import org.jooq.DSLContext;
 import org.jooq.Field;
@@ -16,17 +20,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-import static io.framework.core.auth.authorization.AuthorizationAuthTables.NODE;
-import static io.framework.core.auth.authorization.AuthorizationAuthTables.NODE_TYPE;
-import static io.framework.core.auth.authorization.AuthorizationAuthTables.RELATION;
-import static io.framework.core.auth.authorization.AuthorizationAuthTables.RELATION_DECLARED_BY_NODE_ID;
-import static io.framework.core.auth.authorization.AuthorizationAuthTables.RELATION_SOURCE_NODE_ID;
-import static io.framework.core.auth.authorization.AuthorizationAuthTables.RELATION_SOURCE_NODE_TYPE_ID;
-import static io.framework.core.auth.authorization.AuthorizationAuthTables.RELATION_STATUS;
-import static io.framework.core.auth.authorization.AuthorizationAuthTables.RELATION_TARGET_NODE_ID;
-import static io.framework.core.auth.authorization.AuthorizationAuthTables.RELATION_TYPE;
-import static io.framework.core.auth.authorization.AuthorizationAuthTables.RELATION_VALID_FROM;
-import static io.framework.core.auth.authorization.AuthorizationAuthTables.RELATION_VALID_UNTIL;
 import static io.framework.core.auth.authorization.AuthorizationCodes.APP_SUSPENDED;
 import static io.framework.core.auth.authorization.AuthorizationCodes.NODE_TYPE_APP;
 import static io.framework.core.auth.authorization.AuthorizationCodes.NODE_TYPE_APP_INSTANCE;
@@ -56,10 +49,10 @@ public class AppPrincipalGuard {
             throw denied("Instance and SERVICE Identity are required");
         }
 
-        Table<?> n = NODE.as("n");
-        Table<?> t = NODE_TYPE.as("t");
-        Table<?> ownerNode = NODE.as("owner_node");
-        Table<?> parentNode = NODE.as("parent_node");
+        Table<?> n = FW_NODE.as("n");
+        Table<?> t = FW_NODE_TYPE.as("t");
+        Table<?> ownerNode = FW_NODE.as("owner_node");
+        Table<?> parentNode = FW_NODE.as("parent_node");
 
         Field<UUID> nId = field(name("n", "id"), UUID.class);
         Field<String> nStatus = field(name("n", "status"), String.class);
@@ -80,10 +73,10 @@ public class AppPrincipalGuard {
         // Lock all three principal Nodes, their NodeTypes, and their owner/parent
         // Nodes in one ordered read. This avoids a second APP lookup with a
         // different lock order and prevents owner/parent status changing mid-check.
-        Select<org.jooq.Record1<UUID>> principalIds = select(RELATION_TARGET_NODE_ID)
-            .from(RELATION)
-            .where(RELATION_TYPE.eq(SYS_INSTANCE_OF_APP)
-                .and(RELATION_SOURCE_NODE_ID.eq(instanceId)))
+        Select<org.jooq.Record1<UUID>> principalIds = select(FW_NODE_RELATION.TARGET_NODE_ID)
+            .from(FW_NODE_RELATION)
+            .where(FW_NODE_RELATION.TYPE.eq(SYS_INSTANCE_OF_APP)
+                .and(FW_NODE_RELATION.SOURCE_NODE_ID.eq(instanceId)))
             .union(select(val(instanceId)))
             .union(select(val(identityId)));
 
@@ -116,16 +109,16 @@ public class AppPrincipalGuard {
 
         Field<UUID> relationId = field(name("id"), UUID.class);
         var relations = dsl.select(
-                relationId, RELATION_SOURCE_NODE_ID, RELATION_TYPE, RELATION_TARGET_NODE_ID,
-                RELATION_STATUS, RELATION_VALID_FROM, RELATION_VALID_UNTIL)
-            .from(RELATION)
-            .where(RELATION_TYPE.eq(SYS_INSTANCE_USES_IDENTITY)
-                    .and(RELATION_SOURCE_NODE_ID.eq(instanceId))
-                    .and(RELATION_TARGET_NODE_ID.eq(identityId))
-                .or(RELATION_TYPE.eq(SYS_INSTANCE_OF_APP)
-                    .and(RELATION_SOURCE_NODE_ID.eq(instanceId)))
-                .or(RELATION_TYPE.eq(SYS_APP_SERVICE_IDENTITY)
-                    .and(RELATION_TARGET_NODE_ID.eq(identityId))))
+                relationId, FW_NODE_RELATION.SOURCE_NODE_ID, FW_NODE_RELATION.TYPE, FW_NODE_RELATION.TARGET_NODE_ID,
+                FW_NODE_RELATION.STATUS, FW_NODE_RELATION.VALID_FROM, FW_NODE_RELATION.VALID_UNTIL)
+            .from(FW_NODE_RELATION)
+            .where(FW_NODE_RELATION.TYPE.eq(SYS_INSTANCE_USES_IDENTITY)
+                    .and(FW_NODE_RELATION.SOURCE_NODE_ID.eq(instanceId))
+                    .and(FW_NODE_RELATION.TARGET_NODE_ID.eq(identityId))
+                .or(FW_NODE_RELATION.TYPE.eq(SYS_INSTANCE_OF_APP)
+                    .and(FW_NODE_RELATION.SOURCE_NODE_ID.eq(instanceId)))
+                .or(FW_NODE_RELATION.TYPE.eq(SYS_APP_SERVICE_IDENTITY)
+                    .and(FW_NODE_RELATION.TARGET_NODE_ID.eq(identityId))))
             .orderBy(relationId)
             .forShare()
             .fetch();
@@ -136,14 +129,14 @@ public class AppPrincipalGuard {
         boolean appUsesIdentity = false;
         boolean instanceBelongsToApp = false;
         for (Record relation : relations) {
-            if (!AuthorizationRelationStatus.ACTIVE.matches(relation.get(RELATION_STATUS))
-                || relation.get(RELATION_VALID_FROM).isAfter(now)) continue;
-            OffsetDateTime until = relation.get(RELATION_VALID_UNTIL);
+            if (!AuthorizationRelationStatus.ACTIVE.matches(relation.get(FW_NODE_RELATION.STATUS))
+                || relation.get(FW_NODE_RELATION.VALID_FROM).isAfter(now)) continue;
+            OffsetDateTime until = relation.get(FW_NODE_RELATION.VALID_UNTIL);
             if (until != null && !until.isAfter(now)) continue;
 
-            String type = relation.get(RELATION_TYPE);
-            UUID source = relation.get(RELATION_SOURCE_NODE_ID);
-            UUID target = relation.get(RELATION_TARGET_NODE_ID);
+            String type = relation.get(FW_NODE_RELATION.TYPE);
+            UUID source = relation.get(FW_NODE_RELATION.SOURCE_NODE_ID);
+            UUID target = relation.get(FW_NODE_RELATION.TARGET_NODE_ID);
             if (SYS_INSTANCE_USES_IDENTITY.equals(type)
                 && instanceId.equals(source) && identityId.equals(target)) {
                 instanceUsesIdentity = true;
@@ -168,15 +161,15 @@ public class AppPrincipalGuard {
             throw denied("APP identity or its Owner/Parent is not active");
         }
         if (dsl.fetchExists(selectOne()
-            .from(RELATION)
-            .where(RELATION_SOURCE_NODE_ID.eq(appId)
-                .and(RELATION_SOURCE_NODE_TYPE_ID.eq(PlatformBootstrap.APP_TYPE_ID))
-                .and(RELATION_TYPE.eq(APP_SUSPENDED))
-                .and(RELATION_TARGET_NODE_ID.eq(PlatformBootstrap.PLATFORM_NODE_ID))
-                .and(RELATION_DECLARED_BY_NODE_ID.eq(PlatformBootstrap.PLATFORM_NODE_ID))
-                .and(RELATION_STATUS.eq(AuthorizationRelationStatus.ACTIVE.code()))
-                .and(RELATION_VALID_FROM.le(currentOffsetDateTime()))
-                .and(RELATION_VALID_UNTIL.isNull().or(RELATION_VALID_UNTIL.gt(currentOffsetDateTime()))))
+            .from(FW_NODE_RELATION)
+            .where(FW_NODE_RELATION.SOURCE_NODE_ID.eq(appId)
+                .and(FW_NODE_RELATION.SOURCE_NODE_TYPE_ID.eq(PlatformBootstrap.APP_TYPE_ID))
+                .and(FW_NODE_RELATION.TYPE.eq(APP_SUSPENDED))
+                .and(FW_NODE_RELATION.TARGET_NODE_ID.eq(PlatformBootstrap.PLATFORM_NODE_ID))
+                .and(FW_NODE_RELATION.DECLARED_BY_NODE_ID.eq(PlatformBootstrap.PLATFORM_NODE_ID))
+                .and(FW_NODE_RELATION.STATUS.eq(AuthorizationRelationStatus.ACTIVE.code()))
+                .and(FW_NODE_RELATION.VALID_FROM.le(currentOffsetDateTime()))
+                .and(FW_NODE_RELATION.VALID_UNTIL.isNull().or(FW_NODE_RELATION.VALID_UNTIL.gt(currentOffsetDateTime()))))
             .forShare())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "App is suspended");
         }
