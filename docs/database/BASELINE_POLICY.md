@@ -30,7 +30,7 @@ framework-core/src/main/resources/db/baseline/framework-schema.sql
 ### 本地数据库安全边界
 
 - CI 固定使用 `JOOQ_CODEGEN_USE_DOCKER=1`，在独立临时容器中执行，不触碰宿主机数据库。
-- Docker 容器默认使用带进程号的独立名称；若显式指定的容器名已被占用，脚本会失败，不会先删除同名容器。
+- Docker 容器默认使用 `framework-jooq-codegen` 名称；若该名称（或显式指定的容器名）已被占用，脚本会失败，不会先删除同名容器。
 - 本地 PostgreSQL 模式会删除并重建 `JOOQ_CODEGEN_DB`。必须显式设置 `JOOQ_CODEGEN_ALLOW_LOCAL_DB_RESET=1` 才允许执行；仅可用于确认可丢弃的研发数据库。
 - 不要把本地重置开关用于共享、验收或生产数据库。
 
