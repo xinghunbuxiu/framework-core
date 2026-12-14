@@ -1,5 +1,7 @@
 package io.framework.core.auth.human;
 
+import io.framework.core.node.NodeStatus;
+
 import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_CREDENTIAL;
 import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_SESSION;
 import static io.framework.core.jooq.Tables.FW_NODE;
