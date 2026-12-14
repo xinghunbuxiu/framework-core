@@ -150,3 +150,16 @@
 ### 当前最终模型表数
 
 V38 移除 3 张过渡表后，当前 Schema 目标为 22 张业务表。该数量不作为设计约束；未来只有出现独立事实、生命周期或访问模式时才增加专用表。
+
+
+### Codegen 直接引用清理进度（2026-12-14，续）
+
+- HUMAN、OAuth、Authorization Decision Audit、Node、Plugin 等业务域已删除原有手写 `*Tables` 别名类；Repository / Service 改为直接引用生成表和字段。
+- Node 的别名表引用已从 `NodeRepository`、`NodeTypeRepository`、`NodeRelationRepository`、`NodeAttrRepository`、平台初始化和角色目录相关代码中移除。
+- `NodeAttrRepository.findByTypeId` 与 `NodeRelationRepository.findLiveBySourceNodeType` 的静态列引用改为 aliased Codegen 表对象的生成字段；不再用 `DSL.field(name(...))` 重建持久化列。
+- OAuth Token PostgreSQL 测试的简单表/列断言也改为生成表和字段，避免测试继续复制静态 Schema 元数据。
+- `JooqExpressions` 是唯一共享动态表达式工具；其中 `attrText` / `uuidText` 用于 JSONB 动态属性提取和 UUID 文本表达式，不代表持久化列。
+- `NodeRelationRepository` 中剩余 `DSL.field(name(...))` / `DSL.table(name(...))` 仅用于递归 CTE 的派生列和 CTE 关系别名；这些列不是数据库持久化 Schema 字段。
+- `docs/ENGINEERING_STANDARDS.md` 已明确禁止新增手写 `*Tables` 别名层，并明确 `DSL.field` / `DSL.table` 仅用于真正动态表达式、派生表或 CTE 列。
+
+本阶段剩余验收项：对全仓库生产代码再做一次静态构造审计，并等待包含上述全部变更的最新 CI 完成 Maven Verify。此前 CI #1111 的失败原因为 `NodeRelationRepository` 留有一处已删除临时工具类的旧调用；修复已提交，不能将 #1111 记作通过。
