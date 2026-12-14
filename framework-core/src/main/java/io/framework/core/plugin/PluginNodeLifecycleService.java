@@ -15,8 +15,6 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.jooq.impl.DSL.currentOffsetDateTime;
-import static org.jooq.impl.DSL.field;
-import static org.jooq.impl.DSL.name;
 import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.selectOne;
 
@@ -98,15 +96,12 @@ public class PluginNodeLifecycleService {
     private List<Record> lockBoundNodes(String pluginId) {
         var b = Tables.FW_PLUGIN_NODE_BINDING.as("b");
         var n = Tables.FW_NODE.as("n");
-        var nId = field(name("n", "id"), UUID.class);
-        var nStatus = field(name("n", "status"), String.class);
-        var nRevision = field(name("n", "revision"), Long.class);
-        return dsl.select(nId.as("id"), nStatus.as("status"), nRevision.as("revision"))
+        return dsl.select(n.ID.as("id"), n.STATUS.as("status"), n.REVISION.as("revision"))
             .from(b)
-            .join(n).on(nId.eq(field(name("b", "node_id"), UUID.class)))
-            .where(field(name("b", "plugin_id"), String.class).eq(pluginId)
-                .and(field(name("b", "status"), String.class).eq(PluginBindingStatus.BOUND.code())))
-            .orderBy(nId)
+            .join(n).on(n.ID.eq(b.NODE_ID))
+            .where(b.PLUGIN_ID.eq(pluginId)
+                .and(b.STATUS.eq(PluginBindingStatus.BOUND.code())))
+            .orderBy(n.ID)
             .forUpdate().of(n)
             .fetch()
             .map(r -> (Record) r);
@@ -129,15 +124,12 @@ public class PluginNodeLifecycleService {
 
         var b = Tables.FW_PLUGIN_NODE_BINDING.as("b");
         var n = Tables.FW_NODE.as("n");
-        var nId = field(name("n", "id"), UUID.class);
-        var nStatus = field(name("n", "status"), String.class);
-        var nRevision = field(name("n", "revision"), Long.class);
-        List<Record> nodes = dsl.select(nId.as("id"), nStatus.as("status"), nRevision.as("revision"))
+        List<Record> nodes = dsl.select(n.ID.as("id"), n.STATUS.as("status"), n.REVISION.as("revision"))
             .from(b)
-            .join(n).on(nId.eq(field(name("b", "node_id"), UUID.class)))
-            .where(field(name("b", "plugin_id"), String.class).eq(pluginId)
-                .and(field(name("b", "status"), String.class).eq(PluginBindingStatus.BOUND.code())))
-            .orderBy(nId)
+            .join(n).on(n.ID.eq(b.NODE_ID))
+            .where(b.PLUGIN_ID.eq(pluginId)
+                .and(b.STATUS.eq(PluginBindingStatus.BOUND.code())))
+            .orderBy(n.ID)
             .forUpdate().of(b, n)
             .fetch()
             .map(r -> (Record) r);
@@ -149,15 +141,12 @@ public class PluginNodeLifecycleService {
                 .and(Tables.FW_PLUGIN_NODE_BINDING.STATUS.eq(PluginBindingStatus.BOUND.code())));
 
         var dependent = Tables.FW_NODE.as("dependent");
-        var dependentId = field(name("dependent", "id"), UUID.class);
-        var dependentStatus = field(name("dependent", "status"), String.class);
-        var dependentParent = field(name("dependent", "parent_node_id"), UUID.class);
-        var dependentOwner = field(name("dependent", "owner_node_id"), UUID.class);
         boolean hasExternalDependents = dsl.fetchExists(selectOne()
             .from(dependent)
-            .where(dependentStatus.in(Arrays.asList(NodeStatus.archivableDependentCodes()))
-                .and(dependentId.notIn(boundNodeIds))
-                .and(dependentParent.in(boundNodeIds).or(dependentOwner.in(boundNodeIds)))));
+            .where(dependent.STATUS.in(Arrays.asList(NodeStatus.archivableDependentCodes()))
+                .and(dependent.ID.notIn(boundNodeIds))
+                .and(dependent.PARENT_NODE_ID.in(boundNodeIds)
+                    .or(dependent.OWNER_NODE_ID.in(boundNodeIds)))));
         if (hasExternalDependents)
             throw new PluginNodeLifecycleConflictException(
                 "Plugin Nodes have live dependents; archive dependent Nodes first");
