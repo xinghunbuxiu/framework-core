@@ -9,7 +9,7 @@ import java.util.UUID;
 
 import io.framework.core.auth.authorization.PlatformAdministratorGuard;
 
-import static io.framework.core.auth.audit.AuditAuthTables.ATTR_APP_NODE_ID;
+import static io.framework.core.auth.audit.AuthorizationDecisionAuditAttributes.ATTR_APP_NODE_ID;
 /** Applies the reader identity boundary before delegating scoped queries to the repository. */
 @Service
 public class AuthorizationDecisionAuditService {
