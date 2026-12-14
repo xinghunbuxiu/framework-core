@@ -19,6 +19,22 @@ Node, NodeType, and Node-attribute management is available only through the Plat
 
 Build the harmless diagnostic plugin and its SHA-256 sidecar with `sh scripts/build-test-plugin.sh`. It exposes `framework.test.echo` only when the isolated `framework-test-fixture` profile is explicitly enabled. Follow `docs/FRAMEWORK_TEST_ENVIRONMENT.md`; never enable the fixture in production. The static `framework-test-console/` can be hosted separately on Cloudflare Pages and requires an explicit test-environment confirmation before making requests. Deployment instructions are in `docs/runbooks/CORE_V1_DEPLOYMENT.md`.
 
+## Framework Auth and OAuth
+
+Framework Auth keeps HUMAN and SERVICE as separate principal types. OAuth is the delegated authorization protocol for external clients; it does not create a third principal type and never exposes the Framework MCP server's SERVICE credential.
+
+The authorization-server flow uses Authorization Code + PKCE (S256), exact registered redirect URI matching, explicit HUMAN consent, short-lived single-use authorization codes, opaque access tokens, and rotating refresh tokens. Browser login uses the existing HUMAN identity/session service. The browser access cookie is HttpOnly and short-lived; the refresh cookie is HttpOnly and scoped to `/auth/human/browser`. When an authorization request encounters an expired access cookie, the browser can renew the existing session through a same-origin POST before falling back to password login.
+
+Configure these values before enabling the OAuth flow:
+
+- `FRAMEWORK_AUTH_ISSUER_URI`: externally reachable canonical OAuth issuer URI.
+- `FRAMEWORK_AUTH_OAUTH_RESOURCE_URI`: exact protected-resource URI advertised to and enforced for OAuth tokens (for example, the deployed MCP resource URI).
+- `FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS`: comma-separated exact browser origins allowed to submit HUMAN login, refresh, logout, and consent decisions.
+- `FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE`: keep `true` for HTTPS deployments.
+- `FRAMEWORK_AUTH_OAUTH_INTROSPECTION_ALLOWED_SERVICE_CLIENT_IDS`: explicit SERVICE client IDs trusted to call OAuth introspection and delegated-HUMAN exchange.
+
+The browser origin allowlist is separate from general API CORS. Do not use wildcard origins. Do not expose SERVICE client secrets to OAuth clients or browser code. Public OAuth must not be considered production-ready until the trusted delegated-HUMAN assertion is validated at Gate and the deployed browser/MCP flow has been exercised end to end. See ADR-0015 and ADR-0017.
+
 ## MCP adapter
 
 The separate framework-mcp module exposes active EXTERNAL Gate actions as MCP tools. It uses MCP Java SDK 2.2.1 and stateless Streamable HTTP at POST /mcp. Every MCP request requires a valid SERVICE token; a separate HUMAN token is forwarded only when the selected Gate action requires it. The adapter never calls action handlers directly and does not duplicate authorization.
