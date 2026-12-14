@@ -47,14 +47,87 @@ class HumanBrowserSessionControllerTest {
             new HumanBrowserSessionController.LoginRequest("admin", "password"), request, response);
 
         assertThat(result.status()).isEqualTo("ACTIVE");
+        assertThat(result.toString()).doesNotContain("access-value", "refresh-value");
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).hasSize(2);
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
             .anySatisfy(value -> assertThat(value.toString())
-                .contains("fw_human_access=access-value", "Path=/", "HttpOnly", "Secure", "SameSite=Lax"));
+                .contains("fw_human_access=access-value", "Path=/", "Max-Age=300",
+                    "HttpOnly", "Secure", "SameSite=Lax")
+                .doesNotContain("fw_human_refresh=access-value"));
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
             .anySatisfy(value -> assertThat(value.toString())
                 .contains("fw_human_refresh=refresh-value", "Path=/auth/human/browser",
-                    "HttpOnly", "Secure", "SameSite=Lax"));
+                    "Max-Age=2592000", "HttpOnly", "Secure", "SameSite=Lax"));
+        assertThat(new String(response.getContentAsByteArray(), java.nio.charset.StandardCharsets.UTF_8))
+            .doesNotContain("access-value", "refresh-value");
+    }
+
+    @Test
+    void formLoginRequiresAllowedOriginRedirectsLocallyAndWritesCookies() {
+        var principal = new HumanCredentialDtos.HumanPrincipal(
+            java.util.UUID.randomUUID(), java.util.UUID.randomUUID(), 1L, 1L);
+        var issue = new HumanTokenService.TokenIssue(
+            "form-access", "Bearer", 300, java.util.UUID.randomUUID(), "form-refresh");
+        when(identities.authenticatePassword("admin", "password")).thenReturn(principal);
+        when(tokens.issue(principal)).thenReturn(issue);
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(HttpHeaders.ORIGIN, "https://console.example");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        var result = controller.browserLogin(
+            "admin", "password", "/oauth/authorize?client_id=client-a",
+            "previous-refresh", request, response);
+
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(result.getHeaders().getCacheControl()).contains("no-store");
+        assertThat(result.getHeaders().getLocation().toString())
+            .isEqualTo("/oauth/authorize?client_id=client-a");
+        verify(tokens).revokeRefreshSession("previous-refresh");
+        assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
+            .anySatisfy(value -> assertThat(value.toString())
+                .contains("fw_human_access=form-access", "Max-Age=300", "HttpOnly", "Secure", "SameSite=Lax"))
+            .anySatisfy(value -> assertThat(value.toString())
+                .contains("fw_human_refresh=form-refresh", "Path=/auth/human/browser",
+                    "Max-Age=2592000", "HttpOnly", "Secure", "SameSite=Lax"));
+    }
+
+    @Test
+    void formLoginRejectsDisallowedOriginWithoutIssuingSession() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(HttpHeaders.ORIGIN, "https://attacker.example");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> controller.browserLogin(
+            "admin", "password", "/oauth/authorize", null, request, response))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN));
+        verifyNoInteractions(identities, tokens);
+        assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).isEmpty();
+    }
+
+    @Test
+    void loginPageEscapesAcceptedReturnToAndRejectsMarkupInjectionPaths() {
+        var result = controller.loginPage(
+            "/oauth/authorize?client_id=client-a&state=o'k&amp=1");
+
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(result.getHeaders().getCacheControl()).contains("no-store");
+        assertThat(result.getBody())
+            .contains("name=\"return_to\"")
+            .contains("/oauth/authorize?client_id=client-a&amp;state=o&#39;k&amp;amp=1")
+            .doesNotContain("state=o'k&amp=1");
+        assertThat(result.getHeaders().getFirst("Content-Security-Policy"))
+            .contains("default-src 'none'", "form-action 'self'", "frame-ancestors 'none'");
+        assertThat(result.getHeaders().getFirst("X-Frame-Options")).isEqualTo("DENY");
+
+        // Angle brackets and quotes make the return_to illegal under URI parsing; reject closed.
+        assertThatThrownBy(() -> controller.loginPage(
+            "/oauth/authorize?client_id=\"><script>alert(1)</script>"))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST));
     }
 
     @Test
