@@ -161,37 +161,37 @@ public class OAuthTokenService {
             throw badRequest("Authorization code, redirect_uri, resource, and PKCE verifier are required");
 
         Record code = dsl.select(
-                CODE_ID, CODE_GRANT_ID, CODE_CLIENT_ID, CODE_REDIRECT_URI, CODE_CHALLENGE,
-                CODE_CHALLENGE_METHOD, CODE_RESOURCE_URI, CODE_SCOPES, CODE_EXPIRES_AT, CODE_CONSUMED_AT)
-            .from(AUTHORIZATION_CODE)
-            .where(CODE_HASH.eq(hash(request.code())))
+                Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.ID, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.GRANT_ID, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CLIENT_ID, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.REDIRECT_URI, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_CHALLENGE,
+                Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_CHALLENGE_METHOD, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.RESOURCE_URI, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.SCOPES, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.EXPIRES_AT, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CONSUMED_AT)
+            .from(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE)
+            .where(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_HASH.eq(hash(request.code())))
             .forUpdate()
             .fetchOne();
-        if (code == null || code.get(CODE_CONSUMED_AT) != null
-            || !code.get(CODE_EXPIRES_AT).isAfter(OffsetDateTime.now())
-            || !client.clientId().equals(code.get(CODE_CLIENT_ID))
-            || !request.redirectUri().equals(code.get(CODE_REDIRECT_URI))
-            || !request.resource().equals(code.get(CODE_RESOURCE_URI)))
+        if (code == null || code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CONSUMED_AT) != null
+            || !code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.EXPIRES_AT).isAfter(OffsetDateTime.now())
+            || !client.clientId().equals(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CLIENT_ID))
+            || !request.redirectUri().equals(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.REDIRECT_URI))
+            || !request.resource().equals(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.RESOURCE_URI)))
             throw unauthorized();
 
-        String expectedChallenge = code.get(CODE_CHALLENGE);
+        String expectedChallenge = code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_CHALLENGE);
         String actualChallenge = pkceChallenge(request.codeVerifier());
-        if (!OAuthCodes.PKCE_S256.equals(code.get(CODE_CHALLENGE_METHOD))
+        if (!OAuthCodes.PKCE_S256.equals(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_CHALLENGE_METHOD))
             || !MessageDigest.isEqual(expectedChallenge.getBytes(StandardCharsets.US_ASCII),
                 actualChallenge.getBytes(StandardCharsets.US_ASCII)))
             throw unauthorized();
 
-        GrantContext grant = activeGrant(code.get(CODE_GRANT_ID), client.clientId(),
+        GrantContext grant = activeGrant(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.GRANT_ID), client.clientId(),
             request.resource());
-        int consumed = dsl.update(AUTHORIZATION_CODE)
-            .set(CODE_CONSUMED_AT, currentOffsetDateTime())
-            .where(CODE_ID.eq(code.get(CODE_ID))
-                .and(CODE_CONSUMED_AT.isNull())
-                .and(CODE_EXPIRES_AT.gt(currentOffsetDateTime())))
+        int consumed = dsl.update(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE)
+            .set(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CONSUMED_AT, currentOffsetDateTime())
+            .where(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.ID.eq(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.ID))
+                .and(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CONSUMED_AT.isNull())
+                .and(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.EXPIRES_AT.gt(currentOffsetDateTime())))
             .execute();
         if (consumed != 1) throw unauthorized();
 
-        List<String> scopes = readScopes(code.get(CODE_SCOPES));
+        List<String> scopes = readScopes(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.SCOPES));
         return issueTokens(grant, scopes, null);
     }
 
