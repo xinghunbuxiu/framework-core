@@ -462,3 +462,36 @@ V40 已进入服务层接线，原“尚未实现”结论由以下当前实现�
 - `ServiceCredentialPostgresTest` 增加生命周期事件、轮换关联、自动过期和审计写入失败回滚测试；`HumanGateIntegrationTest` 的直接服务调用改用已登记的管理员测试上下文。
 
 **尚待 CI 验证**：上述服务实现与 PostgreSQL 集成测试尚未获得最终全绿结果。在 CI 成功前，不将本节标记为完成。审计表数据库级 UPDATE/DELETE 防护仍未实现；当前“追加式”边界由 Repository 仅暴露 INSERT 的应用接口保证，不声称对数据库所有者具备防篡改能力。
+
+## 16. OAuth Authorization Code 兑换审计（2026-12-15）
+
+### 初始缺口
+
+- OAuthTokenService.exchangeAuthorizationCode 原本只锁定并消费 Authorization Code、签发 Access/Refresh Token，没有持久化成功兑换事件。
+- 兑换失败抛出 ResponseStatusException 后，默认事务回滚；若在原事务中写拒绝事件，事件也会随事务回滚。
+- RuntimeEventRecorder 是 best-effort，不能代替成功兑换与 Code 消费、Token 签发的原子审计。
+- 重放需要与普通拒绝区分，且不能记录原始 Code、Code Hash、PKCE Verifier、Authorization Header、Client Secret 或签发的 Token。
+
+### V41 模型与事务边界
+
+新增 fw_auth_oauth_code_exchange_audit_event：
+
+- 记录 authorization_code_id、grant_id、公开 client_id、outcome、reason_code、correlation_id 和数据库生成的 occurred_at。
+- outcome 固定为 SUCCEEDED / REJECTED / REPLAYED；重放必须使用 CODE_REPLAYED，成功必须使用 CODE_EXCHANGED。
+- Code 与 Grant 记录 ID 必须同时存在或同时为空；无效 Client 身份或不存在的 Code 可以只记录安全的公开 Client ID 和原因代码。
+- 表不含原始 Code、Code Hash、PKCE、Client Secret、Authorization Header、Access Token 或 Refresh Token 字段。
+
+事务执行采用两条边界：
+
+1. 成功兑换由 OAuthAuthorizationCodeExchangeCoordinator 创建独立事务；Code 锁定/校验、消费、Token 签发和 SUCCEEDED 事件 INSERT 在同一事务内。审计 INSERT 失败必须回滚 Code 消费和 Token 签发。
+2. 拒绝或重放先让兑换事务完整回滚并释放 Code 行锁，再由独立 REQUIRES_NEW 事务写入 REJECTED / REPLAYED 事件。该拒绝审计是 best-effort；写入失败不能替换原始 OAuth 拒绝响应，也不能与持有 Code 行锁的事务形成等待环。
+
+OAuthTokenController 的 Authorization Code 路径已改为调用 Coordinator；Refresh Token 路径保持原有服务入口，本次不扩展其生命周期审计范围。
+
+### 测试覆盖与状态
+
+- PostgreSQL 测试通过 V41 migration 创建审计表。
+- 覆盖成功兑换事件、资源/PKCE/Redirect 拒绝事件、Client 认证拒绝、Code 重放事件。
+- 增加成功审计 INSERT 失败时 Code 消费与 Token 签发同回滚的测试。
+- 增加拒绝审计 INSERT 失败时原始 OAuth 拒绝语义不变的测试。
+- 首次验证发现测试断言的异常基类写错（实际为 jOOQ DataAccessException），已修正；最新 CI 正在重新验证。当前不得将 OAuth Code 审计标记为 DONE，需等待最新完整 CI 成功。
