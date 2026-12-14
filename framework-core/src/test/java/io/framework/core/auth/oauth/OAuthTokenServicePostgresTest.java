@@ -239,7 +239,7 @@ class OAuthTokenServicePostgresTest {
         try {
             assertThatThrownBy(() -> codeExchanges.exchange(new OAuthTokenService.TokenRequest(
                 "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null))
-                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+                .isInstanceOf(org.jooq.exception.DataAccessException.class);
             assertThat(dsl.fetchOne("""
                 SELECT consumed_at FROM fw_auth_oauth_authorization_code WHERE id=?
                 """, codeRecordId).get("consumed_at")).isNull();
