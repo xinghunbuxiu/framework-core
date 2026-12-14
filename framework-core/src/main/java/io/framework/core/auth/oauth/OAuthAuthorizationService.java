@@ -132,7 +132,7 @@ public class OAuthAuthorizationService {
                 PENDING_STATUS, PENDING_EXPIRES_AT)
             .values(
                 requestId, clientId, humanNodeId, sessionId, redirectUri, resourceUri,
-                JSONB.function valueOf() { [native code] }(json(scopes)), codeChallenge, OAuthCodes.PKCE_S256, state, hash(csrfToken),
+                JSONB.valueOf(json(scopes)), codeChallenge, OAuthCodes.PKCE_S256, state, hash(csrfToken),
                 OAuthPendingStatus.PENDING.code(),
                 OffsetDateTime.now().plusSeconds(PENDING_TTL_SECONDS))
             .execute();
@@ -272,7 +272,7 @@ public class OAuthAuthorizationService {
     private UUID sessionId(AuthenticatedContext context) {
         try {
             Object value = context.attributes().get("sessionId");
-            return UUID.fromString(value == null ? "" : value.function toString() { [native code] }());
+            return UUID.fromString(value == null ? "" : value.toString());
         } catch (IllegalArgumentException exception) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "HUMAN browser session is invalid");
         }
