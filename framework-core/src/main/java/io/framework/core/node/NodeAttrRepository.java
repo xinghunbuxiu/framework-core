@@ -64,21 +64,13 @@ public class NodeAttrRepository {
     public List<NodeAttrDtos.NodeAttrView> findByTypeId(UUID typeId) {
         var a = Tables.FW_NODE_ATTR.as("a");
         var n = Tables.FW_NODE.as("n");
-        var aNodeId = org.jooq.impl.DSL.field(org.jooq.impl.DSL.name("a", "node_id"), UUID.class);
-        var aAttributes = org.jooq.impl.DSL.field(org.jooq.impl.DSL.name("a", "attributes"), JSONB.class);
-        var aVersion = org.jooq.impl.DSL.field(org.jooq.impl.DSL.name("a", "version"), Long.class);
-        var aUpdatedAt = org.jooq.impl.DSL.field(
-            org.jooq.impl.DSL.name("a", "updated_at"), java.time.OffsetDateTime.class);
-        var nId = org.jooq.impl.DSL.field(org.jooq.impl.DSL.name("n", "id"), UUID.class);
-        var nTypeId = org.jooq.impl.DSL.field(org.jooq.impl.DSL.name("n", "type_id"), UUID.class);
-        var nStatus = org.jooq.impl.DSL.field(org.jooq.impl.DSL.name("n", "status"), String.class);
-        return dsl.select(aNodeId, aAttributes, aVersion, aUpdatedAt)
+        return dsl.select(a.NODE_ID, a.ATTRIBUTES, a.VERSION, a.UPDATED_AT)
             .from(a)
-            .join(n).on(nId.eq(aNodeId))
-            .where(nTypeId.eq(typeId).and(nStatus.ne(NodeStatus.TOMBSTONED.code())))
-            .orderBy(aNodeId.asc())
+            .join(n).on(n.ID.eq(a.NODE_ID))
+            .where(n.TYPE_ID.eq(typeId).and(n.STATUS.ne(NodeStatus.TOMBSTONED.code())))
+            .orderBy(a.NODE_ID.asc())
             .fetch().map(row -> new NodeAttrDtos.NodeAttrView(
-                row.get(aNodeId), json(row.get(aAttributes)), row.get(aVersion), row.get(aUpdatedAt)));
+                row.get(a.NODE_ID), json(row.get(a.ATTRIBUTES)), row.get(a.VERSION), row.get(a.UPDATED_AT)));
     }
 
     public boolean liveNodeExists(UUID nodeId) {
