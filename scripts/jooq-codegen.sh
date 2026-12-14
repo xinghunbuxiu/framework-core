@@ -20,17 +20,16 @@ cleanup_docker() {
 }
 
 start_docker_postgres() {
-  CONTAINER_NAME=${JOOQ_CODEGEN_CONTAINER:-framework-jooq-codegen}
+  CONTAINER_NAME=${JOOQ_CODEGEN_CONTAINER:-framework-jooq-codegen-$}
   IMAGE=${JOOQ_CODEGEN_IMAGE:-postgres:16-alpine}
   PG_PORT=${JOOQ_CODEGEN_PORT:-55432}
-  trap cleanup_docker EXIT
-  cleanup_docker
   docker run -d --name "$CONTAINER_NAME" \
     -e POSTGRES_DB="$PG_DB" \
     -e POSTGRES_USER="$PG_USER" \
     -e POSTGRES_PASSWORD="$PG_PASSWORD" \
     -p "${PG_PORT}:5432" \
     "$IMAGE" >/dev/null
+  trap cleanup_docker EXIT
   echo "Waiting for Docker PostgreSQL on localhost:${PG_PORT}..."
   i=0
   ready=0
@@ -50,6 +49,10 @@ start_docker_postgres() {
 }
 
 prepare_local_postgres() {
+  if [ "${JOOQ_CODEGEN_ALLOW_LOCAL_DB_RESET:-0}" != "1" ]; then
+    echo "Refusing to drop local database ${PG_DB}. Set JOOQ_CODEGEN_ALLOW_LOCAL_DB_RESET=1 only for a disposable development database." >&2
+    exit 1
+  fi
   if ! command -v psql >/dev/null 2>&1; then
     echo "psql not found; set JOOQ_CODEGEN_USE_DOCKER=1 or install PostgreSQL client tools" >&2
     exit 1
