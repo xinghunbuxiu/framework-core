@@ -29,7 +29,16 @@ CREATE TABLE fw_auth_service_credential_audit_event (
     CONSTRAINT ck_fw_auth_service_credential_audit_reason
       CHECK (length(reason_code) BETWEEN 1 AND 64),
     CONSTRAINT ck_fw_auth_service_credential_audit_related
-      CHECK ((operation = 'ROTATE') = (related_credential_id IS NOT NULL))
+      CHECK ((operation = 'ROTATE') = (related_credential_id IS NOT NULL)),
+    CONSTRAINT ck_fw_auth_service_credential_audit_transition
+      CHECK (
+        (operation = 'CREATE' AND before_status IS NULL AND after_status = 'ACTIVE')
+        OR (operation = 'ROTATE' AND before_status = 'ACTIVE' AND after_status = 'REVOKED')
+        OR (operation = 'SUSPEND' AND before_status = 'ACTIVE' AND after_status = 'SUSPENDED')
+        OR (operation = 'RESUME' AND before_status = 'SUSPENDED' AND after_status = 'ACTIVE')
+        OR (operation = 'REVOKE' AND before_status IN ('ACTIVE','SUSPENDED') AND after_status = 'REVOKED')
+        OR (operation = 'EXPIRE' AND before_status = 'ACTIVE' AND after_status = 'EXPIRED')
+      )
 );
 
 CREATE INDEX ix_fw_auth_service_credential_audit_credential_time
