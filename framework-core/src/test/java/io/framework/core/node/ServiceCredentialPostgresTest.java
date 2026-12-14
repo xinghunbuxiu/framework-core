@@ -184,6 +184,12 @@ class ServiceCredentialPostgresTest {
                 .content(objectMapper.writeValueAsString(Map.of("action", "auth.oauth-client.create", "input", input))))
             .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsString());
+        UUID publicRecordId = UUID.fromString(publicClient.path("id").asText());
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM fw_auth_oauth_client_audit_event
+            WHERE client_record_id=? AND operation='CREATE' AND actor_node_id=?
+              AND after_status='ACTIVE' AND after_revision=1
+            """, Integer.class, publicRecordId, administrator.humanIdentityNodeId())).isEqualTo(1);
         assertThat(publicClient.path("clientId").asText()).startsWith("fwo_");
         assertThat(publicClient.path("clientSecret").isNull()).isTrue();
         assertThat(publicClient.path("tokenEndpointAuthMethod").asText()).isEqualTo("none");
@@ -200,9 +206,32 @@ class ServiceCredentialPostgresTest {
             .andReturn().getResponse().getContentAsString());
         String firstSecret = confidential.path("clientSecret").asText();
         UUID recordId = UUID.fromString(confidential.path("id").asText());
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM fw_auth_oauth_client_audit_event
+            WHERE client_record_id=? AND operation='CREATE' AND actor_node_id=?
+              AND after_status='ACTIVE' AND after_revision=1
+            """, Integer.class, recordId, administrator.humanIdentityNodeId())).isEqualTo(1);
         assertThat(firstSecret).startsWith("fws_oauth_");
         assertThat(jdbc.queryForObject("SELECT client_secret_hash FROM fw_auth_oauth_client WHERE id=?",
             String.class, recordId)).isNotEqualTo(firstSecret);
+
+        jdbc.execute("""
+            ALTER TABLE fw_auth_oauth_client_audit_event
+            ADD CONSTRAINT ck_test_reject_oauth_client_rotate
+            CHECK (operation <> 'ROTATE_SECRET') NOT VALID
+            """);
+        try {
+            assertThatThrownBy(() -> oauthClients.rotateSecret(adminContext(), recordId, 1))
+                .isInstanceOf(org.jooq.exception.DataAccessException.class);
+            assertThat(oauthClients.get(recordId).revision()).isEqualTo(1);
+            assertThat(jdbc.queryForObject("""
+                SELECT client_secret_hash FROM fw_auth_oauth_client WHERE id=?
+                """, String.class, recordId)).isEqualTo(jdbc.queryForObject("""
+                SELECT client_secret_hash FROM fw_auth_oauth_client WHERE id=?
+                """, String.class, recordId));
+        } finally {
+            jdbc.execute("ALTER TABLE fw_auth_oauth_client_audit_event DROP CONSTRAINT ck_test_reject_oauth_client_rotate");
+        }
 
         JsonNode rotated = objectMapper.readTree(mockMvc.perform(post("/gate/invoke")
                 .header("X-Human-Authorization", "Bearer " + humanToken)
@@ -213,6 +242,11 @@ class ServiceCredentialPostgresTest {
             .andReturn().getResponse().getContentAsString());
         assertThat(rotated.path("clientSecret").asText()).isNotEqualTo(firstSecret);
         assertThat(rotated.path("revision").asLong()).isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM fw_auth_oauth_client_audit_event
+            WHERE client_record_id=? AND operation='ROTATE_SECRET'
+              AND actor_node_id=? AND before_revision=1 AND after_revision=2
+            """, Integer.class, recordId, administrator.humanIdentityNodeId())).isEqualTo(1);
 
         mockMvc.perform(post("/gate/invoke")
                 .header("X-Human-Authorization", "Bearer " + humanToken)
@@ -221,6 +255,12 @@ class ServiceCredentialPostgresTest {
                     "input", Map.of("clientRecordId", recordId, "expectedRevision", 2)))))
             .andExpect(status().isOk());
         assertThat(oauthClients.get(recordId).status()).isEqualTo("REVOKED");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM fw_auth_oauth_client_audit_event
+            WHERE client_record_id=? AND operation='REVOKE'
+              AND actor_node_id=? AND before_status='ACTIVE' AND after_status='REVOKED'
+              AND before_revision=2 AND after_revision=3
+            """, Integer.class, recordId, administrator.humanIdentityNodeId())).isEqualTo(1);
     }
 
     private void insertAdministratorMembership(UUID humanNodeId) {
