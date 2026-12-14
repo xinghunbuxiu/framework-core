@@ -19,9 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 import static org.jooq.impl.DSL.concat;
-import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.inline;
-import static org.jooq.impl.DSL.name;
 
 /**
  * Persists the stable identity of a plugin-contributed Node.
@@ -66,26 +64,19 @@ public class PluginNodeProvisioningService {
         var b = Tables.FW_PLUGIN_NODE_BINDING.as("b");
         var n = Tables.FW_NODE.as("n");
         var nt = Tables.FW_NODE_TYPE.as("nt");
-        var contributionKey = field(name("b", "contribution_key"), String.class);
-        var nodeId = field(name("n", "id"), UUID.class);
-        var nodeStatus = field(name("n", "status"), String.class);
-        var nodeType = concat(
-            field(name("nt", "namespace"), String.class),
-            inline("/"),
-            field(name("nt", "code"), String.class)).as("node_type");
-        return dsl.select(contributionKey, nodeId.as("node_id"), nodeType, nodeStatus)
+        var nodeType = concat(nt.NAMESPACE, inline("/"), nt.CODE).as("node_type");
+        return dsl.select(b.CONTRIBUTION_KEY, n.ID.as("node_id"), nodeType, n.STATUS)
             .from(b)
-            .join(n).on(nodeId.eq(field(name("b", "node_id"), UUID.class)))
-            .join(nt).on(field(name("nt", "id"), UUID.class)
-                .eq(field(name("b", "node_type_id"), UUID.class)))
-            .where(field(name("b", "plugin_id"), String.class).eq(pluginId)
-                .and(field(name("b", "status"), String.class).eq(PluginBindingStatus.BOUND.code())))
-            .orderBy(contributionKey)
+            .join(n).on(n.ID.eq(b.NODE_ID))
+            .join(nt).on(nt.ID.eq(b.NODE_TYPE_ID))
+            .where(b.PLUGIN_ID.eq(pluginId)
+                .and(b.STATUS.eq(PluginBindingStatus.BOUND.code())))
+            .orderBy(b.CONTRIBUTION_KEY)
             .fetch(row -> new BoundNode(
-                row.get(contributionKey),
+                row.get(b.CONTRIBUTION_KEY),
                 row.get("node_id", UUID.class),
                 row.get("node_type", String.class),
-                row.get(nodeStatus)));
+                row.get(n.STATUS)));
     }
 
     private ProvisionedNode provisionInternal(String pluginId,
