@@ -6,8 +6,6 @@ import static io.framework.core.jooq.Tables.FW_NODE_RELATION;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.node.PlatformBootstrap;
 import org.jooq.DSLContext;
-import org.jooq.Field;
-import org.jooq.Table;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -17,8 +15,6 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 import static io.framework.core.auth.authorization.AuthorizationCodes.AUTH_MEMBER_OF;
-import static org.jooq.impl.DSL.field;
-import static org.jooq.impl.DSL.name;
 
 /** Enforces the human platform-administrator boundary for privileged Auth operations. */
 @Component
@@ -46,47 +42,26 @@ public class PlatformAdministratorGuard {
         UUID humanNodeId = context.humanNodeId();
         OffsetDateTime now = OffsetDateTime.now(clock);
 
-        Table<?> human = FW_NODE.as("human");
-        Table<?> membership = FW_NODE_RELATION.as("membership");
-        Table<?> role = FW_NODE.as("role");
-
-        Field<UUID> humanId = field(name("human", "id"), UUID.class);
-        Field<UUID> humanTypeId = field(name("human", "type_id"), UUID.class);
-        Field<String> humanStatus = field(name("human", "status"), String.class);
-
-        Field<UUID> membershipSourceNodeId = field(name("membership", "source_node_id"), UUID.class);
-        Field<UUID> membershipSourceNodeTypeId =
-            field(name("membership", "source_node_type_id"), UUID.class);
-        Field<UUID> membershipTargetNodeId = field(name("membership", "target_node_id"), UUID.class);
-        Field<UUID> membershipDeclaredByNodeId =
-            field(name("membership", "declared_by_node_id"), UUID.class);
-        Field<String> membershipRelationType = field(name("membership", "relation_type"), String.class);
-        Field<String> membershipStatus = field(name("membership", "status"), String.class);
-        Field<OffsetDateTime> membershipValidFrom =
-            field(name("membership", "valid_from"), OffsetDateTime.class);
-        Field<OffsetDateTime> membershipValidUntil =
-            field(name("membership", "valid_until"), OffsetDateTime.class);
-
-        Field<UUID> roleId = field(name("role", "id"), UUID.class);
-        Field<UUID> roleTypeId = field(name("role", "type_id"), UUID.class);
-        Field<String> roleStatus = field(name("role", "status"), String.class);
+        var human = FW_NODE.as("human");
+        var membership = FW_NODE_RELATION.as("membership");
+        var role = FW_NODE.as("role");
 
         Integer allowed = dsl.selectCount()
             .from(human)
-            .join(membership).on(membershipSourceNodeId.eq(humanId)
-                .and(membershipSourceNodeTypeId.eq(PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID))
-                .and(membershipTargetNodeId.eq(PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID))
-                .and(membershipDeclaredByNodeId.eq(PlatformBootstrap.PLATFORM_NODE_ID))
-                .and(membershipRelationType.eq(AUTH_MEMBER_OF))
-                .and(membershipStatus.eq(AuthorizationRelationStatus.ACTIVE.code()))
-                .and(membershipValidFrom.le(now))
-                .and(membershipValidUntil.isNull().or(membershipValidUntil.gt(now))))
-            .join(role).on(roleId.eq(membershipTargetNodeId)
-                .and(roleTypeId.eq(PlatformBootstrap.AUTH_ROLE_TYPE_ID))
-                .and(roleStatus.eq(AuthorizationNodeStatus.ACTIVE.code())))
-            .where(humanId.eq(humanNodeId)
-                .and(humanTypeId.eq(PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID))
-                .and(humanStatus.eq(AuthorizationNodeStatus.ACTIVE.code())))
+            .join(membership).on(membership.SOURCE_NODE_ID.eq(human.ID)
+                .and(membership.SOURCE_NODE_TYPE_ID.eq(PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID))
+                .and(membership.TARGET_NODE_ID.eq(PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID))
+                .and(membership.DECLARED_BY_NODE_ID.eq(PlatformBootstrap.PLATFORM_NODE_ID))
+                .and(membership.RELATION_TYPE.eq(AUTH_MEMBER_OF))
+                .and(membership.STATUS.eq(AuthorizationRelationStatus.ACTIVE.code()))
+                .and(membership.VALID_FROM.le(now))
+                .and(membership.VALID_UNTIL.isNull().or(membership.VALID_UNTIL.gt(now))))
+            .join(role).on(role.ID.eq(membership.TARGET_NODE_ID)
+                .and(role.TYPE_ID.eq(PlatformBootstrap.AUTH_ROLE_TYPE_ID))
+                .and(role.STATUS.eq(AuthorizationNodeStatus.ACTIVE.code())))
+            .where(human.ID.eq(humanNodeId)
+                .and(human.TYPE_ID.eq(PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID))
+                .and(human.STATUS.eq(AuthorizationNodeStatus.ACTIVE.code())))
             .fetchOne(0, Integer.class);
         return allowed != null && allowed == 1;
     }
