@@ -1,6 +1,9 @@
 package io.framework.core.auth.oauth;
 
+import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.auth.authorization.PlatformAdministratorGuard;
 import io.framework.core.jooq.Tables;
+import io.framework.core.observability.context.CorrelationContext;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jooq.DSLContext;
@@ -31,18 +34,26 @@ public class OAuthClientService {
     private static final Set<String> SUPPORTED_RESPONSES = Set.of(OAuthCodes.RESPONSE_CODE);
     private final DSLContext dsl;
     private final ObjectMapper mapper;
+    private final PlatformAdministratorGuard administrators;
+    private final OAuthClientAuditRepository audit;
     private final SecureRandom random = new SecureRandom();
 
-    public OAuthClientService(DSLContext dsl, ObjectMapper mapper) {
+    public OAuthClientService(DSLContext dsl, ObjectMapper mapper,
+                              PlatformAdministratorGuard administrators,
+                              OAuthClientAuditRepository audit) {
         this.dsl = dsl;
         this.mapper = mapper;
+        this.administrators = administrators;
+        this.audit = audit;
     }
 
     @Transactional
-    public OAuthClientDtos.IssuedClient create(OAuthClientDtos.CreateRequest request, UUID creatorHumanNodeId) {
-        if (request == null || creatorHumanNodeId == null || request.clientName() == null
+    public OAuthClientDtos.IssuedClient create(AuthenticatedContext actorContext,
+                                               OAuthClientDtos.CreateRequest request) {
+        UUID actorNodeId = administrators.requireHumanAdministrator(actorContext);
+        if (request == null || request.clientName() == null
             || request.clientName().isBlank() || request.clientName().length() > 200) {
-            throw badRequest("Client name and creator are required");
+            throw badRequest("Client name is required");
         }
         String type = request.clientType() == null ? "" : request.clientType().trim().toUpperCase(Locale.ROOT);
         if (!OAuthClientType.PUBLIC.matches(type) && !OAuthClientType.CONFIDENTIAL.matches(type))
@@ -79,7 +90,9 @@ public class OAuthClientService {
     }
 
     @Transactional
-    public OAuthClientDtos.IssuedClient rotateSecret(UUID id, long expectedRevision) {
+    public OAuthClientDtos.IssuedClient rotateSecret(AuthenticatedContext actorContext,
+                                                      UUID id, long expectedRevision) {
+        UUID actorNodeId = administrators.requireHumanAdministrator(actorContext);
         Record row = findForUpdate(id);
         if (!OAuthClientType.CONFIDENTIAL.matches(row.get(Tables.FW_AUTH_OAUTH_CLIENT.CLIENT_TYPE)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "PUBLIC clients do not have a Client Secret");
@@ -96,6 +109,10 @@ public class OAuthClientService {
                 .and(Tables.FW_AUTH_OAUTH_CLIENT.REVISION.eq(expectedRevision)))
             .execute();
         if (changed != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "OAuth client revision conflict");
+        audit.append(new OAuthClientAuditRepository.Event(
+            id, row.get(Tables.FW_AUTH_OAUTH_CLIENT.CLIENT_ID), actorNodeId,
+            "ROTATE_SECRET", "ACTIVE", "ACTIVE", expectedRevision, expectedRevision + 1,
+            "ADMIN_ROTATED_SECRET", CorrelationContext.current()));
         OAuthClientDtos.ClientView view = get(id);
         return new OAuthClientDtos.IssuedClient(view.id(), view.clientId(), secret, view.clientName(),
             view.clientType(), view.tokenEndpointAuthMethod(), view.redirectUris(), view.grantTypes(),
@@ -103,7 +120,16 @@ public class OAuthClientService {
     }
 
     @Transactional
-    public OAuthClientDtos.ClientView revoke(UUID id, long expectedRevision) {
+    public OAuthClientDtos.ClientView revoke(AuthenticatedContext actorContext,
+                                             UUID id, long expectedRevision) {
+        UUID actorNodeId = administrators.requireHumanAdministrator(actorContext);
+        Record current = findForUpdate(id);
+        String beforeStatus = current.get(Tables.FW_AUTH_OAUTH_CLIENT.STATUS);
+        if ((!OAuthClientStatus.ACTIVE.matches(beforeStatus)
+                && !OAuthClientStatus.SUSPENDED.matches(beforeStatus))
+            || current.get(Tables.FW_AUTH_OAUTH_CLIENT.REVISION) != expectedRevision) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "OAuth client state or revision conflict");
+        }
         int changed = dsl.update(Tables.FW_AUTH_OAUTH_CLIENT)
             .set(Tables.FW_AUTH_OAUTH_CLIENT.STATUS, OAuthClientStatus.REVOKED.code())
             .set(Tables.FW_AUTH_OAUTH_CLIENT.REVOKED_AT, currentOffsetDateTime())
@@ -113,11 +139,12 @@ public class OAuthClientService {
                 .and(Tables.FW_AUTH_OAUTH_CLIENT.STATUS.in(OAuthClientStatus.ACTIVE.code(), OAuthClientStatus.SUSPENDED.code()))
                 .and(Tables.FW_AUTH_OAUTH_CLIENT.REVISION.eq(expectedRevision)))
             .execute();
-        if (changed != 1) {
-            if (dsl.fetchExists(dsl.selectOne().from(Tables.FW_AUTH_OAUTH_CLIENT).where(Tables.FW_AUTH_OAUTH_CLIENT.ID.eq(id))))
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "OAuth client state or revision conflict");
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "OAuth client not found");
-        }
+        if (changed != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "OAuth client state or revision conflict");
+        audit.append(new OAuthClientAuditRepository.Event(
+            id, current.get(Tables.FW_AUTH_OAUTH_CLIENT.CLIENT_ID), actorNodeId,
+            "REVOKE", beforeStatus, "REVOKED", expectedRevision, expectedRevision + 1,
+            "ADMIN_REVOKED", CorrelationContext.current()));
         return get(id);
     }
 
@@ -167,7 +194,8 @@ public class OAuthClientService {
     }
 
     @Transactional(readOnly = true)
-    public List<OAuthClientDtos.ClientView> list() {
+    public List<OAuthClientDtos.ClientView> list(AuthenticatedContext actorContext) {
+        administrators.requireHumanAdministrator(actorContext);
         return dsl.select(
                 Tables.FW_AUTH_OAUTH_CLIENT.ID, Tables.FW_AUTH_OAUTH_CLIENT.CLIENT_ID, Tables.FW_AUTH_OAUTH_CLIENT.CLIENT_NAME, Tables.FW_AUTH_OAUTH_CLIENT.CLIENT_TYPE, Tables.FW_AUTH_OAUTH_CLIENT.TOKEN_ENDPOINT_AUTH_METHOD,
                 Tables.FW_AUTH_OAUTH_CLIENT.REDIRECT_URIS, Tables.FW_AUTH_OAUTH_CLIENT.GRANT_TYPES, Tables.FW_AUTH_OAUTH_CLIENT.RESPONSE_TYPES,
@@ -194,7 +222,9 @@ public class OAuthClientService {
     }
 
     private Record findForUpdate(UUID id) {
-        Record row = dsl.select(Tables.FW_AUTH_OAUTH_CLIENT.ID, Tables.FW_AUTH_OAUTH_CLIENT.CLIENT_TYPE, Tables.FW_AUTH_OAUTH_CLIENT.STATUS, Tables.FW_AUTH_OAUTH_CLIENT.REVISION)
+        Record row = dsl.select(Tables.FW_AUTH_OAUTH_CLIENT.ID, Tables.FW_AUTH_OAUTH_CLIENT.CLIENT_ID,
+                Tables.FW_AUTH_OAUTH_CLIENT.CLIENT_TYPE, Tables.FW_AUTH_OAUTH_CLIENT.STATUS,
+                Tables.FW_AUTH_OAUTH_CLIENT.REVISION)
             .from(Tables.FW_AUTH_OAUTH_CLIENT)
             .where(Tables.FW_AUTH_OAUTH_CLIENT.ID.eq(id))
             .forUpdate()
