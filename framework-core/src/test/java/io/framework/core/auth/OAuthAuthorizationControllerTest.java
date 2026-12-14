@@ -1,0 +1,84 @@
+package io.framework.core.auth;
+
+import io.framework.api.security.AuthenticatedContext;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
+
+class OAuthAuthorizationControllerTest {
+    private final HumanTokenService humanTokens = mock(HumanTokenService.class);
+    private final OAuthAuthorizationService authorizations = mock(OAuthAuthorizationService.class);
+    private final OAuthAuthorizationController controller =
+        new OAuthAuthorizationController(humanTokens, authorizations, "https://console.example");
+
+    private final AuthenticatedContext human = new AuthenticatedContext(
+        null, null, UUID.randomUUID(), Map.of("sessionId", UUID.randomUUID().toString()));
+
+    @Test
+    void expiredBrowserAccessRedirectsToContinueAndPreservesAuthorizationRequest() {
+        when(humanTokens.validate("expired-access"))
+            .thenThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRequestURI("/oauth/authorize");
+        request.setQueryString("response_type=code&client_id=client-a&state=opaque");
+
+        var result = controller.authorize("expired-access", "code", "client-a",
+            "https://client.example/callback", "https://resource.example/mcp",
+            "mcp:tools", "A".repeat(43), "S256", "opaque", "text/html", request);
+
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        String location = result.getHeaders().getLocation().toString();
+        assertThat(location).startsWith("/auth/human/browser/continue?return_to=");
+        assertThat(location).contains("response_type%3Dcode", "client_id%3Dclient-a", "state%3Dopaque");
+        verifyNoInteractions(authorizations);
+    }
+
+    @Test
+    void htmlConsentResponseSetsNoStoreAndRestrictiveSecurityHeaders() {
+        when(humanTokens.validate("valid-access")).thenReturn(human);
+        var pending = new OAuthAuthorizationService.PendingAuthorization(
+            UUID.randomUUID(), "Trusted Client", "https://resource.example/mcp",
+            List.of("mcp:tools"), "https://client.example/callback",
+            "csrf-secret", 300);
+        when(authorizations.begin(eq(human), eq("client-a"), eq("https://client.example/callback"),
+            eq("https://resource.example/mcp"), eq(List.of("mcp:tools")),
+            eq("A".repeat(43)), eq("S256"), eq("opaque"))).thenReturn(pending);
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRequestURI("/oauth/authorize");
+        request.setQueryString("response_type=code");
+        var result = controller.authorize("valid-access", "code", "client-a",
+            "https://client.example/callback", "https://resource.example/mcp",
+            "mcp:tools", "A".repeat(43), "S256", "opaque", "text/html", request);
+
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(result.getHeaders().getCacheControl()).contains("no-store");
+        assertThat(result.getHeaders().getFirst("X-Frame-Options")).isEqualTo("DENY");
+        assertThat(result.getHeaders().getFirst("Content-Security-Policy"))
+            .contains("default-src 'none'", "form-action 'self'", "frame-ancestors 'none'");
+        assertThat(result.getBody().toString()).contains("Trusted Client", "csrf-secret");
+    }
+
+    @Test
+    void authorizationDecisionRequiresAllowedOriginBeforeValidatingSession() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(HttpHeaders.ORIGIN, "https://attacker.example");
+
+        assertThatThrownBy(() -> controller.decide("valid-access", UUID.randomUUID(),
+            "csrf", true, request))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN));
+        verifyNoInteractions(humanTokens, authorizations);
+    }
+}
