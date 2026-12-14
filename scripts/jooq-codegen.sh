@@ -34,14 +34,20 @@ start_docker_postgres() {
     "$IMAGE" >/dev/null
   echo "Waiting for Docker PostgreSQL on localhost:${PG_PORT}..."
   i=0
+  ready=0
   while [ "$i" -lt 60 ]; do
     if docker exec "$CONTAINER_NAME" pg_isready -U "$PG_USER" -d "$PG_DB" >/dev/null 2>&1; then
+      ready=1
       break
     fi
     i=$((i + 1))
     sleep 1
   done
-  docker exec "$CONTAINER_NAME" pg_isready -U "$PG_USER" -d "$PG_DB" >/dev/null
+  if [ "$ready" -ne 1 ]; then
+    echo "Docker PostgreSQL did not become ready; container logs follow:" >&2
+    docker logs "$CONTAINER_NAME" >&2 || true
+    exit 1
+  fi
 }
 
 prepare_local_postgres() {
