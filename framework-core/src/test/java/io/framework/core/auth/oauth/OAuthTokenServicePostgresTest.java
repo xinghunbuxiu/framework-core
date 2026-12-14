@@ -3,6 +3,8 @@ package io.framework.core.auth.oauth;
 import io.framework.core.jooq.Tables;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.auth.authorization.PlatformAdministratorGuard;
+import io.framework.core.node.PlatformBootstrap;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
@@ -20,6 +22,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -54,6 +57,8 @@ class OAuthTokenServicePostgresTest {
     private DSLContext dsl;
     private OAuthTokenService tokens;
     private OAuthAuthorizationService authorizations;
+    private OAuthClientService clients;
+    private PlatformAdministratorGuard administrators;
     private OAuthAuthorizationCodeExchangeCoordinator codeExchanges;
     private AuthenticatedContext human;
 
@@ -66,6 +71,7 @@ class OAuthTokenServicePostgresTest {
         dsl = DSL.using(new TransactionAwareDataSourceProxy(dataSource), SQLDialect.POSTGRES);
 
         try (var statement = connection.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_client_audit_event CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_code_exchange_audit_event CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_pending_authorization CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_refresh_token CASCADE");
@@ -75,12 +81,27 @@ class OAuthTokenServicePostgresTest {
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_client CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_human_session CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_human_credential CASCADE");
+            statement.execute("DROP TABLE IF EXISTS fw_node_relation CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_node CASCADE");
             statement.execute("""
                 CREATE TABLE fw_node (
                     id UUID PRIMARY KEY,
+                    type_id UUID,
                     status VARCHAR(16) NOT NULL,
                     revision BIGINT NOT NULL
+                )
+                """);
+            statement.execute("""
+                CREATE TABLE fw_node_relation (
+                    id UUID PRIMARY KEY,
+                    source_node_id UUID NOT NULL,
+                    source_node_type_id UUID NOT NULL,
+                    target_node_id UUID NOT NULL,
+                    declared_by_node_id UUID NOT NULL,
+                    relation_type VARCHAR(64) NOT NULL,
+                    status VARCHAR(16) NOT NULL,
+                    valid_from TIMESTAMPTZ NOT NULL,
+                    valid_until TIMESTAMPTZ
                 )
                 """);
             statement.execute("""
@@ -108,6 +129,7 @@ class OAuthTokenServicePostgresTest {
         executeMigration("V36__oauth_grant_binding_constraints.sql");
         executeMigration("V37__oauth_pending_authorization.sql");
         executeMigration("V41__oauth_authorization_code_exchange_audit.sql");
+        executeMigration("V42__oauth_client_lifecycle_audit.sql");
 
         try (var statement = connection.createStatement()) {
             statement.execute("""
@@ -123,9 +145,20 @@ class OAuthTokenServicePostgresTest {
                    '00000000-0000-4000-8000-000000000001')
                 """);
             statement.execute("""
-                INSERT INTO fw_node(id,status,revision)
-                VALUES ('%s','ACTIVE',1)
-                """.formatted(HUMAN_ID));
+                INSERT INTO fw_node(id,type_id,status,revision) VALUES
+                  ('%s','%s','ACTIVE',1),
+                  ('%s','%s','ACTIVE',1),
+                  ('%s','%s','ACTIVE',1)
+                """.formatted(PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_TYPE_ID,
+                    PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, PlatformBootstrap.AUTH_ROLE_TYPE_ID,
+                    HUMAN_ID, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID));
+            statement.execute("""
+                INSERT INTO fw_node_relation
+                  (id,source_node_id,source_node_type_id,relation_type,target_node_id,
+                   declared_by_node_id,status,valid_from,valid_until)
+                VALUES ('%s','%s','%s','AUTH.MEMBER_OF','%s','%s','ACTIVE',CURRENT_TIMESTAMP,NULL)
+                """.formatted(UUID.randomUUID(), HUMAN_ID, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID,
+                    PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, PlatformBootstrap.PLATFORM_NODE_ID));
             statement.execute("""
                 INSERT INTO fw_auth_human_credential(id,human_identity_node_id,status,revision)
                 VALUES ('%s','%s','ACTIVE',1)
@@ -139,14 +172,16 @@ class OAuthTokenServicePostgresTest {
         }
 
         ObjectMapper mapper = new ObjectMapper();
-        OAuthClientService clients = new OAuthClientService(dsl, mapper);
+        human = new AuthenticatedContext(null, null, HUMAN_ID,
+            Map.of("sessionId", SESSION_ID.toString()));
+        administrators = new PlatformAdministratorGuard(dsl, Clock.systemUTC());
         OAuthAuthorizationCodeAuditRepository codeAudit = new OAuthAuthorizationCodeAuditRepository(dsl);
+        OAuthClientAuditRepository clientAudit = new OAuthClientAuditRepository(dsl);
+        clients = new OAuthClientService(dsl, mapper, administrators, clientAudit);
         tokens = new OAuthTokenService(dsl, clients, mapper, codeAudit);
         PlatformTransactionManager transactionManager = new DataSourceTransactionManager(dataSource);
         codeExchanges = new OAuthAuthorizationCodeExchangeCoordinator(tokens, codeAudit, transactionManager);
         authorizations = new OAuthAuthorizationService(dsl, clients, mapper);
-        human = new AuthenticatedContext(null, null, HUMAN_ID,
-            Map.of("sessionId", SESSION_ID.toString()));
     }
 
     @AfterEach
@@ -547,8 +582,7 @@ class OAuthTokenServicePostgresTest {
 
     @Test
     void confidentialClientRegistrationRequiresBasicAuthForCodeExchange() throws Exception {
-        OAuthClientService clients = new OAuthClientService(dsl, new ObjectMapper());
-        var confidential = clients.create(new OAuthClientDtos.CreateRequest(
+                var confidential = clients.create(human, new OAuthClientDtos.CreateRequest(
             "Confidential Client", "CONFIDENTIAL",
             List.of(REDIRECT), List.of("mcp:tools"), List.of(RESOURCE)), HUMAN_ID);
         assertThat(confidential.clientSecret()).startsWith("fws_oauth_");
