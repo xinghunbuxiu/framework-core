@@ -1,6 +1,5 @@
 package io.framework.core.node;
 
-import io.framework.core.jooq.Tables;
 import org.jooq.DSLContext;
 import org.jooq.JSONB;
 import org.springframework.stereotype.Repository;
