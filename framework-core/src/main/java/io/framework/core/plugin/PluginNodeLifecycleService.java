@@ -1,5 +1,6 @@
 package io.framework.core.plugin;
 
+import io.framework.core.jooq.Tables;
 import io.framework.core.node.NodeStatus;
 import org.jooq.DSLContext;
 import org.jooq.Record;
@@ -13,19 +14,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
-import static io.framework.core.plugin.PluginTables.BINDING;
-import static io.framework.core.plugin.PluginTables.BINDING_NODE_ID;
-import static io.framework.core.plugin.PluginTables.BINDING_PLUGIN_ID;
-import static io.framework.core.plugin.PluginTables.BINDING_REVISION;
-import static io.framework.core.plugin.PluginTables.BINDING_STATUS;
-import static io.framework.core.plugin.PluginTables.BINDING_UPDATED_AT;
-import static io.framework.core.plugin.PluginTables.NODE;
-import static io.framework.core.plugin.PluginTables.NODE_ARCHIVED_AT;
-import static io.framework.core.plugin.PluginTables.NODE_ARCHIVED_FROM_STATUS;
-import static io.framework.core.plugin.PluginTables.NODE_ID;
-import static io.framework.core.plugin.PluginTables.NODE_REVISION;
-import static io.framework.core.plugin.PluginTables.NODE_STATUS;
-import static io.framework.core.plugin.PluginTables.NODE_UPDATED_AT;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.name;
@@ -74,22 +62,22 @@ public class PluginNodeLifecycleService {
         assertCompleteSet(requestedNodeIds, boundNodes);
         Set<String> allowed = Set.of(NodeStatus.ACTIVE.code(), NodeStatus.DISABLED.code());
         for (Record node : boundNodes) {
-            String status = node.get(NODE_STATUS);
+            String status = node.get(Tables.FW_NODE.STATUS);
             if (!allowed.contains(status))
                 throw new PluginNodeLifecycleConflictException(
                     "Plugin Node must be ACTIVE or DISABLED but is " + status);
         }
         for (Record node : boundNodes) {
-            if (!NodeStatus.ACTIVE.matches(node.get(NODE_STATUS))) continue;
-            UUID nodeId = node.get(NODE_ID);
-            long revision = node.get(NODE_REVISION);
-            int updated = dsl.update(NODE)
-                .set(NODE_STATUS, NodeStatus.DISABLED.code())
-                .set(NODE_REVISION, NODE_REVISION.plus(1))
-                .set(NODE_UPDATED_AT, currentOffsetDateTime())
-                .where(NODE_ID.eq(nodeId)
-                    .and(NODE_STATUS.eq(NodeStatus.ACTIVE.code()))
-                    .and(NODE_REVISION.eq(revision)))
+            if (!NodeStatus.ACTIVE.matches(node.get(Tables.FW_NODE.STATUS))) continue;
+            UUID nodeId = node.get(Tables.FW_NODE.ID);
+            long revision = node.get(Tables.FW_NODE.REVISION);
+            int updated = dsl.update(Tables.FW_NODE)
+                .set(Tables.FW_NODE.STATUS, NodeStatus.DISABLED.code())
+                .set(Tables.FW_NODE.REVISION, Tables.FW_NODE.REVISION.plus(1))
+                .set(Tables.FW_NODE.UPDATED_AT, currentOffsetDateTime())
+                .where(Tables.FW_NODE.ID.eq(nodeId)
+                    .and(Tables.FW_NODE.STATUS.eq(NodeStatus.ACTIVE.code()))
+                    .and(Tables.FW_NODE.REVISION.eq(revision)))
                 .execute();
             if (updated != 1)
                 throw new PluginNodeLifecycleConflictException(
@@ -108,8 +96,8 @@ public class PluginNodeLifecycleService {
     }
 
     private List<Record> lockBoundNodes(String pluginId) {
-        var b = BINDING.as("b");
-        var n = NODE.as("n");
+        var b = Tables.FW_PLUGIN_NODE_BINDING.as("b");
+        var n = Tables.FW_NODE.as("n");
         var nId = field(name("n", "id"), UUID.class);
         var nStatus = field(name("n", "status"), String.class);
         var nRevision = field(name("n", "revision"), Long.class);
@@ -127,7 +115,7 @@ public class PluginNodeLifecycleService {
     private void assertCompleteSet(Collection<UUID> requestedNodeIds, List<Record> boundNodes) {
         Set<UUID> requested = new HashSet<>(requestedNodeIds);
         Set<UUID> boundIds = boundNodes.stream()
-            .map(row -> row.get(NODE_ID))
+            .map(row -> row.get(Tables.FW_NODE.ID))
             .collect(java.util.stream.Collectors.toUnmodifiableSet());
         if (!boundIds.equals(requested))
             throw new PluginNodeLifecycleConflictException(
@@ -139,8 +127,8 @@ public class PluginNodeLifecycleService {
         if (pluginId == null || pluginId.isBlank())
             throw new IllegalArgumentException("pluginId is required");
 
-        var b = BINDING.as("b");
-        var n = NODE.as("n");
+        var b = Tables.FW_PLUGIN_NODE_BINDING.as("b");
+        var n = Tables.FW_NODE.as("n");
         var nId = field(name("n", "id"), UUID.class);
         var nStatus = field(name("n", "status"), String.class);
         var nRevision = field(name("n", "revision"), Long.class);
@@ -155,12 +143,12 @@ public class PluginNodeLifecycleService {
             .map(r -> (Record) r);
         if (nodes.isEmpty()) return;
 
-        var boundNodeIds = select(BINDING_NODE_ID)
-            .from(BINDING)
-            .where(BINDING_PLUGIN_ID.eq(pluginId)
-                .and(BINDING_STATUS.eq(PluginBindingStatus.BOUND.code())));
+        var boundNodeIds = select(Tables.FW_PLUGIN_NODE_BINDING.NODE_ID)
+            .from(Tables.FW_PLUGIN_NODE_BINDING)
+            .where(Tables.FW_PLUGIN_NODE_BINDING.PLUGIN_ID.eq(pluginId)
+                .and(Tables.FW_PLUGIN_NODE_BINDING.STATUS.eq(PluginBindingStatus.BOUND.code())));
 
-        var dependent = NODE.as("dependent");
+        var dependent = Tables.FW_NODE.as("dependent");
         var dependentId = field(name("dependent", "id"), UUID.class);
         var dependentStatus = field(name("dependent", "status"), String.class);
         var dependentParent = field(name("dependent", "parent_node_id"), UUID.class);
@@ -176,33 +164,33 @@ public class PluginNodeLifecycleService {
 
         Set<String> archivable = Set.copyOf(Arrays.asList(NodeStatus.archivableSourceCodes()));
         for (Record node : nodes) {
-            UUID nodeId = node.get(NODE_ID);
-            String status = node.get(NODE_STATUS);
-            long revision = node.get(NODE_REVISION);
+            UUID nodeId = node.get(Tables.FW_NODE.ID);
+            String status = node.get(Tables.FW_NODE.STATUS);
+            long revision = node.get(Tables.FW_NODE.REVISION);
             if (!archivable.contains(status))
                 throw new PluginNodeLifecycleConflictException(
                     "Plugin Node cannot be archived from state " + status + ": " + nodeId);
-            int updated = dsl.update(NODE)
-                .set(NODE_STATUS, NodeStatus.ARCHIVED.code())
-                .set(NODE_ARCHIVED_FROM_STATUS, status)
-                .set(NODE_ARCHIVED_AT, currentOffsetDateTime())
-                .set(NODE_REVISION, NODE_REVISION.plus(1))
-                .set(NODE_UPDATED_AT, currentOffsetDateTime())
-                .where(NODE_ID.eq(nodeId)
-                    .and(NODE_STATUS.eq(status))
-                    .and(NODE_REVISION.eq(revision)))
+            int updated = dsl.update(Tables.FW_NODE)
+                .set(Tables.FW_NODE.STATUS, NodeStatus.ARCHIVED.code())
+                .set(Tables.FW_NODE.ARCHIVED_FROM_STATUS, status)
+                .set(Tables.FW_NODE.ARCHIVED_AT, currentOffsetDateTime())
+                .set(Tables.FW_NODE.REVISION, Tables.FW_NODE.REVISION.plus(1))
+                .set(Tables.FW_NODE.UPDATED_AT, currentOffsetDateTime())
+                .where(Tables.FW_NODE.ID.eq(nodeId)
+                    .and(Tables.FW_NODE.STATUS.eq(status))
+                    .and(Tables.FW_NODE.REVISION.eq(revision)))
                 .execute();
             if (updated != 1)
                 throw new PluginNodeLifecycleConflictException(
                     "Plugin Node changed concurrently during archive: " + nodeId);
         }
 
-        int released = dsl.update(BINDING)
-            .set(BINDING_STATUS, PluginBindingStatus.RELEASED.code())
-            .set(BINDING_REVISION, BINDING_REVISION.plus(1))
-            .set(BINDING_UPDATED_AT, currentOffsetDateTime())
-            .where(BINDING_PLUGIN_ID.eq(pluginId)
-                .and(BINDING_STATUS.eq(PluginBindingStatus.BOUND.code())))
+        int released = dsl.update(Tables.FW_PLUGIN_NODE_BINDING)
+            .set(Tables.FW_PLUGIN_NODE_BINDING.STATUS, PluginBindingStatus.RELEASED.code())
+            .set(Tables.FW_PLUGIN_NODE_BINDING.REVISION, Tables.FW_PLUGIN_NODE_BINDING.REVISION.plus(1))
+            .set(Tables.FW_PLUGIN_NODE_BINDING.UPDATED_AT, currentOffsetDateTime())
+            .where(Tables.FW_PLUGIN_NODE_BINDING.PLUGIN_ID.eq(pluginId)
+                .and(Tables.FW_PLUGIN_NODE_BINDING.STATUS.eq(PluginBindingStatus.BOUND.code())))
             .execute();
         if (released != nodes.size())
             throw new PluginNodeLifecycleConflictException(
@@ -223,30 +211,30 @@ public class PluginNodeLifecycleService {
         List<Record> boundNodes = lockBoundNodes(pluginId);
 
         Set<UUID> boundIds = boundNodes.stream()
-            .map(row -> row.get(NODE_ID))
+            .map(row -> row.get(Tables.FW_NODE.ID))
             .collect(java.util.stream.Collectors.toUnmodifiableSet());
         if (!boundIds.equals(requested))
             throw new PluginNodeLifecycleConflictException(
                 "Requested Node set does not match the plugin's complete bound Node set");
 
         for (Record node : boundNodes) {
-            String currentStatus = node.get(NODE_STATUS);
+            String currentStatus = node.get(Tables.FW_NODE.STATUS);
             if (!expectedStatus.equals(currentStatus))
                 throw new PluginNodeLifecycleConflictException(
-                    "Plugin Node " + node.get(NODE_ID) + " must be " + expectedStatus
+                    "Plugin Node " + node.get(Tables.FW_NODE.ID) + " must be " + expectedStatus
                         + " but is " + currentStatus);
         }
 
         for (Record node : boundNodes) {
-            UUID nodeId = node.get(NODE_ID);
-            long revision = node.get(NODE_REVISION);
-            int updated = dsl.update(NODE)
-                .set(NODE_STATUS, targetStatus)
-                .set(NODE_REVISION, NODE_REVISION.plus(1))
-                .set(NODE_UPDATED_AT, currentOffsetDateTime())
-                .where(NODE_ID.eq(nodeId)
-                    .and(NODE_STATUS.eq(expectedStatus))
-                    .and(NODE_REVISION.eq(revision)))
+            UUID nodeId = node.get(Tables.FW_NODE.ID);
+            long revision = node.get(Tables.FW_NODE.REVISION);
+            int updated = dsl.update(Tables.FW_NODE)
+                .set(Tables.FW_NODE.STATUS, targetStatus)
+                .set(Tables.FW_NODE.REVISION, Tables.FW_NODE.REVISION.plus(1))
+                .set(Tables.FW_NODE.UPDATED_AT, currentOffsetDateTime())
+                .where(Tables.FW_NODE.ID.eq(nodeId)
+                    .and(Tables.FW_NODE.STATUS.eq(expectedStatus))
+                    .and(Tables.FW_NODE.REVISION.eq(revision)))
                 .execute();
             if (updated != 1)
                 throw new PluginNodeLifecycleConflictException(
