@@ -68,6 +68,7 @@ class ServiceCredentialPostgresTest {
     UUID appId;
     UUID instanceId;
     UUID identityId;
+    UUID administratorHumanNodeId;
 
     @BeforeEach
     void setUp() {
@@ -85,6 +86,10 @@ class ServiceCredentialPostgresTest {
         relations.createSystem(new NodeRelationDtos.CreateRequest(
             instanceId, "SYS.INSTANCE_USES_IDENTITY", identityId,
             PlatformBootstrap.PLATFORM_NODE_ID, null, null, objectMapper.createObjectNode()));
+        var administrator = humans.create("Credential Audit Administrator",
+            "credential-audit-admin-" + UUID.randomUUID() + "@example.test", "a-strong-password-123");
+        administratorHumanNodeId = administrator.humanIdentityNodeId();
+        insertAdministratorMembership(administratorHumanNodeId);
     }
 
 
@@ -233,7 +238,7 @@ class ServiceCredentialPostgresTest {
 
     @Test
     void serviceCredentialLifecycleAuthenticatesRotatesAndRevokes() {
-        var issued = credentials.create(instanceId, identityId, OffsetDateTime.now().plusHours(1));
+        var issued = credentials.create(adminContext(), instanceId, identityId, OffsetDateTime.now().plusHours(1));
         assertThat(issued.clientId()).startsWith("fwc_");
         assertThat(issued.clientSecret()).startsWith("fws_");
         assertThat(jdbc.queryForObject(
@@ -248,15 +253,15 @@ class ServiceCredentialPostgresTest {
         assertThatThrownBy(() -> credentials.authenticate(issued.clientId(), "wrong-secret"))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
 
-        var suspended = credentials.suspend(issued.id(), issued.revision());
+        var suspended = credentials.suspend(adminContext(), issued.id(), issued.revision());
         assertThat(suspended.status()).isEqualTo("SUSPENDED");
         assertThatThrownBy(() -> credentials.authenticate(issued.clientId(), issued.clientSecret()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
 
-        var resumed = credentials.resume(issued.id(), suspended.revision());
+        var resumed = credentials.resume(adminContext(), issued.id(), suspended.revision());
         assertThat(resumed.status()).isEqualTo("ACTIVE");
 
-        var rotated = credentials.rotate(issued.id(), resumed.revision());
+        var rotated = credentials.rotate(adminContext(), issued.id(), resumed.revision());
         assertThat(rotated.id()).isNotEqualTo(issued.id());
         assertThat(credentials.get(issued.id()).status()).isEqualTo("REVOKED");
         assertThatThrownBy(() -> credentials.authenticate(issued.clientId(), issued.clientSecret()))
@@ -264,7 +269,7 @@ class ServiceCredentialPostgresTest {
         assertThat(credentials.authenticate(rotated.clientId(), rotated.clientSecret()).appNodeId())
             .isEqualTo(appId);
 
-        var revoked = credentials.revoke(rotated.id(), rotated.revision());
+        var revoked = credentials.revoke(adminContext(), rotated.id(), rotated.revision());
         assertThat(revoked.status()).isEqualTo("REVOKED");
         assertThatThrownBy(() -> credentials.authenticate(rotated.clientId(), rotated.clientSecret()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
@@ -430,6 +435,10 @@ class ServiceCredentialPostgresTest {
         } finally {
             gateRegistry.unregister(identityId);
         }
+    }
+
+    private AuthenticatedContext adminContext() {
+        return new AuthenticatedContext(null, null, administratorHumanNodeId, Map.of());
     }
 
     private UUID activeNode(UUID typeId, String name) {
