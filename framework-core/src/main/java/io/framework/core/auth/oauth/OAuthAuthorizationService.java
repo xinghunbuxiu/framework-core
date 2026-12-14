@@ -9,7 +9,6 @@ import io.framework.core.observability.context.CorrelationContext;
 import org.jooq.DSLContext;
 import org.jooq.JSONB;
 import org.jooq.Record;
-import org.jooq.Table;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -28,9 +27,7 @@ import java.util.UUID;
 
 import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_SESSION;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
-import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.least;
-import static org.jooq.impl.DSL.name;
 import static org.jooq.impl.DSL.select;
 import static org.jooq.impl.DSL.val;
 
@@ -164,11 +161,11 @@ public class OAuthAuthorizationService {
         String resourceUri = pending.get(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.RESOURCE_URI);
         JSONB scopes = pending.get(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.SCOPES);
 
-        Table<?> s = FW_AUTH_HUMAN_SESSION.as("s");
-        var sId = field(name("s", "id"), UUID.class);
-        var sIdentityNodeId = field(name("s", "human_identity_node_id"), UUID.class);
-        var sStatus = field(name("s", "status"), String.class);
-        var sExpiresAt = field(name("s", "expires_at"), OffsetDateTime.class);
+        var s = FW_AUTH_HUMAN_SESSION.as("s");
+        
+        
+        
+        
 
         int grantInserted = dsl.insertInto(Tables.FW_AUTH_OAUTH_GRANT)
             .columns(
@@ -182,12 +179,12 @@ public class OAuthAuthorizationService {
                     val(resourceUri),
                     val(scopes),
                     val(OAuthGrantStatus.ACTIVE.code()),
-                    least(sExpiresAt, val(OffsetDateTime.now().plusDays(GRANT_TTL_DAYS))))
+                    least(s.EXPIRES_AT, val(OffsetDateTime.now().plusDays(GRANT_TTL_DAYS))))
                 .from(s)
-                .where(sId.eq(sessionId)
-                    .and(sIdentityNodeId.eq(humanNodeId))
-                    .and(sStatus.eq(HumanSessionStatus.ACTIVE.code()))
-                    .and(sExpiresAt.gt(currentOffsetDateTime()))))
+                .where(s.ID.eq(sessionId)
+                    .and(s.HUMAN_IDENTITY_NODE_ID.eq(humanNodeId))
+                    .and(s.STATUS.eq(HumanSessionStatus.ACTIVE.code()))
+                    .and(s.EXPIRES_AT.gt(currentOffsetDateTime()))))
             .execute();
         if (grantInserted != 1)
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "HUMAN session is no longer active");
