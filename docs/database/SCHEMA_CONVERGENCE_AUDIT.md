@@ -163,3 +163,27 @@ V38 移除 3 张过渡表后，当前 Schema 目标为 22 张业务表。该数�
 - `docs/ENGINEERING_STANDARDS.md` 已明确禁止新增手写 `*Tables` 别名层，并明确 `DSL.field` / `DSL.table` 仅用于真正动态表达式、派生表或 CTE 列。
 
 本阶段剩余验收项：对全仓库生产代码再做一次静态构造审计，并等待包含上述全部变更的最新 CI 完成 Maven Verify。此前 CI #1111 的失败原因为 `NodeRelationRepository` 留有一处已删除临时工具类的旧调用；修复已提交，不能将 #1111 记作通过。
+
+
+## 9. 全仓库静态 SQL 构造复核（2026-12-14）
+
+本轮以 main 当前文件为准复核生产代码；GitHub 代码搜索索引会保留已删除文件的旧命中，因此对可疑路径逐个读取确认，不把搜索索引命中直接当成现存代码。
+
+### 复核结果
+
+- 已确认 NodeTables.java、PluginTables.java、OAuthAuthTables.java、HumanAuthTables.java、AuthorizationAuthTables.java 均不存在；之前已删除的 Role、Service、Audit、Observability 别名类也不再作为静态 Schema 来源。
+- 复核了 HUMAN Session / Identity / Refresh Token、App Principal、Platform Administrator、Framework Action Authorization、OAuth Token / Authorization、Plugin Node Lifecycle / Provisioning 等查询。静态持久化表列已使用 Codegen 生成表及字段。
+- NodeAttrRepository 当前直接使用 FW_NODE_ATTR 与 FW_NODE 的生成字段；没有手写列名或字段类型重建。
+- JooqExpressions 仅提供 JSONB 属性文本提取与 UUID 文本转换表达式，不声明任何持久化表或列。
+- NodeRelationRepository 的动态 SQL 保留项经逐段核对，分类如下：
+  - JSONB 关系属性提取、组合唯一键和 CASE 表达式：运行时 SQL 表达式，不是 Schema 字段。
+  - edges、reach、reachable：递归 CTE 名称与派生列。
+  - DSL.table(name("reachable"))：引用递归 CTE，不是持久化数据库表。
+  - field(name("edges", ...))、field(name("reach", ...))、field(name("p", ...))：引用 CTE 派生列，不是持久化数据库列。
+- 因此，以上动态构造不应为了形式统一而强制替换成 Codegen 字段；Codegen 只负责真实 Schema，CTE 派生列仍由查询定义。
+
+### 审计边界与交付门槛
+
+- 静态审计没有发现本轮已检查生产查询继续手写静态持久化列映射的证据；这不是对运行时 SQL 执行计划或线上数据库状态的证明。
+- 最新代码提交 377d9e5a6286b75ea0d4d22109eccf75ba984670 的 CI #1133 在本次检查时仍处于 queued/pending，Maven Verify 尚未得到成功结论。前一轮 CI #1115 成功不覆盖本轮 HUMAN/OAuth/Plugin 查询修改。
+- 因此，本轮静态 SQL 构造审计可记录为完成；整个 Codegen 收敛阶段仍不能标记为最终验收完成，必须等待最新提交对应 CI 成功，并检查 PostgreSQL 集成测试。
