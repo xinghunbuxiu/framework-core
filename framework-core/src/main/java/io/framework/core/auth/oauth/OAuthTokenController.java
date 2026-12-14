@@ -11,9 +11,12 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/oauth")
 public class OAuthTokenController {
     private final OAuthTokenService tokens;
+    private final OAuthAuthorizationCodeExchangeCoordinator codeExchanges;
 
-    public OAuthTokenController(OAuthTokenService tokens) {
+    public OAuthTokenController(OAuthTokenService tokens,
+                                OAuthAuthorizationCodeExchangeCoordinator codeExchanges) {
         this.tokens = tokens;
+        this.codeExchanges = codeExchanges;
     }
 
     @PostMapping(value = "/token", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
@@ -30,7 +33,7 @@ public class OAuthTokenController {
         OAuthTokenService.TokenRequest request = new OAuthTokenService.TokenRequest(
             grantType, clientId, code, redirectUri, codeVerifier, refreshToken, resource);
         OAuthTokenService.TokenResponse result = "authorization_code".equals(grantType)
-            ? tokens.exchangeAuthorizationCode(request, authorization)
+            ? codeExchanges.exchange(request, authorization)
             : tokens.refresh(request, authorization);
         return ResponseEntity.ok()
             .cacheControl(CacheControl.noStore())
