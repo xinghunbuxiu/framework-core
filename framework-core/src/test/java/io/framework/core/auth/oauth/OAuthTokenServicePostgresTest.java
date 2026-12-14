@@ -165,7 +165,7 @@ class OAuthTokenServicePostgresTest {
         assertThat(second.accessToken()).isNotEqualTo(first.accessToken());
         assertThat(second.refreshToken()).isNotEqualTo(first.refreshToken());
         assertThat(dsl.fetchExists(dsl.selectOne().from(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
-            .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.TOKEN_HASH.eq(hash(second.refreshToken()))))).isTrue();
+            .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.TOKEN_HASH.eq(hash(second.refreshToken()))))).isTrue();
 
         assertThatThrownBy(() -> tokens.refresh(new OAuthTokenService.TokenRequest(
             "refresh_token", CLIENT_ID, null, null, null, first.refreshToken(), RESOURCE), null))
