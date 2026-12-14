@@ -502,7 +502,7 @@ CREATE TABLE public.fw_runtime_event (
     occurred_at timestamp with time zone NOT NULL,
     event_type character varying(100) NOT NULL,
     severity character varying(10) NOT NULL,
-    correlation_id uuid NOT NULL,
+    correlation_id uuid,
     parent_correlation_id uuid,
     component character varying(100) NOT NULL,
     operation character varying(150) NOT NULL,

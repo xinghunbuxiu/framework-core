@@ -85,7 +85,7 @@ public class FwRuntimeEvent extends TableImpl<FwRuntimeEventRecord> {
     /**
      * The column <code>fw_runtime_event.correlation_id</code>.
      */
-    public final TableField<FwRuntimeEventRecord, UUID> CORRELATION_ID = createField(DSL.name("correlation_id"), SQLDataType.UUID.nullable(false), this, "");
+    public final TableField<FwRuntimeEventRecord, UUID> CORRELATION_ID = createField(DSL.name("correlation_id"), SQLDataType.UUID, this, "");
 
     /**
      * The column <code>fw_runtime_event.parent_correlation_id</code>.
