@@ -187,3 +187,37 @@ V38 移除 3 张过渡表后，当前 Schema 目标为 22 张业务表。该数�
 - 静态审计没有发现本轮已检查生产查询继续手写静态持久化列映射的证据；这不是对运行时 SQL 执行计划或线上数据库状态的证明。
 - 最新代码提交 377d9e5a6286b75ea0d4d22109eccf75ba984670 的 CI #1133 在本次检查时仍处于 queued/pending，Maven Verify 尚未得到成功结论。前一轮 CI #1115 成功不覆盖本轮 HUMAN/OAuth/Plugin 查询修改。
 - 因此，本轮静态 SQL 构造审计可记录为完成；整个 Codegen 收敛阶段仍不能标记为最终验收完成，必须等待最新提交对应 CI 成功，并检查 PostgreSQL 集成测试。
+
+## 10. 最终 Codegen / 空库迁移复验（2026-12-14）
+
+本节覆盖第 9 节末尾关于最新 CI 尚未完成的状态。
+
+### Flyway 版本统一
+
+- `scripts/jooq-codegen.sh` 不再单独声明 `FLYWAY_VERSION`，改为执行 Maven 已管理的 `flyway:migrate` 插件目标。
+- `framework-core/pom.xml` 中 Flyway 插件及 PostgreSQL 数据库扩展依赖继续由项目 POM / Spring Boot dependency management 管理，避免脚本另行维护一份版本号。
+- 修改提交：`7ef1c29ed65a54d3d8d86056549d1f316380a5ff`。
+- CI #1136（run ID `49304898846`）完整成功：Codegen、生成文件提交步骤、Maven Verify、Schema 基线与 jOOQ 工件上传、测试夹具构建均成功。
+
+### 空 PostgreSQL 验证
+
+- CI Codegen 使用全新 PostgreSQL 16 容器，从 Empty Schema 执行 Flyway。
+- 日志确认 38 个迁移全部成功，数据库到达 V38。
+- Maven Verify 的 PostgreSQL Testcontainers 测试也多次从 Empty Schema 执行完整 38 个迁移；日志确认 Flyway validate 成功并应用到 V38。
+- 本次没有使用 `baseline-on-migrate` 跳过历史迁移，也没有使用预置 Schema 快照代替迁移链。
+- 因此，当前证据支持“空 PostgreSQL 可通过 V1–V38 完整初始化”；不代表已验证任何线上数据库的数据状态。
+
+### Schema 基线可重复性
+
+- CI #1136 再次在独立临时 PostgreSQL 上运行 Codegen 和 Schema-only dump。
+- 生成提交步骤执行后，main 没有出现新的生成文件提交；main 上的生成文件与基线保持原内容。
+- 复核当前基线为 22 张 `fw_*` 表，不包含三张退役旧授权表，也不包含 PostgreSQL `\restrict` / `\unrestrict` 随机行。
+- 结合 #1135 首次清理随机标识后的生成结果与 #1136 第二次独立重建结果，可将当前基线重复生成验证记为通过。
+
+### 当前结论
+
+- jOOQ Codegen 与 Flyway 迁移链：通过。
+- 空 PostgreSQL V1–V38 初始化：通过（CI / Testcontainers 范围）。
+- 生成 Schema 基线稳定性：通过（两次独立 CI 重建未产生差异）。
+- 手写静态 `*Tables` 映射层与静态持久化字段重建审计：本轮已完成。
+- Flyway 历史压缩：仍不执行。V1–V38 保留，直到明确所有已部署环境、备份恢复和切换计划；这与只保留一份当前 Schema 快照并不冲突。
