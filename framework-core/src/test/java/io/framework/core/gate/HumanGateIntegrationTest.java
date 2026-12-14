@@ -389,7 +389,7 @@ class HumanGateIntegrationTest {
             instance, "SYS.INSTANCE_USES_IDENTITY", serviceIdentity,
             PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
 
-        var credential = serviceCredentials.create(adminContext(), instance, serviceIdentity, null);
+        var credential = serviceCredentials.create(adminContext(), adminContext(), instance, serviceIdentity, null);
         JsonNode serviceLogin = mapper.readTree(mockMvc.perform(post("/auth/service/token")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(Map.of(
@@ -412,7 +412,7 @@ class HumanGateIntegrationTest {
         NodeRelationTestFixtures.createSystem(nodeRelations, new io.framework.core.node.NodeRelationDtos.CreateRequest(
             secondInstance, "SYS.INSTANCE_USES_IDENTITY", secondServiceIdentity,
             PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
-        var secondCredential = serviceCredentials.create(secondInstance, secondServiceIdentity, null);
+        var secondCredential = serviceCredentials.create(adminContext(), secondInstance, secondServiceIdentity, null);
         JsonNode secondServiceLogin = mapper.readTree(mockMvc.perform(post("/auth/service/token")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(Map.of(
@@ -629,7 +629,7 @@ class HumanGateIntegrationTest {
             instance, "SYS.INSTANCE_USES_IDENTITY", serviceIdentity,
             PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
 
-        var credential = serviceCredentials.create(instance, serviceIdentity, null);
+        var credential = serviceCredentials.create(adminContext(), instance, serviceIdentity, null);
         String firstServiceToken = mapper.readTree(mockMvc.perform(post("/auth/service/token")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(Map.of(
@@ -704,7 +704,7 @@ class HumanGateIntegrationTest {
                         """))
                 .andExpect(status().isUnauthorized());
 
-            serviceCredentials.revoke(adminContext(), credential.id(), credential.revision());
+            serviceCredentials.revoke(adminContext(), adminContext(), credential.id(), credential.revision());
             mockMvc.perform(post("/gate/invoke")
                     .header("Authorization", "Bearer " + firstServiceToken)
                     .contentType(MediaType.APPLICATION_JSON)
@@ -713,7 +713,7 @@ class HumanGateIntegrationTest {
                         """))
                 .andExpect(status().isUnauthorized());
 
-            var expiringCredential = serviceCredentials.create(instance, serviceIdentity,
+            var expiringCredential = serviceCredentials.create(adminContext(), instance, serviceIdentity,
                 OffsetDateTime.now().plusHours(1));
             String expiringServiceToken = mapper.readTree(mockMvc.perform(post("/auth/service/token")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -940,7 +940,7 @@ class HumanGateIntegrationTest {
             instance, "SYS.INSTANCE_USES_IDENTITY", serviceIdentity,
             PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
 
-        var credential = serviceCredentials.create(instance, serviceIdentity, null);
+        var credential = serviceCredentials.create(adminContext(), instance, serviceIdentity, null);
         String serviceToken = mapper.readTree(mockMvc.perform(post("/auth/service/token")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(Map.of(
@@ -1190,8 +1190,8 @@ class HumanGateIntegrationTest {
             instanceB, "SYS.INSTANCE_USES_IDENTITY", serviceB,
             PlatformBootstrap.PLATFORM_NODE_ID, null, null, mapper.createObjectNode()));
 
-        var credentialA = serviceCredentials.create(instanceA, serviceA, null);
-        var credentialB = serviceCredentials.create(instanceB, serviceB, null);
+        var credentialA = serviceCredentials.create(adminContext(), instanceA, serviceA, null);
+        var credentialB = serviceCredentials.create(adminContext(), instanceB, serviceB, null);
         String serviceTokenA = mapper.readTree(mockMvc.perform(post("/auth/service/token")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(mapper.writeValueAsString(Map.of(
