@@ -6,6 +6,10 @@ import io.framework.api.security.AuthenticatedContext;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,6 +54,7 @@ class OAuthTokenServicePostgresTest {
     private DSLContext dsl;
     private OAuthTokenService tokens;
     private OAuthAuthorizationService authorizations;
+    private OAuthAuthorizationCodeExchangeCoordinator codeExchanges;
     private AuthenticatedContext human;
 
     @BeforeEach
@@ -57,9 +62,11 @@ class OAuthTokenServicePostgresTest {
         connection = DriverManager.getConnection(
             POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
         connection.setAutoCommit(true);
-        dsl = DSL.using(connection, SQLDialect.POSTGRES);
+        SingleConnectionDataSource dataSource = new SingleConnectionDataSource(connection, true);
+        dsl = DSL.using(new TransactionAwareDataSourceProxy(dataSource), SQLDialect.POSTGRES);
 
         try (var statement = connection.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_code_exchange_audit_event CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_pending_authorization CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_refresh_token CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_access_token CASCADE");
@@ -100,6 +107,7 @@ class OAuthTokenServicePostgresTest {
         executeMigration("V35__oauth_grants_and_tokens.sql");
         executeMigration("V36__oauth_grant_binding_constraints.sql");
         executeMigration("V37__oauth_pending_authorization.sql");
+        executeMigration("V41__oauth_authorization_code_exchange_audit.sql");
 
         try (var statement = connection.createStatement()) {
             statement.execute("""
@@ -132,7 +140,10 @@ class OAuthTokenServicePostgresTest {
 
         ObjectMapper mapper = new ObjectMapper();
         OAuthClientService clients = new OAuthClientService(dsl, mapper);
-        tokens = new OAuthTokenService(dsl, clients, mapper);
+        OAuthAuthorizationCodeAuditRepository codeAudit = new OAuthAuthorizationCodeAuditRepository(dsl);
+        tokens = new OAuthTokenService(dsl, clients, mapper, codeAudit);
+        PlatformTransactionManager transactionManager = new DataSourceTransactionManager(dataSource);
+        codeExchanges = new OAuthAuthorizationCodeExchangeCoordinator(tokens, codeAudit, transactionManager);
         authorizations = new OAuthAuthorizationService(dsl, clients, mapper);
         human = new AuthenticatedContext(null, null, HUMAN_ID,
             Map.of("sessionId", SESSION_ID.toString()));
@@ -146,7 +157,7 @@ class OAuthTokenServicePostgresTest {
     @Test
     void exchangesCodeAndRotatesRefreshTokenWithoutPersistingBearerValues() throws Exception {
         String rawCode = issueAuthorizationCode();
-        var first = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        var first = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null);
 
         assertThat(first.accessToken()).isNotBlank();
@@ -181,10 +192,10 @@ class OAuthTokenServicePostgresTest {
     @Test
     void rejectsWrongResourceAndWrongPkceWithoutConsumingCode() throws Exception {
         String rawCode = issueAuthorizationCode();
-        assertThatThrownBy(() -> tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        assertThatThrownBy(() -> codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null,
             "https://b.example/mcp"), null)).isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        assertThatThrownBy(() -> codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, rawCode, REDIRECT, "z".repeat(43), null, RESOURCE), null))
             .isInstanceOf(ResponseStatusException.class);
         assertThat(dsl.fetchOne("""
@@ -226,7 +237,7 @@ class OAuthTokenServicePostgresTest {
     @Test
     void humanSessionRevocationMakesPreviouslyIssuedOAuthAccessTokenInactive() throws Exception {
         String rawCode = issueAuthorizationCode();
-        var issued = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        var issued = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null);
 
         assertThat(tokens.introspect(issued.accessToken(), RESOURCE).active()).isTrue();
@@ -241,7 +252,7 @@ class OAuthTokenServicePostgresTest {
     @Test
     void humanSessionTeardownHardRevokesBoundOAuthGrantsAndCredentials() throws Exception {
         String rawCode = issueAuthorizationCode();
-        var issued = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        var issued = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null);
         assertThat(tokens.introspect(issued.accessToken(), RESOURCE).active()).isTrue();
         assertThat(dsl.fetchOne("""
@@ -308,19 +319,19 @@ class OAuthTokenServicePostgresTest {
     @Test
     void authorizationCodeRejectsReplayWrongClientWrongRedirectAndExpiry() throws Exception {
         String rawCode = issueAuthorizationCode();
-        var issued = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        var issued = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null);
         assertThat(tokens.introspect(issued.accessToken(), RESOURCE).active()).isTrue();
 
-        assertThatThrownBy(() -> tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        assertThatThrownBy(() -> codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null))
             .isInstanceOf(ResponseStatusException.class);
 
         String secondCode = issueAuthorizationCode();
-        assertThatThrownBy(() -> tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        assertThatThrownBy(() -> codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, secondCode, "https://client.example/other",
             VERIFIER, null, RESOURCE), null)).isInstanceOf(ResponseStatusException.class);
-        assertThatThrownBy(() -> tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        assertThatThrownBy(() -> codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", "missing-client", secondCode, REDIRECT, VERIFIER, null, RESOURCE), null))
             .isInstanceOf(ResponseStatusException.class);
         assertThat(dsl.fetchOne("""
@@ -333,7 +344,7 @@ class OAuthTokenServicePostgresTest {
                 expires_at=CURRENT_TIMESTAMP - INTERVAL '1 second'
             WHERE code_hash=?
             """, hash(secondCode));
-        assertThatThrownBy(() -> tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        assertThatThrownBy(() -> codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, secondCode, REDIRECT, VERIFIER, null, RESOURCE), null))
             .isInstanceOf(ResponseStatusException.class);
         assertThat(tokens.introspect(issued.accessToken(), RESOURCE).active()).isTrue();
@@ -344,7 +355,7 @@ class OAuthTokenServicePostgresTest {
         assertThat(tokens.introspect("missing-token", RESOURCE).active()).isFalse();
 
         String grantCode = issueAuthorizationCode();
-        var grantToken = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        var grantToken = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, grantCode, REDIRECT, VERIFIER, null, RESOURCE), null);
         assertThat(tokens.introspect(grantToken.accessToken(), RESOURCE).active()).isTrue();
         assertThat(tokens.introspect(grantToken.accessToken(), RESOURCE).scope()).isEqualTo("mcp:tools");
@@ -358,7 +369,7 @@ class OAuthTokenServicePostgresTest {
             .isInstanceOf(ResponseStatusException.class);
 
         String clientCode = issueAuthorizationCode();
-        var clientToken = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        var clientToken = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, clientCode, REDIRECT, VERIFIER, null, RESOURCE), null);
         dsl.execute("""
             UPDATE fw_auth_oauth_client
@@ -373,14 +384,14 @@ class OAuthTokenServicePostgresTest {
             """, CLIENT_ID);
 
         String identityCode = issueAuthorizationCode();
-        var identityToken = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        var identityToken = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, identityCode, REDIRECT, VERIFIER, null, RESOURCE), null);
         dsl.execute("UPDATE fw_node SET status='DISABLED' WHERE id=?", HUMAN_ID);
         assertThat(tokens.introspect(identityToken.accessToken(), RESOURCE).active()).isFalse();
         dsl.execute("UPDATE fw_node SET status='ACTIVE' WHERE id=?", HUMAN_ID);
 
         String credentialCode = issueAuthorizationCode();
-        var credentialToken = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        var credentialToken = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, credentialCode, REDIRECT, VERIFIER, null, RESOURCE), null);
         dsl.execute("""
             UPDATE fw_auth_human_credential SET status='REVOKED' WHERE id=?
@@ -391,7 +402,7 @@ class OAuthTokenServicePostgresTest {
             """, CREDENTIAL_ID);
 
         String revisionCode = issueAuthorizationCode();
-        var revisionToken = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        var revisionToken = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, revisionCode, REDIRECT, VERIFIER, null, RESOURCE), null);
         dsl.execute("UPDATE fw_node SET revision=revision+1 WHERE id=?", HUMAN_ID);
         assertThat(tokens.introspect(revisionToken.accessToken(), RESOURCE).active()).isFalse();
@@ -400,7 +411,7 @@ class OAuthTokenServicePostgresTest {
             """, SESSION_ID);
 
         String expiryCode = issueAuthorizationCode();
-        var expiryToken = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        var expiryToken = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, expiryCode, REDIRECT, VERIFIER, null, RESOURCE), null);
         dsl.execute("""
             UPDATE fw_auth_oauth_access_token
@@ -416,7 +427,7 @@ class OAuthTokenServicePostgresTest {
     @Test
     void expiredRefreshTokenCannotRotateAndReuseStillRevokesFamily() throws Exception {
         String rawCode = issueAuthorizationCode();
-        var issued = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        var issued = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null);
 
         dsl.execute("""
@@ -430,7 +441,7 @@ class OAuthTokenServicePostgresTest {
             .isInstanceOf(ResponseStatusException.class);
 
         String activeCode = issueAuthorizationCode();
-        var active = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        var active = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, activeCode, REDIRECT, VERIFIER, null, RESOURCE), null);
         var rotated = tokens.refresh(new OAuthTokenService.TokenRequest(
             "refresh_token", CLIENT_ID, null, null, null, active.refreshToken(), RESOURCE), null);
@@ -472,14 +483,14 @@ class OAuthTokenServicePostgresTest {
         String redirect = authorizations.decide(humanForClient, pending.requestId(), pending.csrfToken(), true);
         String rawCode = codeFromRedirect(redirect);
 
-        assertThatThrownBy(() -> tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        assertThatThrownBy(() -> codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", confidential.clientId(), rawCode, REDIRECT, VERIFIER, null, RESOURCE), null))
             .isInstanceOf(ResponseStatusException.class);
 
         String basic = "Basic " + Base64.getEncoder().encodeToString(
             (confidential.clientId() + ":" + confidential.clientSecret())
                 .getBytes(StandardCharsets.UTF_8));
-        var issued = tokens.exchangeAuthorizationCode(new OAuthTokenService.TokenRequest(
+        var issued = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", confidential.clientId(), rawCode, REDIRECT, VERIFIER, null, RESOURCE), basic);
         assertThat(issued.accessToken()).isNotBlank();
         assertThat(tokens.introspect(issued.accessToken(), RESOURCE).active()).isTrue();
