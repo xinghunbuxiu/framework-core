@@ -405,3 +405,30 @@ Token Endpoint 按 Code Hash 查询并行级锁定记录，校验未消费、未
 6. 为每类事件补充 PostgreSQL 集成测试，验证事件与状态事务的一致性、操作者可信来源和敏感字段不落库。
 
 当前阶段只完成缺口识别和事件边界定义；以上实现项不得标记为 DONE。未执行数据库迁移或状态变更。
+
+
+## 15. SERVICE Credential 操作者与事务审计审查（2026-12-14）
+
+### 当前实现证据
+
+- `ServiceCredentialService.create/rotate/suspend/resume/revoke` 执行凭证创建或状态转换，但方法签名没有操作者参数，也没有写入 AUTH_LIFECYCLE 事件。
+- `AuthNodeRegistrar` 的 SERVICE Credential 管理 Action 都先调用 `PlatformAdministratorGuard.requireHumanAdministrator(context)`。该 Guard 已验证调用上下文必须是单一 HUMAN 主体，并返回经验证的 HUMAN Node ID。
+- 当前各 Handler 丢弃了 Guard 返回的 HUMAN Node ID，再调用不带 actor 的 Service 方法。因此，服务层无法区分实际操作者，也无法将操作人写入持久化审计。
+- `create` 的目标 Instance/Identity 是请求中指定的资源目标；它们不是操作者身份。不得把输入中的 Node ID 当作 actor。
+- `expireDue` 与 `expireDueForInstance` 是后台自动过期路径，不存在 HUMAN 操作者。它们应明确记录为受控 SYSTEM/AUTH_MAINTENANCE 操作，不能伪造管理员 HUMAN Node ID。
+- `RuntimeEventRecorder` 的类级契约是 best-effort，捕获数据库异常后只写固定告警。它不能直接满足凭证状态变更和审计事件同事务提交的要求。
+
+### 设计决策（实施前约束）
+
+1. Handler 从 `requireHumanAdministrator(context)` 获取可信 actor Node ID，并将其作为显式服务参数传递；HTTP/JSON 输入 Schema 不增加 actor 字段。
+2. SERVICE Credential 管理服务必须在事务内部完成：锁定并验证目标凭证 → 校验状态/Revision → 状态变更 → 写入必需的 AUTH_LIFECYCLE 审计事件。审计写入失败必须使整个事务回滚。
+3. 必需审计写入不得复用 best-effort recorder 方法。应提供接受当前事务 `DSLContext` 的严格写入路径，或在服务事务中直接调用专用 Repository；不得在独立事务中二次写入。
+4. 事件至少记录稳定的 component/operation/outcome/reasonCode、actor HUMAN Node ID、credential record ID、目标 App/Instance/Identity Node ID、发生时间和可用的 correlation ID。必须明确资源类型，不能把 credential record UUID 误认为 Node UUID。
+5. 轮换应在同一事务中记录旧 Credential 被撤销及新 Credential 创建；如果只写一条事件，必须明确其操作代表 ROTATE，并同时关联旧、新资源 ID。
+6. 自动过期是独立的 SYSTEM 操作；批量过期应定义每个凭证一条事件还是批次事件，并保证状态更新与相应事件原子提交。不得让后台任务伪装成人工操作。
+7. 认证请求中的无效 Client ID/Secret、Token 校验失败等属于拒绝观测，不应通过操作者参数伪造 HUMAN actor；这类事件与状态变更审计分开处理，并且不得改变原认证拒绝语义。
+8. 直接调用服务的测试和内部调用也必须明确 actor 来源；测试可使用已登记的测试主体，但生产代码不得提供空 actor 或默认管理员回退。
+
+### 当前结论
+
+SERVICE Credential 生命周期审计尚未实现，不能标记为 DONE。下一步应先明确严格事务审计的表字段/资源类型，再按 create、rotate、suspend、resume、revoke 和后台过期逐项接入，并使用 PostgreSQL 集成测试验证“状态和审计同成同败”。
