@@ -1,5 +1,6 @@
 package io.framework.core.auth.oauth;
 
+import io.framework.core.jooq.Tables;
 import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_CREDENTIAL;
 import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_SESSION;
 import static io.framework.core.jooq.Tables.FW_NODE;
@@ -32,52 +33,6 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
-import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_CLIENT_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_EXPIRES_AT;
-import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_GRANT_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_HUMAN_NODE_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_HUMAN_SESSION_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_RESOURCE_URI;
-import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_REVOKED_AT;
-import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_SCOPES;
-import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_TOKEN;
-import static io.framework.core.auth.oauth.OAuthAuthTables.ACCESS_TOKEN_HASH;
-import static io.framework.core.auth.oauth.OAuthAuthTables.AUTHORIZATION_CODE;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CLIENT;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_CHALLENGE;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_CHALLENGE_METHOD;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_CLIENT_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_CONSUMED_AT;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_EXPIRES_AT;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_GRANT_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_HASH;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_REDIRECT_URI;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_RESOURCE_URI;
-import static io.framework.core.auth.oauth.OAuthAuthTables.CODE_SCOPES;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_CLIENT_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_EXPIRES_AT;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_HUMAN_NODE_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_HUMAN_SESSION_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_RESOURCE_URI;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_REVOKED_AT;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_SCOPES;
-import static io.framework.core.auth.oauth.OAuthAuthTables.GRANT_STATUS;
-import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_CLIENT_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_CONSUMED_AT;
-import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_EXPIRES_AT;
-import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_FAMILY_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_GRANT_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_HUMAN_NODE_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_HUMAN_SESSION_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_REPLACED_BY_ID;
-import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_REVOKED_AT;
-import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_TOKEN;
-import static io.framework.core.auth.oauth.OAuthAuthTables.REFRESH_TOKEN_HASH;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.name;
@@ -107,9 +62,9 @@ public class OAuthTokenService {
             || expectedResource == null || expectedResource.isBlank())
             return TokenIntrospection.inactive();
 
-        Table<?> t = ACCESS_TOKEN.as("t");
-        Table<?> g = GRANT.as("g");
-        Table<?> c = CLIENT.as("c");
+        Table<?> t = Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.as("t");
+        Table<?> g = Tables.FW_AUTH_OAUTH_GRANT.as("g");
+        Table<?> c = Tables.FW_AUTH_OAUTH_CLIENT.as("c");
         Table<?> s = FW_AUTH_HUMAN_SESSION.as("s");
         Table<?> hc = FW_AUTH_HUMAN_CREDENTIAL.as("hc");
         Table<?> n = FW_NODE.as("n");
@@ -252,28 +207,28 @@ public class OAuthTokenService {
             throw badRequest("refresh_token and resource are required");
 
         Record token = dsl.select(
-                REFRESH_ID, REFRESH_FAMILY_ID, REFRESH_GRANT_ID, REFRESH_CLIENT_ID,
-                REFRESH_HUMAN_NODE_ID, REFRESH_HUMAN_SESSION_ID, REFRESH_EXPIRES_AT,
-                REFRESH_CONSUMED_AT, REFRESH_REVOKED_AT, REFRESH_REPLACED_BY_ID)
-            .from(REFRESH_TOKEN)
-            .where(REFRESH_TOKEN_HASH.eq(hash(request.refreshToken())))
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.FAMILY_ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CLIENT_ID,
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_NODE_ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_SESSION_ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.EXPIRES_AT,
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CONSUMED_AT, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REPLACED_BY_ID)
+            .from(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
+            .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.TOKEN_HASH.eq(hash(request.refreshToken())))
             .forUpdate()
             .fetchOne();
         if (token == null) throw unauthorized();
 
-        UUID grantId = token.get(REFRESH_GRANT_ID);
-        UUID familyId = token.get(REFRESH_FAMILY_ID);
-        if (token.get(REFRESH_CONSUMED_AT) != null
-            || token.get(REFRESH_REPLACED_BY_ID) != null) {
+        UUID grantId = token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID);
+        UUID familyId = token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.FAMILY_ID);
+        if (token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CONSUMED_AT) != null
+            || token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REPLACED_BY_ID) != null) {
             revokeGrantAndFamily(grantId, familyId);
             emitAuth("OAUTH", "REFRESH_REUSE", RuntimeEventRecorder.Outcome.REJECTED,
                 "REFRESH_REUSE_DETECTED", null, HttpStatus.UNAUTHORIZED.value(),
                 "OAuth refresh token reuse revoked grant family");
             throw unauthorized();
         }
-        if (token.get(REFRESH_REVOKED_AT) != null
-            || !token.get(REFRESH_EXPIRES_AT).isAfter(OffsetDateTime.now())
-            || !client.clientId().equals(token.get(REFRESH_CLIENT_ID)))
+        if (token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT) != null
+            || !token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.EXPIRES_AT).isAfter(OffsetDateTime.now())
+            || !client.clientId().equals(token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CLIENT_ID)))
             throw unauthorized();
 
         GrantContext grant = activeGrant(grantId, client.clientId(), request.resource());
@@ -284,12 +239,12 @@ public class OAuthTokenService {
             replacementId, familyId, replacementRefresh));
 
         // Insert the replacement first because replaced_by_id is protected by an immediate FK.
-        int consumed = dsl.update(REFRESH_TOKEN)
-            .set(REFRESH_CONSUMED_AT, currentOffsetDateTime())
-            .set(REFRESH_REPLACED_BY_ID, replacementId)
-            .where(REFRESH_ID.eq(token.get(REFRESH_ID))
-                .and(REFRESH_CONSUMED_AT.isNull())
-                .and(REFRESH_REVOKED_AT.isNull()))
+        int consumed = dsl.update(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
+            .set(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CONSUMED_AT, currentOffsetDateTime())
+            .set(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REPLACED_BY_ID, replacementId)
+            .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.ID.eq(token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.ID))
+                .and(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CONSUMED_AT.isNull())
+                .and(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT.isNull()))
             .execute();
         if (consumed != 1) {
             revokeGrantAndFamily(grantId, familyId);
@@ -304,11 +259,11 @@ public class OAuthTokenService {
         long expiresIn = Math.min(ACCESS_TOKEN_TTL_SECONDS, grant.remainingSeconds());
         if (expiresIn < 1) throw unauthorized();
 
-        dsl.insertInto(ACCESS_TOKEN)
+        dsl.insertInto(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
             .columns(
-                ACCESS_ID, ACCESS_TOKEN_HASH, ACCESS_GRANT_ID, ACCESS_CLIENT_ID,
-                ACCESS_HUMAN_NODE_ID, ACCESS_HUMAN_SESSION_ID, ACCESS_RESOURCE_URI,
-                ACCESS_SCOPES, ACCESS_EXPIRES_AT)
+                Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.ID, Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.TOKEN_HASH, Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID, Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.CLIENT_ID,
+                Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_NODE_ID, Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_SESSION_ID, Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.RESOURCE_URI,
+                Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.SCOPES, Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.EXPIRES_AT)
             .values(
                 UUID.randomUUID(), hash(accessToken), grant.grantId(), grant.clientId(),
                 grant.humanNodeId(), grant.humanSessionId(), grant.resourceUri(),
@@ -329,14 +284,14 @@ public class OAuthTokenService {
             familyId = replacement.familyId();
         }
 
-        Table<?> g = GRANT.as("g");
+        Table<?> g = Tables.FW_AUTH_OAUTH_GRANT.as("g");
         var gId = field(name("g", "id"), UUID.class);
         var gExpiresAt = field(name("g", "expires_at"), OffsetDateTime.class);
         var gStatus = field(name("g", "status"), String.class);
-        int refreshInserted = dsl.insertInto(REFRESH_TOKEN)
+        int refreshInserted = dsl.insertInto(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
             .columns(
-                REFRESH_ID, REFRESH_TOKEN_HASH, REFRESH_FAMILY_ID, REFRESH_GRANT_ID,
-                REFRESH_CLIENT_ID, REFRESH_HUMAN_NODE_ID, REFRESH_HUMAN_SESSION_ID, REFRESH_EXPIRES_AT)
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.TOKEN_HASH, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.FAMILY_ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID,
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CLIENT_ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_NODE_ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_SESSION_ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.EXPIRES_AT)
             .select(select(
                     val(refreshId),
                     val(hash(refreshToken)),
@@ -358,7 +313,7 @@ public class OAuthTokenService {
     }
 
     private GrantContext activeGrant(UUID grantId, String clientId, String resourceUri) {
-        Table<?> g = GRANT.as("g");
+        Table<?> g = Tables.FW_AUTH_OAUTH_GRANT.as("g");
         Table<?> s = FW_AUTH_HUMAN_SESSION.as("s");
         var gId = field(name("g", "id"), UUID.class);
         var gClientId = field(name("g", "client_id"), String.class);
@@ -401,21 +356,21 @@ public class OAuthTokenService {
     @Transactional
     public int revokeGrantsBoundToHumanSession(UUID humanSessionId) {
         if (humanSessionId == null) return 0;
-        int grants = dsl.update(GRANT)
-            .set(GRANT_STATUS, OAuthGrantStatus.REVOKED.code())
-            .set(GRANT_REVOKED_AT, currentOffsetDateTime())
-            .where(GRANT_HUMAN_SESSION_ID.eq(humanSessionId)
-                .and(GRANT_STATUS.eq(OAuthGrantStatus.ACTIVE.code())))
+        int grants = dsl.update(Tables.FW_AUTH_OAUTH_GRANT)
+            .set(Tables.FW_AUTH_OAUTH_GRANT.STATUS, OAuthGrantStatus.REVOKED.code())
+            .set(Tables.FW_AUTH_OAUTH_GRANT.REVOKED_AT, currentOffsetDateTime())
+            .where(Tables.FW_AUTH_OAUTH_GRANT.HUMAN_SESSION_ID.eq(humanSessionId)
+                .and(Tables.FW_AUTH_OAUTH_GRANT.STATUS.eq(OAuthGrantStatus.ACTIVE.code())))
             .execute();
-        dsl.update(ACCESS_TOKEN)
-            .set(ACCESS_REVOKED_AT, currentOffsetDateTime())
-            .where(ACCESS_HUMAN_SESSION_ID.eq(humanSessionId)
-                .and(ACCESS_REVOKED_AT.isNull()))
+        dsl.update(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
+            .set(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT, currentOffsetDateTime())
+            .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_SESSION_ID.eq(humanSessionId)
+                .and(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT.isNull()))
             .execute();
-        dsl.update(REFRESH_TOKEN)
-            .set(REFRESH_REVOKED_AT, currentOffsetDateTime())
-            .where(REFRESH_HUMAN_SESSION_ID.eq(humanSessionId)
-                .and(REFRESH_REVOKED_AT.isNull()))
+        dsl.update(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
+            .set(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT, currentOffsetDateTime())
+            .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_SESSION_ID.eq(humanSessionId)
+                .and(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT.isNull()))
             .execute();
         if (grants > 0) {
             emitAuth("OAUTH", "GRANT_REVOKE_SESSION", RuntimeEventRecorder.Outcome.SUCCEEDED,
@@ -433,21 +388,21 @@ public class OAuthTokenService {
     }
 
     private void revokeGrantAndFamily(UUID grantId, UUID familyId) {
-        dsl.update(GRANT)
-            .set(GRANT_STATUS, OAuthGrantStatus.REVOKED.code())
-            .set(GRANT_REVOKED_AT, currentOffsetDateTime())
-            .where(GRANT_ID.eq(grantId)
-                .and(GRANT_STATUS.eq(OAuthGrantStatus.ACTIVE.code())))
+        dsl.update(Tables.FW_AUTH_OAUTH_GRANT)
+            .set(Tables.FW_AUTH_OAUTH_GRANT.STATUS, OAuthGrantStatus.REVOKED.code())
+            .set(Tables.FW_AUTH_OAUTH_GRANT.REVOKED_AT, currentOffsetDateTime())
+            .where(Tables.FW_AUTH_OAUTH_GRANT.ID.eq(grantId)
+                .and(Tables.FW_AUTH_OAUTH_GRANT.STATUS.eq(OAuthGrantStatus.ACTIVE.code())))
             .execute();
-        dsl.update(ACCESS_TOKEN)
-            .set(ACCESS_REVOKED_AT, currentOffsetDateTime())
-            .where(ACCESS_GRANT_ID.eq(grantId)
-                .and(ACCESS_REVOKED_AT.isNull()))
+        dsl.update(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
+            .set(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT, currentOffsetDateTime())
+            .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID.eq(grantId)
+                .and(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT.isNull()))
             .execute();
-        dsl.update(REFRESH_TOKEN)
-            .set(REFRESH_REVOKED_AT, currentOffsetDateTime())
-            .where(REFRESH_FAMILY_ID.eq(familyId)
-                .and(REFRESH_REVOKED_AT.isNull()))
+        dsl.update(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
+            .set(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT, currentOffsetDateTime())
+            .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.FAMILY_ID.eq(familyId)
+                .and(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT.isNull()))
             .execute();
     }
 
