@@ -53,7 +53,7 @@ public class HumanRefreshTokenService {
         var sId = field(name("s", "id"), UUID.class);
         var sStatus = field(name("s", "status"), String.class);
         var sExpiresAt = field(name("s", "expires_at"), OffsetDateTime.class);
-        int inserted = dsl.insertInto(REFRESH_TOKEN)
+        int inserted = dsl.insertInto(FW_AUTH_HUMAN_REFRESH_TOKEN)
             .columns(FW_AUTH_HUMAN_REFRESH_TOKEN.ID, FW_AUTH_HUMAN_REFRESH_TOKEN.SESSION_ID, FW_AUTH_HUMAN_REFRESH_TOKEN.TOKEN_HASH, FW_AUTH_HUMAN_REFRESH_TOKEN.EXPIRES_AT)
             .select(select(val(UUID.randomUUID()), sId, val(hash(raw)), sExpiresAt)
                 .from(s)
@@ -71,7 +71,7 @@ public class HumanRefreshTokenService {
         Record row = dsl.select(
                 FW_AUTH_HUMAN_REFRESH_TOKEN.ID, FW_AUTH_HUMAN_REFRESH_TOKEN.SESSION_ID, FW_AUTH_HUMAN_REFRESH_TOKEN.STATUS, FW_AUTH_HUMAN_REFRESH_TOKEN.EXPIRES_AT,
                 FW_AUTH_HUMAN_REFRESH_TOKEN.EXPIRES_AT.gt(currentOffsetDateTime()).as("not_expired"))
-            .from(REFRESH_TOKEN)
+            .from(FW_AUTH_HUMAN_REFRESH_TOKEN)
             .where(FW_AUTH_HUMAN_REFRESH_TOKEN.TOKEN_HASH.eq(hash(presentedToken)))
             .forUpdate()
             .fetchOne();
@@ -95,7 +95,7 @@ public class HumanRefreshTokenService {
         HumanCredentialDtos.HumanPrincipal principal = sessions.validate(sessionId);
         String replacement = generateToken();
         UUID replacementId = UUID.randomUUID();
-        int updated = dsl.update(REFRESH_TOKEN)
+        int updated = dsl.update(FW_AUTH_HUMAN_REFRESH_TOKEN)
             .set(FW_AUTH_HUMAN_REFRESH_TOKEN.STATUS, HumanRefreshTokenStatus.ROTATED.code())
             .set(FW_AUTH_HUMAN_REFRESH_TOKEN.CONSUMED_AT, currentOffsetDateTime())
             .set(FW_AUTH_HUMAN_REFRESH_TOKEN.REPLACED_BY_ID, replacementId)
@@ -111,7 +111,7 @@ public class HumanRefreshTokenService {
         var sId = field(name("s", "id"), UUID.class);
         var sStatus = field(name("s", "status"), String.class);
         var sExpiresAt = field(name("s", "expires_at"), OffsetDateTime.class);
-        int inserted = dsl.insertInto(REFRESH_TOKEN)
+        int inserted = dsl.insertInto(FW_AUTH_HUMAN_REFRESH_TOKEN)
             .columns(FW_AUTH_HUMAN_REFRESH_TOKEN.ID, FW_AUTH_HUMAN_REFRESH_TOKEN.SESSION_ID, FW_AUTH_HUMAN_REFRESH_TOKEN.TOKEN_HASH, FW_AUTH_HUMAN_REFRESH_TOKEN.EXPIRES_AT)
             .select(select(val(replacementId), sId, val(hash(replacement)), sExpiresAt)
                 .from(s)
@@ -127,7 +127,7 @@ public class HumanRefreshTokenService {
     public void revokePresentedToken(String presentedToken) {
         if (presentedToken == null || presentedToken.isBlank()) return;
         Record row = dsl.select(FW_AUTH_HUMAN_REFRESH_TOKEN.SESSION_ID)
-            .from(REFRESH_TOKEN)
+            .from(FW_AUTH_HUMAN_REFRESH_TOKEN)
             .where(FW_AUTH_HUMAN_REFRESH_TOKEN.TOKEN_HASH.eq(hash(presentedToken)))
             .fetchOne();
         if (row != null) revokeFamily(row.get(FW_AUTH_HUMAN_REFRESH_TOKEN.SESSION_ID));
@@ -142,7 +142,7 @@ public class HumanRefreshTokenService {
             .where(FW_AUTH_HUMAN_SESSION.ID.eq(sessionId)
                 .and(FW_AUTH_HUMAN_SESSION.STATUS.eq(HumanSessionStatus.ACTIVE.code())))
             .execute();
-        dsl.update(REFRESH_TOKEN)
+        dsl.update(FW_AUTH_HUMAN_REFRESH_TOKEN)
             .set(FW_AUTH_HUMAN_REFRESH_TOKEN.STATUS, HumanRefreshTokenStatus.REVOKED.code())
             .where(FW_AUTH_HUMAN_REFRESH_TOKEN.SESSION_ID.eq(sessionId)
                 .and(FW_AUTH_HUMAN_REFRESH_TOKEN.STATUS.eq(HumanRefreshTokenStatus.ACTIVE.code())))
