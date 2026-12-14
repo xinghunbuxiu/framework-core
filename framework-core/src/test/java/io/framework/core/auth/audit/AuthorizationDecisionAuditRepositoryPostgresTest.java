@@ -52,7 +52,6 @@ class AuthorizationDecisionAuditRepositoryPostgresTest {
     void setUp() {
         jdbc.update("DELETE FROM fw_app_action_request_review");
         jdbc.update("DELETE FROM fw_authz_decision_event");
-        jdbc.update("DELETE FROM fw_auth_legacy_authorization_migration");
         jdbc.update("DELETE FROM fw_node_relation_audit_event");
         jdbc.update("DELETE FROM fw_node_relation");
         jdbc.update("DELETE FROM fw_auth_human_refresh_token");
