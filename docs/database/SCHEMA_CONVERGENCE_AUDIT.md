@@ -432,3 +432,20 @@ Token Endpoint 按 Code Hash 查询并行级锁定记录，校验未消费、未
 ### 当前结论
 
 SERVICE Credential 生命周期审计尚未实现，不能标记为 DONE。下一步应先明确严格事务审计的表字段/资源类型，再按 create、rotate、suspend、resume、revoke 和后台过期逐项接入，并使用 PostgreSQL 集成测试验证“状态和审计同成同败”。
+
+### 已确定的持久化审计模型（V40）
+
+为满足凭证状态与审计同事务提交，采用独立追加式表 `fw_auth_service_credential_audit_event`，不复用 best-effort `fw_runtime_event`：
+
+- `credential_id`：本次发生状态变化的凭证记录 ID；不是 Node ID。
+- `related_credential_id`：仅 ROTATE 使用，关联轮换后新凭证。
+- `actor_type + actor_node_id / actor_system_code`：HUMAN 必须有可信 HUMAN Node ID；SYSTEM 必须有明确系统操作代码，二者互斥。
+- `operation + before_status + after_status`：数据库 CHECK 约束固定合法转换；只记录已成功的状态转换。
+- `reason_code`：稳定代码，不接受自由文本。
+- `app_node_id / instance_node_id / identity_node_id`：明确资源身份类型。
+- `correlation_id`：允许为空，不伪造关联。
+- `occurred_at`：数据库生成的事件时间。
+
+V40 对 HUMAN/SYSTEM actor 互斥、操作集合、状态值、状态转换和 ROTATE 关联凭证设置数据库约束。该表不保存 Client ID、Secret Hash、Secret 原文或 Token。成功状态转换的事件必须由同一事务内的严格 Repository 写入；写入失败必须回滚状态变化。拒绝请求和认证失败观测继续使用独立 best-effort 运行事件，不写入该成功状态转换表。
+
+当前仅完成 Schema 与模型决策。Service 层接线、自动过期路径、只追加访问边界和 PostgreSQL 同事务测试仍未完成，不得标记为 DONE。
