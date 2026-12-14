@@ -1,7 +1,7 @@
 # Auth / OAuth / MCP Acceptance Report
 
 **Baseline:** `e9159f0`  
-**HEAD:** `c2f62a2`  
+**HEAD:** `3748b9c`  
 **Branch:** `main`  
 **Date:** 2026-12-14
 
@@ -14,14 +14,16 @@
 | `42210d6` | OAuth authorization code security paths |
 | `705d41e` | OAuth introspection/refresh revoke paths |
 | `c2f62a2` | MCP auth filter and HUMAN delegation guards |
+| `3284770` | Acceptance/deploy notes (initial) |
+| `3748b9c` | Session-bound OAuth grant hard-revoke + Auth lifecycle events |
 
 ## Verification
 
 | Check | Result |
 |---|---|
-| Focused auth/OAuth/MCP tests | Passed locally on build host |
-| `mvn verify` (full reactor) | **332 tests, 0 failures, 0 errors, 0 skipped** |
-| GitHub Actions @ `c2f62a2` | success — https://github.com/xinghunbuxiu/framework-core/actions/runs/49213861080 |
+| Focused auth/OAuth/MCP suites for this change | Passed on build host |
+| Prior `mvn verify` @ `c2f62a2` | **332 tests, 0 failures** |
+| GitHub Actions | Recorded after push for HEAD |
 
 ## Coverage closed in this phase
 
@@ -29,17 +31,19 @@
 - OAuth Authorization Code + PKCE: begin validation, deny, code replay/expiry/client/redirect binding, confidential `client_secret_basic`.
 - OAuth introspection: grant/client/identity/credential/revision/expiry inactive; refresh expiry; refresh reuse family revoke; trusted SERVICE gate for introspect/delegate.
 - MCP filter: missing/inactive/wrong-resource/insufficient-scope; DELETE protected; OPTIONS preflight skipped; HUMAN-required tools do not SERVICE-fallback when delegation fails; delegated assertion requires active matching session.
+- **HUMAN session family teardown now hard-revokes bound OAuth grants, access tokens, and refresh tokens** (`OAuthTokenService.revokeGrantsBoundToHumanSession` via `HumanRefreshTokenService.revokeFamily`).
+- **Auth/OAuth lifecycle events** recorded best-effort into `fw_runtime_event` (`AUTH_LIFECYCLE`) for login/logout, consent, refresh reuse, grant revoke, introspect inactive, HUMAN delegate; MCP auth failures emit structured non-secret WARN logs.
 
-## Known limitations (not closed)
+## Known limitations (remaining)
 
-1. **No RFC 7009 `/oauth/revoke` endpoint.** Metadata correctly does **not** advertise revocation. Grant/family revoke today happens via refresh reuse detection and operational status changes.
-2. **HUMAN logout does not hard-delete OAuth grants.** Introspection still returns inactive because session status is checked (`OAuthTokenService.introspect`).
-3. **Delegated HUMAN assertion remains a short-lived `human_access` JWT** (`HumanTokenService.issueDelegatedAccess`), not a Gate-audience-bound assertion type. Audience/resource binding for the assertion itself is still a product follow-up.
-4. **P2 auth/OAuth/MCP security event audit trail** is incomplete relative to Gate `AuthorizationDecisionAudit`; dedicated login/consent/refresh/reuse/delegate event records are not fully implemented.
+1. **No RFC 7009 `/oauth/revoke` endpoint.** Metadata correctly does **not** advertise revocation. Explicit client-initiated token revocation remains a follow-up.
+2. **Delegated HUMAN assertion remains a short-lived `human_access` JWT** (`HumanTokenService.issueDelegatedAccess`), not a Gate-audience-bound assertion type.
+3. **P2 audit coverage is partial:** Gate already has `AuthorizationDecisionAudit`; Auth lifecycle now uses `RuntimeEventRecorder`. OAuth client create/disable and authorization-code exchange are not yet fully evented end-to-end.
+4. **Client-side MCP multi-connection Token Store isolation** remains an Agent Host responsibility (ADR-0017); Framework rejects cross-resource/wrong-installation tokens server-side.
 
 ## Deploy notes (manual)
 
-No schema migrations were added in this phase (test-only commits). Redeploy Core/MCP jars from `c2f62a2` when ready.
+This change adds **no Flyway migrations**. Redeploy Core and MCP jars from HEAD when ready.
 
 ### Required config (unchanged names)
 
@@ -57,10 +61,10 @@ No schema migrations were added in this phase (test-only commits). Redeploy Core
 
 1. `GET /.well-known/oauth-authorization-server` and protected-resource metadata.
 2. Browser login → authorize → PKCE token exchange against the configured resource.
-3. Introspect with MCP SERVICE token; wrong resource must be inactive.
-4. Refresh reuse must revoke the grant family.
+3. Logout (or refresh reuse) then confirm prior OAuth access token introspects inactive **and** grant status is `REVOKED`.
+4. Introspect with MCP SERVICE token; wrong resource must be inactive.
 5. MCP `tools/call` for HUMAN-required action with revoked HUMAN session must fail closed.
 
 ### Rollback
 
-Redeploy previous jar/commit (`e9159f0` or last deployed SHA in `DEPLOYED_COMMIT.txt`). No DB migration rollback required for this phase.
+Redeploy previous jar/commit (last deployed SHA in `DEPLOYED_COMMIT.txt` or `c2f62a2`/`3284770`). No DB migration rollback required for this phase.
