@@ -153,21 +153,21 @@ public class NodeRelationRepository {
         var r = Tables.FW_NODE_RELATION.as("r");
         var targetNode = Tables.FW_NODE.as("target_node");
         var targetType = Tables.FW_NODE_TYPE.as("target_type");
-        Field<UUID> rId = field(name("r", "id"), UUID.class);
-        Field<UUID> rSourceNodeId = field(name("r", "source_node_id"), UUID.class);
-        Field<String> rRelationType = field(name("r", "relation_type"), String.class);
-        Field<UUID> rTargetNodeId = field(name("r", "target_node_id"), UUID.class);
-        Field<UUID> rDeclaredBy = field(name("r", "declared_by_node_id"), UUID.class);
-        Field<String> rStatus = field(name("r", "status"), String.class);
-        Field<UUID> rSourceTypeId = field(name("r", "source_node_type_id"), UUID.class);
-        Field<OffsetDateTime> rValidUntil = field(name("r", "valid_until"), OffsetDateTime.class);
-        Field<JSONB> rUniquenessKey = field(name("r", "uniqueness_key"), JSONB.class);
-        Field<JSONB> rAttributes = field(name("r", "attributes"), JSONB.class);
-        Field<UUID> targetNodeId = field(name("target_node", "id"), UUID.class);
-        Field<UUID> targetNodeTypeId = field(name("target_node", "type_id"), UUID.class);
-        Field<UUID> targetTypeId = field(name("target_type", "id"), UUID.class);
-        Field<String> targetNamespace = field(name("target_type", "namespace"), String.class);
-        Field<String> targetCode = field(name("target_type", "code"), String.class);
+        var rId = r.ID;
+        var rSourceNodeId = r.SOURCE_NODE_ID;
+        var rRelationType = r.RELATION_TYPE;
+        var rTargetNodeId = r.TARGET_NODE_ID;
+        var rDeclaredBy = r.DECLARED_BY_NODE_ID;
+        var rStatus = r.STATUS;
+        var rSourceTypeId = r.SOURCE_NODE_TYPE_ID;
+        var rValidUntil = r.VALID_UNTIL;
+        var rUniquenessKey = r.UNIQUENESS_KEY;
+        var rAttributes = r.ATTRIBUTES;
+        var targetNodeId = targetNode.ID;
+        var targetNodeTypeId = targetNode.TYPE_ID;
+        var targetTypeId = targetType.ID;
+        var targetNamespace = targetType.NAMESPACE;
+        var targetCode = targetType.CODE;
         Field<String> targetTypeIdentity = field(
             "{0} || '/' || {1}", String.class, targetNamespace, targetCode).as("target_type_identity");
 
