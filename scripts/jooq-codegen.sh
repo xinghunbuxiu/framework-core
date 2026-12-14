@@ -99,25 +99,38 @@ mvn -pl framework-core -q \
 echo "jOOQ codegen complete: framework-core/src/main/java/io/framework/core/jooq"
 
 # Export one reproducible schema-only baseline from the same migrated database.
-# This is a snapshot artifact, not a replacement for the migration history until
+# This is a snapshot artifact, not a replacement for migration history until
 # every deployed database has explicitly transitioned to the baseline.
 BASELINE_FILE=${JOOQ_CODEGEN_BASELINE_FILE:-framework-core/src/main/resources/db/baseline/framework-schema.sql}
 mkdir -p "$(dirname "$BASELINE_FILE")"
+DUMP_FILE="${BASELINE_FILE}.dump"
 if [ "${JOOQ_CODEGEN_USE_DOCKER:-0}" = "1" ]; then
-  docker exec -e PGPASSWORD="$PG_PASSWORD" "$CONTAINER_NAME" \
-    pg_dump -U "$PG_USER" -d "$PG_DB" --schema-only --no-owner --no-privileges \
-      --no-comments --exclude-table=public.flyway_schema_history \
-    | sed '/^-- Dumped from database version /d; /^-- Dumped by pg_dump version /d; /^-- Started on /d; /^-- Completed on /d' \
-    > "$BASELINE_FILE"
+  if docker exec -e PGPASSWORD="$PG_PASSWORD" "$CONTAINER_NAME" \
+      pg_dump -U "$PG_USER" -d "$PG_DB" --schema-only --no-owner --no-privileges \
+        --no-comments --exclude-table=public.flyway_schema_history > "$DUMP_FILE"; then
+    sed '/^-- Dumped from database version /d; /^-- Dumped by pg_dump version /d; /^-- Started on /d; /^-- Completed on /d' \
+      "$DUMP_FILE" > "$BASELINE_FILE"
+    rm -f "$DUMP_FILE"
+  else
+    rm -f "$DUMP_FILE"
+    echo "Failed to export schema baseline from Docker PostgreSQL" >&2
+    exit 1
+  fi
 else
   if ! command -v pg_dump >/dev/null 2>&1; then
     echo "pg_dump not found; install PostgreSQL client tools to export the schema baseline" >&2
     exit 1
   fi
-  PGPASSWORD="$PG_PASSWORD" pg_dump -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" \
-    -d "$PG_DB" --schema-only --no-owner --no-privileges --no-comments \
-    --exclude-table=public.flyway_schema_history \
-    | sed '/^-- Dumped from database version /d; /^-- Dumped by pg_dump version /d; /^-- Started on /d; /^-- Completed on /d' \
-    > "$BASELINE_FILE"
+  if PGPASSWORD="$PG_PASSWORD" pg_dump -h "$PG_HOST" -p "$PG_PORT" -U "$PG_USER" \
+      -d "$PG_DB" --schema-only --no-owner --no-privileges --no-comments \
+      --exclude-table=public.flyway_schema_history > "$DUMP_FILE"; then
+    sed '/^-- Dumped from database version /d; /^-- Dumped by pg_dump version /d; /^-- Started on /d; /^-- Completed on /d' \
+      "$DUMP_FILE" > "$BASELINE_FILE"
+    rm -f "$DUMP_FILE"
+  else
+    rm -f "$DUMP_FILE"
+    echo "Failed to export schema baseline from local PostgreSQL" >&2
+    exit 1
+  fi
 fi
 echo "Schema baseline exported: $BASELINE_FILE"
