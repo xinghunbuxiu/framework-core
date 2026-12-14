@@ -270,3 +270,54 @@ NodeRelation 是两个 Node 之间的业务关系边，不能自然表达插件�
 - `fw_plugin_service_grant`：**保留**，属于 Framework Service API 的平台能力授权，不是 Node Action 授权。
 - 当前没有证据表明这两张表与 NodeRelation 重复表达同一授权事实。
 - P1 的两项边界判定完成；不新增迁移、不删表、不改变运行时行为。
+
+## 12. OAuth Pending Authorization 与 Authorization Code 边界审计（2026-12-14）
+
+### 结论
+
+`fw_auth_oauth_pending_authorization` 与 `fw_auth_oauth_authorization_code` **必须继续分表**。两者不是同一授权事务的简单状态字段，而是 OAuth 授权流程中前后相邻、信任条件不同的两个安全对象：
+
+- Pending Authorization：等待 HUMAN 在浏览器会话中作出同意/拒绝决定的短期事务。
+- Authorization Code：同意之后签发给 OAuth Client 的一次性兑换凭证。
+
+将它们合并会把浏览器确认阶段的 CSRF/state/session 字段与 Token Endpoint 使用的一次性凭证字段放入同一行，扩大敏感数据的可见范围，并使状态、空值约束和并发消费逻辑复杂化。不能为了减少一张表而合并。
+
+### 1. Pending Authorization 的独立职责
+
+V37 与 `OAuthAuthorizationService.begin/decide` 显示 Pending 记录包含：
+
+- HUMAN Node 与 HUMAN Session 绑定；
+- 已校验的 Client、精确 Redirect URI、Resource 和请求 Scopes；
+- PKCE S256 Challenge；
+- OAuth state；
+- CSRF Token Hash；
+- PENDING / APPROVED / DENIED / EXPIRED 状态及到期、决定时间。
+
+`decide` 通过 `SELECT ... FOR UPDATE` 锁定请求，并再次核对 HUMAN、Session、状态、有效期和 CSRF Token。拒绝只结束 Pending；批准则在同一事务内创建 Grant、签发 Authorization Code，再将 Pending 标记为 APPROVED。Pending 记录负责证明“谁在什么浏览器会话中确认了哪项授权请求”，不负责 Token Endpoint 的代码消费。
+
+### 2. Authorization Code 的独立职责
+
+V35 与 `OAuthTokenService.exchangeAuthorizationCode` 显示 Code 记录包含：
+
+- 仅保存 SHA-256 Hash，不保存原始 Code；
+- 对应 Grant、Client、Redirect URI、Resource 和 Scopes；
+- PKCE S256 Challenge；
+- expires_at 与 consumed_at。
+
+Token Endpoint 按 Code Hash 查询并行级锁定记录，校验未消费、未过期、Client、Redirect URI、Resource、PKCE 和仍然有效的 Grant/HUMAN Session，再以条件更新写入 `consumed_at` 并签发 Token。一次性消费和兑换竞争属于 Code 自身的生命周期，不能由 Pending 的 APPROVED 状态替代。
+
+### 3. 安全边界与数据保留
+
+- Pending 的 CSRF Hash、state 和 HUMAN Session 绑定只服务于用户确认界面；Authorization Code 不应携带这些浏览器确认凭据。
+- Code 是短期、单次兑换凭证，只保留 Hash；不能复用 Pending UUID 作为 Code，也不能把 Code 原文写入数据库。
+- Grant 是用户同意后的持续授权事实；Code 只是从 Grant 派生的一次性凭证。二者也不应合并。
+- Pending 的终态记录可用于审计确认结果；Code 的 consumed_at 用于阻止重放。清理策略必须分别定义，不应在合表后采用一个统一 TTL。
+- `state` 由客户端带回并在 Redirect URI 中返回；CSRF Token Hash 由服务端校验。两者用途不同，不得互相替代。
+- 现有实现对 Pending 的 HUMAN Session 绑定和 Code 对 Grant 的绑定是分阶段校验；后续变更不得省略任一阶段。
+
+### 最终判定
+
+- `fw_auth_oauth_pending_authorization`：**保留**，授权确认事务。
+- `fw_auth_oauth_authorization_code`：**保留**，一次性 Token 兑换凭证。
+- `fw_auth_oauth_grant`：**保留**，持续授权记录。
+- P2 合并评估完成；不新增迁移、不删表、不改变 OAuth 状态机。
