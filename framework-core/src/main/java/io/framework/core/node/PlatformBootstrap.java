@@ -27,6 +27,8 @@ public class PlatformBootstrap implements ApplicationRunner {
         UUID.fromString("00000000-0000-4000-8000-000000000008");
     public static final UUID AUTH_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000009");
     public static final UUID AUTH_NODE_ID = UUID.fromString("00000000-0000-4000-8000-00000000000a");
+    public static final UUID PLUGIN_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-00000000000b");
+    public static final UUID PLUGIN_NODE_ID = UUID.fromString("00000000-0000-4000-8000-00000000000c");
 
     private static final JSONB EMPTY_OBJECT_SCHEMA =
         JSONB.valueOf("{\"type\":\"object\",\"additionalProperties\":false}");
@@ -150,6 +152,9 @@ public class PlatformBootstrap implements ApplicationRunner {
         insertSystemType(AUTH_TYPE_ID, NodeCodes.TYPE_AUTH, "Framework Authorization", """
             {"schemaVersion":2,"outgoing":[]}
             """, "Framework-owned authorization administration Node type");
+        insertSystemType(PLUGIN_TYPE_ID, NodeCodes.TYPE_PLUGIN, "Framework Plugin Administration", """
+            {"schemaVersion":2,"outgoing":[]}
+            """, "Framework-owned plugin administration Node type");
         insertSystemType(AUTH_ROLE_TYPE_ID, NodeCodes.TYPE_AUTH_ROLE, "Authorization Role", """
             {"schemaVersion":2,"outgoing":[
               {"type":"AUTH.GRANTS_ACTION","targetTypes":[],
@@ -185,9 +190,31 @@ public class PlatformBootstrap implements ApplicationRunner {
             throw new IllegalStateException("Reserved Framework Authorization Node conflicts with existing identity");
         }
 
+        dsl.insertInto(Tables.FW_NODE)
+            .columns(Tables.FW_NODE.ID, Tables.FW_NODE.TYPE_ID, Tables.FW_NODE.NAME, Tables.FW_NODE.STATUS,
+                Tables.FW_NODE.OWNER_NODE_ID, Tables.FW_NODE.PARENT_NODE_ID, Tables.FW_NODE.DESCRIPTION)
+            .values(PLUGIN_NODE_ID, PLUGIN_TYPE_ID, "Framework Plugin Administration", NodeStatus.ACTIVE.code(),
+                PLATFORM_NODE_ID, PLATFORM_NODE_ID, "Framework-owned plugin service grant administration Node")
+            .onConflict(Tables.FW_NODE.ID)
+            .doNothing()
+            .execute();
+
+        int pluginNodeCount = dsl.fetchCount(Tables.FW_NODE,
+            Tables.FW_NODE.ID.eq(PLUGIN_NODE_ID)
+                .and(Tables.FW_NODE.TYPE_ID.eq(PLUGIN_TYPE_ID))
+                .and(Tables.FW_NODE.NAME.eq("Framework Plugin Administration"))
+                .and(Tables.FW_NODE.STATUS.eq(NodeStatus.ACTIVE.code()))
+                .and(Tables.FW_NODE.OWNER_NODE_ID.eq(PLATFORM_NODE_ID))
+                .and(Tables.FW_NODE.PARENT_NODE_ID.eq(PLATFORM_NODE_ID)));
+        if (pluginNodeCount != 1) {
+            throw new IllegalStateException("Reserved Framework Plugin Administration Node conflicts with existing identity");
+        }
+
         roleCatalog.reconcile();
         for (String action : CoreNodeRegistrar.administrativeActionIds())
             relations.ensurePlatformAdministratorActionGrant(PLATFORM_NODE_ID, action);
+        for (String action : io.framework.core.plugin.PluginServiceGrantNodeRegistrar.administrativeActionIds())
+            relations.ensurePlatformAdministratorActionGrant(PLUGIN_NODE_ID, action);
         enrollInitialAdministratorIfConfigured();
         assertAdministratorContinuityWhenProvisioned();
 
