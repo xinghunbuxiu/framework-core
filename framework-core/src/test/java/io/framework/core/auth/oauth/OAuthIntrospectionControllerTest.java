@@ -35,10 +35,13 @@ class OAuthIntrospectionControllerTest {
                 true, UUID.randomUUID().toString(), UUID.randomUUID().toString(), "client-a",
                 UUID.randomUUID().toString(), UUID.randomUUID().toString(), "https://mcp.example/mcp", "mcp:tools", 1_700_000_000L));
 
+        MockHttpServletResponse response = new MockHttpServletResponse();
         var result = controller.introspect("Bearer service-token",
             new OAuthIntrospectionController.IntrospectionRequest("access", "https://mcp.example/mcp"),
-            new MockHttpServletResponse());
+            response);
 
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.getHeader("Pragma")).isEqualTo("no-cache");
         assertThat(result.active()).isTrue();
         assertThat(result.scope()).isEqualTo("mcp:tools");
         verify(oauthTokens).introspect("access", "https://mcp.example/mcp");
@@ -96,10 +99,13 @@ class OAuthIntrospectionControllerTest {
         when(delegatedAssertions.issue(eq(trustedService), any(), any()))
             .thenReturn(new DelegatedHumanAssertionService.IssuedAssertion("Bearer delegated", 30));
 
+        MockHttpServletResponse response = new MockHttpServletResponse();
         var result = controller.delegateHuman("Bearer service-token",
             new OAuthIntrospectionController.IntrospectionRequest("access", "https://mcp.example/mcp"),
-            new MockHttpServletResponse());
+            response);
 
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(response.getHeader("Pragma")).isEqualTo("no-cache");
         assertThat(result.authorization()).isEqualTo("Bearer delegated");
         assertThat(result.expiresIn()).isEqualTo(30);
         verify(delegatedAssertions).issue(eq(trustedService), any(), any());
