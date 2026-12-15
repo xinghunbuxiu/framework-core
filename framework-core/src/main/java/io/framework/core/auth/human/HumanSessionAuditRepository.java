@@ -31,7 +31,7 @@ public class HumanSessionAuditRepository {
     public void appendSystemRevoked(UUID sessionId, UUID humanNodeId, UUID credentialId,
                                     SecurityRevocationReason reason, UUID correlationId) {
         append(sessionId, humanNodeId, credentialId, "SYSTEM", null,
-            "HUMAN_REFRESH_SECURITY", "REVOKE", "ACTIVE", "REVOKED",
+            reason.systemCode(), "REVOKE", "ACTIVE", "REVOKED",
             reason.code(), correlationId);
     }
 
@@ -75,17 +75,19 @@ public class HumanSessionAuditRepository {
     }
 
     public enum SecurityRevocationReason {
-        REFRESH_REUSE_DETECTED("REFRESH_REUSE_DETECTED"),
-        REFRESH_ROTATION_CONFLICT("REFRESH_ROTATION_CONFLICT");
+        REFRESH_REUSE_DETECTED("REFRESH_REUSE_DETECTED", "HUMAN_REFRESH_SECURITY"),
+        REFRESH_ROTATION_CONFLICT("REFRESH_ROTATION_CONFLICT", "HUMAN_REFRESH_SECURITY"),
+        PASSWORD_CHANGED("PASSWORD_CHANGED", "HUMAN_CREDENTIAL_LIFECYCLE");
 
         private final String code;
+        private final String systemCode;
 
-        SecurityRevocationReason(String code) {
+        SecurityRevocationReason(String code, String systemCode) {
             this.code = code;
+            this.systemCode = systemCode;
         }
 
-        String code() {
-            return code;
-        }
+        String code() { return code; }
+        String systemCode() { return systemCode; }
     }
 }
