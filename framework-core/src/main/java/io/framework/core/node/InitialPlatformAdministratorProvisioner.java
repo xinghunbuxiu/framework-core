@@ -68,9 +68,9 @@ public class InitialPlatformAdministratorProvisioner {
             throw new IllegalStateException(
                 "Initial administrator provisioning has already completed; use the secured credential lifecycle");
 
+        lockPlatformAdministratorRole();
         HumanCredentialDtos.CreatedIdentity created =
             identities.create(displayName, identifier, password);
-        lockPlatformAdministratorRole();
         relations.createPlatformManaged(new NodeRelationDtos.CreateRequest(
             created.humanIdentityNodeId(), NodeCodes.AUTH_MEMBER_OF,
             PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
