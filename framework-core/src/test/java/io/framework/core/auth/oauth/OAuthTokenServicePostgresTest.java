@@ -230,7 +230,8 @@ class OAuthTokenServicePostgresTest {
             "delegated-assertion-test-secret-at-least-32-bytes", audience);
         var service = new AuthenticatedContext("mcp-service",
             PlatformBootstrap.PLATFORM_NODE_ID, null, Map.of());
-        var issued = assertions.issue(service, source, UUID.randomUUID());
+        var issued = transactions.execute(status ->
+            assertions.issue(service, source, UUID.randomUUID()));
         String rawAssertion = issued.authorization().substring("Bearer ".length());
         String assertionHash = hash(rawAssertion);
 

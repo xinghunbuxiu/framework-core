@@ -77,9 +77,22 @@ public class OAuthTokenService {
         if (accessTokenId == null || grantId == null || clientId == null
             || humanNodeId == null || humanSessionId == null || resourceUri == null)
             return false;
+        Record lockedSession = dsl.select(FW_AUTH_HUMAN_SESSION.ID)
+            .from(FW_AUTH_HUMAN_SESSION)
+            .where(FW_AUTH_HUMAN_SESSION.ID.eq(humanSessionId)
+                .and(FW_AUTH_HUMAN_SESSION.HUMAN_IDENTITY_NODE_ID.eq(humanNodeId)))
+            .forUpdate()
+            .fetchOne();
+        if (lockedSession == null) return false;
+
         var token = Tables.FW_AUTH_OAUTH_ACCESS_TOKEN;
         Record source = dsl.select(token.TOKEN_HASH)
-            .from(token).where(token.ID.eq(accessTokenId)).forUpdate().fetchOne();
+            .from(token).where(token.ID.eq(accessTokenId)
+                .and(token.GRANT_ID.eq(grantId))
+                .and(token.CLIENT_ID.eq(clientId))
+                .and(token.HUMAN_NODE_ID.eq(humanNodeId))
+                .and(token.HUMAN_SESSION_ID.eq(humanSessionId)))
+            .forUpdate().fetchOne();
         if (source == null) return false;
         TokenIntrospection state = introspectByHash(source.get(token.TOKEN_HASH), resourceUri);
         return state.active()
