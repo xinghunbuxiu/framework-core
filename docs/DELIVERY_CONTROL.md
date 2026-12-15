@@ -163,10 +163,10 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Remaining engineering work before deployment
 
-1. Close Platform Administrator continuity: prevent revoking the last permanent administrator membership and prevent archiving/deleting a HUMAN Node while it still has Platform Administrator membership. Make initial administrator provisioning truly one-shot and define an explicit operator-controlled recovery path.
+1. Platform Administrator continuity implementation is in PR `security/platform-admin-continuity`: permanent membership, serialized last-admin checks, administrator identity retention, one-shot bootstrap marker and startup fail-closed validation. Merge only after PostgreSQL concurrency and full CI pass. Out-of-band recovery when every administrator credential is lost is deliberately not implemented; it requires a separate reviewed operator-authentication and audit design.
 2. Complete the final Node/Role/Gate authorization audit, including role scope and the relationship between Framework-global roles and App-owned business roles.
 3. Define bounded cleanup/retention for expired V50 delegated assertion rows before high-volume production use. General audit retention/export/WORM remains separate.
-4. Finish the HUMAN Credential lifecycle scope decision: password-change/reset/suspend/revoke/admin-recovery are not currently implemented. Natural expiry without persisted state transitions is not always audited.
+4. Implement the approved HUMAN password-change/reset capability. Current HUMAN credential support creates credentials and authenticates passwords but exposes no password-change/reset operation. Clarify whether password change is self-service after old-password verification, administrator reset for another account, or both. Password changes must not alter administrator membership. Credential suspension/revocation and out-of-band recovery remain separate scope decisions.
 5. Complete the external production App Manifest resolver adapter and the Agent Host multi-MCP connection/token-store acceptance (ADR-0017).
 6. Prepare an isolated test-environment deployment package and perform live browser login, OAuth consent/token, REST Gate, MCP discovery/call, fixture startup, and echo acceptance.
 7. Only after those checks, request approval for any deployment. Production deployment remains unauthorized.
