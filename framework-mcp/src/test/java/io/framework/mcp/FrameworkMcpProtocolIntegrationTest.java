@@ -50,8 +50,9 @@ class FrameworkMcpProtocolIntegrationTest {
             {"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"],"additionalProperties":false}
             """);
         var action = new ActionCatalog.ActionDescriptor("demo.echo", inputSchema, outputSchema, true, true);
+        var humanOnly = new ActionCatalog.ActionDescriptor("demo.human-only", inputSchema, outputSchema, false, true);
         when(serviceTokens.authorization()).thenReturn("Bearer service-token");
-        when(gate.catalog("Bearer service-token")).thenReturn(new ActionCatalog(1, List.of(action)));
+        when(gate.catalog("Bearer service-token")).thenReturn(new ActionCatalog(1, List.of(action, humanOnly)));
         when(gate.introspect("oauth-token", "https://mcp.example.test/mcp", "Bearer service-token"))
             .thenReturn(new OAuthTokenIntrospection(true, "client-a", "human-a", "session-a",
                 "https://mcp.example.test/mcp", "mcp:tools", 1_900_000_000L));
@@ -75,6 +76,7 @@ class FrameworkMcpProtocolIntegrationTest {
         assertThat(discovery).isNotNull();
         List<Tool> tools = client.listTools().list().tools();
         assertThat(tools).extracting(Tool::name).containsExactly("demo.echo");
+        assertThat(tools).extracting(Tool::name).doesNotContain("demo.human-only");
 
         CallToolResult result = client.tool("demo.echo")
             .arguments(Map.of("value", "hello"))
