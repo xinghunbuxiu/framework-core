@@ -70,11 +70,11 @@ public class InitialPlatformAdministratorProvisioner {
 
         HumanCredentialDtos.CreatedIdentity created =
             identities.create(displayName, identifier, password);
-        relations.createHumanRoleMembership(new NodeRelationDtos.CreateRequest(
+        relations.createPlatformManaged(new NodeRelationDtos.CreateRequest(
             created.humanIdentityNodeId(), NodeCodes.AUTH_MEMBER_OF,
             PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
             PlatformBootstrap.PLATFORM_NODE_ID, null, null,
-            objectMapper.createObjectNode()), created.humanIdentityNodeId());
+            objectMapper.createObjectNode()));
 
         int completed = dsl.update(Tables.FW_PLATFORM_BOOTSTRAP_STATE)
             .set(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS, PlatformBootstrapState.COMPLETED)
