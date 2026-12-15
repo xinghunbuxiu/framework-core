@@ -83,7 +83,8 @@ class HumanBrowserSessionControllerTest {
         assertThat(result.getHeaders().getCacheControl()).contains("no-store");
         assertThat(result.getHeaders().getLocation().toString())
             .isEqualTo("/oauth/authorize?client_id=client-a");
-        verify(tokens).revokeRefreshSession("previous-refresh");
+        verify(tokens).revokeRefreshSession("previous-refresh",
+            HumanSessionAuditRepository.RevocationReason.SESSION_REPLACED);
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
             .anySatisfy(value -> assertThat(value.toString())
                 .contains("fw_human_access=form-access", "Max-Age=300", "HttpOnly", "Secure", "SameSite=Lax"))
@@ -141,7 +142,8 @@ class HumanBrowserSessionControllerTest {
         var result = controller.logout("expired-access", "refresh-value", request, response);
 
         assertThat(result.status()).isEqualTo("SIGNED_OUT");
-        verify(tokens).revokeRefreshSession("refresh-value");
+        verify(tokens).revokeRefreshSession("refresh-value",
+            HumanSessionAuditRepository.RevocationReason.USER_LOGOUT);
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).hasSize(2);
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
             .allSatisfy(value -> assertThat(value.toString()).contains("Max-Age=0"));
@@ -310,10 +312,10 @@ class HumanBrowserSessionControllerTest {
     @Test
     void logoutWithValidAccessRevokesSessionAndRefreshAndClearsCookies() {
         java.util.UUID sessionId = java.util.UUID.randomUUID();
-        when(tokens.validate("live-access")).thenReturn(
-            new io.framework.api.security.AuthenticatedContext(
-                null, null, java.util.UUID.randomUUID(),
-                java.util.Map.of("sessionId", sessionId.toString())));
+        var context = new io.framework.api.security.AuthenticatedContext(
+            null, null, java.util.UUID.randomUUID(),
+            java.util.Map.of("sessionId", sessionId.toString()));
+        when(tokens.validate("live-access")).thenReturn(context);
 
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader(HttpHeaders.ORIGIN, "https://console.example");
@@ -323,7 +325,7 @@ class HumanBrowserSessionControllerTest {
 
         assertThat(result.status()).isEqualTo("SIGNED_OUT");
         verify(tokens).validate("live-access");
-        verify(tokens).revokeSession(sessionId.toString());
+        verify(tokens).revokeSession(context);
         verify(tokens).revokeRefreshSession("refresh-value");
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).hasSize(2);
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
@@ -339,7 +341,8 @@ class HumanBrowserSessionControllerTest {
         var result = controller.logout(null, null, request, response);
 
         assertThat(result.status()).isEqualTo("SIGNED_OUT");
-        verify(tokens).revokeRefreshSession(null);
+        verify(tokens).revokeRefreshSession(null,
+            HumanSessionAuditRepository.RevocationReason.USER_LOGOUT);
         verify(tokens, never()).validate(anyString());
         verify(tokens, never()).revokeSession(anyString());
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).hasSize(2);
