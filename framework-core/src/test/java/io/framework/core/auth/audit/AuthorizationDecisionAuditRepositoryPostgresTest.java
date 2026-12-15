@@ -59,6 +59,7 @@ class AuthorizationDecisionAuditRepositoryPostgresTest {
         jdbc.update("DELETE FROM fw_auth_human_refresh_token_audit_event");
         jdbc.update("DELETE FROM fw_auth_human_refresh_token");
         jdbc.update("DELETE FROM fw_auth_human_session");
+        jdbc.update("DELETE FROM fw_auth_human_credential_audit_event");
         jdbc.update("DELETE FROM fw_auth_human_credential");
         jdbc.update("DELETE FROM fw_platform_role_catalog_entry WHERE role_key='platform-developer'");
         jdbc.update("DELETE FROM fw_node_attr WHERE node_id NOT IN (?,?)",
