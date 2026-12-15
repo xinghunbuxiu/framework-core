@@ -78,7 +78,7 @@ class GateRegistryTest {
         assertThat(authCalls).hasValue(1);
 
         assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("demo.echo",
-            mapper.readTree("{\"unexpected\":true}"), "Bearer token", null, UUID.randomUUID())))
+            mapper.readTree("{\"unexpected\":true}"), "Bearer token", null, null, UUID.randomUUID())))
             .isInstanceOf(GateDispatcher.ContractViolationException.class);
         assertThat(authCalls).hasValue(1);
     }
@@ -97,7 +97,7 @@ class GateRegistryTest {
             authCalls.incrementAndGet();
             return new AuthenticatedContext("client", null, null, Map.of());
         }, ignored -> true);
-        assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("missing.entry", mapper.readTree("{}"), null, null, UUID.randomUUID())))
+        assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("missing.entry", mapper.readTree("{}"), null, null, null, UUID.randomUUID())))
             .isInstanceOf(GateDispatcher.UnknownEntryException.class);
         assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("demo.internal", mapper.readTree("{}"), null, null, UUID.randomUUID())))
             .isInstanceOf(GateDispatcher.EntryNotExposedException.class);
