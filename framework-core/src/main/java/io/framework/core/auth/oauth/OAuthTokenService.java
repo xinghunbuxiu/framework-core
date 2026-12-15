@@ -68,7 +68,31 @@ public class OAuthTokenService {
         if (accessToken == null || accessToken.isBlank()
             || expectedResource == null || expectedResource.isBlank())
             return TokenIntrospection.inactive();
+        return introspectByHash(hash(accessToken), expectedResource);
+    }
 
+    @Transactional
+    public boolean isActiveDelegationSource(UUID accessTokenId, UUID grantId, String clientId,
+                                            UUID humanNodeId, UUID humanSessionId, String resourceUri) {
+        if (accessTokenId == null || grantId == null || clientId == null
+            || humanNodeId == null || humanSessionId == null || resourceUri == null)
+            return false;
+        var token = Tables.FW_AUTH_OAUTH_ACCESS_TOKEN;
+        Record source = dsl.select(token.TOKEN_HASH)
+            .from(token).where(token.ID.eq(accessTokenId)).forUpdate().fetchOne();
+        if (source == null) return false;
+        TokenIntrospection state = introspectByHash(source.get(token.TOKEN_HASH), resourceUri);
+        return state.active()
+            && accessTokenId.toString().equals(state.accessTokenId())
+            && grantId.toString().equals(state.grantId())
+            && clientId.equals(state.clientId())
+            && humanNodeId.toString().equals(state.subject())
+            && humanSessionId.toString().equals(state.sessionId())
+            && state.scope() != null
+            && List.of(state.scope().split("\\s+")).contains("mcp:tools");
+    }
+
+    private TokenIntrospection introspectByHash(String tokenHash, String expectedResource) {
         var t = Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.as("t");
         var g = Tables.FW_AUTH_OAUTH_GRANT.as("g");
         var c = Tables.FW_AUTH_OAUTH_CLIENT.as("c");
@@ -111,6 +135,7 @@ public class OAuthTokenService {
         
 
         Record row = dsl.select(
+                t.ID.as("access_token_id"), t.GRANT_ID.as("grant_id"),
                 t.CLIENT_ID, t.HUMAN_NODE_ID, t.HUMAN_SESSION_ID, t.RESOURCE_URI, t.SCOPES,
                 t.EXPIRES_AT.as("token_expires_at"), t.REVOKED_AT,
                 g.STATUS.as("grant_status"), g.EXPIRES_AT.as("grant_expires_at"),
@@ -125,7 +150,7 @@ public class OAuthTokenService {
             .join(s).on(s.ID.eq(t.HUMAN_SESSION_ID).and(s.HUMAN_IDENTITY_NODE_ID.eq(t.HUMAN_NODE_ID)))
             .join(hc).on(hc.ID.eq(s.HUMAN_CREDENTIAL_ID).and(hc.HUMAN_IDENTITY_NODE_ID.eq(s.HUMAN_IDENTITY_NODE_ID)))
             .join(n).on(n.ID.eq(s.HUMAN_IDENTITY_NODE_ID))
-            .where(t.TOKEN_HASH.eq(hash(accessToken)))
+            .where(t.TOKEN_HASH.eq(tokenHash))
             .fetchOne();
         if (row == null) return TokenIntrospection.inactive();
 
@@ -147,7 +172,8 @@ public class OAuthTokenService {
         if (!active) return TokenIntrospection.inactive();
 
         List<String> scopes = readScopes(row.get(t.SCOPES));
-        return new TokenIntrospection(true, row.get(t.CLIENT_ID),
+        return new TokenIntrospection(true, row.get("access_token_id", UUID.class).toString(),
+            row.get("grant_id", UUID.class).toString(), row.get(t.CLIENT_ID),
             row.get(t.HUMAN_NODE_ID).toString(),
             row.get(t.HUMAN_SESSION_ID).toString(),
             row.get(t.RESOURCE_URI), String.join(" ", scopes),
@@ -856,6 +882,8 @@ public class OAuthTokenService {
 
     public record TokenIntrospection(
         boolean active,
+        String accessTokenId,
+        String grantId,
         String clientId,
         String subject,
         String sessionId,
@@ -864,7 +892,7 @@ public class OAuthTokenService {
         long expiresAt
     ) {
         static TokenIntrospection inactive() {
-            return new TokenIntrospection(false, null, null, null, null, null, 0);
+            return new TokenIntrospection(false, null, null, null, null, null, null, null, null, 0);
         }
     }
 
