@@ -10,6 +10,7 @@ import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -32,6 +33,9 @@ import java.util.HexFormat;
 import java.util.UUID;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.net.URI;
 import java.net.URLDecoder;
 
@@ -262,6 +266,71 @@ class OAuthTokenServicePostgresTest {
         assertThatThrownBy(() -> transactions.execute(status ->
             assertions.consume(issued.authorization(), service)))
             .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void delegatedHumanAssertionConcurrentReplayHasExactlyOneWinner() throws Exception {
+        String code = issueAuthorizationCode();
+        var issuedOAuth = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, code, REDIRECT, VERIFIER, null, RESOURCE), null);
+        var source = tokens.introspect(issuedOAuth.accessToken(), RESOURCE);
+        var sessions = org.mockito.Mockito.mock(io.framework.core.auth.human.HumanSessionService.class);
+        org.mockito.Mockito.when(sessions.validate(SESSION_ID)).thenReturn(
+            new io.framework.core.auth.human.HumanCredentialDtos.HumanPrincipal(
+                HUMAN_ID, CREDENTIAL_ID, 1L, 1L));
+        String secret = "delegated-assertion-test-secret-at-least-32-bytes";
+        String audience = "https://framework.example.test/gate";
+        var issuer = new io.framework.core.auth.human.DelegatedHumanAssertionService(
+            dsl, sessions, tokens, new ObjectMapper(), secret, audience);
+        var service = new AuthenticatedContext("mcp-service",
+            PlatformBootstrap.PLATFORM_NODE_ID, null, Map.of());
+        var issued = transactions.execute(status -> issuer.issue(service, source, UUID.randomUUID()));
+
+        DriverManagerDataSource concurrentDataSource = new DriverManagerDataSource(
+            POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        DSLContext concurrentDsl = DSL.using(
+            new TransactionAwareDataSourceProxy(concurrentDataSource), SQLDialect.POSTGRES);
+        PlatformTransactionManager concurrentManager = new DataSourceTransactionManager(concurrentDataSource);
+        var concurrentClients = new OAuthClientService(concurrentDsl, new ObjectMapper(), administrators,
+            new OAuthClientAuditRepository(concurrentDsl));
+        var concurrentTokens = new OAuthTokenService(concurrentDsl, concurrentClients,
+            new ObjectMapper(), new OAuthAuthorizationCodeAuditRepository(concurrentDsl),
+            new OAuthGrantAuditRepository(concurrentDsl),
+            new OAuthRefreshTokenAuditRepository(concurrentDsl));
+        var concurrentAssertions = new io.framework.core.auth.human.DelegatedHumanAssertionService(
+            concurrentDsl, sessions, concurrentTokens, new ObjectMapper(), secret, audience);
+        var concurrentTransactions = new TransactionTemplate(concurrentManager);
+        var ready = new CountDownLatch(2);
+        var start = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            java.util.concurrent.Callable<Boolean> attempt = () -> {
+                ready.countDown();
+                if (!start.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Concurrent test start timed out");
+                try {
+                    concurrentTransactions.execute(status ->
+                        concurrentAssertions.consume(issued.authorization(), service));
+                    return true;
+                } catch (ResponseStatusException rejected) {
+                    return false;
+                }
+            };
+            var first = executor.submit(attempt);
+            var second = executor.submit(attempt);
+            assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            int successes = (first.get(20, TimeUnit.SECONDS) ? 1 : 0)
+                + (second.get(20, TimeUnit.SECONDS) ? 1 : 0);
+            assertThat(successes).isEqualTo(1);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        String rawAssertion = issued.authorization().substring("Bearer ".length());
+        assertThat(dsl.fetchOne("""
+            SELECT consumed_at FROM fw_auth_gate_delegated_human_assertion
+            WHERE assertion_hash=?
+            """, hash(rawAssertion)).get("consumed_at")).isNotNull();
     }
 
     @Test
