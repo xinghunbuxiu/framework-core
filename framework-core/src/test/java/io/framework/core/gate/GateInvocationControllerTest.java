@@ -35,6 +35,7 @@ class GateInvocationControllerTest {
             observedCorrelationId.set(request.correlationId());
             assertThat(request.serviceAccessToken()).isEqualTo("Bearer service-token");
             assertThat(request.humanAccessToken()).isEqualTo("Bearer human-token");
+            assertThat(request.delegatedHumanAssertion()).isNull();
             assertThat(request.input().has("clientSecret")).isFalse();
             assertThat(request.correlationId()).isNotNull();
             return new AuthenticatedContext("verified-client", UUID.randomUUID(),
@@ -42,14 +43,14 @@ class GateInvocationControllerTest {
         }, ignored -> true);
         var controller = new GateInvocationController(dispatcher);
         var response = mock(HttpServletResponse.class);
-        var result = controller.invoke("Bearer service-token", "Bearer human-token",
+        var result = controller.invoke("Bearer service-token", "Bearer human-token", null,
             requestedCorrelationId.toString(),
             new GateInvocationController.InvocationBody("demo.echo", mapper.createObjectNode().put("value", 1)),
             response);
         org.mockito.Mockito.verify(response).setHeader(org.mockito.ArgumentMatchers.eq("X-Correlation-ID"),
             org.mockito.ArgumentMatchers.eq(requestedCorrelationId.toString()));
         assertThat(observedCorrelationId.get()).isEqualTo(requestedCorrelationId);
-        assertThatThrownBy(() -> controller.invoke("Bearer service-token", "Bearer human-token",
+        assertThatThrownBy(() -> controller.invoke("Bearer service-token", "Bearer human-token", null,
             "not-a-uuid", new GateInvocationController.InvocationBody("demo.echo", mapper.createObjectNode()),
             response)).isInstanceOf(ResponseStatusException.class);
         assertThat(result.get("serviceSeen").asBoolean()).isTrue();
