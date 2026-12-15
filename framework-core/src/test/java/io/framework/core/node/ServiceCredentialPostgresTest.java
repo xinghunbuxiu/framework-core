@@ -51,6 +51,7 @@ class ServiceCredentialPostgresTest {
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("framework.auth.service-token-signing-secret", () -> "test-only-signing-secret-at-least-32-bytes-long");
+        registry.add("framework.auth.gate-audience-uri", () -> "https://framework.example.test/gate");
     }
 
     @Autowired NodeService nodes;
@@ -459,11 +460,14 @@ class ServiceCredentialPostgresTest {
 
 
     @Test
-    void serviceAccessTokenIsSignedAndOnlineRevocationIsImmediate() {
+    void serviceAccessTokenIsSignedAndOnlineRevocationIsImmediate() throws Exception {
         var issued = credentials.create(adminContext(), instanceId, identityId, OffsetDateTime.now().plusHours(1));
         var access = tokens.issue(issued.clientId(), issued.clientSecret());
         assertThat(access.tokenType()).isEqualTo("Bearer");
         assertThat(access.expiresIn()).isEqualTo(300);
+        String payload = access.accessToken().split("\\.", -1)[1];
+        assertThat(objectMapper.readTree(java.util.Base64.getUrlDecoder().decode(payload))
+            .path("aud").asText()).isEqualTo("https://framework.example.test/gate");
         var context = tokens.validate(access.accessToken());
         assertThat(context.serviceNodeId()).isEqualTo(identityId);
         assertThat(context.attributes()).containsEntry("appNodeId", appId.toString());

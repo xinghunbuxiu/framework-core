@@ -30,7 +30,7 @@ Independent stateless MCP Streamable HTTP resource server for Framework Core.
 - `FRAMEWORK_AUTH_ISSUER_URI`: canonical public Auth issuer URI, e.g. `https://auth.example.com`.
 - `FRAMEWORK_AUTH_OAUTH_RESOURCE_URI`: exact same URI as `FRAMEWORK_MCP_RESOURCE_URI`.
 - `FRAMEWORK_AUTH_OAUTH_INTROSPECTION_ALLOWED_SERVICE_CLIENT_IDS`: comma-separated SERVICE client IDs allowed to introspect OAuth tokens and obtain delegated HUMAN assertions. Include the MCP SERVICE client ID only.
-- `FRAMEWORK_AUTH_GATE_AUDIENCE_URI`: exact Gate audience identifier used by Core to sign and validate one-time delegated HUMAN assertions (for example, `https://framework.example.com/gate`). If unset, Core still starts and ordinary HUMAN authentication works, but delegated HUMAN tool calls fail closed with HTTP 503.
+- `FRAMEWORK_AUTH_GATE_AUDIENCE_URI`: required exact Gate audience URI for the Core deployment (for example, `https://framework.example.com/gate`). Core fails startup when it is missing or blank. The same value is embedded in SERVICE access tokens and one-time delegated HUMAN assertions. Each independent Core deployment must use a unique audience plus an independent `FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET`.
 - `FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS`: exact browser origin(s) allowed to submit HUMAN login and consent forms.
 - `FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE`: keep `true` in production.
 - `FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET`: existing Core token-signing secret; at least 32 bytes.

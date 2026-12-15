@@ -25,7 +25,7 @@ Core issues a signed JWT with:
 - `oauth_access_token_id`, `grant_id`, `oauth_client_id`, and exact `resource` binding it to the source OAuth authorization;
 - `iat`, 30-second `exp`, and UUID `jti`.
 
-The Gate audience setting is optional at startup. If absent or blank, assertion issuance and consumption fail closed with HTTP 503; Core startup and ordinary HUMAN authentication remain available. No default or wildcard audience is inferred.
+The Gate audience setting is required at Core startup (see ADR-0023). If absent or blank, Core fails startup. No default or wildcard audience is inferred.
 
 ### 2. Persisted one-time consumption
 

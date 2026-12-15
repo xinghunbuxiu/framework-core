@@ -25,7 +25,7 @@ Required environment:
 - FRAMEWORK_CORS_ALLOWED_ORIGINS: comma-separated exact browser origins when a browser client is used. Do not use wildcard origins.
 - FRAMEWORK_AUTH_ISSUER_URI and FRAMEWORK_AUTH_OAUTH_RESOURCE_URI: canonical OAuth issuer and exact protected-resource URI when OAuth/MCP is enabled.
 - FRAMEWORK_AUTH_OAUTH_INTROSPECTION_ALLOWED_SERVICE_CLIENT_IDS: explicit trusted SERVICE client IDs allowed to introspect OAuth tokens and request delegated HUMAN assertions.
-- FRAMEWORK_AUTH_GATE_AUDIENCE_URI: exact Gate audience identifier required to enable delegated HUMAN MCP actions. It is optional at startup; if omitted, delegation fails closed while ordinary HUMAN authentication remains available.
+- FRAMEWORK_AUTH_GATE_AUDIENCE_URI: required exact Gate audience URI for this deployment. Core uses the same value to sign and validate SERVICE access tokens and delegated HUMAN assertions. Missing or blank configuration fails startup. Each independent Core deployment must use its own stable audience; do not share audiences, infer from Host headers, or use wildcards.
 - FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS and FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE: configure exact browser origins and keep secure cookies enabled for HTTPS.
 
 Flyway applies the repository migrations at startup. Back up the database before upgrades. The application must fail startup if required database or signing configuration is invalid.
@@ -81,7 +81,7 @@ Do not enable this fixture on production.
 
 - Back up PostgreSQL before every upgrade.
 - If plugin runtime is enabled, back up the persistent plugin artifact-store directory together with the database; installation records reference immutable artifacts by digest.
-- Keep the SERVICE token signing secret unchanged across restarts.
+- Keep the SERVICE token signing secret and Gate audience URI unchanged across restarts of the same deployment. Separate deployments must use independent signing secrets and independent audience values.
 - Deploy one Core instance and one MCP adapter version at a time.
 - After restart, verify Core startup/migrations, authenticated Gate Catalog access and MCP discovery/call in the test environment before switching traffic.
 - Restore database and artifact-store backups together if plugin installation state must be recovered.

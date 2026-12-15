@@ -28,16 +28,25 @@ public class ServiceTokenService {
     private final ServiceCredentialService credentials;
     private final ObjectMapper mapper;
     private final byte[] signingKey;
+    private final String gateAudience;
     private final SecureRandom random = new SecureRandom();
 
     public ServiceTokenService(ServiceCredentialService credentials, ObjectMapper mapper,
-        @Value("${framework.auth.service-token-signing-secret:}") String secret) {
+        @Value("${framework.auth.service-token-signing-secret:}") String secret,
+        @Value("${framework.auth.gate-audience-uri:}") String gateAudience) {
         if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
-            throw new IllegalStateException("framework.auth.service-token-signing-secret must contain at least 32 bytes");
+            throw new IllegalStateException(
+                "framework.auth.service-token-signing-secret must contain at least 32 bytes");
+        }
+        String audience = gateAudience == null ? "" : gateAudience.trim();
+        if (audience.isBlank()) {
+            throw new IllegalStateException(
+                "framework.auth.gate-audience-uri must be configured for this deployment");
         }
         this.credentials = credentials;
         this.mapper = mapper;
         this.signingKey = secret.getBytes(StandardCharsets.UTF_8);
+        this.gateAudience = audience;
     }
 
     public TokenIssue issue(String clientId, String clientSecret) {
@@ -47,6 +56,7 @@ public class ServiceTokenService {
         var header = mapper.createObjectNode().put("alg", "HS256").put("typ", "JWT");
         var claims = mapper.createObjectNode()
             .put("iss", ISSUER)
+            .put("aud", gateAudience)
             .put("sub", p.identityNodeId().toString())
             .put("app", p.appNodeId().toString())
             .put("iid", p.instanceNodeId().toString())
@@ -70,13 +80,16 @@ public class ServiceTokenService {
             String[] parts = token.split("\\.", -1);
             if (parts.length != 3) throw unauthorized();
             JsonNode header = mapper.readTree(decode(parts[0]));
-            if (!"HS256".equals(header.path("alg").asText()) || !"JWT".equals(header.path("typ").asText())) throw unauthorized();
+            if (!"HS256".equals(header.path("alg").asText()) || !"JWT".equals(header.path("typ").asText()))
+                throw unauthorized();
             byte[] expected = sign((parts[0] + "." + parts[1])).getBytes(StandardCharsets.US_ASCII);
             byte[] supplied = parts[2].getBytes(StandardCharsets.US_ASCII);
             if (!MessageDigest.isEqual(expected, supplied)) throw unauthorized();
             JsonNode c = mapper.readTree(decode(parts[1]));
             long now = Instant.now().getEpochSecond();
-            if (!ISSUER.equals(c.path("iss").asText())
+            JsonNode aud = c.get("aud");
+            if (aud == null || !aud.isTextual() || !gateAudience.equals(aud.asText())
+                || !ISSUER.equals(c.path("iss").asText())
                 || !"service_access".equals(c.path("token_use").asText())
                 || c.path("iat").asLong(0) > now + 30
                 || c.path("exp").asLong(0) <= now
@@ -115,7 +128,8 @@ public class ServiceTokenService {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(signingKey, "HmacSHA256"));
-            return Base64.getUrlEncoder().withoutPadding().encodeToString(mac.doFinal(value.getBytes(StandardCharsets.US_ASCII)));
+            return Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(mac.doFinal(value.getBytes(StandardCharsets.US_ASCII)));
         } catch (Exception e) { throw new IllegalStateException("Cannot sign service token", e); }
     }
     private String randomId() {
