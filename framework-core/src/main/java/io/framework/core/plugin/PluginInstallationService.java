@@ -120,7 +120,7 @@ public class PluginInstallationService {
         if (limit < 1 || limit > 100)
             throw new IllegalArgumentException("limit must be between 1 and 100");
         if (afterPluginId != null
-            && !afterPluginId.matches("^[a-z][a-z0-9]*(\\\\.[a-z][a-z0-9-]*)+$"))
+            && !afterPluginId.matches("^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+$"))
             throw new IllegalArgumentException("Invalid afterPluginId");
 
         var afterCondition = afterPluginId == null
