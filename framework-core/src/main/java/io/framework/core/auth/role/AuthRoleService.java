@@ -68,9 +68,12 @@ public class AuthRoleService {
     @Transactional
     public Membership assignRole(UUID humanNodeId, UUID roleNodeId, AuthenticatedContext actorContext,
                                  OffsetDateTime validUntil) {
+        administratorGuard.lockPlatformAdministratorRole();
         UUID actorHumanNodeId = administratorGuard.requireHumanAdministrator(actorContext);
         requireActiveHuman(humanNodeId);
         requireActiveRole(roleNodeId);
+        if (PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID.equals(roleNodeId) && validUntil != null)
+            throw new IllegalArgumentException("Platform Administrator membership must be permanent");
         validateExpiry(validUntil);
         NodeRelationDtos.RelationView relation = roleRelations.createMembership(
             humanNodeId, roleNodeId, actorHumanNodeId, validUntil);
@@ -106,7 +109,15 @@ public class AuthRoleService {
     @Transactional
     public Membership revokeMembership(UUID membershipId, long expectedRevision,
                                        AuthenticatedContext actorContext) {
+        administratorGuard.lockPlatformAdministratorRole();
         UUID actorHumanNodeId = administratorGuard.requireHumanAdministrator(actorContext);
+        NodeRelationDtos.RelationView current = roleRelations.findMembership(membershipId);
+        if (PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID.equals(current.targetNodeId())
+            && !administratorGuard.hasPermanentAdministratorMembershipExcluding(membershipId)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.CONFLICT,
+                "The last permanent Platform Administrator membership cannot be revoked");
+        }
         try {
             roleRelations.revokeMembership(membershipId, expectedRevision, actorHumanNodeId);
         } catch (org.springframework.web.server.ResponseStatusException exception) {
