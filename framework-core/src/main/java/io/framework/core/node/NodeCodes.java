@@ -15,6 +15,7 @@ public final class NodeCodes {
     public static final String TYPE_SERVICE_IDENTITY = "SERVICE_IDENTITY";
     public static final String TYPE_HUMAN_IDENTITY = "HUMAN_IDENTITY";
     public static final String TYPE_AUTH = "AUTH";
+    public static final String TYPE_PLUGIN = "PLUGIN";
     public static final String TYPE_AUTH_ROLE = "AUTH_ROLE";
 
     public static final String SYS_APP_SERVICE_IDENTITY = "SYS.APP_SERVICE_IDENTITY";
