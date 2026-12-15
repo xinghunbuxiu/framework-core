@@ -23,7 +23,7 @@ public class HumanCredentialAuditRepository {
     public void appendCreated(UUID credentialId, UUID humanNodeId, UUID correlationId) {
         append(credentialId, humanNodeId, "SYSTEM", null, PROVISIONING_ACTOR, "CREATE",
             null, "ACTIVE", null, 0, null, null,
-            "IDENTITY_PROVISIONED", correlationId, null);
+            "IDENTITY_PROVISIONED", correlationId);
     }
 
     public void appendLocked(UUID credentialId, UUID humanNodeId,
@@ -33,7 +33,7 @@ public class HumanCredentialAuditRepository {
         append(credentialId, humanNodeId, "SYSTEM", null, POLICY_ACTOR, "LOCK",
             beforeStatus, "ACTIVE", beforeFailedAttempts, afterFailedAttempts,
             beforeLockedUntil, afterLockedUntil,
-            "FAILED_ATTEMPTS_THRESHOLD_REACHED", correlationId, null);
+            "FAILED_ATTEMPTS_THRESHOLD_REACHED", correlationId);
     }
 
     public void appendUnlocked(UUID credentialId, UUID humanNodeId,
@@ -42,7 +42,7 @@ public class HumanCredentialAuditRepository {
         append(credentialId, humanNodeId, "SYSTEM", null, POLICY_ACTOR, "UNLOCK",
             beforeStatus, "ACTIVE", beforeFailedAttempts, 0,
             beforeLockedUntil, null,
-            "SUCCESSFUL_AUTHENTICATION_AFTER_LOCK_EXPIRY", correlationId, null);
+            "SUCCESSFUL_AUTHENTICATION_AFTER_LOCK_EXPIRY", correlationId);
     }
 
     public void appendPasswordChanged(UUID credentialId, UUID humanNodeId,
@@ -50,14 +50,14 @@ public class HumanCredentialAuditRepository {
                                       UUID correlationId) {
         append(credentialId, humanNodeId, "HUMAN", humanNodeId, null, "CHANGE_PASSWORD",
             "ACTIVE", "ACTIVE", beforeFailedAttempts, 0, beforeLockedUntil, null,
-            "PASSWORD_CHANGED", correlationId, humanNodeId);
+            "PASSWORD_CHANGED", correlationId);
     }
 
     private void append(UUID credentialId, UUID humanNodeId, String actorType, UUID actorNodeId,
                         String actorSystemCode, String operation, String beforeStatus, String afterStatus,
                         Integer beforeFailedAttempts, int afterFailedAttempts,
                         OffsetDateTime beforeLockedUntil, OffsetDateTime afterLockedUntil,
-                        String reasonCode, UUID correlationId, UUID actorNodeId) {
+                        String reasonCode, UUID correlationId) {
         dsl.insertInto(FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT)
             .columns(
                 FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.ID,
