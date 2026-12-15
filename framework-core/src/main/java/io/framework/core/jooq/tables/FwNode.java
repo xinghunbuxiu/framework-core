@@ -8,6 +8,7 @@ import io.framework.core.jooq.DefaultSchema;
 import io.framework.core.jooq.Indexes;
 import io.framework.core.jooq.Keys;
 import io.framework.core.jooq.tables.FwAppActionRequestReview.FwAppActionRequestReviewPath;
+import io.framework.core.jooq.tables.FwAuthHumanSessionAuditEvent.FwAuthHumanSessionAuditEventPath;
 import io.framework.core.jooq.tables.FwAuthOauthClientAuditEvent.FwAuthOauthClientAuditEventPath;
 import io.framework.core.jooq.tables.FwAuthOauthGrantAuditEvent.FwAuthOauthGrantAuditEventPath;
 import io.framework.core.jooq.tables.FwAuthServiceCredentialAuditEvent.FwAuthServiceCredentialAuditEventPath;
@@ -235,6 +236,34 @@ public class FwNode extends TableImpl<FwNodeRecord> {
             _fwAppActionRequestReview = new FwAppActionRequestReviewPath(this, null, Keys.FW_APP_ACTION_REQUEST_REVIEW__FW_APP_ACTION_REQUEST_REVIEW_REVIEWED_BY_HUMAN_NODE_ID_FKEY.getInverseKey());
 
         return _fwAppActionRequestReview;
+    }
+
+    private transient FwAuthHumanSessionAuditEventPath _fwAuthHumanSessionAuditEventActorNodeIdFkey;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_human_session_audit_event</code> table, via the
+     * <code>fw_auth_human_session_audit_event_actor_node_id_fkey</code> key
+     */
+    public FwAuthHumanSessionAuditEventPath fwAuthHumanSessionAuditEventActorNodeIdFkey() {
+        if (_fwAuthHumanSessionAuditEventActorNodeIdFkey == null)
+            _fwAuthHumanSessionAuditEventActorNodeIdFkey = new FwAuthHumanSessionAuditEventPath(this, null, Keys.FW_AUTH_HUMAN_SESSION_AUDIT_EVENT__FW_AUTH_HUMAN_SESSION_AUDIT_EVENT_ACTOR_NODE_ID_FKEY.getInverseKey());
+
+        return _fwAuthHumanSessionAuditEventActorNodeIdFkey;
+    }
+
+    private transient FwAuthHumanSessionAuditEventPath _fwAuthHumanSessionAuditEventHumanNodeIdFkey;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_human_session_audit_event</code> table, via the
+     * <code>fw_auth_human_session_audit_event_human_node_id_fkey</code> key
+     */
+    public FwAuthHumanSessionAuditEventPath fwAuthHumanSessionAuditEventHumanNodeIdFkey() {
+        if (_fwAuthHumanSessionAuditEventHumanNodeIdFkey == null)
+            _fwAuthHumanSessionAuditEventHumanNodeIdFkey = new FwAuthHumanSessionAuditEventPath(this, null, Keys.FW_AUTH_HUMAN_SESSION_AUDIT_EVENT__FW_AUTH_HUMAN_SESSION_AUDIT_EVENT_HUMAN_NODE_ID_FKEY.getInverseKey());
+
+        return _fwAuthHumanSessionAuditEventHumanNodeIdFkey;
     }
 
     private transient FwAuthOauthClientAuditEventPath _fwAuthOauthClientAuditEvent;

@@ -7,6 +7,7 @@ package io.framework.core.jooq.tables;
 import io.framework.core.jooq.DefaultSchema;
 import io.framework.core.jooq.Indexes;
 import io.framework.core.jooq.Keys;
+import io.framework.core.jooq.tables.FwAuthHumanSessionAuditEvent.FwAuthHumanSessionAuditEventPath;
 import io.framework.core.jooq.tables.records.FwAuthHumanCredentialRecord;
 
 import java.time.OffsetDateTime;
@@ -18,10 +19,14 @@ import java.util.UUID;
 import org.jooq.Check;
 import org.jooq.Condition;
 import org.jooq.Field;
+import org.jooq.ForeignKey;
 import org.jooq.Index;
+import org.jooq.InverseForeignKey;
 import org.jooq.Name;
+import org.jooq.Path;
 import org.jooq.PlainSQL;
 import org.jooq.QueryPart;
+import org.jooq.Record;
 import org.jooq.SQL;
 import org.jooq.Schema;
 import org.jooq.Select;
@@ -151,6 +156,39 @@ public class FwAuthHumanCredential extends TableImpl<FwAuthHumanCredentialRecord
         this(DSL.name("fw_auth_human_credential"), null);
     }
 
+    public <O extends Record> FwAuthHumanCredential(Table<O> path, ForeignKey<O, FwAuthHumanCredentialRecord> childPath, InverseForeignKey<O, FwAuthHumanCredentialRecord> parentPath) {
+        super(path, childPath, parentPath, FW_AUTH_HUMAN_CREDENTIAL);
+    }
+
+    /**
+     * A subtype implementing {@link Path} for simplified path-based joins.
+     */
+    public static class FwAuthHumanCredentialPath extends FwAuthHumanCredential implements Path<FwAuthHumanCredentialRecord> {
+
+        private static final long serialVersionUID = 1L;
+        public <O extends Record> FwAuthHumanCredentialPath(Table<O> path, ForeignKey<O, FwAuthHumanCredentialRecord> childPath, InverseForeignKey<O, FwAuthHumanCredentialRecord> parentPath) {
+            super(path, childPath, parentPath);
+        }
+        private FwAuthHumanCredentialPath(Name alias, Table<FwAuthHumanCredentialRecord> aliased) {
+            super(alias, aliased);
+        }
+
+        @Override
+        public FwAuthHumanCredentialPath as(String alias) {
+            return new FwAuthHumanCredentialPath(DSL.name(alias), this);
+        }
+
+        @Override
+        public FwAuthHumanCredentialPath as(Name alias) {
+            return new FwAuthHumanCredentialPath(alias, this);
+        }
+
+        @Override
+        public FwAuthHumanCredentialPath as(Table<?> alias) {
+            return new FwAuthHumanCredentialPath(alias.getQualifiedName(), this);
+        }
+    }
+
     @Override
     public Schema getSchema() {
         return aliased() ? null : DefaultSchema.DEFAULT_SCHEMA;
@@ -164,6 +202,19 @@ public class FwAuthHumanCredential extends TableImpl<FwAuthHumanCredentialRecord
     @Override
     public UniqueKey<FwAuthHumanCredentialRecord> getPrimaryKey() {
         return Keys.FW_AUTH_HUMAN_CREDENTIAL_PKEY;
+    }
+
+    private transient FwAuthHumanSessionAuditEventPath _fwAuthHumanSessionAuditEvent;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_human_session_audit_event</code> table
+     */
+    public FwAuthHumanSessionAuditEventPath fwAuthHumanSessionAuditEvent() {
+        if (_fwAuthHumanSessionAuditEvent == null)
+            _fwAuthHumanSessionAuditEvent = new FwAuthHumanSessionAuditEventPath(this, null, Keys.FW_AUTH_HUMAN_SESSION_AUDIT_EVENT__FW_AUTH_HUMAN_SESSION_AUDIT_EVENT_CREDENTIAL_ID_FKEY.getInverseKey());
+
+        return _fwAuthHumanSessionAuditEvent;
     }
 
     @Override

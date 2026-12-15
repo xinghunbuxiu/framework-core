@@ -126,6 +126,29 @@ CREATE TABLE public.fw_auth_human_session (
 
 
 --
+-- Name: fw_auth_human_session_audit_event; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_auth_human_session_audit_event (
+    id uuid NOT NULL,
+    session_id uuid NOT NULL,
+    human_node_id uuid NOT NULL,
+    credential_id uuid NOT NULL,
+    actor_type character varying(16) NOT NULL,
+    actor_node_id uuid,
+    actor_system_code character varying(64),
+    operation character varying(16) NOT NULL,
+    before_status character varying(16),
+    after_status character varying(16) NOT NULL,
+    reason_code character varying(64) NOT NULL,
+    correlation_id uuid,
+    occurred_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_auth_human_session_audit_actor CHECK (((((actor_type)::text = 'HUMAN'::text) AND (actor_node_id = human_node_id) AND (actor_system_code IS NULL)) OR (((actor_type)::text = 'SYSTEM'::text) AND (actor_node_id IS NULL) AND ((actor_system_code)::text = 'HUMAN_REFRESH_SECURITY'::text)))),
+    CONSTRAINT ck_fw_auth_human_session_audit_operation CHECK (((((operation)::text = 'CREATE'::text) AND ((actor_type)::text = 'HUMAN'::text) AND (before_status IS NULL) AND ((after_status)::text = 'ACTIVE'::text) AND ((reason_code)::text = 'LOGIN_SUCCEEDED'::text)) OR (((operation)::text = 'REVOKE'::text) AND ((actor_type)::text = 'HUMAN'::text) AND ((before_status)::text = 'ACTIVE'::text) AND ((after_status)::text = 'REVOKED'::text) AND ((reason_code)::text = ANY ((ARRAY['USER_LOGOUT'::character varying, 'SESSION_REPLACED'::character varying])::text[]))) OR (((operation)::text = 'REVOKE'::text) AND ((actor_type)::text = 'SYSTEM'::text) AND ((before_status)::text = 'ACTIVE'::text) AND ((after_status)::text = 'REVOKED'::text) AND ((reason_code)::text = ANY ((ARRAY['REFRESH_REUSE_DETECTED'::character varying, 'REFRESH_ROTATION_CONFLICT'::character varying])::text[])))))
+);
+
+
+--
 -- Name: fw_auth_oauth_access_token; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -679,6 +702,14 @@ ALTER TABLE ONLY public.fw_auth_human_refresh_token
 
 
 --
+-- Name: fw_auth_human_session_audit_event fw_auth_human_session_audit_event_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_human_session_audit_event
+    ADD CONSTRAINT fw_auth_human_session_audit_event_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: fw_auth_human_session fw_auth_human_session_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1040,6 +1071,27 @@ CREATE INDEX ix_fw_auth_human_refresh_token_session ON public.fw_auth_human_refr
 
 
 --
+-- Name: ix_fw_auth_human_session_audit_credential_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_human_session_audit_credential_time ON public.fw_auth_human_session_audit_event USING btree (credential_id, occurred_at DESC);
+
+
+--
+-- Name: ix_fw_auth_human_session_audit_human_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_human_session_audit_human_time ON public.fw_auth_human_session_audit_event USING btree (human_node_id, occurred_at DESC);
+
+
+--
+-- Name: ix_fw_auth_human_session_audit_session_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_human_session_audit_session_time ON public.fw_auth_human_session_audit_event USING btree (session_id, occurred_at DESC);
+
+
+--
 -- Name: ix_fw_auth_human_session_credential; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1395,6 +1447,38 @@ ALTER TABLE ONLY public.fw_app_action_request_review
 
 ALTER TABLE ONLY public.fw_app_action_request_review
     ADD CONSTRAINT fw_app_action_request_review_reviewed_by_human_node_id_fkey FOREIGN KEY (reviewed_by_human_node_id) REFERENCES public.fw_node(id);
+
+
+--
+-- Name: fw_auth_human_session_audit_event fw_auth_human_session_audit_event_actor_node_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_human_session_audit_event
+    ADD CONSTRAINT fw_auth_human_session_audit_event_actor_node_id_fkey FOREIGN KEY (actor_node_id) REFERENCES public.fw_node(id);
+
+
+--
+-- Name: fw_auth_human_session_audit_event fw_auth_human_session_audit_event_credential_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_human_session_audit_event
+    ADD CONSTRAINT fw_auth_human_session_audit_event_credential_id_fkey FOREIGN KEY (credential_id) REFERENCES public.fw_auth_human_credential(id);
+
+
+--
+-- Name: fw_auth_human_session_audit_event fw_auth_human_session_audit_event_human_node_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_human_session_audit_event
+    ADD CONSTRAINT fw_auth_human_session_audit_event_human_node_id_fkey FOREIGN KEY (human_node_id) REFERENCES public.fw_node(id);
+
+
+--
+-- Name: fw_auth_human_session_audit_event fw_auth_human_session_audit_event_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_human_session_audit_event
+    ADD CONSTRAINT fw_auth_human_session_audit_event_session_id_fkey FOREIGN KEY (session_id) REFERENCES public.fw_auth_human_session(id);
 
 
 --
