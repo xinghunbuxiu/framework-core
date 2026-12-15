@@ -40,14 +40,17 @@ public class OAuthAuthorizationService {
     private final DSLContext dsl;
     private final OAuthClientService clients;
     private final ObjectMapper mapper;
+    private final OAuthGrantAuditRepository grantAudit;
     private final SecureRandom random = new SecureRandom();
     @Autowired(required = false)
     private RuntimeEventRecorder runtimeEvents;
 
-    public OAuthAuthorizationService(DSLContext dsl, OAuthClientService clients, ObjectMapper mapper) {
+    public OAuthAuthorizationService(DSLContext dsl, OAuthClientService clients, ObjectMapper mapper,
+                                     OAuthGrantAuditRepository grantAudit) {
         this.dsl = dsl;
         this.clients = clients;
         this.mapper = mapper;
+        this.grantAudit = grantAudit;
     }
 
     @Transactional
@@ -188,6 +191,9 @@ public class OAuthAuthorizationService {
             .execute();
         if (grantInserted != 1)
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "HUMAN session is no longer active");
+
+        grantAudit.appendCreated(grantId, oauthClientId, humanNodeId, sessionId,
+            CorrelationContext.current());
 
         String code = randomToken(32);
         int codeInserted = dsl.insertInto(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE)
