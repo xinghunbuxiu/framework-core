@@ -6,7 +6,7 @@
 
 ## Context
 
-The Plugin Runtime already has durable installation records, revision-guarded state transitions, a runtime coordinator, atomic Gate/Auth publication, invocation draining, startup recovery, and compensation. The reserved `SYS/PLUGIN` Node currently exposes only service-grant administration.
+The Plugin Runtime already has durable installation records, revision-guarded state transitions, a runtime coordinator, atomic Gate/Auth publication, invocation draining, startup recovery, and compensation. The reserved `SYS/PLUGIN` Node exposes service-grant administration; installation-record read actions are being added as the first lifecycle-management surface.
 
 The existence of public Spring service methods is not an administrator-facing management interface. Lifecycle operations must enter through Gate and use the same Platform Administrator boundary as service-grant administration.
 
@@ -31,12 +31,14 @@ The current runtime is intentionally single-active-Core and supports trusted fir
 
 Implemented:
 - Reserved `SYS/PLUGIN` Node and NodeType.
-- Platform Administrator exact-action grants for the four service-grant actions.
+- Platform Administrator exact-action grants for service-grant administration and installation list/get.
 - Gate and service-level administrator checks for grant create/revoke/regrant/read.
+- HUMAN-only, authorization-required Gate actions `plugin.installation.list` and `plugin.installation.get`, with a repeated handler-level Platform Administrator check.
+- Installation listing uses deterministic plugin-ID keyset pagination (1–100 records per page); responses omit the internal artifact-store key and expose only the digest and operational installation metadata.
 - Internal runtime install, disable, uninstall, cleanup retry, startup recovery, and graceful shutdown orchestration.
 
 Not yet implemented:
-- Gate actions for listing and reading plugin installations.
+- Gate actions for disable, cleanup retry, and uninstall.
 - Gate actions for disable, cleanup retry, and uninstall.
 - Explicit dependency-aware re-enable orchestration.
 - A server-controlled first-party artifact release source and administrator-triggered installation action.
