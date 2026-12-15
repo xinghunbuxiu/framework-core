@@ -87,7 +87,10 @@ Expected result: exactly one row, with the HUMAN Node, credential, and membershi
 - If the HUMAN membership was later revoked or suspended, a restart does not restore it. The bootstrap marker remains completed and relation history is authoritative.
 - If the bootstrap marker is completed but no active permanent Platform Administrator remains, Core startup fails closed. Do not clear the marker or edit relation rows to bypass this check; use a separately reviewed recovery procedure.
 - The Platform Administrator membership must be permanent; the Auth role-management path rejects a finite `validUntil`.
-- A HUMAN identity that has ever held the reserved Platform Administrator role cannot be archived or deleted, even after demotion. Password change/reset is a separate required capability, but the current HUMAN implementation exposes credential creation and authentication only; it does not yet expose a password-change/reset operation. Do not claim this capability is available until its secured lifecycle action and tests are delivered.
+- A HUMAN identity that has ever held the reserved Platform Administrator role cannot be archived or deleted, even after demotion.
+- A signed-in HUMAN may change its own password through Gate action `auth.human.password.change`, using its current password and a new 10–256 character password. The action requires a valid HUMAN access token in `X-Human-Authorization`; it is not a SERVICE/MCP action.
+- A successful password change increments credential revision and revokes every active session, refresh token, and session-bound OAuth grant. The current session is revoked too; sign in again with the new password.
+- Password change does not change Platform Administrator membership. Administrator reset for another HUMAN and password recovery without the current password are not implemented; do not bypass the credential lifecycle manually.
 - If the reserved Platform Administrator role's own action grants are invalidated, startup fails closed. Do not edit the database to reactivate them. Restore platform authorization through a reviewed, explicit administrative recovery procedure.
 - If the initial account password is exposed, rotate/revoke its credential through the credential lifecycle service and issue a new credential under the normal secured administration workflow.
 
