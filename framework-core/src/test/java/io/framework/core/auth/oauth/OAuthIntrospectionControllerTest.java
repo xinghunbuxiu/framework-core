@@ -61,7 +61,8 @@ class OAuthIntrospectionControllerTest {
             .thenReturn(OAuthTokenService.TokenIntrospection.inactive());
         when(oauthTokens.introspect("narrow", "https://mcp.example/mcp"))
             .thenReturn(new OAuthTokenService.TokenIntrospection(
-                true, "client-a", UUID.randomUUID().toString(), UUID.randomUUID().toString(),
+                true, UUID.randomUUID().toString(), UUID.randomUUID().toString(), "client-a",
+                UUID.randomUUID().toString(), UUID.randomUUID().toString(),
                 "https://mcp.example/mcp", "openid", 1_700_000_000L));
 
         assertThatThrownBy(() -> controller.delegateHuman("Bearer service-token",
@@ -84,7 +85,8 @@ class OAuthIntrospectionControllerTest {
         when(serviceTokens.validate("Bearer service-token")).thenReturn(trustedService);
         when(oauthTokens.introspect("access", "https://mcp.example/mcp"))
             .thenReturn(new OAuthTokenService.TokenIntrospection(
-                true, "client-a", humanId.toString(), sessionId.toString(),
+                true, UUID.randomUUID().toString(), UUID.randomUUID().toString(), "client-a",
+                humanId.toString(), sessionId.toString(),
                 "https://mcp.example/mcp", "mcp:tools profile", 1_700_000_000L));
         when(delegatedAssertions.issue(eq(trustedService), any(), any()))
             .thenReturn(new DelegatedHumanAssertionService.IssuedAssertion("Bearer delegated", 30));
