@@ -225,7 +225,7 @@ class ServiceCredentialPostgresTest {
             """);
         try {
             assertThatThrownBy(() -> oauthClients.rotateSecret(adminContext(), recordId, 1))
-                .isInstanceOf(org.jooq.exception.DataAccessException.class);
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
             assertThat(oauthClients.get(recordId).revision()).isEqualTo(1);
             assertThat(jdbc.queryForObject("""
                 SELECT client_secret_hash FROM fw_auth_oauth_client WHERE id=?
