@@ -35,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest(classes = FrameworkCoreApplication.class)
 class PluginServiceGrantPostgresTest {
     private static final String PLUGIN_ID = "org.example.grant-test";
+    private static final String SECOND_PLUGIN_ID = "org.example.grant-test-two";
     private static final String SERVICE_ID = "framework.identity.read";
     private static final String VERSION = "1.0.0";
     private static final String SHA256 = "b".repeat(64);
@@ -75,7 +76,7 @@ class PluginServiceGrantPostgresTest {
         roleRelations.createMembership(admin.id(), PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, admin.id(), null);
         administratorContext = new AuthenticatedContext(null, null, admin.id(), Map.of());
         jdbc.update("DELETE FROM fw_plugin_service_grant WHERE plugin_id=?", PLUGIN_ID);
-        jdbc.update("DELETE FROM fw_plugin_installation WHERE plugin_id=?", PLUGIN_ID);
+        jdbc.update("DELETE FROM fw_plugin_installation WHERE plugin_id IN (?, ?)", PLUGIN_ID, SECOND_PLUGIN_ID);
         if (!registry.isRegistered(SERVICE_ID, VERSION)) {
             registry.register(SERVICE_ID, VERSION, PluginContext.class, new PluginContext() {
                 @Override public <T> T service(String serviceId, Class<T> contract) { return null; }
@@ -176,20 +177,28 @@ class PluginServiceGrantPostgresTest {
 
     @Test
     void platformAdministratorCanListAndGetInstallationRecordsThroughGateHandlers() {
+        installations.registerStaged(SECOND_PLUGIN_ID, VERSION, "c".repeat(64), "c".repeat(64) + ".jar");
         ObjectMapper mapper = new ObjectMapper();
         JsonNode listed = gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_LIST).handler()
-            .handle(mapper.createObjectNode().put("limit", 10), administratorContext);
+            .handle(mapper.createObjectNode().put("limit", 1), administratorContext);
         assertThat(listed.path("items").size()).isEqualTo(1);
         assertThat(listed.path("items").get(0).path("pluginId").asText()).isEqualTo(PLUGIN_ID);
         assertThat(listed.path("items").get(0).path("status").asText()).isEqualTo("STAGED");
         assertThat(listed.path("items").get(0).has("artifactKey")).isFalse();
-        assertThat(listed.path("nextAfterPluginId").isNull()).isTrue();
+        assertThat(listed.path("nextAfterPluginId").asText()).isEqualTo(PLUGIN_ID);
+        JsonNode secondPage = gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_LIST).handler()
+            .handle(mapper.createObjectNode().put("limit", 1).put("afterPluginId", PLUGIN_ID), administratorContext);
+        assertThat(secondPage.path("items").size()).isEqualTo(1);
+        assertThat(secondPage.path("items").get(0).path("pluginId").asText()).isEqualTo(SECOND_PLUGIN_ID);
+        assertThat(secondPage.path("nextAfterPluginId").isNull()).isTrue();
 
         JsonNode fetched = gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_GET).handler()
             .handle(mapper.createObjectNode().put("pluginId", PLUGIN_ID), administratorContext);
         assertThat(fetched.path("pluginId").asText()).isEqualTo(PLUGIN_ID);
         assertThat(fetched.path("artifactSha256").asText()).isEqualTo(SHA256);
         assertThat(fetched.path("revision").asLong()).isEqualTo(1L);
+        assertThat(fetched.path("failureCode").isNull()).isTrue();
+        assertThat(fetched.path("installedAt").isNull()).isTrue();
 
         assertThatThrownBy(() -> gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_LIST).handler()
             .handle(mapper.createObjectNode().put("limit", 0), administratorContext))
