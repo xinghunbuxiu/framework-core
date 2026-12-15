@@ -7,6 +7,7 @@ package io.framework.core.jooq.tables;
 import io.framework.core.jooq.DefaultSchema;
 import io.framework.core.jooq.Indexes;
 import io.framework.core.jooq.Keys;
+import io.framework.core.jooq.tables.FwAuthOauthGrantAuditEvent.FwAuthOauthGrantAuditEventPath;
 import io.framework.core.jooq.tables.records.FwAuthHumanSessionRecord;
 
 import java.time.OffsetDateTime;
@@ -18,10 +19,14 @@ import java.util.UUID;
 import org.jooq.Check;
 import org.jooq.Condition;
 import org.jooq.Field;
+import org.jooq.ForeignKey;
 import org.jooq.Index;
+import org.jooq.InverseForeignKey;
 import org.jooq.Name;
+import org.jooq.Path;
 import org.jooq.PlainSQL;
 import org.jooq.QueryPart;
+import org.jooq.Record;
 import org.jooq.SQL;
 import org.jooq.Schema;
 import org.jooq.Select;
@@ -136,6 +141,39 @@ public class FwAuthHumanSession extends TableImpl<FwAuthHumanSessionRecord> {
         this(DSL.name("fw_auth_human_session"), null);
     }
 
+    public <O extends Record> FwAuthHumanSession(Table<O> path, ForeignKey<O, FwAuthHumanSessionRecord> childPath, InverseForeignKey<O, FwAuthHumanSessionRecord> parentPath) {
+        super(path, childPath, parentPath, FW_AUTH_HUMAN_SESSION);
+    }
+
+    /**
+     * A subtype implementing {@link Path} for simplified path-based joins.
+     */
+    public static class FwAuthHumanSessionPath extends FwAuthHumanSession implements Path<FwAuthHumanSessionRecord> {
+
+        private static final long serialVersionUID = 1L;
+        public <O extends Record> FwAuthHumanSessionPath(Table<O> path, ForeignKey<O, FwAuthHumanSessionRecord> childPath, InverseForeignKey<O, FwAuthHumanSessionRecord> parentPath) {
+            super(path, childPath, parentPath);
+        }
+        private FwAuthHumanSessionPath(Name alias, Table<FwAuthHumanSessionRecord> aliased) {
+            super(alias, aliased);
+        }
+
+        @Override
+        public FwAuthHumanSessionPath as(String alias) {
+            return new FwAuthHumanSessionPath(DSL.name(alias), this);
+        }
+
+        @Override
+        public FwAuthHumanSessionPath as(Name alias) {
+            return new FwAuthHumanSessionPath(alias, this);
+        }
+
+        @Override
+        public FwAuthHumanSessionPath as(Table<?> alias) {
+            return new FwAuthHumanSessionPath(alias.getQualifiedName(), this);
+        }
+    }
+
     @Override
     public Schema getSchema() {
         return aliased() ? null : DefaultSchema.DEFAULT_SCHEMA;
@@ -149,6 +187,19 @@ public class FwAuthHumanSession extends TableImpl<FwAuthHumanSessionRecord> {
     @Override
     public UniqueKey<FwAuthHumanSessionRecord> getPrimaryKey() {
         return Keys.FW_AUTH_HUMAN_SESSION_PKEY;
+    }
+
+    private transient FwAuthOauthGrantAuditEventPath _fwAuthOauthGrantAuditEvent;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_oauth_grant_audit_event</code> table
+     */
+    public FwAuthOauthGrantAuditEventPath fwAuthOauthGrantAuditEvent() {
+        if (_fwAuthOauthGrantAuditEvent == null)
+            _fwAuthOauthGrantAuditEvent = new FwAuthOauthGrantAuditEventPath(this, null, Keys.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT__FW_AUTH_OAUTH_GRANT_AUDIT_EVENT_HUMAN_SESSION_ID_FKEY.getInverseKey());
+
+        return _fwAuthOauthGrantAuditEvent;
     }
 
     @Override

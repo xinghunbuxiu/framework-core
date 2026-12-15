@@ -9,6 +9,7 @@ import io.framework.core.jooq.Indexes;
 import io.framework.core.jooq.Keys;
 import io.framework.core.jooq.tables.FwAppActionRequestReview.FwAppActionRequestReviewPath;
 import io.framework.core.jooq.tables.FwAuthOauthClientAuditEvent.FwAuthOauthClientAuditEventPath;
+import io.framework.core.jooq.tables.FwAuthOauthGrantAuditEvent.FwAuthOauthGrantAuditEventPath;
 import io.framework.core.jooq.tables.FwAuthServiceCredentialAuditEvent.FwAuthServiceCredentialAuditEventPath;
 import io.framework.core.jooq.tables.FwAuthzDecisionEvent.FwAuthzDecisionEventPath;
 import io.framework.core.jooq.tables.FwNodeRelationAuditEvent.FwNodeRelationAuditEventPath;
@@ -247,6 +248,34 @@ public class FwNode extends TableImpl<FwNodeRecord> {
             _fwAuthOauthClientAuditEvent = new FwAuthOauthClientAuditEventPath(this, null, Keys.FW_AUTH_OAUTH_CLIENT_AUDIT_EVENT__FW_AUTH_OAUTH_CLIENT_AUDIT_EVENT_ACTOR_NODE_ID_FKEY.getInverseKey());
 
         return _fwAuthOauthClientAuditEvent;
+    }
+
+    private transient FwAuthOauthGrantAuditEventPath _fwAuthOauthGrantAuditEventActorNodeIdFkey;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_oauth_grant_audit_event</code> table, via the
+     * <code>fw_auth_oauth_grant_audit_event_actor_node_id_fkey</code> key
+     */
+    public FwAuthOauthGrantAuditEventPath fwAuthOauthGrantAuditEventActorNodeIdFkey() {
+        if (_fwAuthOauthGrantAuditEventActorNodeIdFkey == null)
+            _fwAuthOauthGrantAuditEventActorNodeIdFkey = new FwAuthOauthGrantAuditEventPath(this, null, Keys.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT__FW_AUTH_OAUTH_GRANT_AUDIT_EVENT_ACTOR_NODE_ID_FKEY.getInverseKey());
+
+        return _fwAuthOauthGrantAuditEventActorNodeIdFkey;
+    }
+
+    private transient FwAuthOauthGrantAuditEventPath _fwAuthOauthGrantAuditEventHumanNodeIdFkey;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_oauth_grant_audit_event</code> table, via the
+     * <code>fw_auth_oauth_grant_audit_event_human_node_id_fkey</code> key
+     */
+    public FwAuthOauthGrantAuditEventPath fwAuthOauthGrantAuditEventHumanNodeIdFkey() {
+        if (_fwAuthOauthGrantAuditEventHumanNodeIdFkey == null)
+            _fwAuthOauthGrantAuditEventHumanNodeIdFkey = new FwAuthOauthGrantAuditEventPath(this, null, Keys.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT__FW_AUTH_OAUTH_GRANT_AUDIT_EVENT_HUMAN_NODE_ID_FKEY.getInverseKey());
+
+        return _fwAuthOauthGrantAuditEventHumanNodeIdFkey;
     }
 
     private transient FwAuthServiceCredentialAuditEventPath _fwAuthServiceCredentialAuditEventActorNodeIdFkey;
