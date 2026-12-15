@@ -312,6 +312,50 @@ class OAuthTokenServicePostgresTest {
     }
 
     @Test
+    void rfc7009ConsumedRefreshTokenIsAnInvalidNoOp() throws Exception {
+        String code = issueAuthorizationCode();
+        var issued = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, code, REDIRECT, VERIFIER, null, RESOURCE), null);
+        var rotated = transactions.execute(status -> tokens.refresh(new OAuthTokenService.TokenRequest(
+            "refresh_token", CLIENT_ID, null, null, null, issued.refreshToken(), RESOURCE), null));
+        UUID grantId = dsl.fetchOne("""
+            SELECT grant_id FROM fw_auth_oauth_authorization_code WHERE code_hash=?
+            """, hash(code)).get("grant_id", UUID.class);
+
+        transactions.execute(status -> {
+            tokens.revoke(new OAuthTokenService.TokenRevocationRequest(
+                CLIENT_ID, issued.refreshToken(), "refresh_token"), null);
+            return null;
+        });
+
+        assertThat(dsl.fetchOne("""
+            SELECT status FROM fw_auth_oauth_grant WHERE id=?
+            """, grantId).get("status", String.class)).isEqualTo("ACTIVE");
+        assertThat(tokens.introspect(rotated.accessToken(), RESOURCE).active()).isTrue();
+        assertThat(dsl.fetchOne("""
+            SELECT COUNT(*) AS event_count FROM fw_auth_oauth_grant_audit_event
+            WHERE grant_id=? AND operation='REVOKE_CLIENT'
+            """, grantId).get("event_count", Integer.class)).isZero();
+    }
+
+    @Test
+    void rfc7009RequiresClientAuthenticationAndTokenParameter() {
+        assertThatThrownBy(() -> tokens.revoke(
+            new OAuthTokenService.TokenRevocationRequest(CLIENT_ID, null, null), null))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(org.springframework.http.HttpStatus.BAD_REQUEST));
+
+        String invalidBasic = "Basic " + Base64.getEncoder().encodeToString(
+            "client-a:unexpected-secret".getBytes(StandardCharsets.UTF_8));
+        assertThatThrownBy(() -> tokens.revoke(
+            new OAuthTokenService.TokenRevocationRequest(CLIENT_ID, "unknown-token", null), invalidBasic))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(org.springframework.http.HttpStatus.UNAUTHORIZED));
+    }
+
+    @Test
     void rfc7009RevocationAuditFailureRollsBackGrantAndAllTokens() throws Exception {
         String code = issueAuthorizationCode();
         var issued = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
