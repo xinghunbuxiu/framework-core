@@ -569,6 +569,53 @@ class HumanIdentityPostgresTest {
     }
 
     @Test
+    void sessionCreationRejectsStaleCredentialAndIdentityPrincipal() {
+        var credentialIdentity = humans.create("Stale Credential", "stale-credential@example.com",
+            "a-strong-password-123");
+        var credentialPrincipal = humans.authenticatePassword(
+            "stale-credential@example.com", "a-strong-password-123");
+        jdbc.update("""
+            UPDATE fw_auth_human_credential SET revision=revision+1 WHERE id=?
+            """, credentialIdentity.credentialId());
+        assertThatThrownBy(() -> humanTokens.issue(credentialPrincipal))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_auth_human_session WHERE human_identity_node_id=?
+            """, Integer.class, credentialIdentity.humanIdentityNodeId())).isZero();
+
+        var identity = humans.create("Stale Identity", "stale-identity@example.com",
+            "a-strong-password-123");
+        var identityPrincipal = humans.authenticatePassword(
+            "stale-identity@example.com", "a-strong-password-123");
+        jdbc.update("UPDATE fw_node SET revision=revision+1 WHERE id=?",
+            identity.humanIdentityNodeId());
+        assertThatThrownBy(() -> humanTokens.issue(identityPrincipal))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_auth_human_session WHERE human_identity_node_id=?
+            """, Integer.class, identity.humanIdentityNodeId())).isZero();
+    }
+
+    @Test
+    void sessionCreationRejectsPrincipalWhenCredentialIsLockedAfterAuthentication() {
+        var identity = humans.create("Locked Before Session", "locked-before-session@example.com",
+            "a-strong-password-123");
+        var principal = humans.authenticatePassword(
+            "locked-before-session@example.com", "a-strong-password-123");
+        for (int attempt = 0; attempt < 10; attempt++) {
+            assertThatThrownBy(() -> humans.authenticatePassword(
+                "locked-before-session@example.com", "wrong-password"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        }
+
+        assertThatThrownBy(() -> humanTokens.issue(principal))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_auth_human_session WHERE human_identity_node_id=?
+            """, Integer.class, identity.humanIdentityNodeId())).isZero();
+    }
+
+    @Test
     void refreshTokenIsBoundToCredentialAndIdentityRevisions() {
         var credentialBound = humans.create("Refresh Human", "refresh2@example.com", "a-strong-password-123");
         var credentialIssued = humanTokens.issue(humans.authenticatePassword("refresh2@example.com", "a-strong-password-123"));
