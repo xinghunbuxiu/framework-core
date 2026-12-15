@@ -51,6 +51,7 @@ class PlatformAdministratorContinuityPostgresTest {
     @Autowired PlatformBootstrap bootstrap;
     @Autowired HumanIdentityService humans;
     @Autowired AuthRoleRelationStore roleRelations;
+    @Autowired NodeRelationService relationService;
     @Autowired AuthRoleService roles;
     @Autowired NodeService nodes;
     @Autowired JdbcTemplate jdbc;
@@ -113,7 +114,8 @@ class PlatformAdministratorContinuityPostgresTest {
             context(first.humanIdentityNodeId()), null);
 
         CountDownLatch start = new CountDownLatch(1);
-        try (var executor = Executors.newFixedThreadPool(2)) {
+        var executor = Executors.newFixedThreadPool(2);
+        try {
             var firstAttempt = executor.submit(() -> revokeAfter(start, firstMembership.id(),
                 firstMembership.revision(), first.humanIdentityNodeId()));
             var secondAttempt = executor.submit(() -> revokeAfter(start, secondMembership.id(),
@@ -124,6 +126,8 @@ class PlatformAdministratorContinuityPostgresTest {
                 + (secondAttempt.get(20, TimeUnit.SECONDS) ? 1 : 0);
             assertThat(successfulRevocations).isEqualTo(1);
             assertThat(activePermanentAdministratorCount()).isEqualTo(1);
+        } finally {
+            executor.shutdownNow();
         }
     }
 
@@ -150,7 +154,7 @@ class PlatformAdministratorContinuityPostgresTest {
     @Test
     void initialAdministratorProvisioningIsPersistentlyOneShot() {
         var provisioner = new InitialPlatformAdministratorProvisioner(
-            dsl, clock, humans, roleRelations::createMembership, mapper,
+            dsl, clock, humans, relationService, mapper,
             "Initial Administrator", "initial-admin@example.test", "a-strong-password-123");
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
 
@@ -164,7 +168,7 @@ class PlatformAdministratorContinuityPostgresTest {
             Integer.class)).isEqualTo(1);
 
         var secondAttempt = new InitialPlatformAdministratorProvisioner(
-            dsl, clock, humans, roleRelations::createMembership, mapper,
+            dsl, clock, humans, relationService, mapper,
             "Replacement Administrator", "replacement-admin@example.test", "another-strong-password-123");
         assertThatThrownBy(() -> transaction.executeWithoutResult(status ->
             secondAttempt.provisionAfterPlatformBootstrap()))
