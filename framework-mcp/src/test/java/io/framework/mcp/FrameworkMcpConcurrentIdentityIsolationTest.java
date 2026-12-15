@@ -84,11 +84,11 @@ class FrameworkMcpConcurrentIdentityIsolationTest {
             CompletableFuture<CallToolResult> callB = CompletableFuture.supplyAsync(() ->
                 clientB.tool("demo.identity").arguments(Map.of("marker", "B")).call());
 
-            assertThat(callA.join().isError()).isNotTrue();
-            assertThat(callB.join().isError()).isNotTrue();
+            assertThat(callA.join().isError()).isFalse();
+            assertThat(callB.join().isError()).isFalse();
         } finally {
-            clientA.closeGracefully();
-            clientB.closeGracefully();
+            clientA.close();
+            clientB.close();
         }
 
         assertThat(observed).containsExactlyInAnyOrder(
