@@ -491,7 +491,7 @@ class HumanIdentityPostgresTest {
                 WHERE normalized_identifier='credential-create-audit-failure@example.com'
                 """, Integer.class)).isZero();
             assertThat(jdbc.queryForObject("""
-                SELECT COUNT(*) FROM fw_node WHERE display_name='Credential Create Audit Failure'
+                SELECT COUNT(*) FROM fw_node WHERE name='Credential Create Audit Failure'
                 """, Integer.class)).isZero();
         } finally {
             jdbc.execute("ALTER TABLE fw_auth_human_credential_audit_event DROP CONSTRAINT ck_test_reject_human_credential_create");
