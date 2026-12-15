@@ -41,12 +41,13 @@ class DelegatedHumanAssertionServiceTest {
     void wrongAudienceIsRejectedBeforeAnyPersistenceOrSessionLookup() throws Exception {
         var assertions = new DelegatedHumanAssertionService(
             dsl, sessions, oauthTokens, mapper, SECRET, AUDIENCE);
+        long now = java.time.Instant.now().getEpochSecond();
         String token = signed(Map.of(
             "iss", "framework-core",
             "aud", "https://attacker.example/gate",
             "token_use", "delegated_human",
-            "iat", java.time.Instant.now().getEpochSecond(),
-            "exp", java.time.Instant.now().getEpochSecond() + 30,
+            "iat", now,
+            "exp", now + 30,
             "jti", UUID.randomUUID().toString(),
             "service_client_id", service.clientId(),
             "service_node_id", service.serviceNodeId().toString()));
@@ -59,12 +60,13 @@ class DelegatedHumanAssertionServiceTest {
     void ordinaryHumanAccessTokenUseIsRejectedByDelegatedValidator() throws Exception {
         var assertions = new DelegatedHumanAssertionService(
             dsl, sessions, oauthTokens, mapper, SECRET, AUDIENCE);
+        long now = java.time.Instant.now().getEpochSecond();
         String token = signed(Map.of(
             "iss", "framework-core",
             "aud", AUDIENCE,
             "token_use", "human_access",
-            "iat", 1_900_000_000L,
-            "exp", 1_900_000_030L,
+            "iat", now,
+            "exp", now + 30,
             "jti", UUID.randomUUID().toString(),
             "service_client_id", service.clientId(),
             "service_node_id", service.serviceNodeId().toString()));
@@ -77,12 +79,13 @@ class DelegatedHumanAssertionServiceTest {
     void assertionBoundToDifferentServiceIdentityIsRejected() throws Exception {
         var assertions = new DelegatedHumanAssertionService(
             dsl, sessions, oauthTokens, mapper, SECRET, AUDIENCE);
+        long now = java.time.Instant.now().getEpochSecond();
         String token = signed(Map.of(
             "iss", "framework-core",
             "aud", AUDIENCE,
             "token_use", "delegated_human",
-            "iat", 1_900_000_000L,
-            "exp", 1_900_000_030L,
+            "iat", now,
+            "exp", now + 30,
             "jti", UUID.randomUUID().toString(),
             "service_client_id", "another-service",
             "service_node_id", service.serviceNodeId().toString()));
