@@ -436,6 +436,38 @@ class OAuthTokenServicePostgresTest {
     }
 
     @Test
+    void refreshReuseRevocationRollsBackWhenLifecycleAuditInsertFails() throws Exception {
+        String rawCode = issueAuthorizationCode();
+        var first = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null);
+        var replacement = tokens.refresh(new OAuthTokenService.TokenRequest(
+            "refresh_token", CLIENT_ID, null, null, null, first.refreshToken(), RESOURCE), null);
+        UUID grantId = dsl.fetchOne("""
+            SELECT grant_id FROM fw_auth_oauth_refresh_token WHERE token_hash=?
+            """, hash(replacement.refreshToken())).get("grant_id", UUID.class);
+        dsl.execute("""
+            ALTER TABLE fw_auth_oauth_grant_audit_event
+            ADD CONSTRAINT ck_test_reject_oauth_refresh_revoke
+            CHECK (operation <> 'REVOKE_REFRESH_FAMILY') NOT VALID
+            """);
+        try {
+            assertThatThrownBy(() -> transactions.execute(status ->
+                tokens.refresh(new OAuthTokenService.TokenRequest(
+                    "refresh_token", CLIENT_ID, null, null, null, first.refreshToken(), RESOURCE), null)))
+                .isInstanceOf(org.jooq.exception.DataAccessException.class);
+            assertThat(dsl.fetchOne("""
+                SELECT status FROM fw_auth_oauth_grant WHERE id=?
+                """, grantId).get("status", String.class)).isEqualTo("ACTIVE");
+            assertThat(tokens.introspect(replacement.accessToken(), RESOURCE).active()).isTrue();
+            assertThat(dsl.fetchOne("""
+                SELECT revoked_at IS NULL AS not_revoked FROM fw_auth_oauth_refresh_token WHERE token_hash=?
+                """, hash(replacement.refreshToken())).get("not_revoked", Boolean.class)).isTrue();
+        } finally {
+            dsl.execute("ALTER TABLE fw_auth_oauth_grant_audit_event DROP CONSTRAINT ck_test_reject_oauth_refresh_revoke");
+        }
+    }
+
+    @Test
     void sessionGrantRevocationRollsBackWhenLifecycleAuditInsertFails() throws Exception {
         String rawCode = issueAuthorizationCode();
         var issued = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
