@@ -570,3 +570,45 @@ OAuthTokenController 的 Authorization Code 路径已改为调用 Coordinator；
 - 当前 refresh 相关系统撤销路径记录 Grant 状态变更；Token Family 的所有 Token 记录通过 revoked_at 撤销，但审计事件的主资源是 Grant，不逐个 Token 生成独立审计事件。
 - V43 没有数据库级 UPDATE/DELETE 防篡改策略；只追加边界目前由应用 Repository 不暴露更新/删除接口保证。
 - V43 覆盖的 CREATE、Session teardown revoke、Refresh Token reuse/conflict revoke：**CI 验证通过**。Grant 全部生命周期及主动撤销：**尚未完成**。
+
+
+## 19. HUMAN Session 生命周期审计（2026-12-15）
+
+### V44 审计模型
+
+新增 `fw_auth_human_session_audit_event`，记录 HUMAN Session 的创建与撤销：
+
+- `CREATE`：成功登录后创建 ACTIVE Session，actor 为该 Session 所属 HUMAN Node，原因码 `LOGIN_SUCCEEDED`。
+- `REVOKE / USER_LOGOUT`：HUMAN 使用已验证 Access Token 主动退出。
+- `REVOKE / SESSION_REPLACED`：浏览器登录时，使用先前 Refresh Token 终止旧 Session。
+- `REVOKE / REFRESH_REUSE_DETECTED` 与 `REFRESH_ROTATION_CONFLICT`：Refresh Token 安全检测触发的 SYSTEM 撤销，系统代码固定为 `HUMAN_REFRESH_SECURITY`。
+- 事件关联 Session ID、HUMAN Node ID、Credential record ID、actor、前后状态、reason code、correlation ID 和发生时间。
+- HUMAN actor 必须是 Session 所属 HUMAN Node；SYSTEM actor 不允许带 HUMAN Node actor ID。V44 CHECK 约束显式要求 HUMAN actor_node_id 非空并与 human_node_id 相等。
+- 不保存密码、Password Hash、Refresh Token、Token Hash 或 Access Token。
+
+### 服务层与事务边界
+
+- `HumanSessionService.create` 在创建 Session 的事务内写入 CREATE 事件；`HumanTokenService.issue` 的 Session 创建、Refresh Token 首次签发与 Session 审计处于同一事务。
+- 主动退出改为将已验证的 `AuthenticatedContext` 传入 `HumanTokenService.revokeSession`；服务层从上下文取得 HUMAN Node 与 Session ID，并在撤销前再次验证二者归属关系，不接受外部 actor UUID。
+- 使用 Refresh Token 退出或登录时替换旧 Session 时，服务层通过 Token Hash 查找对应 Session，再从持久化 Session 记录确定 HUMAN actor；调用路径分别使用固定 `USER_LOGOUT` / `SESSION_REPLACED` reason。
+- Refresh Token 重放/轮换竞争路径使用受控 SYSTEM actor 与固定 reason code。
+- Session 状态更新、Refresh Token Family 撤销、OAuth Grant/Token 撤销和相应 Session 审计写入在同一事务中。审计 INSERT 失败必须回滚该次 Session teardown；不使用 best-effort RuntimeEventRecorder 替代。
+- 删除了原来重复的 `HumanSessionService.revoke` 更新入口，统一由 Session family teardown 承担 Session、Refresh Token 和 OAuth Grant 撤销。
+
+### PostgreSQL 测试与 CI
+
+- 覆盖 Session CREATE 的 HUMAN actor、Session/Identity/Credential 关联和固定 reason。
+- 覆盖 HUMAN Access Token 主动退出、旧浏览器 Session 替换、Refresh Token 重放 SYSTEM 撤销。
+- 通过数据库 CHECK 故障注入，验证 Session 创建失败时 Session 与 Refresh Token 首次签发一并回滚。
+- 验证主动退出审计写入失败时 Session 与 Refresh Token 状态回滚。
+- 验证 Refresh Token 重放触发的 SYSTEM Session 审计写入失败时 Session 保持 ACTIVE、当前 Access Token 仍有效、Refresh Token 状态不被部分撤销。
+- 所有测试夹具在清理 Session 前先清理引用 Session 的 OAuth Grant audit 和 HUMAN Session audit 记录。
+- CI run `49454786512`，commit `d5859644f3c544b1b8cef4c595e7f65544d3a75d`，完整成功：jOOQ Codegen、Maven Verify、Schema artifact 与 test fixture 构建均通过。
+
+### 明确未覆盖的范围
+
+- HUMAN Refresh Token 的每一条 ISSUE、ROTATE、REVOKE 凭证记录尚无独立 token-level audit；V44 记录的是 Session 生命周期，不等同于 Refresh Token 生命周期台账。
+- HUMAN Credential 的创建、暂停、撤销、密码重置、失败尝试与锁定状态变更仍需单独审计可信操作者和事务边界。
+- Session 到达 `expires_at` 后由在线校验拒绝使用；当前未发现自然过期时将状态改写为 EXPIRED 的后台转换，因此 V44 不声称覆盖 EXPIRED 状态事件。
+- Session audit 表没有数据库级 UPDATE/DELETE 防篡改策略；应用 Repository 只暴露 INSERT，不声称抵御数据库所有者直接修改。
+- V44 覆盖的 Session CREATE、USER_LOGOUT、SESSION_REPLACED、Refresh Token security revoke：**CI 验证通过**。HUMAN 身份凭证与每个 Refresh Token 的全生命周期审计：**尚未完成**。
