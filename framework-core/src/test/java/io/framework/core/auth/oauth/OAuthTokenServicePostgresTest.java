@@ -135,6 +135,7 @@ class OAuthTokenServicePostgresTest {
         executeMigration("V41__oauth_authorization_code_exchange_audit.sql");
         executeMigration("V42__oauth_client_lifecycle_audit.sql");
         executeMigration("V43__oauth_grant_lifecycle_audit.sql");
+        executeMigration("V48__oauth_client_token_revocation.sql");
 
         try (var statement = connection.createStatement()) {
             statement.execute("""
@@ -144,6 +145,18 @@ class OAuthTokenServicePostgresTest {
                    created_by_human_node_id)
                 VALUES ('00000000-0000-4000-8000-000000000010','client-a','Client A','PUBLIC','none',
                    '["https://client.example/callback"]'::jsonb,
+                   '["authorization_code","refresh_token"]'::jsonb,
+                   '["code"]'::jsonb,'["mcp:tools"]'::jsonb,
+                   '["https://a.example/mcp"]'::jsonb,
+                   '00000000-0000-4000-8000-000000000001')
+                """);
+            statement.execute("""
+                INSERT INTO fw_auth_oauth_client
+                  (id,client_id,client_name,client_type,token_endpoint_auth_method,
+                   redirect_uris,grant_types,response_types,allowed_scopes,allowed_resources,
+                   created_by_human_node_id)
+                VALUES ('00000000-0000-4000-8000-000000000011','client-b','Client B','PUBLIC','none',
+                   '["https://other-client.example/callback"]'::jsonb,
                    '["authorization_code","refresh_token"]'::jsonb,
                    '["code"]'::jsonb,'["mcp:tools"]'::jsonb,
                    '["https://a.example/mcp"]'::jsonb,
@@ -194,6 +207,133 @@ class OAuthTokenServicePostgresTest {
     @AfterEach
     void tearDown() throws Exception {
         if (connection != null) connection.close();
+    }
+
+    @Test
+    void rfc7009AccessTokenRevocationRevokesWholeGrantAndAuditsAuthenticatedClient() throws Exception {
+        String code = issueAuthorizationCode();
+        var issued = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, code, REDIRECT, VERIFIER, null, RESOURCE), null);
+        UUID grantId = dsl.fetchOne("""
+            SELECT grant_id FROM fw_auth_oauth_authorization_code WHERE code_hash=?
+            """, hash(code)).get("grant_id", UUID.class);
+        UUID accessTokenId = dsl.fetchOne("""
+            SELECT id FROM fw_auth_oauth_access_token WHERE token_hash=?
+            """, hash(issued.accessToken())).get("id", UUID.class);
+
+        tokens.revoke(new OAuthTokenService.TokenRevocationRequest(
+            CLIENT_ID, issued.accessToken(), "access_token"), null);
+
+        assertThat(dsl.fetchOne("""
+            SELECT status FROM fw_auth_oauth_grant WHERE id=?
+            """, grantId).get("status", String.class)).isEqualTo("REVOKED");
+        assertThat(dsl.fetchOne("""
+            SELECT revoked_at FROM fw_auth_oauth_access_token WHERE id=?
+            """, accessTokenId).get("revoked_at")).isNotNull();
+        assertThat(dsl.fetchExists(dsl.selectOne()
+            .from(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
+            .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID.eq(grantId)
+                .and(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT.isNotNull())))).isTrue();
+        assertThat(tokens.introspect(issued.accessToken(), RESOURCE).active()).isFalse();
+        assertThat(dsl.fetchOne("""
+            SELECT COUNT(*) AS event_count FROM fw_auth_oauth_grant_audit_event
+            WHERE grant_id=? AND operation='REVOKE_CLIENT'
+              AND actor_type='OAUTH_CLIENT' AND actor_client_id=?
+              AND trigger_access_token_id=? AND trigger_refresh_token_id IS NULL
+              AND reason_code='RFC7009_CLIENT_REQUESTED_REVOCATION'
+            """, grantId, CLIENT_ID, accessTokenId).get("event_count", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void rfc7009RefreshTokenRevocationRevokesGrantAndAllTokenFamilies() throws Exception {
+        String code = issueAuthorizationCode();
+        var issued = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, code, REDIRECT, VERIFIER, null, RESOURCE), null);
+        UUID grantId = dsl.fetchOne("""
+            SELECT grant_id FROM fw_auth_oauth_authorization_code WHERE code_hash=?
+            """, hash(code)).get("grant_id", UUID.class);
+        UUID refreshTokenId = dsl.fetchOne("""
+            SELECT id FROM fw_auth_oauth_refresh_token WHERE token_hash=?
+            """, hash(issued.refreshToken())).get("id", UUID.class);
+
+        tokens.revoke(new OAuthTokenService.TokenRevocationRequest(
+            CLIENT_ID, issued.refreshToken(), "refresh_token"), null);
+
+        assertThat(dsl.fetchOne("""
+            SELECT status FROM fw_auth_oauth_grant WHERE id=?
+            """, grantId).get("status", String.class)).isEqualTo("REVOKED");
+        assertThat(dsl.fetchOne("""
+            SELECT revoked_at FROM fw_auth_oauth_refresh_token WHERE id=?
+            """, refreshTokenId).get("revoked_at")).isNotNull();
+        assertThat(dsl.fetchExists(dsl.selectOne()
+            .from(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
+            .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID.eq(grantId)
+                .and(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT.isNotNull())))).isTrue();
+        assertThat(dsl.fetchOne("""
+            SELECT COUNT(*) AS event_count FROM fw_auth_oauth_grant_audit_event
+            WHERE grant_id=? AND operation='REVOKE_CLIENT'
+              AND actor_type='OAUTH_CLIENT' AND actor_client_id=?
+              AND trigger_refresh_token_id=? AND trigger_access_token_id IS NULL
+              AND reason_code='RFC7009_CLIENT_REQUESTED_REVOCATION'
+            """, grantId, CLIENT_ID, refreshTokenId).get("event_count", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void rfc7009UnknownOrForeignClientTokenIsAnIdempotentNoOp() throws Exception {
+        String code = issueAuthorizationCode();
+        var issued = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, code, REDIRECT, VERIFIER, null, RESOURCE), null);
+        UUID grantId = dsl.fetchOne("""
+            SELECT grant_id FROM fw_auth_oauth_authorization_code WHERE code_hash=?
+            """, hash(code)).get("grant_id", UUID.class);
+
+        tokens.revoke(new OAuthTokenService.TokenRevocationRequest(
+            "client-b", issued.accessToken(), "access_token"), null);
+        tokens.revoke(new OAuthTokenService.TokenRevocationRequest(
+            CLIENT_ID, "not-a-real-token", "access_token"), null);
+
+        assertThat(dsl.fetchOne("""
+            SELECT status FROM fw_auth_oauth_grant WHERE id=?
+            """, grantId).get("status", String.class)).isEqualTo("ACTIVE");
+        assertThat(tokens.introspect(issued.accessToken(), RESOURCE).active()).isTrue();
+        assertThat(dsl.fetchOne("""
+            SELECT COUNT(*) AS event_count FROM fw_auth_oauth_grant_audit_event
+            WHERE grant_id=? AND operation='REVOKE_CLIENT'
+            """, grantId).get("event_count", Integer.class)).isZero();
+    }
+
+    @Test
+    void rfc7009RevocationAuditFailureRollsBackGrantAndAllTokens() throws Exception {
+        String code = issueAuthorizationCode();
+        var issued = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, code, REDIRECT, VERIFIER, null, RESOURCE), null);
+        UUID grantId = dsl.fetchOne("""
+            SELECT grant_id FROM fw_auth_oauth_authorization_code WHERE code_hash=?
+            """, hash(code)).get("grant_id", UUID.class);
+        connection.createStatement().execute("""
+            ALTER TABLE fw_auth_oauth_grant_audit_event
+            ADD CONSTRAINT ck_test_reject_oauth_client_revoke
+            CHECK (operation <> 'REVOKE_CLIENT') NOT VALID
+            """);
+        try {
+            assertThatThrownBy(() -> tokens.revoke(new OAuthTokenService.TokenRevocationRequest(
+                CLIENT_ID, issued.refreshToken(), "refresh_token"), null))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThat(dsl.fetchOne("""
+                SELECT status FROM fw_auth_oauth_grant WHERE id=?
+                """, grantId).get("status", String.class)).isEqualTo("ACTIVE");
+            assertThat(dsl.fetchExists(dsl.selectOne()
+                .from(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
+                .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID.eq(grantId)
+                    .and(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT.isNotNull())))).isFalse();
+            assertThat(dsl.fetchExists(dsl.selectOne()
+                .from(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
+                .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID.eq(grantId)
+                    .and(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT.isNotNull())))).isFalse();
+        } finally {
+            connection.createStatement().execute(
+                "ALTER TABLE fw_auth_oauth_grant_audit_event DROP CONSTRAINT ck_test_reject_oauth_client_revoke");
+        }
     }
 
     @Test
