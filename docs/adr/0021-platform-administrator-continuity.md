@@ -36,7 +36,7 @@ An administrator may be demoted only through the protected membership lifecycle,
 
 The initial administrator provisioner must use a persistent bootstrap-state row protected by `SELECT FOR UPDATE`. The marker is committed in the same transaction as HUMAN identity creation, password credential creation, and administrator membership creation.
 
-A failed transaction leaves the marker pending and can be retried after correcting the cause. A completed marker permanently prevents the initial provisioning switch from creating another first administrator. Re-enabling the startup property after completion must fail closed; it must never silently select or create a replacement account.
+A failed transaction leaves the marker pending and can be retried after correcting the cause. A completed marker permanently prevents the initial provisioning switch from creating another first administrator. Re-enabling the startup property after completion must fail closed; it must never silently select or create a replacement account. On subsequent startup, a completed marker also requires at least one active HUMAN identity with an active, permanent administrator membership; otherwise Core startup fails closed.
 
 The operator must remove the temporary bootstrap password and disable the startup switch after successful provisioning.
 
@@ -53,5 +53,6 @@ This decision does not introduce an unauthenticated HTTP recovery endpoint, a pe
 - A HUMAN Node with current or historical Platform Administrator membership cannot be archived or tombstoned.
 - A delivered password-change/reset flow updates the password credential and leaves administrator membership unchanged; until that flow exists, documentation and UI must not claim password changes are supported.
 - First-administrator provisioning succeeds once, persists completion, and refuses a second execution after restart.
+- A completed bootstrap marker with no active permanent administrator prevents Core startup.
 - A failed initial provisioning transaction leaves no partial HUMAN identity, credential, membership, or completed marker.
 - Fresh PostgreSQL migration, jOOQ Codegen, baseline generation, and the full Core/MCP test suite pass.
