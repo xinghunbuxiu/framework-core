@@ -25,6 +25,7 @@ public class GateInvocationController {
     public JsonNode invoke(
         @RequestHeader(value = "Authorization", required = false) String serviceAuthorization,
         @RequestHeader(value = "X-Human-Authorization", required = false) String humanAuthorization,
+        @RequestHeader(value = "X-Delegated-Human-Authorization", required = false) String delegatedHumanAssertion,
         @RequestHeader(value = "X-Correlation-ID", required = false) String requestedCorrelationId,
         @Valid @RequestBody InvocationBody body,
         HttpServletResponse response
@@ -32,7 +33,8 @@ public class GateInvocationController {
         UUID correlationId = correlationId(requestedCorrelationId);
         response.setHeader("X-Correlation-ID", correlationId.toString());
         return dispatcher.dispatch(new InvocationRequest(
-            body.action(), body.input(), serviceAuthorization, humanAuthorization, correlationId));
+            body.action(), body.input(), serviceAuthorization, humanAuthorization,
+            delegatedHumanAssertion, correlationId));
     }
 
     private UUID correlationId(String requested) {
