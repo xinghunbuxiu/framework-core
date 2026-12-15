@@ -53,8 +53,8 @@ public class HumanSessionService {
         if (current == null
             || !HumanCredentialStatus.ACTIVE.matches(current.get(c.STATUS))
             || !NodeStatus.ACTIVE.code().equals(current.get("identity_status", String.class))
-            || current.get(c.REVISION).longValue() != principal.credentialRevision().longValue()
-            || current.get("identity_revision", Long.class).longValue() != principal.identityRevision().longValue()
+            || current.get(c.REVISION) != principal.credentialRevision()
+            || current.get("identity_revision", Long.class) != principal.identityRevision()
             || (lockedUntil != null && lockedUntil.isAfter(now))) {
             throw unauthorized();
         }
