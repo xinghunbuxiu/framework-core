@@ -425,6 +425,26 @@ CREATE TABLE public.fw_auth_oauth_refresh_token (
 
 
 --
+-- Name: fw_auth_oauth_refresh_token_audit_event; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_auth_oauth_refresh_token_audit_event (
+    id uuid NOT NULL,
+    refresh_token_id uuid NOT NULL,
+    previous_refresh_token_id uuid,
+    grant_id uuid NOT NULL,
+    client_id character varying(96) NOT NULL,
+    human_node_id uuid NOT NULL,
+    human_session_id uuid NOT NULL,
+    operation character varying(16) NOT NULL,
+    reason_code character varying(48) NOT NULL,
+    correlation_id uuid,
+    occurred_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_auth_oauth_refresh_token_audit_operation CHECK (((((operation)::text = 'ISSUE'::text) AND (previous_refresh_token_id IS NULL) AND ((reason_code)::text = 'AUTHORIZATION_CODE_EXCHANGE'::text)) OR (((operation)::text = 'ROTATE'::text) AND (previous_refresh_token_id IS NOT NULL) AND (previous_refresh_token_id <> refresh_token_id) AND ((reason_code)::text = 'REFRESH_TOKEN_ROTATION'::text))))
+);
+
+
+--
 -- Name: fw_auth_service_credential_audit_event; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -872,6 +892,14 @@ ALTER TABLE ONLY public.fw_auth_oauth_grant
 
 ALTER TABLE ONLY public.fw_auth_oauth_pending_authorization
     ADD CONSTRAINT fw_auth_oauth_pending_authorization_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: fw_auth_oauth_refresh_token_audit_event fw_auth_oauth_refresh_token_audit_event_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_oauth_refresh_token_audit_event
+    ADD CONSTRAINT fw_auth_oauth_refresh_token_audit_event_pkey PRIMARY KEY (id);
 
 
 --
@@ -1364,6 +1392,34 @@ CREATE INDEX ix_fw_auth_oauth_refresh_grant ON public.fw_auth_oauth_refresh_toke
 
 
 --
+-- Name: ix_fw_auth_oauth_refresh_token_audit_client_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_oauth_refresh_token_audit_client_time ON public.fw_auth_oauth_refresh_token_audit_event USING btree (client_id, occurred_at DESC);
+
+
+--
+-- Name: ix_fw_auth_oauth_refresh_token_audit_grant_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_oauth_refresh_token_audit_grant_time ON public.fw_auth_oauth_refresh_token_audit_event USING btree (grant_id, occurred_at DESC);
+
+
+--
+-- Name: ix_fw_auth_oauth_refresh_token_audit_human_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_oauth_refresh_token_audit_human_time ON public.fw_auth_oauth_refresh_token_audit_event USING btree (human_node_id, occurred_at DESC);
+
+
+--
+-- Name: ix_fw_auth_oauth_refresh_token_audit_session_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_oauth_refresh_token_audit_session_time ON public.fw_auth_oauth_refresh_token_audit_event USING btree (human_session_id, occurred_at DESC);
+
+
+--
 -- Name: ix_fw_auth_service_credential_audit_actor_time; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1797,6 +1853,54 @@ ALTER TABLE ONLY public.fw_auth_oauth_grant
 
 ALTER TABLE ONLY public.fw_auth_oauth_pending_authorization
     ADD CONSTRAINT fw_auth_oauth_pending_authorization_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.fw_auth_oauth_client(client_id);
+
+
+--
+-- Name: fw_auth_oauth_refresh_token_audit_event fw_auth_oauth_refresh_token_audi_previous_refresh_token_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_oauth_refresh_token_audit_event
+    ADD CONSTRAINT fw_auth_oauth_refresh_token_audi_previous_refresh_token_id_fkey FOREIGN KEY (previous_refresh_token_id) REFERENCES public.fw_auth_oauth_refresh_token(id);
+
+
+--
+-- Name: fw_auth_oauth_refresh_token_audit_event fw_auth_oauth_refresh_token_audit_event_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_oauth_refresh_token_audit_event
+    ADD CONSTRAINT fw_auth_oauth_refresh_token_audit_event_client_id_fkey FOREIGN KEY (client_id) REFERENCES public.fw_auth_oauth_client(client_id);
+
+
+--
+-- Name: fw_auth_oauth_refresh_token_audit_event fw_auth_oauth_refresh_token_audit_event_grant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_oauth_refresh_token_audit_event
+    ADD CONSTRAINT fw_auth_oauth_refresh_token_audit_event_grant_id_fkey FOREIGN KEY (grant_id) REFERENCES public.fw_auth_oauth_grant(id);
+
+
+--
+-- Name: fw_auth_oauth_refresh_token_audit_event fw_auth_oauth_refresh_token_audit_event_human_node_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_oauth_refresh_token_audit_event
+    ADD CONSTRAINT fw_auth_oauth_refresh_token_audit_event_human_node_id_fkey FOREIGN KEY (human_node_id) REFERENCES public.fw_node(id);
+
+
+--
+-- Name: fw_auth_oauth_refresh_token_audit_event fw_auth_oauth_refresh_token_audit_event_human_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_oauth_refresh_token_audit_event
+    ADD CONSTRAINT fw_auth_oauth_refresh_token_audit_event_human_session_id_fkey FOREIGN KEY (human_session_id) REFERENCES public.fw_auth_human_session(id);
+
+
+--
+-- Name: fw_auth_oauth_refresh_token_audit_event fw_auth_oauth_refresh_token_audit_event_refresh_token_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_oauth_refresh_token_audit_event
+    ADD CONSTRAINT fw_auth_oauth_refresh_token_audit_event_refresh_token_id_fkey FOREIGN KEY (refresh_token_id) REFERENCES public.fw_auth_oauth_refresh_token(id);
 
 
 --

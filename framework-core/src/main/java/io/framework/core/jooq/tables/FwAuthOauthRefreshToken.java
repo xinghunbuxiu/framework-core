@@ -11,6 +11,7 @@ import io.framework.core.jooq.tables.FwAuthOauthClient.FwAuthOauthClientPath;
 import io.framework.core.jooq.tables.FwAuthOauthGrant.FwAuthOauthGrantPath;
 import io.framework.core.jooq.tables.FwAuthOauthGrantAuditEvent.FwAuthOauthGrantAuditEventPath;
 import io.framework.core.jooq.tables.FwAuthOauthRefreshToken.FwAuthOauthRefreshTokenPath;
+import io.framework.core.jooq.tables.FwAuthOauthRefreshTokenAuditEvent.FwAuthOauthRefreshTokenAuditEventPath;
 import io.framework.core.jooq.tables.records.FwAuthOauthRefreshTokenRecord;
 
 import java.time.OffsetDateTime;
@@ -278,6 +279,38 @@ public class FwAuthOauthRefreshToken extends TableImpl<FwAuthOauthRefreshTokenRe
             _fwAuthOauthGrantAuditEvent = new FwAuthOauthGrantAuditEventPath(this, null, Keys.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT__FW_AUTH_OAUTH_GRANT_AUDIT_EVENT_TRIGGER_REFRESH_TOKEN_ID_FKEY.getInverseKey());
 
         return _fwAuthOauthGrantAuditEvent;
+    }
+
+    private transient FwAuthOauthRefreshTokenAuditEventPath _fwAuthOauthRefreshTokenAudiPreviousRefreshTokenIdFkey;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_oauth_refresh_token_audit_event</code> table, via
+     * the
+     * <code>fw_auth_oauth_refresh_token_audi_previous_refresh_token_id_fkey</code>
+     * key
+     */
+    public FwAuthOauthRefreshTokenAuditEventPath fwAuthOauthRefreshTokenAudiPreviousRefreshTokenIdFkey() {
+        if (_fwAuthOauthRefreshTokenAudiPreviousRefreshTokenIdFkey == null)
+            _fwAuthOauthRefreshTokenAudiPreviousRefreshTokenIdFkey = new FwAuthOauthRefreshTokenAuditEventPath(this, null, Keys.FW_AUTH_OAUTH_REFRESH_TOKEN_AUDIT_EVENT__FW_AUTH_OAUTH_REFRESH_TOKEN_AUDI_PREVIOUS_REFRESH_TOKEN_ID_FKEY.getInverseKey());
+
+        return _fwAuthOauthRefreshTokenAudiPreviousRefreshTokenIdFkey;
+    }
+
+    private transient FwAuthOauthRefreshTokenAuditEventPath _fwAuthOauthRefreshTokenAuditEventRefreshTokenIdFkey;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_oauth_refresh_token_audit_event</code> table, via
+     * the
+     * <code>fw_auth_oauth_refresh_token_audit_event_refresh_token_id_fkey</code>
+     * key
+     */
+    public FwAuthOauthRefreshTokenAuditEventPath fwAuthOauthRefreshTokenAuditEventRefreshTokenIdFkey() {
+        if (_fwAuthOauthRefreshTokenAuditEventRefreshTokenIdFkey == null)
+            _fwAuthOauthRefreshTokenAuditEventRefreshTokenIdFkey = new FwAuthOauthRefreshTokenAuditEventPath(this, null, Keys.FW_AUTH_OAUTH_REFRESH_TOKEN_AUDIT_EVENT__FW_AUTH_OAUTH_REFRESH_TOKEN_AUDIT_EVENT_REFRESH_TOKEN_ID_FKEY.getInverseKey());
+
+        return _fwAuthOauthRefreshTokenAuditEventRefreshTokenIdFkey;
     }
 
     @Override
