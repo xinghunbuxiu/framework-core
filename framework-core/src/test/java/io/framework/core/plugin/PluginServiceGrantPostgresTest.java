@@ -94,7 +94,7 @@ class PluginServiceGrantPostgresTest {
         assertThat(revoked.revokedAt()).isNotNull();
         assertThat(grants.isGranted(PLUGIN_ID, SERVICE_ID, VERSION)).isFalse();
 
-        assertThatThrownBy(() -> grants.revoke(PLUGIN_ID, SERVICE_ID, granted.revision()))
+        assertThatThrownBy(() -> grants.revoke(PLUGIN_ID, SERVICE_ID, granted.revision(), administratorContext))
             .isInstanceOf(PluginServiceGrantService.PluginServiceGrantConflictException.class);
 
         var regranted = grants.regrant(PLUGIN_ID, SERVICE_ID, VERSION, revoked.revision(), administratorContext);
@@ -106,7 +106,7 @@ class PluginServiceGrantPostgresTest {
 
     @Test
     void revocationImmediatelyBlocksSubsequentRuntimeResolution() {
-        var granted = grants.grant(PLUGIN_ID, SERVICE_ID, VERSION);
+        var granted = grants.grant(PLUGIN_ID, SERVICE_ID, VERSION, administratorContext);
         var manifest = new PluginManifest(2, PLUGIN_ID, "1.0.0",
             new PluginManifest.ApiVersionRange("0.1.0-SNAPSHOT", "1.0.0"),
             List.of(), List.of(new PluginManifest.ServiceRequirement(SERVICE_ID, VERSION)), List.of());
@@ -114,7 +114,7 @@ class PluginServiceGrantPostgresTest {
         assertThat(serviceAccess.resolve(PLUGIN_ID, manifest, SERVICE_ID, PluginContext.class))
             .isNotNull();
 
-        grants.revoke(PLUGIN_ID, SERVICE_ID, granted.revision());
+        grants.revoke(PLUGIN_ID, SERVICE_ID, granted.revision(), administratorContext);
 
         assertThatThrownBy(() -> serviceAccess.resolve(
             PLUGIN_ID, manifest, SERVICE_ID, PluginContext.class))
