@@ -14,7 +14,8 @@ CREATE TABLE fw_auth_human_session_audit_event (
     occurred_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT ck_fw_auth_human_session_audit_actor
       CHECK (
-        (actor_type = 'HUMAN' AND actor_node_id = human_node_id AND actor_system_code IS NULL)
+        (actor_type = 'HUMAN' AND actor_node_id IS NOT NULL
+          AND actor_node_id = human_node_id AND actor_system_code IS NULL)
         OR
         (actor_type = 'SYSTEM' AND actor_node_id IS NULL AND actor_system_code = 'HUMAN_REFRESH_SECURITY')
       ),
