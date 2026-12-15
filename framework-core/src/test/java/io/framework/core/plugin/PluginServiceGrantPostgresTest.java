@@ -1,6 +1,7 @@
 package io.framework.core.plugin;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.plugin.PluginManifest;
 import io.framework.api.security.AuthenticatedContext;
@@ -151,6 +152,72 @@ class PluginServiceGrantPostgresTest {
             .declaration().outputSchema().path("properties").path("status").path("enum");
         assertThat(statusEnum).extracting(JsonNode -> JsonNode.asText())
             .containsExactly("GRANTED", "REVOKED");
+    }
+
+    @Test
+    void installationReadActionsAreRegisteredWithBoundedAndNonSensitiveSchemas() {
+        for (String action : List.of(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_LIST,
+                                     io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_GET)) {
+            var entry = gate.find(action);
+            assertThat(entry).isNotNull();
+            assertThat(entry.nodeId()).isEqualTo(PlatformBootstrap.PLUGIN_NODE_ID);
+            assertThat(entry.nodeType()).isEqualTo("SYS/PLUGIN");
+        }
+        var listEntry = gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_LIST);
+        assertThat(listEntry.declaration().inputSchema().path("properties").path("limit").path("maximum").asInt())
+            .isEqualTo(100);
+        assertThat(listEntry.declaration().outputSchema().path("properties").path("items")
+            .path("items").path("properties").has("artifactKey")).isFalse();
+        var getStatus = gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_GET)
+            .declaration().outputSchema().path("properties").path("status").path("enum");
+        assertThat(getStatus).extracting(JsonNode::asText).containsExactly(
+            "STAGED", "PROVISIONED", "STARTED", "ACTIVE", "DISABLING", "DISABLED", "UNINSTALLING", "FAILED");
+    }
+
+    @Test
+    void platformAdministratorCanListAndGetInstallationRecordsThroughGateHandlers() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode listed = gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_LIST).handler()
+            .handle(mapper.readTree("{\\"limit\\":10}"), administratorContext);
+        assertThat(listed.path("items")).hasSize(1);
+        assertThat(listed.path("items").get(0).path("pluginId").asText()).isEqualTo(PLUGIN_ID);
+        assertThat(listed.path("items").get(0).path("status").asText()).isEqualTo("STAGED");
+        assertThat(listed.path("items").get(0).has("artifactKey")).isFalse();
+        assertThat(listed.path("nextAfterPluginId").isNull()).isTrue();
+
+        JsonNode fetched = gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_GET).handler()
+            .handle(mapper.readTree("{\\"pluginId\\":\\""+PLUGIN_ID+"\\"}"), administratorContext);
+        assertThat(fetched.path("pluginId").asText()).isEqualTo(PLUGIN_ID);
+        assertThat(fetched.path("artifactSha256").asText()).isEqualTo(SHA256);
+        assertThat(fetched.path("revision").asLong()).isEqualTo(1L);
+
+        assertThatThrownBy(() -> gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_LIST).handler()
+            .handle(mapper.readTree("{\\"limit\\":0}"), administratorContext))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_GET).handler()
+            .handle(mapper.readTree("{\\"pluginId\\":\\"org.example.missing\\"}"), administratorContext))
+            .isInstanceOf(PluginInstallationService.PluginInstallationNotFoundException.class);
+    }
+
+    @Test
+    void nonAdministratorHumanCannotReadInstallationRecordsThroughGateHandlers() throws Exception {
+        var pendingHuman = nodes.create(new NodeDtos.CreateRequest(
+            PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, PlatformBootstrap.PLATFORM_NODE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID, "Non-admin plugin installation test " + UUID.randomUUID(), null));
+        var human = nodes.activatePending(pendingHuman.id(), pendingHuman.revision());
+        var nonAdministrator = new AuthenticatedContext(null, null, human.id(), Map.of());
+        ObjectMapper mapper = new ObjectMapper();
+
+        assertThatThrownBy(() -> gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_LIST).handler()
+            .handle(mapper.readTree("{\\"limit\\":10}"), nonAdministrator))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_GET).handler()
+            .handle(mapper.readTree("{\\"pluginId\\":\\""+PLUGIN_ID+"\\"}"), nonAdministrator))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     @Test
