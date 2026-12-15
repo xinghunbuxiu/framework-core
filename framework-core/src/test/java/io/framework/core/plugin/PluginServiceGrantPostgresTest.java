@@ -175,32 +175,32 @@ class PluginServiceGrantPostgresTest {
     }
 
     @Test
-    void platformAdministratorCanListAndGetInstallationRecordsThroughGateHandlers() throws Exception {
+    void platformAdministratorCanListAndGetInstallationRecordsThroughGateHandlers() {
         ObjectMapper mapper = new ObjectMapper();
         JsonNode listed = gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_LIST).handler()
-            .handle(mapper.createObjectNode().put("limit", 10);
-        assertThat(listed.path("items")).hasSize(1);
+            .handle(mapper.createObjectNode().put("limit", 10), administratorContext);
+        assertThat(listed.path("items").size()).isEqualTo(1);
         assertThat(listed.path("items").get(0).path("pluginId").asText()).isEqualTo(PLUGIN_ID);
         assertThat(listed.path("items").get(0).path("status").asText()).isEqualTo("STAGED");
         assertThat(listed.path("items").get(0).has("artifactKey")).isFalse();
         assertThat(listed.path("nextAfterPluginId").isNull()).isTrue();
 
         JsonNode fetched = gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_GET).handler()
-            .handle(mapper.createObjectNode().put("pluginId", PLUGIN_ID);
+            .handle(mapper.createObjectNode().put("pluginId", PLUGIN_ID), administratorContext);
         assertThat(fetched.path("pluginId").asText()).isEqualTo(PLUGIN_ID);
         assertThat(fetched.path("artifactSha256").asText()).isEqualTo(SHA256);
         assertThat(fetched.path("revision").asLong()).isEqualTo(1L);
 
         assertThatThrownBy(() -> gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_LIST).handler()
-            .handle(mapper.createObjectNode().put("limit", 0)
+            .handle(mapper.createObjectNode().put("limit", 0), administratorContext))
             .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_GET).handler()
-            .handle(mapper.createObjectNode().put("pluginId", "org.example.missing")
+            .handle(mapper.createObjectNode().put("pluginId", "org.example.missing"), administratorContext))
             .isInstanceOf(PluginInstallationService.PluginInstallationNotFoundException.class);
     }
 
     @Test
-    void nonAdministratorHumanCannotReadInstallationRecordsThroughGateHandlers() throws Exception {
+    void nonAdministratorHumanCannotReadInstallationRecordsThroughGateHandlers() {
         var pendingHuman = nodes.create(new NodeDtos.CreateRequest(
             PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, PlatformBootstrap.PLATFORM_NODE_ID,
             PlatformBootstrap.PLATFORM_NODE_ID, "Non-admin plugin installation test " + UUID.randomUUID(), null));
@@ -209,12 +209,12 @@ class PluginServiceGrantPostgresTest {
         ObjectMapper mapper = new ObjectMapper();
 
         assertThatThrownBy(() -> gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_LIST).handler()
-            .handle(mapper.createObjectNode().put("limit", 10)
+            .handle(mapper.createObjectNode().put("limit", 10), nonAdministrator))
             .isInstanceOf(ResponseStatusException.class)
             .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN));
         assertThatThrownBy(() -> gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_GET).handler()
-            .handle(mapper.createObjectNode().put("pluginId", PLUGIN_ID)
+            .handle(mapper.createObjectNode().put("pluginId", PLUGIN_ID), nonAdministrator))
             .isInstanceOf(ResponseStatusException.class)
             .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN));
