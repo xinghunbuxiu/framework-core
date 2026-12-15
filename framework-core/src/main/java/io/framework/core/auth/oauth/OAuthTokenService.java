@@ -180,20 +180,53 @@ public class OAuthTokenService {
                 authenticatedClientId, null, null, "REJECTED", "INVALID_EXCHANGE_REQUEST");
         }
 
-        Record code = dsl.select(
-                Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.ID, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.GRANT_ID, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CLIENT_ID, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.REDIRECT_URI, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_CHALLENGE,
-                Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_CHALLENGE_METHOD, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.RESOURCE_URI, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.SCOPES, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.EXPIRES_AT, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CONSUMED_AT)
-            .from(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE)
-            .where(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_HASH.eq(hash(request.code())))
-            .forUpdate()
+        String codeHash = hash(request.code());
+        var codeReference = Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.as("code_reference");
+        var grantReference = Tables.FW_AUTH_OAUTH_GRANT.as("grant_reference");
+        Record codeIdentity = dsl.select(
+                codeReference.ID, codeReference.GRANT_ID, grantReference.HUMAN_SESSION_ID)
+            .from(codeReference)
+            .join(grantReference).on(grantReference.ID.eq(codeReference.GRANT_ID))
+            .where(codeReference.CODE_HASH.eq(codeHash))
             .fetchOne();
-        if (code == null) {
+        if (codeIdentity == null) {
             throw exchangeFailure(HttpStatus.UNAUTHORIZED, "Invalid authorization code",
                 authenticatedClientId, null, null, "REJECTED", "CODE_NOT_FOUND");
         }
 
-        UUID codeId = code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.ID);
-        UUID grantId = code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.GRANT_ID);
+        UUID codeId = codeIdentity.get(codeReference.ID);
+        UUID grantId = codeIdentity.get(codeReference.GRANT_ID);
+        UUID humanSessionId = codeIdentity.get(grantReference.HUMAN_SESSION_ID);
+        if (humanSessionId == null) {
+            throw exchangeFailure(HttpStatus.UNAUTHORIZED, "HUMAN session is no longer active",
+                authenticatedClientId, codeId, grantId, "REJECTED", "GRANT_OR_SESSION_INACTIVE");
+        }
+        Record lockedSession = dsl.select(FW_AUTH_HUMAN_SESSION.ID)
+            .from(FW_AUTH_HUMAN_SESSION)
+            .where(FW_AUTH_HUMAN_SESSION.ID.eq(humanSessionId))
+            .forUpdate()
+            .fetchOne();
+        if (lockedSession == null) {
+            throw exchangeFailure(HttpStatus.UNAUTHORIZED, "HUMAN session is no longer active",
+                authenticatedClientId, codeId, grantId, "REJECTED", "GRANT_OR_SESSION_INACTIVE");
+        }
+
+        Record code = dsl.select(
+                Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.ID, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.GRANT_ID,
+                Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CLIENT_ID, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.REDIRECT_URI,
+                Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_CHALLENGE,
+                Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_CHALLENGE_METHOD,
+                Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.RESOURCE_URI, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.SCOPES,
+                Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.EXPIRES_AT, Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CONSUMED_AT)
+            .from(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE)
+            .where(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.ID.eq(codeId)
+                .and(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_HASH.eq(codeHash)))
+            .forUpdate()
+            .fetchOne();
+        if (code == null) {
+            throw exchangeFailure(HttpStatus.UNAUTHORIZED, "Invalid authorization code",
+                authenticatedClientId, codeId, grantId, "REJECTED", "CODE_NOT_FOUND");
+        }
         if (code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CONSUMED_AT) != null) {
             throw exchangeFailure(HttpStatus.UNAUTHORIZED, "Authorization code has already been consumed",
                 authenticatedClientId, codeId, grantId, "REPLAYED", "CODE_REPLAYED");
