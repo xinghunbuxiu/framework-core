@@ -44,17 +44,20 @@ public class OAuthTokenService {
     private final OAuthClientService clients;
     private final ObjectMapper mapper;
     private final OAuthAuthorizationCodeAuditRepository codeAudit;
+    private final OAuthGrantAuditRepository grantAudit;
     private final SecureRandom random = new SecureRandom();
     @Autowired(required = false)
     private RuntimeEventRecorder runtimeEvents;
 
     @Autowired
     public OAuthTokenService(DSLContext dsl, OAuthClientService clients, ObjectMapper mapper,
-                             OAuthAuthorizationCodeAuditRepository codeAudit) {
+                             OAuthAuthorizationCodeAuditRepository codeAudit,
+                             OAuthGrantAuditRepository grantAudit) {
         this.dsl = dsl;
         this.clients = clients;
         this.mapper = mapper;
         this.codeAudit = codeAudit;
+        this.grantAudit = grantAudit;
     }
 
     @Transactional(readOnly = true)
@@ -289,7 +292,8 @@ public class OAuthTokenService {
         UUID familyId = token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.FAMILY_ID);
         if (token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CONSUMED_AT) != null
             || token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REPLACED_BY_ID) != null) {
-            revokeGrantAndFamily(grantId, familyId);
+            revokeGrantAndFamily(grantId, familyId,
+                OAuthGrantAuditRepository.RefreshRevocationReason.REFRESH_REUSE_DETECTED);
             emitAuth("OAUTH", "REFRESH_REUSE", RuntimeEventRecorder.Outcome.REJECTED,
                 "REFRESH_REUSE_DETECTED", null, HttpStatus.UNAUTHORIZED.value(),
                 "OAuth refresh token reuse revoked grant family");
@@ -316,7 +320,8 @@ public class OAuthTokenService {
                 .and(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT.isNull()))
             .execute();
         if (consumed != 1) {
-            revokeGrantAndFamily(grantId, familyId);
+            revokeGrantAndFamily(grantId, familyId,
+                OAuthGrantAuditRepository.RefreshRevocationReason.REFRESH_ROTATION_CONFLICT);
             throw unauthorized();
         }
         return response;
@@ -425,12 +430,35 @@ public class OAuthTokenService {
     @Transactional
     public int revokeGrantsBoundToHumanSession(UUID humanSessionId) {
         if (humanSessionId == null) return 0;
-        int grants = dsl.update(Tables.FW_AUTH_OAUTH_GRANT)
-            .set(Tables.FW_AUTH_OAUTH_GRANT.STATUS, OAuthGrantStatus.REVOKED.code())
-            .set(Tables.FW_AUTH_OAUTH_GRANT.REVOKED_AT, currentOffsetDateTime())
+        List<Record> activeGrants = dsl.select(
+                Tables.FW_AUTH_OAUTH_GRANT.ID,
+                Tables.FW_AUTH_OAUTH_GRANT.CLIENT_ID,
+                Tables.FW_AUTH_OAUTH_GRANT.HUMAN_NODE_ID,
+                Tables.FW_AUTH_OAUTH_GRANT.HUMAN_SESSION_ID)
+            .from(Tables.FW_AUTH_OAUTH_GRANT)
             .where(Tables.FW_AUTH_OAUTH_GRANT.HUMAN_SESSION_ID.eq(humanSessionId)
                 .and(Tables.FW_AUTH_OAUTH_GRANT.STATUS.eq(OAuthGrantStatus.ACTIVE.code())))
-            .execute();
+            .orderBy(Tables.FW_AUTH_OAUTH_GRANT.ID)
+            .forUpdate()
+            .fetch();
+        int grants = 0;
+        for (Record grant : activeGrants) {
+            int changed = dsl.update(Tables.FW_AUTH_OAUTH_GRANT)
+                .set(Tables.FW_AUTH_OAUTH_GRANT.STATUS, OAuthGrantStatus.REVOKED.code())
+                .set(Tables.FW_AUTH_OAUTH_GRANT.REVOKED_AT, currentOffsetDateTime())
+                .where(Tables.FW_AUTH_OAUTH_GRANT.ID.eq(grant.get(Tables.FW_AUTH_OAUTH_GRANT.ID))
+                    .and(Tables.FW_AUTH_OAUTH_GRANT.STATUS.eq(OAuthGrantStatus.ACTIVE.code())))
+                .execute();
+            if (changed == 1) {
+                grantAudit.appendSessionRevoked(
+                    grant.get(Tables.FW_AUTH_OAUTH_GRANT.ID),
+                    grant.get(Tables.FW_AUTH_OAUTH_GRANT.CLIENT_ID),
+                    grant.get(Tables.FW_AUTH_OAUTH_GRANT.HUMAN_NODE_ID),
+                    grant.get(Tables.FW_AUTH_OAUTH_GRANT.HUMAN_SESSION_ID),
+                    CorrelationContext.current());
+                grants++;
+            }
+        }
         dsl.update(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
             .set(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT, currentOffsetDateTime())
             .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_SESSION_ID.eq(humanSessionId)
@@ -456,13 +484,37 @@ public class OAuthTokenService {
             reasonCode, humanNodeId, null, httpStatus);
     }
 
-    private void revokeGrantAndFamily(UUID grantId, UUID familyId) {
-        dsl.update(Tables.FW_AUTH_OAUTH_GRANT)
-            .set(Tables.FW_AUTH_OAUTH_GRANT.STATUS, OAuthGrantStatus.REVOKED.code())
-            .set(Tables.FW_AUTH_OAUTH_GRANT.REVOKED_AT, currentOffsetDateTime())
-            .where(Tables.FW_AUTH_OAUTH_GRANT.ID.eq(grantId)
-                .and(Tables.FW_AUTH_OAUTH_GRANT.STATUS.eq(OAuthGrantStatus.ACTIVE.code())))
-            .execute();
+    private void revokeGrantAndFamily(
+        UUID grantId,
+        UUID familyId,
+        OAuthGrantAuditRepository.RefreshRevocationReason reason
+    ) {
+        Record grant = dsl.select(
+                Tables.FW_AUTH_OAUTH_GRANT.ID,
+                Tables.FW_AUTH_OAUTH_GRANT.CLIENT_ID,
+                Tables.FW_AUTH_OAUTH_GRANT.HUMAN_NODE_ID,
+                Tables.FW_AUTH_OAUTH_GRANT.HUMAN_SESSION_ID)
+            .from(Tables.FW_AUTH_OAUTH_GRANT)
+            .where(Tables.FW_AUTH_OAUTH_GRANT.ID.eq(grantId))
+            .forUpdate()
+            .fetchOne();
+        if (grant != null) {
+            int changed = dsl.update(Tables.FW_AUTH_OAUTH_GRANT)
+                .set(Tables.FW_AUTH_OAUTH_GRANT.STATUS, OAuthGrantStatus.REVOKED.code())
+                .set(Tables.FW_AUTH_OAUTH_GRANT.REVOKED_AT, currentOffsetDateTime())
+                .where(Tables.FW_AUTH_OAUTH_GRANT.ID.eq(grantId)
+                    .and(Tables.FW_AUTH_OAUTH_GRANT.STATUS.eq(OAuthGrantStatus.ACTIVE.code())))
+                .execute();
+            if (changed == 1) {
+                grantAudit.appendRefreshFamilyRevoked(
+                    grant.get(Tables.FW_AUTH_OAUTH_GRANT.ID),
+                    grant.get(Tables.FW_AUTH_OAUTH_GRANT.CLIENT_ID),
+                    grant.get(Tables.FW_AUTH_OAUTH_GRANT.HUMAN_NODE_ID),
+                    grant.get(Tables.FW_AUTH_OAUTH_GRANT.HUMAN_SESSION_ID),
+                    reason,
+                    CorrelationContext.current());
+            }
+        }
         dsl.update(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
             .set(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT, currentOffsetDateTime())
             .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID.eq(grantId)
