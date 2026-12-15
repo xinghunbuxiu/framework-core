@@ -3,6 +3,7 @@ package io.framework.core.node;
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.auth.human.HumanIdentityService;
 import io.framework.core.auth.human.HumanTokenService;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +38,7 @@ class HumanIdentityPostgresTest {
     @Autowired PlatformBootstrap bootstrap;
     @Autowired HumanIdentityService humans;
     @Autowired HumanTokenService humanTokens;
+    @Autowired NodeRelationService relations;
     @Autowired JdbcTemplate jdbc;
 
     @BeforeEach
@@ -129,6 +131,33 @@ class HumanIdentityPostgresTest {
               AND actor_system_code='HUMAN_CREDENTIAL_LIFECYCLE'
               AND operation='REVOKE' AND reason_code='PASSWORD_CHANGED'
             """, Integer.class, created.humanIdentityNodeId())).isEqualTo(2);
+    }
+
+    @Test
+    void passwordChangePreservesPlatformAdministratorMembership() {
+        var created = humans.create("Password Change Administrator", "password-change-admin@example.com",
+            "old-password-12345");
+        var membership = relations.createPlatformManaged(new NodeRelationDtos.CreateRequest(
+            created.humanIdentityNodeId(), NodeCodes.AUTH_MEMBER_OF,
+            PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, PlatformBootstrap.PLATFORM_NODE_ID,
+            null, null, new ObjectMapper().createObjectNode()));
+        var issued = humanTokens.issue(humans.authenticatePassword(
+            "password-change-admin@example.com", "old-password-12345"));
+        humans.changePassword(humanTokens.validate(issued.accessToken()),
+            "old-password-12345", "new-password-67890");
+
+        assertThat(jdbc.queryForObject("""
+            SELECT status FROM fw_node_relation WHERE id=?
+            """, String.class, membership.id())).isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject("""
+            SELECT status FROM fw_node WHERE id=?
+            """, String.class, created.humanIdentityNodeId())).isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_node_relation
+            WHERE source_node_id=? AND target_node_id=?
+              AND relation_type='AUTH.MEMBER_OF' AND status='ACTIVE'
+            """, Integer.class, created.humanIdentityNodeId(),
+            PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID)).isEqualTo(1);
     }
 
     @Test
