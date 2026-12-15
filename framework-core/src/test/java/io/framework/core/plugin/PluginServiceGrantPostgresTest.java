@@ -127,6 +127,18 @@ class PluginServiceGrantPostgresTest {
     }
 
     @Test
+    void revokedGrantCannotBeReactivatedAfterPluginInstallationIsRemoved() {
+        var granted = grants.grant(PLUGIN_ID, SERVICE_ID, VERSION, administratorContext);
+        var revoked = grants.revoke(PLUGIN_ID, SERVICE_ID, granted.revision(), administratorContext);
+        jdbc.update("DELETE FROM fw_plugin_installation WHERE plugin_id=?", PLUGIN_ID);
+
+        assertThatThrownBy(() -> grants.regrant(
+            PLUGIN_ID, SERVICE_ID, VERSION, revoked.revision(), administratorContext))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("Plugin installation does not exist");
+    }
+
+    @Test
     void grantAdministrationActionsAreRegisteredOnTheReservedPluginNode() {
         for (String action : PluginServiceGrantNodeRegistrar.administrativeActionIds()) {
             var entry = gate.find(action);
