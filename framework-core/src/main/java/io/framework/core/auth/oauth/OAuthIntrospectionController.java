@@ -15,14 +15,14 @@ import java.util.Arrays;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import io.framework.core.auth.human.HumanTokenService;
+import io.framework.core.auth.human.DelegatedHumanAssertionService;
 import io.framework.core.auth.service.ServiceTokenService;
 @RestController
 @RequestMapping("/oauth")
 public class OAuthIntrospectionController {
     private final ServiceTokenService serviceTokens;
     private final OAuthTokenService oauthTokens;
-    private final HumanTokenService humanTokens;
+    private final DelegatedHumanAssertionService delegatedAssertions;
     private final Set<String> allowedServiceClientIds;
     @Autowired(required = false)
     private RuntimeEventRecorder runtimeEvents;
@@ -30,12 +30,12 @@ public class OAuthIntrospectionController {
     public OAuthIntrospectionController(
         ServiceTokenService serviceTokens,
         OAuthTokenService oauthTokens,
-        HumanTokenService humanTokens,
+        DelegatedHumanAssertionService delegatedAssertions,
         @Value("${framework.auth.oauth.introspection.allowed-service-client-ids:}") String configuredClientIds
     ) {
         this.serviceTokens = serviceTokens;
         this.oauthTokens = oauthTokens;
-        this.humanTokens = humanTokens;
+        this.delegatedAssertions = delegatedAssertions;
         this.allowedServiceClientIds = Arrays.stream(configuredClientIds.split(","))
             .map(String::trim).filter(value -> !value.isEmpty()).collect(Collectors.toUnmodifiableSet());
     }
@@ -70,13 +70,11 @@ public class OAuthIntrospectionController {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
                 "OAuth token is inactive or lacks the MCP tools scope");
         }
-        var delegated = humanTokens.issueDelegatedAccess(
-            java.util.UUID.fromString(token.sessionId()),
-            java.util.UUID.fromString(token.subject()));
+        var delegated = delegatedAssertions.issue(service, token, CorrelationContext.current());
         emitAuth("HUMAN_DELEGATE", RuntimeEventRecorder.Outcome.SUCCEEDED, "DELEGATE_OK",
             java.util.UUID.fromString(token.subject()), service.serviceNodeId(), HttpStatus.OK.value(),
             "Delegated HUMAN assertion issued");
-        return new DelegatedHumanAssertion("Bearer " + delegated.accessToken(), delegated.expiresIn());
+        return new DelegatedHumanAssertion(delegated.authorization(), delegated.expiresIn());
     }
 
     private void emitAuth(String operation, RuntimeEventRecorder.Outcome outcome, String reasonCode,
