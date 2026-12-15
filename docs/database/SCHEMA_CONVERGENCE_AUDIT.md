@@ -612,3 +612,28 @@ OAuthTokenController 的 Authorization Code 路径已改为调用 Coordinator；
 - Session 到达 `expires_at` 后由在线校验拒绝使用；当前未发现自然过期时将状态改写为 EXPIRED 的后台转换，因此 V44 不声称覆盖 EXPIRED 状态事件。
 - Session audit 表没有数据库级 UPDATE/DELETE 防篡改策略；应用 Repository 只暴露 INSERT，不声称抵御数据库所有者直接修改。
 - V44 覆盖的 Session CREATE、USER_LOGOUT、SESSION_REPLACED、Refresh Token security revoke：**CI 验证通过**。HUMAN 身份凭证与每个 Refresh Token 的全生命周期审计：**尚未完成**。
+
+
+## 20. HUMAN Credential 生命周期审计边界审查（2026-12-15）
+
+### 当前代码事实
+
+- `HumanIdentityService.create` 同时创建 HUMAN Identity Node 与一个 PASSWORD Credential record。当前唯一生产调用点是 `InitialPlatformAdministratorProvisioner`；没有公开的 HUMAN 自助注册 API。该创建路径的真实操作者是受控的初始平台管理员 Provisioning 流程，不应伪造 HUMAN 操作者。
+- `HumanIdentityService.suspend/revoke` 目前没有生产调用点，也没有对应的 Gate Action 或 HTTP 管理端点。它们是尚未接入管理入口的内部服务方法；当前方法签名没有 `AuthenticatedContext`，也没有平台管理员 Guard。不得把它们描述成已经安全可用的凭证管理能力。
+- 当前没有 HUMAN Password Reset / Password Rotation 服务操作。
+- `authenticatePassword` 在认证失败时递增 `failed_attempts`，达到阈值后写入 `locked_until`；成功认证时重置失败次数和锁定时间，并更新 `last_authenticated_at`。这些是 Credential record 的状态字段变化，目前没有专用持久化审计台账。
+- 浏览器登录 Controller 已记录 LOGIN_OK / LOGIN_FAILED 的 best-effort AUTH_LIFECYCLE 事件；JSON `/auth/human/login` 原先没有对应事件。本轮已在 `HumanTokenController` 补齐 JSON 登录成功/拒绝事件，使用通用原因码，不记录 identifier、password、Password Hash 或 Token。
+- 登录观测事件与 Credential 状态变更审计是不同事实。RuntimeEventRecorder 仍是 best-effort 观测，不能替代 Credential 状态变更的严格同事务审计。
+
+### 设计约束与下一步
+
+1. Credential 是绑定到 HUMAN Identity Node 的安全凭证记录，不因“万物皆 Node”就自动将每个密码凭证拆成独立 Node；当前 `fw_auth_human_credential` 的独立记录边界是合理的。
+2. 在新增 Credential 管理 Action 前，先确定操作面与 actor 来源。CREATE 当前来自 SYSTEM 初始管理员 Provisioning；未来 SUSPEND/REVOKE/RESET_PASSWORD 等管理操作必须在 Service 内接收可信 `AuthenticatedContext` 并通过 `PlatformAdministratorGuard`，不能信任请求体 actor ID。
+3. 不应为当前尚未暴露的 suspend/revoke 方法写入一个虚构的默认 SYSTEM actor。应先确定这些方法是要作为正式管理能力发布，还是在发布前移除/收紧未使用入口。
+4. 对 `failed_attempts` 与 `locked_until`，应区分每次失败登录观测、首次进入锁定状态、成功登录后解除锁定。不要把每次失败请求都混成 Credential lifecycle transition；锁定/解除锁定如需合规审计，应定义固定事件和事务失败语义。
+5. Password Reset / Rotation 尚不存在，本阶段不预先设计没有业务入口的迁移字段或事件。
+6. JSON 登录入口已补齐 AUTH_LIFECYCLE 事件；JSON Refresh 与 Browser Refresh 的成功轮换观测、HUMAN Refresh Token 的 token-level ISSUE/ROTATE/REVOKE 台账仍是后续独立工作。
+
+### 当前判定
+
+HUMAN Credential 生命周期审计：**设计边界已识别，尚未实现**。当前没有新增 Credential audit migration；待管理 Action、操作者信任边界和锁定事件语义确定后再实施。
