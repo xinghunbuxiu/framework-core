@@ -12,6 +12,7 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.jdbc.datasource.TransactionAwareDataSourceProxy;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,6 +61,8 @@ class OAuthTokenServicePostgresTest {
     private OAuthClientService clients;
     private PlatformAdministratorGuard administrators;
     private OAuthAuthorizationCodeExchangeCoordinator codeExchanges;
+    private OAuthGrantAuditRepository grantAudit;
+    private TransactionTemplate transactions;
     private AuthenticatedContext human;
 
     @BeforeEach
@@ -71,6 +74,7 @@ class OAuthTokenServicePostgresTest {
         dsl = DSL.using(new TransactionAwareDataSourceProxy(dataSource), SQLDialect.POSTGRES);
 
         try (var statement = connection.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_grant_audit_event CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_client_audit_event CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_code_exchange_audit_event CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_pending_authorization CASCADE");
@@ -130,6 +134,7 @@ class OAuthTokenServicePostgresTest {
         executeMigration("V37__oauth_pending_authorization.sql");
         executeMigration("V41__oauth_authorization_code_exchange_audit.sql");
         executeMigration("V42__oauth_client_lifecycle_audit.sql");
+        executeMigration("V43__oauth_grant_lifecycle_audit.sql");
 
         try (var statement = connection.createStatement()) {
             statement.execute("""
@@ -177,11 +182,13 @@ class OAuthTokenServicePostgresTest {
         administrators = new PlatformAdministratorGuard(dsl, Clock.systemUTC());
         OAuthAuthorizationCodeAuditRepository codeAudit = new OAuthAuthorizationCodeAuditRepository(dsl);
         OAuthClientAuditRepository clientAudit = new OAuthClientAuditRepository(dsl);
+        grantAudit = new OAuthGrantAuditRepository(dsl);
         clients = new OAuthClientService(dsl, mapper, administrators, clientAudit);
-        tokens = new OAuthTokenService(dsl, clients, mapper, codeAudit);
         PlatformTransactionManager transactionManager = new DataSourceTransactionManager(dataSource);
+        transactions = new TransactionTemplate(transactionManager);
+        tokens = new OAuthTokenService(dsl, clients, mapper, codeAudit, grantAudit);
         codeExchanges = new OAuthAuthorizationCodeExchangeCoordinator(tokens, codeAudit, transactionManager);
-        authorizations = new OAuthAuthorizationService(dsl, clients, mapper);
+        authorizations = new OAuthAuthorizationService(dsl, clients, mapper, grantAudit);
     }
 
     @AfterEach
@@ -210,6 +217,16 @@ class OAuthTokenServicePostgresTest {
         assertThat(first.refreshToken()).isNotBlank();
         assertThat(first.scope()).isEqualTo("mcp:tools");
         assertThat(first.resource()).isEqualTo(RESOURCE);
+        assertThat(dsl.fetchOne("""
+            SELECT count(*) AS event_count FROM fw_auth_oauth_grant_audit_event
+            WHERE grant_id=? AND client_id=? AND human_node_id=? AND human_session_id=?
+              AND actor_type='HUMAN' AND actor_node_id=?
+              AND operation='CREATE' AND before_status IS NULL AND after_status='ACTIVE'
+              AND reason_code='HUMAN_CONSENT_APPROVED'
+            """, dsl.fetchOne("""
+                SELECT grant_id FROM fw_auth_oauth_authorization_code WHERE code_hash=?
+                """, hash(rawCode)).get("grant_id", UUID.class),
+                CLIENT_ID, HUMAN_ID, SESSION_ID, HUMAN_ID).get("event_count", Integer.class)).isEqualTo(1);
         assertThat(tokens.introspect(first.accessToken(), RESOURCE).active()).isTrue();
         assertThat(tokens.introspect(first.accessToken(), "https://b.example/mcp").active()).isFalse();
         assertThat(dsl.fetchExists(dsl.selectOne().from(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
@@ -224,9 +241,18 @@ class OAuthTokenServicePostgresTest {
         assertThat(dsl.fetchExists(dsl.selectOne().from(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
             .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.TOKEN_HASH.eq(hash(second.refreshToken()))))).isTrue();
 
-        assertThatThrownBy(() -> tokens.refresh(new OAuthTokenService.TokenRequest(
-            "refresh_token", CLIENT_ID, null, null, null, first.refreshToken(), RESOURCE), null))
-            .isInstanceOf(ResponseStatusException.class);
+        transactions.execute(status -> {
+            assertThatThrownBy(() -> tokens.refresh(new OAuthTokenService.TokenRequest(
+                "refresh_token", CLIENT_ID, null, null, null, first.refreshToken(), RESOURCE), null))
+                .isInstanceOf(ResponseStatusException.class);
+            return null;
+        });
+        assertThat(dsl.fetchOne("""
+            SELECT count(*) AS event_count FROM fw_auth_oauth_grant_audit_event
+            WHERE grant_id=? AND operation='REVOKE_REFRESH_FAMILY'
+              AND actor_type='SYSTEM' AND actor_system_code='OAUTH_REFRESH_SECURITY'
+              AND reason_code='REFRESH_REUSE_DETECTED'
+            """, grantId).get("event_count", Integer.class)).isEqualTo(1);
         assertThat(dsl.fetchOne("""
             SELECT g.status FROM fw_auth_oauth_grant g
             JOIN fw_auth_oauth_authorization_code c ON c.grant_id=g.id
@@ -362,7 +388,14 @@ class OAuthTokenServicePostgresTest {
             SELECT status FROM fw_auth_oauth_grant WHERE human_session_id=?
             """, SESSION_ID).get("status", String.class)).isEqualTo("ACTIVE");
 
-        assertThat(tokens.revokeGrantsBoundToHumanSession(SESSION_ID)).isEqualTo(1);
+        assertThat(transactions.execute(status -> tokens.revokeGrantsBoundToHumanSession(SESSION_ID)))
+            .isEqualTo(1);
+        assertThat(dsl.fetchOne("""
+            SELECT count(*) AS event_count FROM fw_auth_oauth_grant_audit_event
+            WHERE human_session_id=? AND operation='REVOKE_SESSION'
+              AND actor_type='SYSTEM' AND actor_system_code='HUMAN_SESSION_TEARDOWN'
+              AND reason_code='HUMAN_SESSION_TEARDOWN'
+            """, SESSION_ID).get("event_count", Integer.class)).isEqualTo(1);
 
         assertThat(dsl.fetchOne("""
             SELECT status FROM fw_auth_oauth_grant WHERE human_session_id=?
@@ -377,6 +410,57 @@ class OAuthTokenServicePostgresTest {
         assertThatThrownBy(() -> tokens.refresh(new OAuthTokenService.TokenRequest(
             "refresh_token", CLIENT_ID, null, null, null, issued.refreshToken(), RESOURCE), null))
             .isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void grantCreationRollsBackWhenLifecycleAuditInsertFails() throws Exception {
+        var pending = authorizations.begin(human, CLIENT_ID, REDIRECT, RESOURCE,
+            List.of("mcp:tools"), challenge(VERIFIER), "S256", "audit-failure-state");
+        dsl.execute("""
+            ALTER TABLE fw_auth_oauth_grant_audit_event
+            ADD CONSTRAINT ck_test_reject_oauth_grant_create
+            CHECK (operation <> 'CREATE') NOT VALID
+            """);
+        try {
+            assertThatThrownBy(() -> transactions.execute(status ->
+                authorizations.decide(human, pending.requestId(), pending.csrfToken(), true)))
+                .isInstanceOf(org.jooq.exception.DataAccessException.class);
+            assertThat(dsl.fetchCount(dsl.selectFrom("fw_auth_oauth_grant"))).isZero();
+            assertThat(dsl.fetchCount(dsl.selectFrom("fw_auth_oauth_authorization_code"))).isZero();
+            assertThat(dsl.fetchOne("""
+                SELECT status FROM fw_auth_oauth_pending_authorization WHERE id=?
+                """, pending.requestId()).get("status", String.class)).isEqualTo("PENDING");
+        } finally {
+            dsl.execute("ALTER TABLE fw_auth_oauth_grant_audit_event DROP CONSTRAINT ck_test_reject_oauth_grant_create");
+        }
+    }
+
+    @Test
+    void sessionGrantRevocationRollsBackWhenLifecycleAuditInsertFails() throws Exception {
+        String rawCode = issueAuthorizationCode();
+        var issued = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null);
+        dsl.execute("""
+            ALTER TABLE fw_auth_oauth_grant_audit_event
+            ADD CONSTRAINT ck_test_reject_oauth_grant_revoke
+            CHECK (operation <> 'REVOKE_SESSION') NOT VALID
+            """);
+        try {
+            assertThatThrownBy(() -> transactions.execute(status ->
+                tokens.revokeGrantsBoundToHumanSession(SESSION_ID)))
+                .isInstanceOf(org.jooq.exception.DataAccessException.class);
+            assertThat(dsl.fetchOne("""
+                SELECT status FROM fw_auth_oauth_grant WHERE human_session_id=?
+                """, SESSION_ID).get("status", String.class)).isEqualTo("ACTIVE");
+            assertThat(dsl.fetchOne("""
+                SELECT revoked_at IS NULL AS not_revoked FROM fw_auth_oauth_access_token WHERE token_hash=?
+                """, hash(issued.accessToken())).get("not_revoked", Boolean.class)).isTrue();
+            assertThat(dsl.fetchOne("""
+                SELECT revoked_at IS NULL AS not_revoked FROM fw_auth_oauth_refresh_token WHERE token_hash=?
+                """, hash(issued.refreshToken())).get("not_revoked", Boolean.class)).isTrue();
+        } finally {
+            dsl.execute("ALTER TABLE fw_auth_oauth_grant_audit_event DROP CONSTRAINT ck_test_reject_oauth_grant_revoke");
+        }
     }
 
     @Test
