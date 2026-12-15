@@ -74,6 +74,7 @@ class OAuthTokenServicePostgresTest {
         dsl = DSL.using(new TransactionAwareDataSourceProxy(dataSource), SQLDialect.POSTGRES);
 
         try (var statement = connection.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_refresh_token_audit_event CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_grant_audit_event CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_client_audit_event CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_code_exchange_audit_event CASCADE");
@@ -136,6 +137,7 @@ class OAuthTokenServicePostgresTest {
         executeMigration("V42__oauth_client_lifecycle_audit.sql");
         executeMigration("V43__oauth_grant_lifecycle_audit.sql");
         executeMigration("V48__oauth_client_token_revocation.sql");
+        executeMigration("V49__oauth_refresh_token_lifecycle_audit.sql");
 
         try (var statement = connection.createStatement()) {
             statement.execute("""
@@ -199,7 +201,8 @@ class OAuthTokenServicePostgresTest {
         clients = new OAuthClientService(dsl, mapper, administrators, clientAudit);
         PlatformTransactionManager transactionManager = new DataSourceTransactionManager(dataSource);
         transactions = new TransactionTemplate(transactionManager);
-        tokens = new OAuthTokenService(dsl, clients, mapper, codeAudit, grantAudit);
+        tokens = new OAuthTokenService(dsl, clients, mapper, codeAudit, grantAudit,
+            new OAuthRefreshTokenAuditRepository(dsl));
         codeExchanges = new OAuthAuthorizationCodeExchangeCoordinator(tokens, codeAudit, transactionManager);
         authorizations = new OAuthAuthorizationService(dsl, clients, mapper, grantAudit);
     }
@@ -411,6 +414,16 @@ class OAuthTokenServicePostgresTest {
 
         assertThat(first.accessToken()).isNotBlank();
         assertThat(first.refreshToken()).isNotBlank();
+        UUID firstRefreshTokenId = dsl.fetchOne("""
+            SELECT id FROM fw_auth_oauth_refresh_token WHERE token_hash=?
+            """, hash(first.refreshToken())).get("id", UUID.class);
+        assertThat(dsl.fetchOne("""
+            SELECT COUNT(*) AS event_count FROM fw_auth_oauth_refresh_token_audit_event
+            WHERE refresh_token_id=? AND previous_refresh_token_id IS NULL
+              AND grant_id=? AND client_id=? AND human_node_id=? AND human_session_id=?
+              AND operation='ISSUE' AND reason_code='AUTHORIZATION_CODE_EXCHANGE'
+            """, firstRefreshTokenId, grantId, CLIENT_ID, HUMAN_ID, SESSION_ID)
+            .get("event_count", Integer.class)).isEqualTo(1);
         assertThat(first.scope()).isEqualTo("mcp:tools");
         assertThat(first.resource()).isEqualTo(RESOURCE);
         assertThat(dsl.fetchOne("""
@@ -436,6 +449,16 @@ class OAuthTokenServicePostgresTest {
         assertThat(second.refreshToken()).isNotEqualTo(first.refreshToken());
         assertThat(dsl.fetchExists(dsl.selectOne().from(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
             .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.TOKEN_HASH.eq(hash(second.refreshToken()))))).isTrue();
+        UUID secondRefreshTokenId = dsl.fetchOne("""
+            SELECT id FROM fw_auth_oauth_refresh_token WHERE token_hash=?
+            """, hash(second.refreshToken())).get("id", UUID.class);
+        assertThat(dsl.fetchOne("""
+            SELECT COUNT(*) AS event_count FROM fw_auth_oauth_refresh_token_audit_event
+            WHERE refresh_token_id=? AND previous_refresh_token_id=?
+              AND grant_id=? AND client_id=? AND human_node_id=? AND human_session_id=?
+              AND operation='ROTATE' AND reason_code='REFRESH_TOKEN_ROTATION'
+            """, secondRefreshTokenId, firstRefreshTokenId, grantId, CLIENT_ID, HUMAN_ID, SESSION_ID)
+            .get("event_count", Integer.class)).isEqualTo(1);
 
         transactions.execute(status -> {
             assertThatThrownBy(() -> tokens.refresh(new OAuthTokenService.TokenRequest(
