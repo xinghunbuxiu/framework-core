@@ -39,7 +39,6 @@ Implemented:
 
 Not yet implemented:
 - Gate actions for disable, cleanup retry, and uninstall.
-- Gate actions for disable, cleanup retry, and uninstall.
 - Explicit dependency-aware re-enable orchestration.
 - A server-controlled first-party artifact release source and administrator-triggered installation action.
 
