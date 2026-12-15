@@ -73,3 +73,38 @@ This branch adds Flyway migrations V40–V45 for lifecycle audit records. Deploy
 ### Rollback
 
 If application rollback is required, redeploy the previous Core/MCP artifact while retaining the additive V40–V44 audit tables. Do not manually reverse or drop the migrations; use a forward fix for schema corrections. Record the deployed SHA in `DEPLOYED_COMMIT.txt`.
+
+
+## Current superseding checkpoint — 2026-12-15
+
+This section supersedes the earlier baseline/HEAD and the earlier statement that RFC 7009 revocation is not implemented. The earlier sections are retained as historical acceptance evidence for their original code checkpoint.
+
+### Current code and CI evidence
+
+- Current code HEAD at this checkpoint: `692f26f4c6f52e89988f9e3df895a399ffdffcfe`.
+- GitHub Actions CI run #1300 / `49464436182`: SUCCESS.
+- Maven Verify: 345 Core tests + 19 MCP tests = 364 total; zero failures, zero errors, zero skipped.
+- The same run completed fresh PostgreSQL 16 Flyway migration, jOOQ Codegen, generated schema baseline verification/upload, and diagnostic plugin JAR + SHA-256 generation.
+- The first attempt hit Maven Central HTTP 429 resolving `maven-install-plugin:3.1.3`; the failed job was rerun and passed. Only the successful rerun is acceptance evidence.
+
+### RFC 7009 token revocation — implemented
+
+- `POST /oauth/revoke` is implemented by `OAuthTokenController`.
+- The request supports `token`, optional `client_id`, and `token_type_hint`, with the client authentication header passed to Auth.
+- The response is empty and carries `Cache-Control: no-store` and `Pragma: no-cache`.
+- Auth authenticates the client, resolves the presented token by hash and hint, and only revokes a token belonging to that authenticated client.
+- Revocation locks and revalidates the HUMAN session, token, and grant in the same lock order used by refresh/session teardown. It marks the grant revoked and revokes all associated access and refresh tokens in one transaction, then appends the client-revocation grant audit event.
+- Unknown tokens and tokens belonging to another client do not reveal token existence through a different response.
+- Controller contract coverage and PostgreSQL-backed service tests are included in CI #1300. The latest changes also cover revocation revalidation under the session lock and assert the native jOOQ constraint exception in the concurrency/transaction test.
+
+### Remaining limitations — still open
+
+1. Delegated HUMAN assertion is still a short-lived `human_access` JWT. A dedicated Gate-audience-bound assertion type and its complete issuer/audience/session/grant/replay acceptance suite remain open.
+2. Auth lifecycle audit is not globally complete. Token-level OAuth refresh issuance/rotation and natural expiry without a persisted state transition still need explicit lifecycle evidence; trusted actor provenance across mutating SERVICE/OAuth Client operations requires further audit.
+3. General audit retention/export/WORM is not implemented and is not implied by append-only application repositories.
+4. MCP client/host connection identity and token-cache partitioning are governed by ADR-0017. Framework cannot control a third-party host's private token store; first-party client acceptance is still required.
+5. Live browser smoke against an isolated Core + MCP deployment has not been performed because the user has not deployed the test environment. No deployment is implied by CI success.
+
+### Deployment status
+
+Production deployment remains unauthorized. The next work is repository-side Auth audit and delegated-assertion review, then final architecture/security review and an isolated test-environment deployment package. The user does not need to deploy or provide secrets at this checkpoint.
