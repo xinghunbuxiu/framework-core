@@ -49,7 +49,7 @@ public class FrameworkCorsConfiguration implements WebMvcConfigurer {
             .allowedOrigins(allowedOrigins.toArray(String[]::new))
             .allowedMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
             .allowedHeaders("Accept", "Authorization", "Content-Type",
-                "X-Human-Authorization", "X-Correlation-ID")
+                "X-Human-Authorization", "X-Delegated-Human-Authorization", "X-Correlation-ID")
             .exposedHeaders("X-Correlation-ID")
             .allowCredentials(false)
             .maxAge(600);

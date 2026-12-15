@@ -62,7 +62,7 @@ For an action that does not require HUMAN authorization, Auth does not invent a 
 
 #### 3.1 Dual-principal invocation credential contract
 
-The Gate transport carries the SERVICE/App bearer credential in `Authorization` and the HUMAN bearer credential in `X-Human-Authorization`. Neither credential belongs in the business JSON body. Each token is validated independently by its own token service; supplying a token for a principal that the Manifest does not require is rejected.
+The Gate transport carries the SERVICE/App bearer credential in `Authorization` and a direct HUMAN bearer credential in `X-Human-Authorization`. Delegated HUMAN assertions use the separate `X-Delegated-Human-Authorization` header and the one-time Gate-bound contract in ADR-0020. Neither credential belongs in the business JSON body. Each principal is validated independently; supplying credentials for principals the Manifest does not require is rejected.
 
 The resulting `AuthenticatedContext` retains `clientId` and `serviceNodeId` from SERVICE authentication and `humanNodeId` from HUMAN authentication. SERVICE attributes remain available to service-side routing (including App and instance identity); HUMAN token attributes are namespaced under `human.`. No identity is inferred from the other credential.
 

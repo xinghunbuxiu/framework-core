@@ -1,6 +1,6 @@
 # ADR-0020: Gate-bound delegated HUMAN assertions
 
-- Status: Accepted for implementation
+- Status: Implemented; awaiting CI acceptance
 - Date: 2026-12-15
 - Scope: Framework Core Auth, Gate invocation, and Framework MCP adapter
 - Supersedes: the implicit behavior where `/oauth/delegate-human` returns an ordinary `human_access` token
