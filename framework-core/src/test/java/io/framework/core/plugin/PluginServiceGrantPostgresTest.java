@@ -1,5 +1,6 @@
 package io.framework.core.plugin;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.plugin.PluginManifest;
 import io.framework.api.security.AuthenticatedContext;
@@ -146,6 +147,10 @@ class PluginServiceGrantPostgresTest {
             assertThat(entry.nodeId()).isEqualTo(PlatformBootstrap.PLUGIN_NODE_ID);
             assertThat(entry.nodeType()).isEqualTo("SYS/PLUGIN");
         }
+        var statusEnum = gate.find(io.framework.core.node.NodeCodes.PLUGIN_SERVICE_GRANT_GET)
+            .declaration().outputSchema().path("properties").path("status").path("enum");
+        assertThat(statusEnum).extracting(JsonNode -> JsonNode.asText())
+            .containsExactly("GRANTED", "REVOKED");
     }
 
     @Test

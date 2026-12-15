@@ -119,7 +119,7 @@ public final class PluginServiceGrantNodeRegistrar {
                          "grantedAt","revokedAt","updatedAt"],
              "properties":{
                "pluginId":{"type":"string"},"serviceId":{"type":"string"},
-               "contractVersion":{"type":"string"},"status":{"type":"string","enum":["GRANTED","NodeCodes.PLUGIN_SERVICE_GRANT_REVOKED"]},
+               "contractVersion":{"type":"string"},"status":{"type":"string","enum":["GRANTED","REVOKED"]},
                "revision":{"type":"integer"},
                "grantedAt":{"type":["string","null"],"format":"date-time"},
                "revokedAt":{"type":["string","null"],"format":"date-time"},
