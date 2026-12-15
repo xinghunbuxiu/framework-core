@@ -3,6 +3,7 @@ package io.framework.core.gate;
 import io.framework.api.node.NodeManifest;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.auth.human.HumanTokenService;
+import io.framework.core.auth.human.DelegatedHumanAssertionService;
 import io.framework.core.auth.authorization.FrameworkActionAuthorization;
 import io.framework.core.auth.service.ServiceTokenService;
 import io.framework.core.observability.RuntimeEventRecorder;
@@ -19,16 +20,19 @@ import java.util.concurrent.atomic.AtomicReference;
 public class RelationBasedInvocationSecurity implements InvocationSecurity {
     private final ServiceTokenService serviceTokens;
     private final HumanTokenService humanTokens;
+    private final DelegatedHumanAssertionService delegatedAssertions;
     private final AuthPolicyRegistry policies;
     private final FrameworkActionAuthorization actionAuthorization;
     private final RuntimeEventRecorder runtimeEvents;
 
     @Autowired
     public RelationBasedInvocationSecurity(ServiceTokenService serviceTokens,
-        HumanTokenService humanTokens, AuthPolicyRegistry policies,
+        HumanTokenService humanTokens, DelegatedHumanAssertionService delegatedAssertions,
+        AuthPolicyRegistry policies,
         FrameworkActionAuthorization actionAuthorization, RuntimeEventRecorder runtimeEvents) {
         this.serviceTokens = serviceTokens;
         this.humanTokens = humanTokens;
+        this.delegatedAssertions = delegatedAssertions;
         this.policies = policies;
         this.actionAuthorization = actionAuthorization;
         this.runtimeEvents = runtimeEvents;
@@ -74,7 +78,15 @@ public class RelationBasedInvocationSecurity implements InvocationSecurity {
         boolean serviceRequired = policy.clientAuthentication() == NodeManifest.Requirement.REQUIRED;
         boolean humanRequired = policy.humanAuthentication() == NodeManifest.Requirement.REQUIRED;
         boolean serviceSupplied = hasText(request.serviceAccessToken());
-        boolean humanSupplied = hasText(request.humanAccessToken());
+        boolean ordinaryHumanSupplied = hasText(request.humanAccessToken());
+        boolean delegatedHumanSupplied = hasText(request.delegatedHumanAssertion());
+        if (ordinaryHumanSupplied && delegatedHumanSupplied)
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                "Ordinary and delegated HUMAN credentials are mutually exclusive");
+        boolean humanSupplied = ordinaryHumanSupplied || delegatedHumanSupplied;
+        if (delegatedHumanSupplied && (!serviceRequired || !humanRequired))
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                "Delegated HUMAN assertions require an action with both SERVICE and HUMAN authentication");
 
         if (serviceRequired != serviceSupplied || humanRequired != humanSupplied) {
             if ((serviceRequired && !serviceSupplied) || (humanRequired && !humanSupplied)) {
@@ -87,8 +99,12 @@ public class RelationBasedInvocationSecurity implements InvocationSecurity {
 
         AuthenticatedContext service = serviceRequired
             ? serviceTokens.validate(request.serviceAccessToken()) : null;
-        AuthenticatedContext human = humanRequired
-            ? humanTokens.validate(request.humanAccessToken()) : null;
+        AuthenticatedContext human = null;
+        if (humanRequired) {
+            human = delegatedHumanSupplied
+                ? delegatedAssertions.consume(request.delegatedHumanAssertion(), service)
+                : humanTokens.validate(request.humanAccessToken());
+        }
 
         AuthenticatedContext authenticated;
         if (service == null && human == null) {
