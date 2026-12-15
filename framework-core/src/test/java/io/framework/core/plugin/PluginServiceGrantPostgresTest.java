@@ -2,6 +2,10 @@ package io.framework.core.plugin;
 
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.plugin.PluginManifest;
+import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.node.AuthRoleRelationStore;
+import io.framework.core.node.NodeDtos;
+import io.framework.core.node.NodeService;
 import java.util.List;
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.node.PlatformBootstrap;
@@ -17,6 +21,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -50,10 +55,19 @@ class PluginServiceGrantPostgresTest {
     @Autowired PluginInstallationService installations;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformBootstrap bootstrap;
+    @Autowired NodeService nodes;
+    @Autowired AuthRoleRelationStore roleRelations;
+    private AuthenticatedContext administratorContext;
 
     @BeforeEach
     void setUp() {
         bootstrap.initialize();
+        var pendingAdmin = nodes.create(new NodeDtos.CreateRequest(
+            PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, PlatformBootstrap.PLATFORM_NODE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID, "Plugin grant test administrator " + UUID.randomUUID(), null));
+        var admin = nodes.activatePending(pendingAdmin.id(), pendingAdmin.revision());
+        roleRelations.createMembership(admin.id(), PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, admin.id(), null);
+        administratorContext = new AuthenticatedContext(null, null, admin.id(), Map.of());
         jdbc.update("DELETE FROM fw_plugin_service_grant WHERE plugin_id=?", PLUGIN_ID);
         jdbc.update("DELETE FROM fw_plugin_installation WHERE plugin_id=?", PLUGIN_ID);
         if (!registry.isRegistered(SERVICE_ID, VERSION)) {
@@ -67,14 +81,14 @@ class PluginServiceGrantPostgresTest {
 
     @Test
     void grantAndRevokeAreDurableRevisionGuardedTransitions() {
-        var granted = grants.grant(PLUGIN_ID, SERVICE_ID, VERSION);
+        var granted = grants.grant(PLUGIN_ID, SERVICE_ID, VERSION, administratorContext);
         assertThat(granted.status()).isEqualTo("GRANTED");
         assertThat(granted.revision()).isEqualTo(1L);
         assertThat(granted.grantedAt()).isNotNull();
         assertThat(granted.revokedAt()).isNull();
         assertThat(grants.isGranted(PLUGIN_ID, SERVICE_ID, VERSION)).isTrue();
 
-        var revoked = grants.revoke(PLUGIN_ID, SERVICE_ID, granted.revision());
+        var revoked = grants.revoke(PLUGIN_ID, SERVICE_ID, granted.revision(), administratorContext);
         assertThat(revoked.status()).isEqualTo("REVOKED");
         assertThat(revoked.revision()).isEqualTo(2L);
         assertThat(revoked.revokedAt()).isNotNull();
@@ -83,7 +97,7 @@ class PluginServiceGrantPostgresTest {
         assertThatThrownBy(() -> grants.revoke(PLUGIN_ID, SERVICE_ID, granted.revision()))
             .isInstanceOf(PluginServiceGrantService.PluginServiceGrantConflictException.class);
 
-        var regranted = grants.regrant(PLUGIN_ID, SERVICE_ID, VERSION, revoked.revision());
+        var regranted = grants.regrant(PLUGIN_ID, SERVICE_ID, VERSION, revoked.revision(), administratorContext);
         assertThat(regranted.status()).isEqualTo("GRANTED");
         assertThat(regranted.revision()).isEqualTo(3L);
         assertThat(regranted.revokedAt()).isNull();
@@ -110,16 +124,16 @@ class PluginServiceGrantPostgresTest {
 
     @Test
     void refusesGrantWhenServiceVersionIsNotRegistered() {
-        assertThatThrownBy(() -> grants.grant(PLUGIN_ID, SERVICE_ID, "2.0.0"))
+        assertThatThrownBy(() -> grants.grant(PLUGIN_ID, SERVICE_ID, "2.0.0", administratorContext))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("not registered");
-        assertThatThrownBy(() -> grants.findRequired(PLUGIN_ID, SERVICE_ID))
+        assertThatThrownBy(() -> grants.findRequired(PLUGIN_ID, SERVICE_ID, administratorContext))
             .isInstanceOf(PluginServiceGrantService.PluginServiceGrantNotFoundException.class);
     }
 
     @Test
     void refusesGrantForUnknownPluginInstallation() {
-        assertThatThrownBy(() -> grants.grant("org.example.unknown", SERVICE_ID, VERSION))
+        assertThatThrownBy(() -> grants.grant("org.example.unknown", SERVICE_ID, VERSION, administratorContext))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("does not exist");
     }
