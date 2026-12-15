@@ -154,13 +154,16 @@ public final class PluginServiceGrantNodeRegistrar {
     }
 
     private JsonNode installationPageSchema() {
-        return schema("""
+        JsonNode page = schema("""
             {"type":"object","additionalProperties":false,
              "required":["items","nextAfterPluginId"],
              "properties":{
-               "items":{"type":"array","items":""" + installationSchema().toString() + """},
+               "items":{"type":"array"},
                "nextAfterPluginId":{"type":["string","null"]}}}
             """);
+        ((com.fasterxml.jackson.databind.node.ObjectNode) page.path("properties").path("items"))
+            .set("items", installationSchema());
+        return page;
     }
 
     private InstallationView installationView(PluginInstallationService.Installation installation) {
