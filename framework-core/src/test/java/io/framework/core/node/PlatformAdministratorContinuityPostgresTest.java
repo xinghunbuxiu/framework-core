@@ -63,6 +63,46 @@ class PlatformAdministratorContinuityPostgresTest {
     @BeforeEach
     void initializePlatform() {
         bootstrap.initialize();
+        jdbc.update("""
+            DELETE FROM fw_node_relation_audit_event
+            WHERE relation_id IN (
+                SELECT id FROM fw_node_relation WHERE source_node_type_id=?
+            )
+            """, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
+        jdbc.update("DELETE FROM fw_node_relation WHERE source_node_type_id=?",
+            PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
+        jdbc.update("""
+            DELETE FROM fw_auth_human_refresh_token_audit_event
+            WHERE human_node_id IN (SELECT id FROM fw_node WHERE type_id=?)
+            """, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
+        jdbc.update("""
+            DELETE FROM fw_auth_human_session_audit_event
+            WHERE human_node_id IN (SELECT id FROM fw_node WHERE type_id=?)
+            """, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
+        jdbc.update("""
+            DELETE FROM fw_auth_human_credential_audit_event
+            WHERE human_node_id IN (SELECT id FROM fw_node WHERE type_id=?)
+            """, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
+        jdbc.update("""
+            DELETE FROM fw_auth_human_refresh_token
+            WHERE session_id IN (
+                SELECT id FROM fw_auth_human_session
+                WHERE human_node_id IN (SELECT id FROM fw_node WHERE type_id=?)
+            )
+            """, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
+        jdbc.update("""
+            DELETE FROM fw_auth_human_session
+            WHERE human_node_id IN (SELECT id FROM fw_node WHERE type_id=?)
+            """, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
+        jdbc.update("""
+            DELETE FROM fw_auth_human_credential
+            WHERE human_identity_node_id IN (SELECT id FROM fw_node WHERE type_id=?)
+            """, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
+        jdbc.update("""
+            DELETE FROM fw_node_attr
+            WHERE node_id IN (SELECT id FROM fw_node WHERE type_id=?)
+            """, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
+        jdbc.update("DELETE FROM fw_node WHERE type_id=?", PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
     }
 
     @Test
