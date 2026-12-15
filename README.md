@@ -32,12 +32,13 @@ Configure these values before enabling the OAuth flow:
 - `FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS`: comma-separated exact browser origins allowed to submit HUMAN login, refresh, logout, and consent decisions.
 - `FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE`: keep `true` for HTTPS deployments.
 - `FRAMEWORK_AUTH_OAUTH_INTROSPECTION_ALLOWED_SERVICE_CLIENT_IDS`: explicit SERVICE client IDs trusted to call OAuth introspection and delegated-HUMAN exchange.
+- `FRAMEWORK_AUTH_GATE_AUDIENCE_URI`: exact Gate audience identifier (for example, `https://framework.example.com/gate`). Optional at startup; delegated HUMAN actions remain disabled until configured.
 
 The browser origin allowlist is separate from general API CORS. Do not use wildcard origins. Do not expose SERVICE client secrets to OAuth clients or browser code. Public OAuth must not be considered production-ready until the trusted delegated-HUMAN assertion is validated at Gate and the deployed browser/MCP flow has been exercised end to end. See ADR-0015 and ADR-0017.
 
 ## MCP adapter
 
-The separate framework-mcp module exposes active EXTERNAL Gate actions as MCP tools. It uses MCP Java SDK 2.2.1 and stateless Streamable HTTP at POST /mcp. Every MCP request requires a valid SERVICE token; a separate HUMAN token is forwarded only when the selected Gate action requires it. The adapter never calls action handlers directly and does not duplicate authorization.
+The separate framework-mcp module exposes active EXTERNAL Gate actions as MCP tools. It uses MCP Java SDK 2.2.1 and stateless Streamable HTTP at POST /mcp. Every MCP request requires a valid SERVICE token. For actions requiring both SERVICE and HUMAN authentication, the adapter obtains a distinct, 30-second, Gate-audience-bound `delegated_human` assertion and sends it only through `X-Delegated-Human-Authorization`; Gate atomically consumes it once. Direct HUMAN Gate calls retain `X-Human-Authorization`. HUMAN-only actions cannot use delegated assertions. The adapter never calls action handlers directly and does not duplicate authorization.
 
 Required environment:
 - FRAMEWORK_CORE_BASE_URL

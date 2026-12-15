@@ -77,41 +77,41 @@ If application rollback is required, redeploy the previous Core/MCP artifact whi
 
 ## Current superseding checkpoint — 2026-12-15
 
-This section supersedes the earlier baseline/HEAD and the earlier statement that RFC 7009 revocation is not implemented. The earlier sections are retained as historical acceptance evidence for their original code checkpoint.
+This section supersedes earlier baseline/HEAD, test counts, and statements that RFC 7009 or delegated HUMAN assertions are not implemented. Earlier sections remain historical evidence for their original checkpoints.
 
 ### Current code and CI evidence
 
-- Current code HEAD at this checkpoint: `3d92525c22ba36738571b4e8f04f2e3f49080662`.
-- GitHub Actions CI run #1311 / `49472013635`: SUCCESS.
-- Maven Verify: 346 Core tests + 19 MCP tests = 365 total; zero failures, zero errors, zero skipped.
-- The same run completed fresh PostgreSQL 16 Flyway migration through V49, jOOQ Codegen, generated schema baseline verification/upload, and diagnostic plugin JAR + SHA-256 generation.
+- Code HEAD: `104431d5cb4072c10bf9e990a11babe687e5bfcf`.
+- GitHub Actions CI run #1350 / `49477010764`: SUCCESS.
+- Maven Verify: 358 Core tests + 19 MCP tests = 377 total; zero failures, zero errors, zero skipped.
+- Fresh PostgreSQL 16 Flyway migration through V50 and jOOQ Codegen completed successfully.
+- Generated schema baseline verification/upload and diagnostic plugin JAR + SHA-256 generation completed.
 
-### RFC 7009 token revocation — implemented
+### OAuth lifecycle
 
-- `POST /oauth/revoke` is implemented by `OAuthTokenController`.
-- The request supports `token`, optional `client_id`, and `token_type_hint`, with the client authentication header passed to Auth.
-- The response is empty and carries `Cache-Control: no-store` and `Pragma: no-cache`.
-- Auth authenticates the client, resolves the presented token by hash and hint, and only revokes a token belonging to that authenticated client.
-- Revocation locks and revalidates the HUMAN session, token, and grant in the same lock order used by refresh/session teardown. It marks the grant revoked and revokes all associated access and refresh tokens in one transaction, then appends the client-revocation grant audit event.
-- Unknown tokens and tokens belonging to another client do not reveal token existence through a different response.
-- Controller contract coverage and PostgreSQL-backed service tests are included in CI #1300. The latest changes also cover revocation revalidation under the session lock and assert the native jOOQ constraint exception in the concurrency/transaction test.
+- RFC 7009 `POST /oauth/revoke` is implemented. Client authentication, token ownership, session-first locking, Grant revocation, token-family revocation, no-store response, and client-revocation audit are covered.
+- V49 adds token-level OAuth Refresh Token `ISSUE` and `ROTATE` audit events. Events bind old/new token IDs, Grant, Client, HUMAN identity, and Session. Audit insertion is transactional with token issuance/rotation; no raw tokens are stored.
+- HUMAN Refresh Token lifecycle audit remains separately implemented in V45. Do not conflate the HUMAN refresh-token and OAuth refresh-token resources.
 
-### Newly closed OAuth Refresh Token audit behavior
+### Gate-bound delegated HUMAN assertion — implemented
 
-- Migration V49 adds `fw_auth_oauth_refresh_token_audit_event` with foreign-key binding to the issued token, previous token, Grant, OAuth Client, HUMAN identity, and HUMAN Session.
-- Initial issuance writes an `ISSUE` event; successful refresh writes a `ROTATE` event linking the previous and replacement token IDs.
-- Audit events are inserted in the same database transaction as token issuance/rotation. A failed audit insert rolls back the new token and preserves the presented token as unconsumed.
-- No raw access or refresh-token values are stored in the audit table.
-- CI #1311 includes 25 PostgreSQL OAuth token-service tests; the complete build passed 346 Core + 19 MCP tests (365 total), with zero failures/errors/skips.
+- V50 adds the persisted one-time assertion record.
+- Core issues a distinct `delegated_human` JWT bound to the configured Gate audience, authenticated SERVICE identity, HUMAN identity/Session/credential revisions, OAuth Access Token, Grant, Client, and exact resource.
+- Gate uses `X-Delegated-Human-Authorization`; direct HUMAN access continues through `X-Human-Authorization`. The headers are mutually exclusive; delegation requires both SERVICE and HUMAN action requirements.
+- Gate revalidates the source OAuth authorization and HUMAN session state, then atomically consumes the assertion once. Session-first locking matches OAuth refresh/revocation. `REQUIRES_NEW` commits consumption before business dispatch.
+- `/oauth/introspect` and `/oauth/delegate-human` are no-store.
+- CI #1350 includes negative claim tests, direct-HUMAN regression, Gate dual-principal tests, sequential/concurrent replay tests, and outer-business-transaction rollback coverage.
+- `FRAMEWORK_AUTH_GATE_AUDIENCE_URI` is optional at startup but must be configured to enable delegated HUMAN tool calls. Missing configuration fails closed without disabling ordinary HUMAN authentication.
 
-### Remaining limitations — still open
+### Remaining limitations
 
-1. Delegated HUMAN assertion is still a short-lived `human_access` JWT. A dedicated Gate-audience-bound assertion type and its complete issuer/audience/session/grant/replay acceptance suite remain open.
-2. Auth lifecycle audit is not globally complete. Natural expiry without a persisted state transition remains unrecorded. HUMAN Credential password-change/reset/suspend/revoke/admin-recovery use cases are not implemented. SERVICE credential, OAuth Client, OAuth code exchange, OAuth Grant, HUMAN Session, HUMAN Refresh Token, and OAuth Refresh Token issue/rotation events have dedicated audit coverage within their stated scope.
+1. Automatic cleanup/retention for expired delegated assertion rows is not implemented. V50 has an expiry index; an explicit bounded cleanup policy is still required before high-volume production use.
+2. Natural expiry without a persisted state transition is not always recorded as a lifecycle event. HUMAN Credential password-change/reset/suspend/revoke/admin-recovery use cases are not implemented.
 3. General audit retention/export/WORM is not implemented and is not implied by append-only application repositories.
-4. MCP client/host connection identity and token-cache partitioning are governed by ADR-0017. Framework cannot control a third-party host's private token store; first-party client acceptance is still required.
-5. Live browser smoke against an isolated Core + MCP deployment has not been performed because the user has not deployed the test environment. No deployment is implied by CI success.
+4. MCP client/host connection identity and token-cache partitioning remain an Agent Host responsibility (ADR-0017); first-party client acceptance is still required.
+5. The production App Manifest resolver adapter remains external to Framework.
+6. Live browser/MCP smoke, fixture startup, Gate echo, and MCP echo have not been performed against an isolated deployed Core/MCP environment.
 
 ### Deployment status
 
-Production deployment remains unauthorized. The next work is repository-side Auth audit and delegated-assertion review, then final architecture/security review and an isolated test-environment deployment package. The user does not need to deploy or provide secrets at this checkpoint.
+Production deployment remains unauthorized. No server deployment or secret provisioning has been performed. The next work is the final Node/Role/Gate authorization audit, then the isolated test-environment deployment package and live acceptance. The user does not need to perform an action at this checkpoint.

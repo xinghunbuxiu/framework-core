@@ -23,6 +23,10 @@ Required environment:
 - FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET: high-entropy secret of at least 32 bytes; keep it stable across restarts and never commit it.
 - SERVER_PORT: optional; defaults to 8080.
 - FRAMEWORK_CORS_ALLOWED_ORIGINS: comma-separated exact browser origins when a browser client is used. Do not use wildcard origins.
+- FRAMEWORK_AUTH_ISSUER_URI and FRAMEWORK_AUTH_OAUTH_RESOURCE_URI: canonical OAuth issuer and exact protected-resource URI when OAuth/MCP is enabled.
+- FRAMEWORK_AUTH_OAUTH_INTROSPECTION_ALLOWED_SERVICE_CLIENT_IDS: explicit trusted SERVICE client IDs allowed to introspect OAuth tokens and request delegated HUMAN assertions.
+- FRAMEWORK_AUTH_GATE_AUDIENCE_URI: exact Gate audience identifier required to enable delegated HUMAN MCP actions. It is optional at startup; if omitted, delegation fails closed while ordinary HUMAN authentication remains available.
+- FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS and FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE: configure exact browser origins and keep secure cookies enabled for HTTPS.
 
 Flyway applies the repository migrations at startup. Back up the database before upgrades. The application must fail startup if required database or signing configuration is invalid.
 
@@ -44,6 +48,7 @@ Set:
 - FRAMEWORK_CORE_BASE_URL: the deployed Core base URL.
 - FRAMEWORK_MCP_ALLOWED_ORIGINS: exact browser console origin(s).
 - FRAMEWORK_MCP_ALLOWED_HOSTS: exact public MCP hostname(s), including an explicit port wildcard only when required.
+- FRAMEWORK_MCP_RESOURCE_URI, FRAMEWORK_MCP_SERVICE_CLIENT_ID, and FRAMEWORK_MCP_SERVICE_CLIENT_SECRET: configure the exact OAuth resource and server-side SERVICE identity credentials in the secret store.
 
 Expose /mcp only behind TLS. The MCP adapter must be able to reach Core over the configured private or trusted network path. It requires a Framework SERVICE bearer token and does not implement OAuth 2.1 discovery.
 

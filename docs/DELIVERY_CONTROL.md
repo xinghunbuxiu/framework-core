@@ -140,31 +140,35 @@ BASE-01, BASE-02, SEC-01, GATE-01/02 and MCP-01/02 are complete. SERVICE credent
 
 ## 8. Current checkpoint — 2026-12-15
 
-This section supersedes earlier verification counts and checkpoint dates in this file and in older acceptance notes where they conflict.
+This section supersedes earlier verification counts and checkpoint dates in this file and older acceptance notes where they conflict.
 
 ### Verified current main
 
-- Code HEAD: `3d92525c22ba36738571b4e8f04f2e3f49080662`.
-- CI run #1311 / `49472013635`: success.
-- Maven Verify: 346 Core tests + 19 MCP tests = 365 tests; 0 failures, 0 errors, 0 skipped.
-- jOOQ Codegen from a fresh PostgreSQL 16 container and Flyway migration through V49 completed successfully.
-- Generated schema/jOOQ artifact upload and diagnostic plugin JAR + SHA-256 generation completed.
+- Code HEAD: `104431d5cb4072c10bf9e990a11babe687e5bfcf`.
+- CI run #1350 / `49477010764`: success.
+- Maven Verify: 358 Core tests + 19 MCP tests = 377; 0 failures, 0 errors, 0 skipped.
+- Fresh PostgreSQL 16 Flyway migration through V50 and jOOQ Codegen passed.
+- Generated schema baseline verification/upload and diagnostic plugin JAR + SHA-256 generation passed.
 
-### Newly closed OAuth behavior
+### Completed Auth work
 
-- RFC 7009 token revocation is implemented at `POST /oauth/revoke`.
-- The controller returns an empty no-store response and delegates client authentication, token-type hint, and token revocation to the Auth service.
-- Controller behavior and PostgreSQL-backed token lifecycle behavior are included in the successful #1300 run.
-- OAuth token introspection continues to validate the exact resource and current client, grant, HUMAN session, credential, identity, expiry, and revocation state.
+- RFC 7009 OAuth token revocation is implemented and covered.
+- V49 adds transactional OAuth Refresh Token issuance/rotation audit.
+- V50 adds one-time Gate-bound delegated HUMAN assertions.
+- MCP sends the dedicated `X-Delegated-Human-Authorization` header only for actions requiring both SERVICE and HUMAN.
+- Gate enforces exact audience, service binding, current OAuth/HUMAN state, one-time consumption, session-first locking, and no fallback to ordinary HUMAN token validation.
+- Sequential replay, concurrent replay, direct HUMAN regression, wrong claims, and outer business rollback tests pass.
+- Introspection and delegation endpoints return no-store responses.
 
-### Remaining engineering work before any deployment
+### Remaining engineering work before deployment
 
-1. Finish the Auth lifecycle audit review: OAuth Refresh Token issue/rotation is now covered by V49 token-level audit. Remaining lifecycle questions are natural expiry without a persisted state transition and whether HUMAN password-change/reset/suspend/revoke/admin-recovery use cases belong in v1. Do not mark general audit complete; retention/export/WORM is a separate capability.
-2. Complete the delegated HUMAN assertion design: replace the documented short-lived `human_access` JWT handoff with an explicitly Gate-audience-bound internal assertion contract, then add negative tests for issuer, audience, session, grant, and replay.
-3. Keep `docs/AUTH_OAUTH_MCP_ACCEPTANCE.md` synchronized with the current CI and remaining delegated-assertion boundary.
-4. Review the remaining v1 handoff gaps: trusted App Manifest production adapter, live test-console/Core/MCP smoke, and isolated fixture startup/echo invocation. These require the owning App registry or an isolated test deployment; they are not reasons to deploy production now.
-5. Complete a final architecture and security audit, then prepare a test-environment deployment package/runbook.
+1. Complete the final Node/Role/Gate authorization audit: verify Role Node resolution, policy declarations, runtime action authorization, and cross-organization isolation against actual code and PostgreSQL tests.
+2. Define bounded cleanup/retention for expired V50 delegated assertion rows before high-volume production use. General audit retention/export/WORM remains a separate unfinished capability.
+3. Finish the HUMAN Credential lifecycle scope decision: password-change/reset/suspend/revoke/admin-recovery are not currently implemented. Natural expiry without persisted state transitions is not always audited.
+4. Complete the external production App Manifest resolver adapter and the Agent Host multi-MCP connection/token-store acceptance (ADR-0017).
+5. Prepare an isolated test-environment deployment package and perform live browser login, OAuth consent/token, REST Gate, MCP discovery/call, fixture startup, and echo acceptance.
+6. Only after those checks, request approval for any deployment. Production deployment remains unauthorized.
 
 ### User action required now
 
-None. Continue repository-side design, code review, tests, and documentation on `main`. Ask the user only when an external App Manifest contract must be supplied or when isolated test infrastructure is ready for their approval. Production deployment remains unauthorized.
+None. Continue repository-side audit and implementation on `main`. Do not ask for server secrets and do not deploy production. Notify the user only when an isolated test environment is ready for explicit approval.

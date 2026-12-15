@@ -1,84 +1,77 @@
 # ADR-0020: Gate-bound delegated HUMAN assertions
 
-- Status: Implemented; awaiting CI acceptance
+- Status: Implemented; CI #1350 passed
 - Date: 2026-12-15
 - Scope: Framework Core Auth, Gate invocation, and Framework MCP adapter
-- Supersedes: the implicit behavior where `/oauth/delegate-human` returns an ordinary `human_access` token
+- Replaces: the former behavior where `/oauth/delegate-human` returned an ordinary `human_access` token
 
 ## Context
 
-The current MCP adapter authenticates its OAuth access token, asks Core `POST /oauth/delegate-human` for a short-lived HUMAN bearer, and sends that bearer to Gate as `X-Human-Authorization`. Core currently mints the delegated bearer through the ordinary HUMAN access-token issuer. Consequently the token has `token_use=human_access`, has no Gate audience, and is accepted by the ordinary HUMAN validation path. The token is not distinguishable from a HUMAN browser/API bearer and its JWT `jti` does not prevent replay.
+The former MCP handoff minted an ordinary HUMAN access JWT and sent it through `X-Human-Authorization`. That erased the distinction between a HUMAN directly authenticating and a trusted SERVICE acting under an OAuth-authorized HUMAN session. A JWT `jti` alone did not prevent replay.
 
-Delegation is a different security operation from a HUMAN directly presenting their own access token. It must be explicit at the transport, token, and Gate authorization boundaries.
+Delegation is now an explicit transport, token, and Gate authentication contract. It does not replace the Gate action authorization decision.
 
-## Decision
+## Decision and implementation
 
 ### 1. Dedicated assertion contract
 
-A delegated assertion is a distinct signed JWT with:
+Core issues a signed JWT with:
 - `iss=framework-core`;
 - `token_use=delegated_human`;
-- exact configured `aud` equal to `FRAMEWORK_AUTH_GATE_AUDIENCE_URI`;
-- `sub` HUMAN identity Node ID and `sid` active HUMAN Session ID;
-- `cid` HUMAN credential ID and the credential/identity revision snapshots;
-- `service_client_id` and `service_node_id` binding the assertion to the authenticated SERVICE caller;
-- `oauth_access_token_id` and `grant_id` binding it to the OAuth authorization that enabled delegation;
-- `iat`, short `exp`, and random `jti`.
+- exact `aud` equal to `FRAMEWORK_AUTH_GATE_AUDIENCE_URI`;
+- `sub` HUMAN identity Node ID and `sid` HUMAN Session ID;
+- `cid` HUMAN credential ID, `cr` credential revision, and `hr` identity revision;
+- `service_client_id` and `service_node_id` binding it to the authenticated SERVICE caller;
+- `oauth_access_token_id`, `grant_id`, `oauth_client_id`, and exact `resource` binding it to the source OAuth authorization;
+- `iat`, 30-second `exp`, and UUID `jti`.
 
-The Gate audience setting is optional at process startup so unrelated Framework deployments do not need delegation configured. If it is absent, delegation issuance and validation fail closed; no default audience is inferred and no wildcard is accepted.
+The Gate audience setting is optional at startup. If absent or blank, assertion issuance and consumption fail closed with HTTP 503; Core startup and ordinary HUMAN authentication remain available. No default or wildcard audience is inferred.
 
-### 2. Server-side one-time consumption
+### 2. Persisted one-time consumption
 
-A persisted assertion record stores only the SHA-256 hash of the complete JWT plus its IDs/bindings, expiry, and consumption timestamp. It never stores the raw JWT or OAuth access-token value.
+Migration V50 adds `fw_auth_gate_delegated_human_assertion`. It stores the SHA-256 hash of the complete assertion and its identifiers/bindings, issue/expiry timestamps, correlation ID, and `consumed_at`. It never stores the raw JWT or OAuth access-token value.
 
-Gate validation atomically changes `consumed_at` from NULL to the current database time, conditioned on:
-- matching assertion hash and JTI;
-- unexpired and unconsumed state;
-- configured Gate audience;
-- authenticated SERVICE client ID and Node ID matching the assertion;
-- assertion HUMAN, Session, OAuth access-token, and Grant bindings matching persisted records;
-- the source OAuth access token, Grant, Client, HUMAN Session, credential, and identity still being active and within expiry/revision bounds.
+Gate consumption performs an atomic compare-and-set update requiring the matching assertion hash/JTI, audience, SERVICE client/Node, HUMAN identity/Session/credential, OAuth Access Token/Grant/Client, unexpired state, and `consumed_at IS NULL`. Before consumption, Core revalidates the source OAuth authorization, exact resource, `mcp:tools` scope, HUMAN Session, credential, and identity revision state.
 
-A concurrent replay can win at most once. A `jti` claim without this persisted compare-and-set is not considered replay protection. The consume transaction commits independently before Gate invokes the business handler, so a downstream business failure cannot make the same assertion reusable. A client must request a fresh assertion for each invocation.
+The source HUMAN Session is locked before the OAuth access-token row, matching the session-first lock order used by OAuth refresh and revocation. The atomic update allows at most one concurrent consumer. `consume` uses `REQUIRES_NEW`, so its successful consumption commits before the Gate business handler runs. A downstream business rollback cannot restore the assertion.
 
-### 3. Separate transport and Gate contract
+### 3. Transport and Gate boundary
 
-- MCP obtains a delegated assertion from Core and sends it only as `X-Delegated-Human-Authorization`.
-- Ordinary HUMAN credentials continue to use `X-Human-Authorization` and `token_use=human_access`.
-- The two HUMAN headers are mutually exclusive. Supplying both is rejected.
-- A delegated assertion is accepted only when the action requires both SERVICE and HUMAN authentication. It is rejected for HUMAN-only actions and without a valid SERVICE principal.
-- Direct HUMAN Gate invocations remain unchanged.
-- Gate never falls back from a failed delegated assertion to ordinary HUMAN validation, or vice versa.
+- MCP sends delegated assertions only as `X-Delegated-Human-Authorization`.
+- Direct HUMAN credentials continue to use `X-Human-Authorization` and `token_use=human_access`.
+- Both HUMAN headers together are rejected.
+- Delegated assertions are accepted only for actions requiring both SERVICE and HUMAN authentication and only with a valid matching SERVICE principal.
+- Delegation is rejected for HUMAN-only actions.
+- There is no fallback between the two token types.
+- Direct HUMAN Gate authentication remains unchanged.
 
-### 4. Source OAuth authorization remains authoritative
+### 4. Cache and secret handling
 
-Issuance and Gate consumption both revalidate the source OAuth access token against its current database state and exact resource URI. Grant, OAuth Client, source access token, HUMAN Session, credential and identity must remain active and unexpired; credential and identity revisions must match the Session snapshots; the source token must still carry `mcp:tools`.
+`/oauth/introspect` and `/oauth/delegate-human` return `Cache-Control: no-store` and `Pragma: no-cache`. Assertions and OAuth token values are not written to application logs or persisted in raw form. The assertion is signed with the Core token-signing key and distinguished by its dedicated token-use claim and validation path.
 
-The source access-token and Grant row identifiers are included in the assertion record/claims. Raw OAuth tokens are never placed in claims, logs, or audit events.
+### 5. Runtime authorization and audit boundary
 
-### 5. Audit and operational behavior
+The V50 assertion row is the operational lifecycle record: it contains JTI, principal/source bindings, correlation ID, issue/expiry times, and the successful consumption timestamp. Gate's existing runtime security-decision event records accepted/rejected authentication decisions with request correlation and action context. Runtime events do not contain JTI, assertion hashes, or token values.
 
-Issue and successful one-time consumption are separately observable security events. Events include correlation ID, SERVICE identity, HUMAN identity, Session, OAuth Client/Grant IDs, assertion JTI, outcome, and reason code; they exclude JWT and OAuth token values/hashes. Consumption is not a business authorization grant: the existing Gate Auth policy and action authorization still run after authentication.
+This is not a WORM audit system. Automatic expiry-row cleanup/retention is not implemented yet; the expiry index supports a future bounded cleanup operation. General audit retention/export/WORM remains separate.
 
-## Required negative and concurrency tests
+## CI evidence
 
-1. Ordinary `human_access` cannot be submitted through the delegated header.
-2. `delegated_human` cannot be submitted through the ordinary HUMAN header.
-3. Wrong/missing audience, issuer, token use, signature, expiry, or JTI is rejected.
-4. Wrong SERVICE client or SERVICE Node is rejected.
-5. Wrong HUMAN, Session, OAuth access-token, Grant, or resource binding is rejected.
-6. Revoked/expired source OAuth token, Grant, OAuth Client, Session, credential, or identity is rejected.
-7. Missing `mcp:tools` scope is rejected.
-8. Both HUMAN headers, neither required credential, and delegation on a HUMAN-only action are rejected.
-9. A delegated assertion is accepted once; sequential and concurrent replay attempts are rejected.
-10. A failed business handler does not restore the consumed assertion.
-11. Ordinary direct HUMAN Gate authentication remains accepted and behaviorally unchanged.
-12. With no configured Gate audience, issuance and delegated validation fail closed without preventing Framework startup or ordinary HUMAN authentication.
+GitHub Actions run #1350 / `49477010764` passed on 2026-12-15:
+- 358 Core tests + 19 MCP tests = 377 total;
+- zero failures, zero errors, zero skipped;
+- Flyway migration through V50 and jOOQ Codegen from fresh PostgreSQL 16;
+- generated schema baseline verification/upload and diagnostic plugin packaging;
+- PostgreSQL tests cover sequential and concurrent replay (exactly one winner), wrong SERVICE binding, and consumption surviving an outer business-transaction rollback;
+- unit/security tests cover wrong audience, issuer, token use, signature, expiry, malformed JTI, missing audience configuration, dual HUMAN headers, HUMAN-only action rejection, and preservation of direct HUMAN authentication.
 
-## Migration and compatibility
+## Remaining acceptance
 
-The existing `/oauth/delegate-human` endpoint and MCP transport are changed together in the same release. No compatibility fallback to ordinary HUMAN access tokens is retained. Existing clients must use the new delegated header; the MCP adapter is updated in lockstep. The new persistence table is introduced through Flyway and jOOQ Codegen; generated sources and the single schema baseline are CI-owned.
+1. Live browser + MCP + Gate smoke against an isolated deployed Core/MCP environment has not been performed.
+2. Automatic cleanup/retention for expired assertion rows is not implemented.
+3. The assertion prevents replay of the delegated Gate assertion; it does not claim to prevent replay of the underlying OAuth access token at the OAuth resource.
+4. General audit retention/export/WORM remains out of scope for this ADR.
 
 ## Consequences
 
-Delegated assertions are intentionally one-shot and require one issuance call per Gate invocation. This adds a database write/read path but provides enforceable replay protection and explicit principal binding. It does not claim to prevent replay of the underlying OAuth access token at the OAuth resource itself; it prevents reuse of the delegated Gate assertion. Existing Gate authorization remains the final business permission decision.
+A new assertion must be issued for each HUMAN-required MCP invocation. This adds a database write/read path but makes delegated identity explicit, binds it to the authenticated SERVICE and current OAuth/HUMAN state, and enforces one-time consumption. Existing Gate policy and action authorization remain the final business permission checks.

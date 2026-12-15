@@ -41,7 +41,7 @@ Deploy `framework-mcp` separately. Set:
 - `FRAMEWORK_MCP_ALLOWED_ORIGINS`: the exact Cloudflare Pages or GitHub Pages origin.
 - `FRAMEWORK_MCP_ALLOWED_HOSTS`: the exact public MCP hostname.
 
-On Framework Core, set `FRAMEWORK_CORS_ALLOWED_ORIGINS` to the exact static console origin. Do not use wildcard origins.
+On Framework Core, set `FRAMEWORK_CORS_ALLOWED_ORIGINS` to the exact static console origin. Do not use wildcard origins. If testing HUMAN-required MCP actions, also configure `FRAMEWORK_AUTH_GATE_AUDIENCE_URI` to the exact Gate audience and include only the MCP SERVICE client ID in `FRAMEWORK_AUTH_OAUTH_INTROSPECTION_ALLOWED_SERVICE_CLIENT_IDS`. Without the Gate audience, delegated HUMAN calls intentionally fail closed.
 
 Host `framework-test-console/` as a separate Cloudflare Pages project (GitHub Pages is also supported). It is static and has no build command. Open the page, enter the test Core and MCP URLs, and explicitly confirm the target is a test environment.
 
