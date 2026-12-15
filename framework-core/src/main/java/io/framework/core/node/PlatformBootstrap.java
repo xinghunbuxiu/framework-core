@@ -189,6 +189,7 @@ public class PlatformBootstrap implements ApplicationRunner {
         for (String action : CoreNodeRegistrar.administrativeActionIds())
             relations.ensurePlatformAdministratorActionGrant(PLATFORM_NODE_ID, action);
         enrollInitialAdministratorIfConfigured();
+        assertAdministratorContinuityWhenProvisioned();
 
         int typeCount = dsl.fetchCount(Tables.FW_NODE_TYPE,
             Tables.FW_NODE_TYPE.ID.eq(PLATFORM_TYPE_ID)
@@ -211,6 +212,38 @@ public class PlatformBootstrap implements ApplicationRunner {
      * One-time operator-controlled enrollment. Existing relation history is never
      * reactivated by restarting the application, even when this property remains set.
      */
+    private void assertAdministratorContinuityWhenProvisioned() {
+        String state = dsl.select(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS)
+            .from(Tables.FW_PLATFORM_BOOTSTRAP_STATE)
+            .where(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATE_KEY.eq(PlatformBootstrapState.INITIAL_ADMINISTRATOR))
+            .fetchOne(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS);
+        if (state == null)
+            throw new IllegalStateException("Initial administrator bootstrap-state row is missing");
+        if (!PlatformBootstrapState.COMPLETED.equals(state)) return;
+
+        var human = Tables.FW_NODE.as("continuity_human");
+        var membership = Tables.FW_NODE_RELATION.as("continuity_membership");
+        var role = Tables.FW_NODE.as("continuity_role");
+        boolean permanentAdministratorExists = dsl.fetchExists(dsl.selectOne()
+            .from(human)
+            .join(membership).on(membership.SOURCE_NODE_ID.eq(human.ID)
+                .and(membership.SOURCE_NODE_TYPE_ID.eq(HUMAN_IDENTITY_TYPE_ID)))
+            .join(role).on(role.ID.eq(membership.TARGET_NODE_ID))
+            .where(human.TYPE_ID.eq(HUMAN_IDENTITY_TYPE_ID)
+                .and(human.STATUS.eq(NodeStatus.ACTIVE.code()))
+                .and(membership.TARGET_NODE_ID.eq(PLATFORM_ADMINISTRATOR_ROLE_ID))
+                .and(membership.DECLARED_BY_NODE_ID.eq(PLATFORM_NODE_ID))
+                .and(membership.RELATION_TYPE.eq(NodeCodes.AUTH_MEMBER_OF))
+                .and(membership.STATUS.eq(NodeRelationStatus.ACTIVE.code()))
+                .and(membership.VALID_FROM.le(org.jooq.impl.DSL.currentOffsetDateTime()))
+                .and(membership.VALID_UNTIL.isNull())
+                .and(role.TYPE_ID.eq(AUTH_ROLE_TYPE_ID))
+                .and(role.STATUS.eq(NodeStatus.ACTIVE.code()))));
+        if (!permanentAdministratorExists)
+            throw new IllegalStateException(
+                "Platform Administrator continuity violation: completed bootstrap has no active permanent administrator");
+    }
+
     private void enrollInitialAdministratorIfConfigured() {
         if (bootstrapAdministratorHumanNodeId == null || bootstrapAdministratorHumanNodeId.isBlank()) return;
         final UUID humanNodeId;
