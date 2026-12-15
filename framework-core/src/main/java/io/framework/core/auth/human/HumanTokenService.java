@@ -2,6 +2,7 @@ package io.framework.core.auth.human;
 
 import io.framework.api.security.AuthenticatedContext;
 
+import io.framework.api.security.AuthenticatedContext;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
@@ -116,16 +117,20 @@ public class HumanTokenService {
         return issueAccess(principal, sessionId, null);
     }
 
-    public void revokeRefreshSession(String refreshToken) {
-        refreshTokens.revokePresentedToken(refreshToken);
+    public void revokeRefreshSession(String refreshToken,
+                                     HumanSessionAuditRepository.RevocationReason reason) {
+        refreshTokens.revokePresentedToken(refreshToken, reason);
     }
 
-    public void revokeSession(String sessionId) {
+    public void revokeSession(AuthenticatedContext context) {
         try {
-            UUID id = UUID.fromString(sessionId);
-            refreshTokens.revokeFamily(id);
-            sessions.revoke(id);
-        } catch (IllegalArgumentException e) { throw unauthorized(); }
+            if (context == null || context.humanNodeId() == null) throw unauthorized();
+            UUID sessionId = UUID.fromString(
+                String.valueOf(context.attributes().get("sessionId")));
+            refreshTokens.revokeForHumanLogout(sessionId, context.humanNodeId());
+        } catch (IllegalArgumentException e) {
+            throw unauthorized();
+        }
     }
 
     private String encode(JsonNode node) {
