@@ -364,6 +364,25 @@ class OAuthTokenServicePostgresTest {
 
 
     @Test
+    void authorizationDecisionRejectsSuspendedCredentialWithoutCreatingGrantOrCode() throws Exception {
+        var pending = authorizations.begin(human, CLIENT_ID, REDIRECT, RESOURCE,
+            List.of("mcp:tools"), challenge(VERIFIER), "S256", "credential-state");
+
+        dsl.execute("""
+            UPDATE fw_auth_human_credential SET status='SUSPENDED' WHERE id=?
+            """, CREDENTIAL_ID);
+        assertThatThrownBy(() -> authorizations.decide(
+            human, pending.requestId(), pending.csrfToken(), true))
+            .isInstanceOf(ResponseStatusException.class);
+
+        assertThat(dsl.fetchOne("""
+            SELECT status FROM fw_auth_oauth_pending_authorization WHERE id=?
+            """, pending.requestId()).get("status", String.class)).isEqualTo("PENDING");
+        assertThat(dsl.fetchCount(dsl.selectFrom("fw_auth_oauth_grant"))).isZero();
+        assertThat(dsl.fetchCount(dsl.selectFrom("fw_auth_oauth_authorization_code"))).isZero();
+    }
+
+    @Test
     void humanSessionRevocationMakesPreviouslyIssuedOAuthAccessTokenInactive() throws Exception {
         String rawCode = issueAuthorizationCode();
         var issued = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
