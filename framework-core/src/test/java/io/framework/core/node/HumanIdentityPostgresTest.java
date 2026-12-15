@@ -347,9 +347,13 @@ class HumanIdentityPostgresTest {
             assertThatThrownBy(() -> humanTokens.refresh(initial.refreshToken()))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
             assertThat(jdbc.queryForObject("""
-                SELECT status FROM fw_auth_human_refresh_token
-                WHERE session_id=? AND token_hash=encode(digest(?, 'sha256'),'hex')
-                """, String.class, initial.sessionId(), initial.refreshToken())).isEqualTo("ACTIVE");
+                SELECT COUNT(*) FROM fw_auth_human_refresh_token
+                WHERE session_id=? AND status='ACTIVE'
+                """, Integer.class, initial.sessionId())).isEqualTo(1);
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_auth_human_refresh_token
+                WHERE session_id=? AND status='ROTATED'
+                """, Integer.class, initial.sessionId())).isZero();
             assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM fw_auth_human_refresh_token WHERE session_id=?
                 """, Integer.class, initial.sessionId())).isEqualTo(1);
