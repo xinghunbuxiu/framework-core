@@ -278,12 +278,35 @@ public class OAuthTokenService {
             || request.resource() == null)
             throw badRequest("refresh_token and resource are required");
 
-        Record token = dsl.select(
-                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.FAMILY_ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CLIENT_ID,
-                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_NODE_ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_SESSION_ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.EXPIRES_AT,
-                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CONSUMED_AT, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REPLACED_BY_ID)
+        String presentedTokenHash = hash(request.refreshToken());
+        Record tokenReference = dsl.select(
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.ID,
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_SESSION_ID)
             .from(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
-            .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.TOKEN_HASH.eq(hash(request.refreshToken())))
+            .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.TOKEN_HASH.eq(presentedTokenHash))
+            .fetchOne();
+        if (tokenReference == null) throw unauthorized();
+        UUID humanSessionId = tokenReference.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_SESSION_ID);
+        if (humanSessionId == null) throw unauthorized();
+
+        // Session teardown locks the HUMAN session before grants and token families.
+        // Refresh must use the same lock order to serialize with logout/security revocation.
+        Record lockedSession = dsl.select(FW_AUTH_HUMAN_SESSION.ID)
+            .from(FW_AUTH_HUMAN_SESSION)
+            .where(FW_AUTH_HUMAN_SESSION.ID.eq(humanSessionId))
+            .forUpdate()
+            .fetchOne();
+        if (lockedSession == null) throw unauthorized();
+
+        Record token = dsl.select(
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.FAMILY_ID,
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CLIENT_ID,
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_NODE_ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_SESSION_ID,
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.EXPIRES_AT, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CONSUMED_AT,
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REPLACED_BY_ID)
+            .from(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
+            .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.ID.eq(tokenReference.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.ID))
+                .and(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.TOKEN_HASH.eq(presentedTokenHash)))
             .forUpdate()
             .fetchOne();
         if (token == null) throw unauthorized();
@@ -389,30 +412,27 @@ public class OAuthTokenService {
     private GrantContext activeGrant(UUID grantId, String clientId, String resourceUri) {
         var g = Tables.FW_AUTH_OAUTH_GRANT.as("g");
         var s = FW_AUTH_HUMAN_SESSION.as("s");
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
-        
+        var hc = FW_AUTH_HUMAN_CREDENTIAL.as("hc");
+        var n = FW_NODE.as("n");
 
         Record row = dsl.select(
                 g.ID, g.CLIENT_ID, g.HUMAN_NODE_ID, g.HUMAN_SESSION_ID, g.RESOURCE_URI, g.SCOPES, g.EXPIRES_AT)
             .from(g)
             .join(s).on(s.ID.eq(g.HUMAN_SESSION_ID).and(s.HUMAN_IDENTITY_NODE_ID.eq(g.HUMAN_NODE_ID)))
+            .join(hc).on(hc.ID.eq(s.HUMAN_CREDENTIAL_ID)
+                .and(hc.HUMAN_IDENTITY_NODE_ID.eq(s.HUMAN_IDENTITY_NODE_ID)))
+            .join(n).on(n.ID.eq(s.HUMAN_IDENTITY_NODE_ID))
             .where(g.ID.eq(grantId)
                 .and(g.CLIENT_ID.eq(clientId))
                 .and(g.RESOURCE_URI.eq(resourceUri))
                 .and(g.STATUS.eq(OAuthGrantStatus.ACTIVE.code()))
                 .and(g.EXPIRES_AT.gt(currentOffsetDateTime()))
                 .and(s.STATUS.eq(HumanSessionStatus.ACTIVE.code()))
-                .and(s.EXPIRES_AT.gt(currentOffsetDateTime())))
+                .and(s.EXPIRES_AT.gt(currentOffsetDateTime()))
+                .and(hc.STATUS.eq(HumanCredentialStatus.ACTIVE.code()))
+                .and(hc.REVISION.eq(s.CREDENTIAL_REVISION))
+                .and(n.STATUS.eq(NodeStatus.ACTIVE.code()))
+                .and(n.REVISION.eq(s.IDENTITY_REVISION)))
             .fetchOne();
         if (row == null) throw unauthorized();
         OffsetDateTime expiresAt = row.get(g.EXPIRES_AT);
@@ -430,6 +450,12 @@ public class OAuthTokenService {
     @Transactional
     public int revokeGrantsBoundToHumanSession(UUID humanSessionId) {
         if (humanSessionId == null) return 0;
+        Record lockedSession = dsl.select(FW_AUTH_HUMAN_SESSION.ID)
+            .from(FW_AUTH_HUMAN_SESSION)
+            .where(FW_AUTH_HUMAN_SESSION.ID.eq(humanSessionId))
+            .forUpdate()
+            .fetchOne();
+        if (lockedSession == null) return 0;
         var activeGrants = dsl.select(
                 Tables.FW_AUTH_OAUTH_GRANT.ID,
                 Tables.FW_AUTH_OAUTH_GRANT.CLIENT_ID,
