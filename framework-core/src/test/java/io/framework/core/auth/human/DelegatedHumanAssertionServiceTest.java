@@ -120,14 +120,20 @@ class DelegatedHumanAssertionServiceTest {
             "iat", now, "exp", now + 30, "jti", UUID.randomUUID().toString(),
             "service_client_id", service.clientId(), "service_node_id", service.serviceNodeId().toString());
         String invalidSignature = signedWith("different-signing-secret-at-least-32-bytes", claims);
-        String malformedJti = signed(Map.of(
-            "iss", "framework-core", "aud", AUDIENCE, "token_use", "delegated_human",
-            "iat", now, "exp", now + 30, "jti", "not-a-uuid",
-            "service_client_id", service.clientId(), "service_node_id", service.serviceNodeId().toString(),
-            "sub", UUID.randomUUID().toString(), "sid", UUID.randomUUID().toString(),
-            "cid", UUID.randomUUID().toString(), "oauth_access_token_id", UUID.randomUUID().toString(),
-            "grant_id", UUID.randomUUID().toString(), "oauth_client_id", "client-a",
-            "resource", "https://mcp.example.test/mcp", "cr", 1, "hr", 1));
+        String malformedJti = signed(Map.ofEntries(
+            Map.entry("iss", "framework-core"), Map.entry("aud", AUDIENCE),
+            Map.entry("token_use", "delegated_human"), Map.entry("iat", now),
+            Map.entry("exp", now + 30), Map.entry("jti", "not-a-uuid"),
+            Map.entry("service_client_id", service.clientId()),
+            Map.entry("service_node_id", service.serviceNodeId().toString()),
+            Map.entry("sub", UUID.randomUUID().toString()),
+            Map.entry("sid", UUID.randomUUID().toString()),
+            Map.entry("cid", UUID.randomUUID().toString()),
+            Map.entry("oauth_access_token_id", UUID.randomUUID().toString()),
+            Map.entry("grant_id", UUID.randomUUID().toString()),
+            Map.entry("oauth_client_id", "client-a"),
+            Map.entry("resource", "https://mcp.example.test/mcp"),
+            Map.entry("cr", 1), Map.entry("hr", 1)));
 
         assertStatus(() -> assertions.consume("Bearer " + invalidSignature, service), HttpStatus.UNAUTHORIZED);
         assertStatus(() -> assertions.consume("Bearer " + malformedJti, service), HttpStatus.UNAUTHORIZED);
