@@ -12,14 +12,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
-import io.framework.core.auth.human.HumanTokenService;
+import io.framework.core.auth.human.DelegatedHumanAssertionService;
 import io.framework.core.auth.service.ServiceTokenService;
 class OAuthIntrospectionControllerTest {
     private final ServiceTokenService serviceTokens = mock(ServiceTokenService.class);
     private final OAuthTokenService oauthTokens = mock(OAuthTokenService.class);
-    private final HumanTokenService humanTokens = mock(HumanTokenService.class);
+    private final DelegatedHumanAssertionService delegatedAssertions = mock(DelegatedHumanAssertionService.class);
     private final OAuthIntrospectionController controller =
-        new OAuthIntrospectionController(serviceTokens, oauthTokens, humanTokens, "mcp-service");
+        new OAuthIntrospectionController(serviceTokens, oauthTokens, delegatedAssertions, "mcp-service");
 
     private final AuthenticatedContext trustedService = new AuthenticatedContext(
         "mcp-service", UUID.randomUUID(), null, Map.of());
@@ -31,8 +31,8 @@ class OAuthIntrospectionControllerTest {
         when(serviceTokens.validate("Bearer service-token")).thenReturn(trustedService);
         when(oauthTokens.introspect("access", "https://mcp.example/mcp"))
             .thenReturn(new OAuthTokenService.TokenIntrospection(
-                true, "client-a", UUID.randomUUID().toString(), UUID.randomUUID().toString(),
-                "https://mcp.example/mcp", "mcp:tools", 1_700_000_000L));
+                true, UUID.randomUUID().toString(), UUID.randomUUID().toString(), "client-a",
+                UUID.randomUUID().toString(), UUID.randomUUID().toString(), "https://mcp.example/mcp", "mcp:tools", 1_700_000_000L));
 
         var result = controller.introspect("Bearer service-token",
             new OAuthIntrospectionController.IntrospectionRequest("access", "https://mcp.example/mcp"));
@@ -51,7 +51,7 @@ class OAuthIntrospectionControllerTest {
             .isInstanceOf(ResponseStatusException.class)
             .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN));
-        verifyNoInteractions(oauthTokens, humanTokens);
+        verifyNoInteractions(oauthTokens, delegatedAssertions);
     }
 
     @Test
@@ -74,7 +74,7 @@ class OAuthIntrospectionControllerTest {
             .isInstanceOf(ResponseStatusException.class)
             .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED));
-        verifyNoInteractions(humanTokens);
+        verifyNoInteractions(delegatedAssertions);
     }
 
     @Test
@@ -86,14 +86,14 @@ class OAuthIntrospectionControllerTest {
             .thenReturn(new OAuthTokenService.TokenIntrospection(
                 true, "client-a", humanId.toString(), sessionId.toString(),
                 "https://mcp.example/mcp", "mcp:tools profile", 1_700_000_000L));
-        when(humanTokens.issueDelegatedAccess(sessionId, humanId))
-            .thenReturn(new HumanTokenService.TokenIssue("delegated", "Bearer", 300, sessionId, null));
+        when(delegatedAssertions.issue(eq(trustedService), any(), any()))
+            .thenReturn(new DelegatedHumanAssertionService.IssuedAssertion("Bearer delegated", 30));
 
         var result = controller.delegateHuman("Bearer service-token",
             new OAuthIntrospectionController.IntrospectionRequest("access", "https://mcp.example/mcp"));
 
         assertThat(result.authorization()).isEqualTo("Bearer delegated");
-        assertThat(result.expiresIn()).isEqualTo(300);
-        verify(humanTokens).issueDelegatedAccess(sessionId, humanId);
+        assertThat(result.expiresIn()).isEqualTo(30);
+        verify(delegatedAssertions).issue(eq(trustedService), any(), any());
     }
 }
