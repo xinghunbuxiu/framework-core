@@ -46,11 +46,15 @@ class FrameworkMcpConcurrentIdentityIsolationTest {
 
     @Test
     void concurrentHumanRequestsNeverExchangeOAuthOrDelegatedIdentityContext() throws Exception {
-        var schema = mapper.readTree("""
+        var inputSchema = mapper.readTree("""
             {"type":"object","properties":{"marker":{"type":"string"}},
              "required":["marker"],"additionalProperties":false}
             """);
-        var action = new ActionCatalog.ActionDescriptor("demo.identity", schema, schema, true, true);
+        var outputSchema = mapper.readTree("""
+            {"type":"object","properties":{"ok":{"type":"boolean"}},
+             "required":["ok"],"additionalProperties":false}
+            """);
+        var action = new ActionCatalog.ActionDescriptor("demo.identity", inputSchema, outputSchema, true, true);
         when(serviceTokens.authorization()).thenReturn(SERVICE);
         when(gate.catalog(SERVICE)).thenReturn(new ActionCatalog(1, List.of(action)));
         when(gate.introspect(anyString(), eq(RESOURCE), eq(SERVICE))).thenAnswer(invocation -> {
