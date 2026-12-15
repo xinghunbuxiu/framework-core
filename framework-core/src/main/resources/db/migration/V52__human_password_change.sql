@@ -49,7 +49,8 @@ ALTER TABLE fw_auth_human_credential_audit_event
             AND actor_system_code IS NULL
             AND before_status = 'ACTIVE' AND after_status = 'ACTIVE'
             AND before_failed_attempts IS NOT NULL AND after_failed_attempts = 0
-            AND before_locked_until IS NULL AND after_locked_until IS NULL
+            AND (before_locked_until IS NULL OR before_locked_until <= occurred_at)
+            AND after_locked_until IS NULL
             AND reason_code = 'PASSWORD_CHANGED')
     );
 
