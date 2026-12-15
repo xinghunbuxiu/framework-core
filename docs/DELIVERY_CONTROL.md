@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
-- Latest code-verified baseline: `6ee3bda58baf46e6a0d77b5a4570a96604852e1b` (CI `49000047511`: 268 tests, zero failures/errors/skips; 258 Core tests + 10 MCP tests). CI validates console JavaScript/shell syntax and builds the test-plugin JAR + SHA-256 sidecar.
-- Latest documentation decision: ADR-0012, MCP adapter and integration test console.
-- Reconciled: 2026-12-12.
+- Latest code-verified baseline: `692f26f4c6f52e89988f9e3df895a399ffdffcfe` (CI run `49464436182`, #1300: 364 tests, zero failures/errors/skips; 345 Core + 19 MCP). jOOQ Codegen, Flyway fresh-database migration, schema-baseline generation, test-console/shell validation, and diagnostic plugin packaging all passed.
+- Latest documentation decision: ADR-0017, MCP multi-server connection identity and token isolation.
+- Reconciled: 2026-12-15.
 - Production deployment: not authorized.
 
 This is the single execution and continuity control point. Architecture contracts live in `ARCHITECTURE_BASELINE.md`, accepted decisions in `adr/`, and code/test evidence in `IMPLEMENTATION_STATUS.md`. Do not create another overlapping status document.
@@ -136,3 +136,36 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 ## 9. Immediate next action
 
 BASE-01, BASE-02, SEC-01, GATE-01/02 and MCP-01/02 are complete. SERVICE credential lifecycle is now exposed through HUMAN Platform-Administrator-protected Auth Gate actions; the test console can log in as HUMAN, create a SERVICE credential, exchange Client Credentials for a SERVICE token, refresh/logout HUMAN sessions, and exercise REST/MCP. Cloudflare Pages deployment is successful at https://framework-test-console.pages.dev. CI run 49000047511 passed 268 tests with zero failures/errors/skips. Remaining acceptance: deploy Core and MCP to an isolated test environment, provision the first Platform Administrator, ensure the APP / APP Instance / SERVICE Identity relation chain exists, and perform browser login, token issuance, Gate echo and MCP echo. TEST-02 live fixture startup and echo acceptance remain pending. The production App Manifest resolver adapter remains external; App actions fail closed until configured. v1 supports one active Core instance; multi-instance plugin lifecycle is deferred. After live REST/MCP acceptance, begin the next business module through the frozen Gate/API contracts. Do not duplicate the external App Manifest registry in Framework.
+
+
+## 8. Current checkpoint — 2026-12-15
+
+This section supersedes earlier verification counts and checkpoint dates in this file and in older acceptance notes where they conflict.
+
+### Verified current main
+
+- Code HEAD: `692f26f4c6f52e89988f9e3df895a399ffdffcfe`.
+- CI run #1300 / `49464436182`: success.
+- Maven Verify: 345 Core tests + 19 MCP tests = 364 tests; 0 failures, 0 errors, 0 skipped.
+- jOOQ Codegen from a fresh PostgreSQL 16 container and Flyway migration completed successfully.
+- Generated schema/jOOQ artifact upload and diagnostic plugin JAR + SHA-256 generation completed.
+- The run first hit Maven Central HTTP 429 while resolving `maven-install-plugin:3.1.3`; retry succeeded without a source change. Treat the first failure as transient dependency throttling, not as a passing run; the successful retry is the release evidence.
+
+### Newly closed OAuth behavior
+
+- RFC 7009 token revocation is implemented at `POST /oauth/revoke`.
+- The controller returns an empty no-store response and delegates client authentication, token-type hint, and token revocation to the Auth service.
+- Controller behavior and PostgreSQL-backed token lifecycle behavior are included in the successful #1300 run.
+- OAuth token introspection continues to validate the exact resource and current client, grant, HUMAN session, credential, identity, expiry, and revocation state.
+
+### Remaining engineering work before any deployment
+
+1. Finish the Auth lifecycle audit review: verify trusted actor provenance and event completeness for OAuth refresh-token issuance/rotation, natural expiry, SERVICE/OAuth Client mutations, and HUMAN credential lifecycle. Do not mark general audit complete; retention/export/WORM is a separate capability.
+2. Complete the delegated HUMAN assertion design: replace the documented short-lived `human_access` JWT handoff with an explicitly Gate-audience-bound internal assertion contract, then add negative tests for issuer, audience, session, grant, and replay.
+3. Reconcile the old `docs/AUTH_OAUTH_MCP_ACCEPTANCE.md` checkpoint, whose baseline and limitations predate the current RFC 7009 implementation.
+4. Review the remaining v1 handoff gaps: trusted App Manifest production adapter, live test-console/Core/MCP smoke, and isolated fixture startup/echo invocation. These require the owning App registry or an isolated test deployment; they are not reasons to deploy production now.
+5. Complete a final architecture and security audit, then prepare a test-environment deployment package/runbook.
+
+### User action required now
+
+None. Continue repository-side design, code review, tests, and documentation on `main`. Ask the user only when an external App Manifest contract must be supplied or when isolated test infrastructure is ready for their approval. Production deployment remains unauthorized.
