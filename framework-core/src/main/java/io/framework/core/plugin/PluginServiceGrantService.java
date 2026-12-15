@@ -1,5 +1,7 @@
 package io.framework.core.plugin;
 
+import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.auth.authorization.PlatformAdministratorGuard;
 import io.framework.core.jooq.Tables;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Service;
@@ -19,14 +21,19 @@ import static org.jooq.impl.DSL.val;
 public class PluginServiceGrantService {
     private final DSLContext dsl;
     private final PluginServiceRegistry registry;
+    private final PlatformAdministratorGuard administrators;
 
-    public PluginServiceGrantService(DSLContext dsl, PluginServiceRegistry registry) {
+    public PluginServiceGrantService(DSLContext dsl, PluginServiceRegistry registry,
+                                     PlatformAdministratorGuard administrators) {
         this.dsl = dsl;
         this.registry = registry;
+        this.administrators = administrators;
     }
 
     @Transactional
-    public Grant grant(String pluginId, String serviceId, String contractVersion) {
+    public Grant grant(String pluginId, String serviceId, String contractVersion,
+                        AuthenticatedContext actorContext) {
+        administrators.requireHumanAdministrator(actorContext);
         validate(pluginId, serviceId, contractVersion);
         if (!dsl.fetchExists(selectOne().from(Tables.FW_PLUGIN_INSTALLATION).where(Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID.eq(pluginId))))
             throw new IllegalArgumentException("Plugin installation does not exist: " + pluginId);
@@ -43,13 +50,17 @@ public class PluginServiceGrantService {
             .execute();
         if (inserted != 1)
             throw new PluginServiceGrantConflictException("A grant record already exists for this plugin/service");
-        return findRequired(pluginId, serviceId);
+        return findRequiredInternal(pluginId, serviceId);
     }
 
     @Transactional
     public Grant regrant(String pluginId, String serviceId, String contractVersion,
-                         long expectedRevision) {
+                         long expectedRevision, AuthenticatedContext actorContext) {
+        administrators.requireHumanAdministrator(actorContext);
         validate(pluginId, serviceId, contractVersion);
+        if (!dsl.fetchExists(selectOne().from(Tables.FW_PLUGIN_INSTALLATION)
+            .where(Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID.eq(pluginId))))
+            throw new IllegalArgumentException("Plugin installation does not exist: " + pluginId);
         if (!registry.isRegistered(serviceId, contractVersion))
             throw new IllegalArgumentException("Framework service/version is not registered: " + serviceId);
         Grant current = findRequiredForUpdate(pluginId, serviceId);
@@ -71,11 +82,13 @@ public class PluginServiceGrantService {
             .execute();
         if (updated != 1)
             throw new PluginServiceGrantConflictException("Plugin service grant changed concurrently");
-        return findRequired(pluginId, serviceId);
+        return findRequiredInternal(pluginId, serviceId);
     }
 
     @Transactional
-    public Grant revoke(String pluginId, String serviceId, long expectedRevision) {
+    public Grant revoke(String pluginId, String serviceId, long expectedRevision,
+                        AuthenticatedContext actorContext) {
+        administrators.requireHumanAdministrator(actorContext);
         Grant current = findRequiredForUpdate(pluginId, serviceId);
         if (current.revision() != expectedRevision)
             throw new PluginServiceGrantConflictException("Plugin service grant revision conflict");
@@ -93,7 +106,7 @@ public class PluginServiceGrantService {
             .execute();
         if (updated != 1)
             throw new PluginServiceGrantConflictException("Plugin service grant changed concurrently");
-        return findRequired(pluginId, serviceId);
+        return findRequiredInternal(pluginId, serviceId);
     }
 
     @Transactional(readOnly = true)
@@ -107,7 +120,12 @@ public class PluginServiceGrantService {
     }
 
     @Transactional(readOnly = true)
-    public Grant findRequired(String pluginId, String serviceId) {
+    public Grant findRequired(String pluginId, String serviceId, AuthenticatedContext actorContext) {
+        administrators.requireHumanAdministrator(actorContext);
+        return findRequiredInternal(pluginId, serviceId);
+    }
+
+    private Grant findRequiredInternal(String pluginId, String serviceId) {
         var row = dsl.select(
                 Tables.FW_PLUGIN_SERVICE_GRANT.PLUGIN_ID, Tables.FW_PLUGIN_SERVICE_GRANT.SERVICE_ID, Tables.FW_PLUGIN_SERVICE_GRANT.CONTRACT_VERSION, Tables.FW_PLUGIN_SERVICE_GRANT.STATUS,
                 Tables.FW_PLUGIN_SERVICE_GRANT.REVISION, Tables.FW_PLUGIN_SERVICE_GRANT.GRANTED_AT, Tables.FW_PLUGIN_SERVICE_GRANT.REVOKED_AT, Tables.FW_PLUGIN_SERVICE_GRANT.UPDATED_AT)

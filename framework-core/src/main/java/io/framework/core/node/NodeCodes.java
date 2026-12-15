@@ -15,6 +15,7 @@ public final class NodeCodes {
     public static final String TYPE_SERVICE_IDENTITY = "SERVICE_IDENTITY";
     public static final String TYPE_HUMAN_IDENTITY = "HUMAN_IDENTITY";
     public static final String TYPE_AUTH = "AUTH";
+    public static final String TYPE_PLUGIN = "PLUGIN";
     public static final String TYPE_AUTH_ROLE = "AUTH_ROLE";
 
     public static final String SYS_APP_SERVICE_IDENTITY = "SYS.APP_SERVICE_IDENTITY";
@@ -27,6 +28,16 @@ public final class NodeCodes {
 
     public static final String AUTH_MEMBER_OF = "AUTH.MEMBER_OF";
     public static final String AUTH_GRANTS_ACTION = "AUTH.GRANTS_ACTION";
+
+    public static final String PLUGIN_SERVICE_GRANT_CREATE = "plugin.service-grant.create";
+    public static final String PLUGIN_SERVICE_GRANT_REVOKE = "plugin.service-grant.revoke";
+    public static final String PLUGIN_SERVICE_GRANT_REGRANT = "plugin.service-grant.regrant";
+    public static final String PLUGIN_SERVICE_GRANT_GET = "plugin.service-grant.get";
+
+    public static java.util.List<String> pluginServiceGrantActionIds() {
+        return java.util.List.of(PLUGIN_SERVICE_GRANT_CREATE, PLUGIN_SERVICE_GRANT_REVOKE,
+            PLUGIN_SERVICE_GRANT_REGRANT, PLUGIN_SERVICE_GRANT_GET);
+    }
 
     public static final String ATTR_ACTION_ID = "actionId";
     public static final String ATTR_REQUEST_RELATION_ID = "requestRelationId";
