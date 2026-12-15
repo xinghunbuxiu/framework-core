@@ -37,12 +37,15 @@ public class FrameworkToolsRepository implements McpSyncToolRepository {
     public ToolsPage list(McpRequestContext context, String cursor) {
         if (cursor != null && !cursor.isBlank())
             throw new IllegalArgumentException("Framework Gate action catalog does not support pagination");
-        return ToolsPage.of(catalog(context).actions().stream().map(this::definition).toList());
+        return ToolsPage.of(catalog(context).actions().stream()
+            .filter(this::supported)
+            .map(this::definition).toList());
     }
 
     @Override
     public McpSyncTool find(McpRequestContext context, String name) {
         ActionCatalog.ActionDescriptor action = catalog(context).actions().stream()
+            .filter(this::supported)
             .filter(candidate -> candidate.action().equals(name))
             .findFirst()
             .orElse(null);
@@ -73,6 +76,10 @@ public class FrameworkToolsRepository implements McpSyncToolRepository {
                 return toolError("Framework Gate is unavailable (HTTP 502)");
             }
         });
+    }
+
+    private boolean supported(ActionCatalog.ActionDescriptor action) {
+        return !action.requiresHuman() || action.requiresService();
     }
 
     private Tool definition(ActionCatalog.ActionDescriptor action) {
