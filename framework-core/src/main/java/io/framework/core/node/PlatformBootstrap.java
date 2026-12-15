@@ -213,7 +213,7 @@ public class PlatformBootstrap implements ApplicationRunner {
         roleCatalog.reconcile();
         for (String action : CoreNodeRegistrar.administrativeActionIds())
             relations.ensurePlatformAdministratorActionGrant(PLATFORM_NODE_ID, action);
-        for (String action : io.framework.core.plugin.PluginServiceGrantNodeRegistrar.administrativeActionIds())
+        for (String action : NodeCodes.pluginServiceGrantActionIds())
             relations.ensurePlatformAdministratorActionGrant(PLUGIN_NODE_ID, action);
         enrollInitialAdministratorIfConfigured();
         assertAdministratorContinuityWhenProvisioned();
