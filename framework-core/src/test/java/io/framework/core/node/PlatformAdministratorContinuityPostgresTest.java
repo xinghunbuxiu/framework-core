@@ -64,6 +64,11 @@ class PlatformAdministratorContinuityPostgresTest {
     void initializePlatform() {
         bootstrap.initialize();
         jdbc.update("""
+            UPDATE fw_platform_bootstrap_state
+            SET status='PENDING', human_node_id=NULL, completed_at=NULL
+            WHERE state_key='INITIAL_ADMINISTRATOR'
+            """);
+        jdbc.update("""
             DELETE FROM fw_node_relation_audit_event
             WHERE relation_id IN (
                 SELECT id FROM fw_node_relation WHERE source_node_type_id=?
