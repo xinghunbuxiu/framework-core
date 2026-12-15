@@ -116,6 +116,28 @@ public class PluginInstallationService {
     }
 
     @Transactional(readOnly = true)
+    public java.util.List<Installation> findPage(String afterPluginId, int limit) {
+        if (limit < 1 || limit > 100)
+            throw new IllegalArgumentException("limit must be between 1 and 100");
+        if (afterPluginId != null
+            && !afterPluginId.matches("^[a-z][a-z0-9]*(\\\\.[a-z][a-z0-9-]*)+$"))
+            throw new IllegalArgumentException("Invalid afterPluginId");
+
+        var query = dsl.select(
+                Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID, Tables.FW_PLUGIN_INSTALLATION.PLUGIN_VERSION,
+                Tables.FW_PLUGIN_INSTALLATION.ARTIFACT_SHA256, Tables.FW_PLUGIN_INSTALLATION.ARTIFACT_KEY,
+                Tables.FW_PLUGIN_INSTALLATION.STATUS, Tables.FW_PLUGIN_INSTALLATION.FAILURE_CODE,
+                Tables.FW_PLUGIN_INSTALLATION.REVISION, Tables.FW_PLUGIN_INSTALLATION.INSTALLED_AT,
+                Tables.FW_PLUGIN_INSTALLATION.UPDATED_AT)
+            .from(Tables.FW_PLUGIN_INSTALLATION);
+        if (afterPluginId != null)
+            query = query.where(Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID.gt(afterPluginId));
+        return query.orderBy(Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID)
+            .limit(limit + 1)
+            .fetch(this::map);
+    }
+
+    @Transactional(readOnly = true)
     public java.util.List<Installation> findByStatus(String status) {
         if (!PluginInstallationStatus.isKnown(status))
             throw new IllegalArgumentException("Unknown plugin installation status");
