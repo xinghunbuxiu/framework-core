@@ -461,7 +461,7 @@ V40 已进入服务层接线，原“尚未实现”结论由以下当前实现�
 - 两条自动过期路径（定时 `expireDue` 与创建前 `expireDueForInstance`）统一改为锁定到期记录、逐条更新并逐条写入 SYSTEM/`SERVICE_CREDENTIAL_EXPIRY` 事件；不再批量更新而遗漏审计。创建前过期和新凭证创建在同一个事务中。
 - `ServiceCredentialPostgresTest` 增加生命周期事件、轮换关联、自动过期和审计写入失败回滚测试；`HumanGateIntegrationTest` 的直接服务调用改用已登记的管理员测试上下文。
 
-**尚待 CI 验证**：上述服务实现与 PostgreSQL 集成测试尚未获得最终全绿结果。在 CI 成功前，不将本节标记为完成。审计表数据库级 UPDATE/DELETE 防护仍未实现；当前“追加式”边界由 Repository 仅暴露 INSERT 的应用接口保证，不声称对数据库所有者具备防篡改能力。
+**CI 验证状态（2026-12-15）**：main 当前提交对应 CI run `49440891741` 的 Maven Verify 已完整成功；该运行包含 V40 相关 PostgreSQL 集成测试，因此服务层状态变更、SYSTEM 自动过期和审计写入失败回滚测试均通过当前 CI。V40 应用层严格追加接口已验证，但审计表仍没有数据库级 UPDATE/DELETE 防护；不声称对数据库所有者具备防篡改能力。
 
 ## 16. OAuth Authorization Code 兑换审计（2026-12-15）
 
@@ -494,4 +494,41 @@ OAuthTokenController 的 Authorization Code 路径已改为调用 Coordinator；
 - 覆盖成功兑换事件、资源/PKCE/Redirect 拒绝事件、Client 认证拒绝、Code 重放事件。
 - 增加成功审计 INSERT 失败时 Code 消费与 Token 签发同回滚的测试。
 - 增加拒绝审计 INSERT 失败时原始 OAuth 拒绝语义不变的测试。
-- 首次验证发现测试断言的异常基类写错（实际为 jOOQ DataAccessException），已修正；最新 CI 正在重新验证。当前不得将 OAuth Code 审计标记为 DONE，需等待最新完整 CI 成功。
+- 首次验证发现测试断言异常类型不匹配，已修正。CI run `49335500936` 已完整成功；随后 main 当前 CI run `49440891741` 再次完整成功，覆盖 V41 的 PostgreSQL 集成测试。V41 成功兑换原子审计、拒绝/重放独立事务审计，以及两类审计写入失败语义，均通过当前 CI 验证。
+
+
+## 17. OAuth Client 生命周期审计（2026-12-15）
+
+### V42 审计模型
+
+新增 `fw_auth_oauth_client_audit_event`，专门记录 OAuth Client 管理生命周期的成功状态转换：
+
+- `CREATE`：无状态 → ACTIVE，revision null → 1，reason 固定为 `ADMIN_CREATED`。
+- `ROTATE_SECRET`：ACTIVE → ACTIVE，revision +1，reason 固定为 `ADMIN_ROTATED_SECRET`。
+- `REVOKE`：ACTIVE/SUSPENDED → REVOKED，revision +1，reason 固定为 `ADMIN_REVOKED`。
+- actor_type 固定 HUMAN，actor_node_id 必须引用真实 Node；服务层从可信 `AuthenticatedContext` 经 `PlatformAdministratorGuard` 提取操作者，不接受请求体中的 actor ID。
+- 审计写入与 Client 状态/Secret Hash 变更在同一 Spring 数据库事务中执行。审计 INSERT 失败必须回滚对应业务变更。
+- 记录公开 client_id、Client 记录 ID、操作者、前后状态、前后 revision、固定 reason code、correlation_id 和发生时间。
+- 不记录 Client Secret、Secret Hash、Access Token 或 Refresh Token。
+
+### 代码边界
+
+- `OAuthClientService.create/rotateSecret/revoke/list` 的管理入口接收认证上下文；Service 内部执行平台 HUMAN 管理员校验。
+- Gate Handler 只传递已认证上下文和业务参数，不在 Handler 中自行提取并转交一个可伪造的 actor UUID。
+- 审计 Repository 只提供严格 INSERT，数据库异常向外传播，不使用 best-effort RuntimeEventRecorder。
+- `rotateSecret` 与 `revoke` 使用行锁和 expected revision 校验，避免并发覆盖；审计事件使用同一业务事务。
+
+### 测试与 CI
+
+- PostgreSQL 测试验证 CREATE、ROTATE_SECRET、REVOKE 的操作者、公开 Client ID、状态和 revision 记录。
+- 通过数据库约束注入 ROTATE_SECRET 审计 INSERT 失败，验证 revision 与 Secret Hash 均回滚。
+- 通过完整 Gate 集成测试验证管理 Action 的调用路径及审计结果。
+- CI run `49440891741`（commit `09c77bf148563d0813ed6c3578772cda8fa05411`）完整成功：Codegen、Maven Verify、Schema artifact 与 test fixture 构建均通过。
+
+### 未覆盖范围与下一步
+
+- 当前 Auth 管理 Action 只暴露 OAuth Client CREATE、LIST、ROTATE_SECRET、REVOKE；尚未发现 SUSPEND/RESUME 管理入口。因此 V42 不声称覆盖暂停/恢复操作。
+- 数据模型允许 REVOKE 前状态为 SUSPENDED，但这只是状态转换约束，不代表当前已提供暂停功能。
+- OAuth Grant 的 Session teardown / Refresh Token reuse 撤销路径与管理端主动撤销仍需独立审计；不得用 Client 生命周期审计代替 Grant 生命周期审计。
+- 审计表没有数据库级 UPDATE/DELETE 防护；当前只保证应用 Repository 不暴露修改/删除入口，不声称抵御数据库所有者直接篡改。
+- OAuth Client 生命周期审计的 CREATE、ROTATE_SECRET、REVOKE 范围：**CI 验证通过**。OAuth Client 全部可能状态操作的审计覆盖：**尚未完成**。
