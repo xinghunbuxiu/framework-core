@@ -572,7 +572,10 @@ class HumanIdentityPostgresTest {
     void refreshTokenIsBoundToCredentialAndIdentityRevisions() {
         var credentialBound = humans.create("Refresh Human", "refresh2@example.com", "a-strong-password-123");
         var credentialIssued = humanTokens.issue(humans.authenticatePassword("refresh2@example.com", "a-strong-password-123"));
-        humans.suspend(credentialBound.credentialId(), 1);
+        jdbc.update("""
+            UPDATE fw_auth_human_credential SET status='SUSPENDED', revision=revision+1
+            WHERE id=?
+            """, credentialBound.credentialId());
         assertThatThrownBy(() -> humanTokens.refresh(credentialIssued.refreshToken()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
 
