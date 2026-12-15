@@ -86,9 +86,6 @@ class FrameworkMcpConcurrentIdentityIsolationTest {
 
             assertThat(callA.join().isError()).isFalse();
             assertThat(callB.join().isError()).isFalse();
-        } finally {
-            clientA.close();
-            clientB.close();
         }
 
         assertThat(observed).containsExactlyInAnyOrder(
