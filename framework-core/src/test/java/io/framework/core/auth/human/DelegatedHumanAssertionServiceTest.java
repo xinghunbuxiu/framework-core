@@ -1,0 +1,113 @@
+package io.framework.core.auth.human;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.auth.oauth.OAuthTokenService;
+import org.jooq.DSLContext;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.*;
+
+class DelegatedHumanAssertionServiceTest {
+    private static final String SECRET = "delegated-assertion-test-secret-at-least-32-bytes";
+    private static final String AUDIENCE = "https://framework.example.test/gate";
+    private final DSLContext dsl = mock(DSLContext.class);
+    private final HumanSessionService sessions = mock(HumanSessionService.class);
+    private final OAuthTokenService oauthTokens = mock(OAuthTokenService.class);
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final AuthenticatedContext service = new AuthenticatedContext(
+        "mcp-service", UUID.randomUUID(), null, Map.of());
+
+    @Test
+    void missingGateAudienceDisablesDelegationWithoutDisablingServiceStartup() {
+        var assertions = new DelegatedHumanAssertionService(
+            dsl, sessions, oauthTokens, mapper, SECRET, "");
+
+        assertStatus(() -> assertions.consume("Bearer malformed", service), HttpStatus.SERVICE_UNAVAILABLE);
+        verifyNoInteractions(dsl, sessions, oauthTokens);
+    }
+
+    @Test
+    void wrongAudienceIsRejectedBeforeAnyPersistenceOrSessionLookup() throws Exception {
+        var assertions = new DelegatedHumanAssertionService(
+            dsl, sessions, oauthTokens, mapper, SECRET, AUDIENCE);
+        String token = signed(Map.of(
+            "iss", "framework-core",
+            "aud", "https://attacker.example/gate",
+            "token_use", "delegated_human",
+            "iat", 1_900_000_000L,
+            "exp", 1_900_000_030L,
+            "jti", UUID.randomUUID().toString(),
+            "service_client_id", service.clientId(),
+            "service_node_id", service.serviceNodeId().toString()));
+
+        assertStatus(() -> assertions.consume("Bearer " + token, service), HttpStatus.UNAUTHORIZED);
+        verifyNoInteractions(dsl, sessions, oauthTokens);
+    }
+
+    @Test
+    void ordinaryHumanAccessTokenUseIsRejectedByDelegatedValidator() throws Exception {
+        var assertions = new DelegatedHumanAssertionService(
+            dsl, sessions, oauthTokens, mapper, SECRET, AUDIENCE);
+        String token = signed(Map.of(
+            "iss", "framework-core",
+            "aud", AUDIENCE,
+            "token_use", "human_access",
+            "iat", 1_900_000_000L,
+            "exp", 1_900_000_030L,
+            "jti", UUID.randomUUID().toString(),
+            "service_client_id", service.clientId(),
+            "service_node_id", service.serviceNodeId().toString()));
+
+        assertStatus(() -> assertions.consume("Bearer " + token, service), HttpStatus.UNAUTHORIZED);
+        verifyNoInteractions(dsl, sessions, oauthTokens);
+    }
+
+    @Test
+    void assertionBoundToDifferentServiceIdentityIsRejected() throws Exception {
+        var assertions = new DelegatedHumanAssertionService(
+            dsl, sessions, oauthTokens, mapper, SECRET, AUDIENCE);
+        String token = signed(Map.of(
+            "iss", "framework-core",
+            "aud", AUDIENCE,
+            "token_use", "delegated_human",
+            "iat", 1_900_000_000L,
+            "exp", 1_900_000_030L,
+            "jti", UUID.randomUUID().toString(),
+            "service_client_id", "another-service",
+            "service_node_id", service.serviceNodeId().toString()));
+
+        assertStatus(() -> assertions.consume("Bearer " + token, service), HttpStatus.UNAUTHORIZED);
+        verifyNoInteractions(dsl, sessions, oauthTokens);
+    }
+
+    private String signed(Map<String, Object> claims) throws Exception {
+        String header = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(mapper.writeValueAsBytes(Map.of("alg", "HS256", "typ", "JWT")));
+        String payload = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(mapper.writeValueAsBytes(claims));
+        String unsigned = header + "." + payload;
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        String signature = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(mac.doFinal(unsigned.getBytes(StandardCharsets.US_ASCII)));
+        return unsigned + "." + signature;
+    }
+
+    private void assertStatus(Runnable action, HttpStatus status) {
+        assertThatThrownBy(action::run)
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> org.assertj.core.api.Assertions.assertThat(
+                ((ResponseStatusException) exception).getStatusCode()).isEqualTo(status));
+    }
+}
