@@ -11,6 +11,7 @@ import io.framework.core.auth.audit.AuthorizationDecisionAuditService;
 import io.framework.core.auth.authorization.PlatformAdministratorGuard;
 import io.framework.core.auth.service.ServiceCredentialService;
 import io.framework.core.auth.oauth.OAuthClientService;
+import io.framework.core.auth.human.HumanIdentityService;
 import io.framework.core.gate.GateRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -40,12 +41,13 @@ class AuthNodeRegistrarTest {
     @Mock ServiceCredentialService serviceCredentials;
     @Mock OAuthClientService oauthClients;
     @Mock PlatformAdministratorGuard administrators;
+    @Mock HumanIdentityService humanIdentities;
 
     @Test
     void registersAuthActionsWithSeparateServiceAndHumanSecurityRequirements() {
         when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(true);
         AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
-            authorization, appLifecycle, roles, audit, serviceCredentials, oauthClients, administrators, new ObjectMapper());
+            authorization, appLifecycle, roles, audit, serviceCredentials, oauthClients, administrators, humanIdentities, new ObjectMapper());
 
         registrar.register();
 
@@ -53,7 +55,7 @@ class AuthNodeRegistrarTest {
         verify(gate).register(manifest.capture(), anyMap());
         assertThat(manifest.getValue().nodeId()).isEqualTo(PlatformBootstrap.AUTH_NODE_ID);
         assertThat(manifest.getValue().nodeType()).isEqualTo("SYS/AUTH");
-        assertThat(manifest.getValue().entries()).hasSize(25);
+        assertThat(manifest.getValue().entries()).hasSize(26);
 
         NodeManifest.Entry submit = entry(manifest.getValue(), "auth.app-action-request.submit");
         assertThat(submit.clientAuthentication()).isEqualTo(NodeManifest.Requirement.REQUIRED);
@@ -66,6 +68,13 @@ class AuthNodeRegistrarTest {
             assertThat(admin.humanAuthentication()).isEqualTo(NodeManifest.Requirement.REQUIRED);
             assertThat(admin.authorization()).isEqualTo(NodeManifest.Requirement.REQUIRED);
         }
+        NodeManifest.Entry passwordChange = entry(manifest.getValue(), "auth.human.password.change");
+        assertThat(passwordChange.clientAuthentication()).isEqualTo(NodeManifest.Requirement.NOT_REQUIRED);
+        assertThat(passwordChange.humanAuthentication()).isEqualTo(NodeManifest.Requirement.REQUIRED);
+        assertThat(passwordChange.authorization()).isEqualTo(NodeManifest.Requirement.NOT_REQUIRED);
+        assertThat(AuthNodeRegistrar.administrativeActionIds())
+            .doesNotContain("auth.human.password.change");
+
         NodeManifest.Entry humanAudit = entry(manifest.getValue(), "auth.audit.read-human");
         assertThat(humanAudit.clientAuthentication()).isEqualTo(NodeManifest.Requirement.NOT_REQUIRED);
         assertThat(humanAudit.humanAuthentication()).isEqualTo(NodeManifest.Requirement.REQUIRED);
@@ -84,7 +93,7 @@ class AuthNodeRegistrarTest {
         when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(true);
         ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
-            authorization, appLifecycle, roles, audit, serviceCredentials, oauthClients, administrators, mapper);
+            authorization, appLifecycle, roles, audit, serviceCredentials, oauthClients, administrators, humanIdentities, mapper);
         registrar.register();
 
         ArgumentCaptor<Map> handlersCaptor = ArgumentCaptor.forClass(Map.class);
@@ -112,10 +121,34 @@ class AuthNodeRegistrarTest {
     }
 
     @Test
+    void passwordChangeHandlerUsesTheAuthenticatedHumanContext() {
+        when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(true);
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+        AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
+            authorization, appLifecycle, roles, audit, serviceCredentials, oauthClients,
+            administrators, humanIdentities, mapper);
+        registrar.register();
+
+        ArgumentCaptor<Map> handlersCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(gate).register(any(NodeManifest.class), handlersCaptor.capture());
+        @SuppressWarnings("unchecked")
+        Map<String, NodeHandler> handlers = (Map<String, NodeHandler>) handlersCaptor.getValue();
+
+        UUID humanId = UUID.randomUUID();
+        AuthenticatedContext context = new AuthenticatedContext(null, null, humanId, Map.of());
+        JsonNode result = handlers.get("auth.human.password.change").handle(
+            mapper.createObjectNode().put("currentPassword", "old-password")
+                .put("newPassword", "new-password-123"), context);
+
+        assertThat(result.path("status").asText()).isEqualTo("PASSWORD_CHANGED");
+        verify(humanIdentities).changePassword(context, "old-password", "new-password-123");
+    }
+
+    @Test
     void refusesToRegisterWhenReservedAuthNodeIsNotActive() {
         when(availability.isActive(PlatformBootstrap.AUTH_NODE_ID)).thenReturn(false);
         AuthNodeRegistrar registrar = new AuthNodeRegistrar(gate, availability, relations,
-            authorization, appLifecycle, roles, audit, serviceCredentials, oauthClients, administrators, new ObjectMapper());
+            authorization, appLifecycle, roles, audit, serviceCredentials, oauthClients, administrators, humanIdentities, new ObjectMapper());
 
         assertThatThrownBy(registrar::register)
             .isInstanceOf(IllegalStateException.class)

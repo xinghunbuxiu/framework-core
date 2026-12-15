@@ -21,7 +21,7 @@ public class HumanCredentialAuditRepository {
     }
 
     public void appendCreated(UUID credentialId, UUID humanNodeId, UUID correlationId) {
-        append(credentialId, humanNodeId, PROVISIONING_ACTOR, "CREATE",
+        append(credentialId, humanNodeId, "SYSTEM", null, PROVISIONING_ACTOR, "CREATE",
             null, "ACTIVE", null, 0, null, null,
             "IDENTITY_PROVISIONED", correlationId);
     }
@@ -30,7 +30,7 @@ public class HumanCredentialAuditRepository {
                              String beforeStatus, int beforeFailedAttempts,
                              OffsetDateTime beforeLockedUntil, int afterFailedAttempts,
                              OffsetDateTime afterLockedUntil, UUID correlationId) {
-        append(credentialId, humanNodeId, POLICY_ACTOR, "LOCK",
+        append(credentialId, humanNodeId, "SYSTEM", null, POLICY_ACTOR, "LOCK",
             beforeStatus, "ACTIVE", beforeFailedAttempts, afterFailedAttempts,
             beforeLockedUntil, afterLockedUntil,
             "FAILED_ATTEMPTS_THRESHOLD_REACHED", correlationId);
@@ -39,14 +39,22 @@ public class HumanCredentialAuditRepository {
     public void appendUnlocked(UUID credentialId, UUID humanNodeId,
                                String beforeStatus, int beforeFailedAttempts,
                                OffsetDateTime beforeLockedUntil, UUID correlationId) {
-        append(credentialId, humanNodeId, POLICY_ACTOR, "UNLOCK",
+        append(credentialId, humanNodeId, "SYSTEM", null, POLICY_ACTOR, "UNLOCK",
             beforeStatus, "ACTIVE", beforeFailedAttempts, 0,
             beforeLockedUntil, null,
             "SUCCESSFUL_AUTHENTICATION_AFTER_LOCK_EXPIRY", correlationId);
     }
 
-    private void append(UUID credentialId, UUID humanNodeId, String actorSystemCode,
-                        String operation, String beforeStatus, String afterStatus,
+    public void appendPasswordChanged(UUID credentialId, UUID humanNodeId,
+                                      int beforeFailedAttempts, OffsetDateTime beforeLockedUntil,
+                                      UUID correlationId) {
+        append(credentialId, humanNodeId, "HUMAN", humanNodeId, null, "CHANGE_PASSWORD",
+            "ACTIVE", "ACTIVE", beforeFailedAttempts, 0, beforeLockedUntil, null,
+            "PASSWORD_CHANGED", correlationId);
+    }
+
+    private void append(UUID credentialId, UUID humanNodeId, String actorType, UUID actorNodeId,
+                        String actorSystemCode, String operation, String beforeStatus, String afterStatus,
                         Integer beforeFailedAttempts, int afterFailedAttempts,
                         OffsetDateTime beforeLockedUntil, OffsetDateTime afterLockedUntil,
                         String reasonCode, UUID correlationId) {
@@ -56,6 +64,7 @@ public class HumanCredentialAuditRepository {
                 FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.CREDENTIAL_ID,
                 FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.HUMAN_NODE_ID,
                 FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.ACTOR_TYPE,
+                FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.ACTOR_NODE_ID,
                 FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.ACTOR_SYSTEM_CODE,
                 FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.OPERATION,
                 FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.BEFORE_STATUS,
@@ -66,8 +75,8 @@ public class HumanCredentialAuditRepository {
                 FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.AFTER_LOCKED_UNTIL,
                 FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.REASON_CODE,
                 FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.CORRELATION_ID)
-            .values(UUID.randomUUID(), credentialId, humanNodeId, "SYSTEM",
-                actorSystemCode, operation, beforeStatus, afterStatus,
+            .values(UUID.randomUUID(), credentialId, humanNodeId, actorType,
+                actorNodeId, actorSystemCode, operation, beforeStatus, afterStatus,
                 beforeFailedAttempts, afterFailedAttempts, beforeLockedUntil,
                 afterLockedUntil, reasonCode, correlationId)
             .execute();

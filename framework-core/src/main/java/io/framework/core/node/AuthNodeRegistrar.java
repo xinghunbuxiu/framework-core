@@ -11,6 +11,7 @@ import io.framework.core.auth.audit.AuthorizationDecisionAuditService;
 import io.framework.core.auth.authorization.PlatformAdministratorGuard;
 import io.framework.core.auth.oauth.OAuthClientService;
 import io.framework.core.auth.oauth.OAuthClientDtos;
+import io.framework.core.auth.human.HumanIdentityService;
 import io.framework.core.auth.service.ServiceCredentialService;
 import io.framework.core.gate.GateRegistry;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -48,6 +49,7 @@ public class AuthNodeRegistrar {
     private static final String OAUTH_CLIENT_LIST = "auth.oauth-client.list";
     private static final String OAUTH_CLIENT_ROTATE = "auth.oauth-client.rotate-secret";
     private static final String OAUTH_CLIENT_REVOKE = "auth.oauth-client.revoke";
+    private static final String HUMAN_PASSWORD_CHANGE = "auth.human.password.change";
 
     private final GateRegistry gate;
     private final NodeAvailability availability;
@@ -59,6 +61,7 @@ public class AuthNodeRegistrar {
     private final ServiceCredentialService serviceCredentials;
     private final OAuthClientService oauthClients;
     private final PlatformAdministratorGuard administrators;
+    private final HumanIdentityService humanIdentities;
     private final ObjectMapper mapper;
 
     public AuthNodeRegistrar(GateRegistry gate, NodeAvailability availability,
@@ -66,7 +69,8 @@ public class AuthNodeRegistrar {
                              AppLifecycleService appLifecycle, AuthRoleService roles,
                              AuthorizationDecisionAuditService audit,
                              ServiceCredentialService serviceCredentials, OAuthClientService oauthClients,
-                             PlatformAdministratorGuard administrators, ObjectMapper mapper) {
+                             PlatformAdministratorGuard administrators, HumanIdentityService humanIdentities,
+                             ObjectMapper mapper) {
         this.gate = gate;
         this.availability = availability;
         this.relations = relations;
@@ -77,6 +81,7 @@ public class AuthNodeRegistrar {
         this.serviceCredentials = serviceCredentials;
         this.oauthClients = oauthClients;
         this.administrators = administrators;
+        this.humanIdentities = humanIdentities;
         this.mapper = mapper;
     }
 
@@ -272,6 +277,16 @@ public class AuthNodeRegistrar {
                  "properties":{"clientRecordId":{"type":"string","format":"uuid"},
                                "expectedRevision":{"type":"integer","minimum":1}}}
                 """)
+,
+            entry(HUMAN_PASSWORD_CHANGE, NodeManifest.Requirement.NOT_REQUIRED,
+                NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["currentPassword","newPassword"],
+                 "properties":{
+                   "currentPassword":{"type":"string","minLength":1,"maxLength":256},
+                   "newPassword":{"type":"string","minLength":10,"maxLength":256}}}
+                """)
         );
         Map<String, NodeHandler> handlers = Map.ofEntries(
             Map.entry(SUBMIT, (NodeHandler) (input, context) -> mapper.valueToTree(authorization.submitRequest(
@@ -343,6 +358,12 @@ public class AuthNodeRegistrar {
             Map.entry(OAUTH_CLIENT_REVOKE, (NodeHandler) (input, context) ->
                 mapper.valueToTree(oauthClients.revoke(context,
                     requiredUuid(input, "clientRecordId"), requiredLong(input, "expectedRevision"))))
+,
+            Map.entry(HUMAN_PASSWORD_CHANGE, (NodeHandler) (input, context) -> {
+                humanIdentities.changePassword(context,
+                    requiredText(input, "currentPassword"), requiredText(input, "newPassword"));
+                return mapper.createObjectNode().put("status", "PASSWORD_CHANGED");
+            })
         );
         gate.register(new NodeManifest("1", PlatformBootstrap.AUTH_NODE_ID, "SYS/AUTH", entries), handlers);
         try {

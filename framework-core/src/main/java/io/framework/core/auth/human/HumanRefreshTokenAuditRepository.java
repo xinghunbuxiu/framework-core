@@ -40,7 +40,7 @@ public class HumanRefreshTokenAuditRepository {
                                     HumanSessionAuditRepository.SecurityRevocationReason reason,
                                     UUID correlationId) {
         append(tokenId, null, sessionId, humanNodeId, "SYSTEM", null,
-            "HUMAN_REFRESH_SECURITY", "REVOKE", "ACTIVE", "REVOKED",
+            reason.systemCode(), "REVOKE", "ACTIVE", "REVOKED",
             reason.code(), correlationId);
     }
 

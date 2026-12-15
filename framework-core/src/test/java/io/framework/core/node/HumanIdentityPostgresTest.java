@@ -3,6 +3,7 @@ package io.framework.core.node;
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.auth.human.HumanIdentityService;
 import io.framework.core.auth.human.HumanTokenService;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +38,7 @@ class HumanIdentityPostgresTest {
     @Autowired PlatformBootstrap bootstrap;
     @Autowired HumanIdentityService humans;
     @Autowired HumanTokenService humanTokens;
+    @Autowired NodeRelationService relations;
     @Autowired JdbcTemplate jdbc;
 
     @BeforeEach
@@ -74,6 +76,213 @@ class HumanIdentityPostgresTest {
         assertThat(principal.credentialId()).isEqualTo(created.credentialId());
         assertThatThrownBy(() -> humans.authenticatePassword("PERSON@example.com", "wrong-password"))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void passwordChangeUpdatesCredentialAndRevokesEverySessionAndRefreshToken() {
+        var created = humans.create("Password Change Human", "password-change@example.com",
+            "old-password-12345");
+        var first = humanTokens.issue(humans.authenticatePassword(
+            "password-change@example.com", "old-password-12345"));
+        var second = humanTokens.issue(humans.authenticatePassword(
+            "password-change@example.com", "old-password-12345"));
+        var context = humanTokens.validate(first.accessToken());
+
+        humans.changePassword(context, "old-password-12345", "new-password-67890");
+
+        assertThatThrownBy(() -> humanTokens.validate(first.accessToken()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThatThrownBy(() -> humanTokens.validate(second.accessToken()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThatThrownBy(() -> humanTokens.refresh(first.refreshToken()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThatThrownBy(() -> humans.authenticatePassword(
+            "password-change@example.com", "old-password-12345"))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(humans.authenticatePassword(
+            "password-change@example.com", "new-password-67890").humanIdentityNodeId())
+            .isEqualTo(created.humanIdentityNodeId());
+
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_auth_human_session
+            WHERE human_identity_node_id=? AND status='REVOKED'
+            """, Integer.class, created.humanIdentityNodeId())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_auth_human_refresh_token t
+            JOIN fw_auth_human_session s ON s.id=t.session_id
+            WHERE s.human_identity_node_id=? AND t.status='REVOKED'
+            """, Integer.class, created.humanIdentityNodeId())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_auth_human_credential_audit_event
+            WHERE credential_id=? AND actor_type='HUMAN' AND actor_node_id=?
+              AND actor_system_code IS NULL AND operation='CHANGE_PASSWORD'
+              AND before_status='ACTIVE' AND after_status='ACTIVE'
+              AND after_failed_attempts=0 AND reason_code='PASSWORD_CHANGED'
+            """, Integer.class, created.credentialId(), created.humanIdentityNodeId())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_auth_human_session_audit_event
+            WHERE human_node_id=? AND actor_type='SYSTEM'
+              AND actor_system_code='HUMAN_CREDENTIAL_LIFECYCLE'
+              AND operation='REVOKE' AND reason_code='PASSWORD_CHANGED'
+            """, Integer.class, created.humanIdentityNodeId())).isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_auth_human_refresh_token_audit_event
+            WHERE human_node_id=? AND actor_type='SYSTEM'
+              AND actor_system_code='HUMAN_CREDENTIAL_LIFECYCLE'
+              AND operation='REVOKE' AND reason_code='PASSWORD_CHANGED'
+            """, Integer.class, created.humanIdentityNodeId())).isEqualTo(2);
+    }
+
+    @Test
+    void passwordChangePreservesPlatformAdministratorMembership() {
+        var created = humans.create("Password Change Administrator", "password-change-admin@example.com",
+            "old-password-12345");
+        var membership = relations.createPlatformManaged(new NodeRelationDtos.CreateRequest(
+            created.humanIdentityNodeId(), NodeCodes.AUTH_MEMBER_OF,
+            PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, PlatformBootstrap.PLATFORM_NODE_ID,
+            null, null, new ObjectMapper().createObjectNode()));
+        var issued = humanTokens.issue(humans.authenticatePassword(
+            "password-change-admin@example.com", "old-password-12345"));
+        humans.changePassword(humanTokens.validate(issued.accessToken()),
+            "old-password-12345", "new-password-67890");
+
+        assertThat(jdbc.queryForObject("""
+            SELECT status FROM fw_node_relation WHERE id=?
+            """, String.class, membership.id())).isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject("""
+            SELECT status FROM fw_node WHERE id=?
+            """, String.class, created.humanIdentityNodeId())).isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_node_relation
+            WHERE source_node_id=? AND target_node_id=?
+              AND relation_type='AUTH.MEMBER_OF' AND status='ACTIVE'
+            """, Integer.class, created.humanIdentityNodeId(),
+            PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID)).isEqualTo(1);
+    }
+
+    @Test
+    void passwordChangeRejectsWrongCurrentPasswordWithoutRevokingSessions() {
+        var created = humans.create("Password Change Wrong Current", "password-wrong-current@example.com",
+            "old-password-12345");
+        var issued = humanTokens.issue(humans.authenticatePassword(
+            "password-wrong-current@example.com", "old-password-12345"));
+        var context = humanTokens.validate(issued.accessToken());
+
+        assertThatThrownBy(() -> humans.changePassword(context,
+            "incorrect-current-password", "new-password-67890"))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        assertThat(jdbc.queryForObject("""
+            SELECT failed_attempts FROM fw_auth_human_credential WHERE id=?
+            """, Integer.class, created.credentialId())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("""
+            SELECT status FROM fw_auth_human_session WHERE id=?
+            """, String.class, issued.sessionId())).isEqualTo("ACTIVE");
+        assertThat(humanTokens.validate(issued.accessToken()).humanNodeId())
+            .isEqualTo(created.humanIdentityNodeId());
+        assertThatThrownBy(() -> humans.authenticatePassword(
+            "password-wrong-current@example.com", "new-password-67890"))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+    }
+
+    @Test
+    void passwordChangeRollsBackCredentialAndSessionRevocationWhenAuditFails() {
+        var created = humans.create("Password Change Audit Failure", "password-change-audit@example.com",
+            "old-password-12345");
+        var issued = humanTokens.issue(humans.authenticatePassword(
+            "password-change-audit@example.com", "old-password-12345"));
+        var context = humanTokens.validate(issued.accessToken());
+        String originalHash = jdbc.queryForObject(
+            "SELECT password_hash FROM fw_auth_human_credential WHERE id=?",
+            String.class, created.credentialId());
+        jdbc.execute("""
+            ALTER TABLE fw_auth_human_credential_audit_event
+            ADD CONSTRAINT ck_test_reject_human_password_change
+            CHECK (operation <> 'CHANGE_PASSWORD') NOT VALID
+            """);
+        try {
+            assertThatThrownBy(() -> humans.changePassword(context,
+                "old-password-12345", "new-password-67890"))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThat(jdbc.queryForObject(
+                "SELECT password_hash FROM fw_auth_human_credential WHERE id=?",
+                String.class, created.credentialId())).isEqualTo(originalHash);
+            assertThat(jdbc.queryForObject("""
+                SELECT status FROM fw_auth_human_session WHERE id=?
+                """, String.class, issued.sessionId())).isEqualTo("ACTIVE");
+            assertThat(jdbc.queryForObject("""
+                SELECT status FROM fw_auth_human_refresh_token WHERE session_id=?
+                """, String.class, issued.sessionId())).isEqualTo("ACTIVE");
+            assertThat(humanTokens.validate(issued.accessToken()).humanNodeId())
+                .isEqualTo(created.humanIdentityNodeId());
+        } finally {
+            jdbc.execute("ALTER TABLE fw_auth_human_credential_audit_event DROP CONSTRAINT ck_test_reject_human_password_change");
+        }
+    }
+
+    @Test
+    void passwordChangeRollsBackWhenSessionRevocationAuditFails() {
+        var created = humans.create("Password Change Session Audit Failure",
+            "password-change-session-audit@example.com", "old-password-12345");
+        var issued = humanTokens.issue(humans.authenticatePassword(
+            "password-change-session-audit@example.com", "old-password-12345"));
+        var context = humanTokens.validate(issued.accessToken());
+        String originalHash = jdbc.queryForObject(
+            "SELECT password_hash FROM fw_auth_human_credential WHERE id=?",
+            String.class, created.credentialId());
+        jdbc.execute("""
+            ALTER TABLE fw_auth_human_session_audit_event
+            ADD CONSTRAINT ck_test_reject_password_change_session_revoke
+            CHECK (reason_code <> 'PASSWORD_CHANGED') NOT VALID
+            """);
+        try {
+            assertThatThrownBy(() -> humans.changePassword(context,
+                "old-password-12345", "new-password-67890"))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThat(jdbc.queryForObject(
+                "SELECT password_hash FROM fw_auth_human_credential WHERE id=?",
+                String.class, created.credentialId())).isEqualTo(originalHash);
+            assertThat(jdbc.queryForObject("""
+                SELECT status FROM fw_auth_human_session WHERE id=?
+                """, String.class, issued.sessionId())).isEqualTo("ACTIVE");
+            assertThat(jdbc.queryForObject("""
+                SELECT status FROM fw_auth_human_refresh_token WHERE session_id=?
+                """, String.class, issued.sessionId())).isEqualTo("ACTIVE");
+            assertThat(humanTokens.validate(issued.accessToken()).humanNodeId())
+                .isEqualTo(created.humanIdentityNodeId());
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_auth_human_credential_audit_event
+                WHERE credential_id=? AND operation='CHANGE_PASSWORD'
+                """, Integer.class, created.credentialId())).isZero();
+        } finally {
+            jdbc.execute("ALTER TABLE fw_auth_human_session_audit_event DROP CONSTRAINT ck_test_reject_password_change_session_revoke");
+        }
+    }
+
+    @Test
+    void passwordChangeCannotTargetAnotherHumanCredential() {
+        var first = humans.create("Password Change First", "password-change-first@example.com",
+            "first-password-12345");
+        var second = humans.create("Password Change Second", "password-change-second@example.com",
+            "second-password-12345");
+        var secondSession = humanTokens.issue(humans.authenticatePassword(
+            "password-change-second@example.com", "second-password-12345"));
+        var firstSession = humanTokens.issue(humans.authenticatePassword(
+            "password-change-first@example.com", "first-password-12345"));
+        var firstContext = humanTokens.validate(firstSession.accessToken());
+        var mismatchedContext = new io.framework.api.security.AuthenticatedContext(
+            null, null, first.humanIdentityNodeId(),
+            java.util.Map.of("credentialId", second.credentialId().toString(),
+                "sessionId", secondSession.sessionId().toString()));
+
+        assertThatThrownBy(() -> humans.changePassword(mismatchedContext,
+            "second-password-12345", "replacement-password-12345"))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(humanTokens.validate(firstSession.accessToken()).humanNodeId())
+            .isEqualTo(first.humanIdentityNodeId());
+        assertThat(humanTokens.validate(secondSession.accessToken()).humanNodeId())
+            .isEqualTo(second.humanIdentityNodeId());
+        assertThat(firstContext.humanNodeId()).isEqualTo(first.humanIdentityNodeId());
     }
 
     @Test
