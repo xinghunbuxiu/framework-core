@@ -227,16 +227,37 @@ public class PlatformBootstrap implements ApplicationRunner {
         if (humanCount != 1)
             throw new IllegalStateException("Configured bootstrap administrator must be an active HUMAN Node");
 
+        String bootstrapState = dsl.select(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS)
+            .from(Tables.FW_PLATFORM_BOOTSTRAP_STATE)
+            .where(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATE_KEY.eq("INITIAL_ADMINISTRATOR"))
+            .forUpdate()
+            .fetchOne(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS);
+        if (!"PENDING".equals(bootstrapState))
+            throw new IllegalStateException(
+                "Initial Platform Administrator bootstrap is already completed; remove the bootstrap identity setting");
+
         int existingHistory = dsl.fetchCount(Tables.FW_NODE_RELATION,
             Tables.FW_NODE_RELATION.SOURCE_NODE_ID.eq(humanNodeId)
                 .and(Tables.FW_NODE_RELATION.TARGET_NODE_ID.eq(PLATFORM_ADMINISTRATOR_ROLE_ID))
                 .and(Tables.FW_NODE_RELATION.RELATION_TYPE.eq(NodeCodes.AUTH_MEMBER_OF)));
-        if (existingHistory > 0) return;
+        if (existingHistory > 0)
+            throw new IllegalStateException(
+                "Configured bootstrap HUMAN already has administrator membership history; automatic reactivation is forbidden");
 
         try {
             relations.createHumanRoleMembership(new NodeRelationDtos.CreateRequest(
                 humanNodeId, NodeCodes.AUTH_MEMBER_OF, PLATFORM_ADMINISTRATOR_ROLE_ID,
                 PLATFORM_NODE_ID, null, null, objectMapper.createObjectNode()), humanNodeId);
+            int completed = dsl.update(Tables.FW_PLATFORM_BOOTSTRAP_STATE)
+                .set(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS, "COMPLETED")
+                .set(Tables.FW_PLATFORM_BOOTSTRAP_STATE.HUMAN_NODE_ID, humanNodeId)
+                .set(Tables.FW_PLATFORM_BOOTSTRAP_STATE.COMPLETED_AT,
+                    org.jooq.impl.DSL.currentOffsetDateTime())
+                .where(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATE_KEY.eq("INITIAL_ADMINISTRATOR")
+                    .and(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS.eq("PENDING")))
+                .execute();
+            if (completed != 1)
+                throw new IllegalStateException("Initial Platform Administrator bootstrap-state transition failed");
         } catch (RuntimeException exception) {
             throw new IllegalStateException("Could not enroll configured initial Platform Administrator", exception);
         }
