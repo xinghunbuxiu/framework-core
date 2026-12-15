@@ -86,6 +86,7 @@ Status meanings:
 | REST Gate invocation | DONE | `POST /gate/invoke` is the canonical protected invocation boundary; optional UUID `X-Correlation-ID` is validated and propagated into the authorization audit record |
 | Authenticated external Gate action catalog | DONE | `GET /gate/catalog` validates a SERVICE token and returns stable-sorted active EXTERNAL action IDs and schemas only; response is `no-store`; INTERNAL actions and inactive Nodes are excluded |
 | Direct Core management HTTP boundary | DONE | Direct Node/NodeType/Node-attribute management controllers are removed. The only supported management path is the protected Gate action set; unauthenticated direct-route regression tests return 404. |
+| Platform administrator continuity | PARTIAL | Platform-owned Gate actions are restricted to the reserved Platform Administrator role. A final review found that the last permanent administrator membership can still be revoked and an administrator HUMAN Node can be archived/deleted; bootstrap provisioning also lacks a persisted one-shot marker. This must be closed before deployment. |
 | MCP Streamable HTTP adapter | DONE (server code; live acceptance pending) | Separate framework-mcp Spring Boot module uses Java MCP SDK 2.2.1, stateless Streamable HTTP, explicit origin/host validation, exact-resource OAuth introspection, `mcp:tools` scope enforcement, server-side SERVICE identity, and one-time Gate-audience-bound `delegated_human` assertions through `X-Delegated-Human-Authorization` for actions requiring both SERVICE and HUMAN. Direct HUMAN Gate authentication remains unchanged. Live deployed browser/MCP smoke remains pending. |
 | MCP protocol/security acceptance | DONE | SDK-client tests cover discovery/list/call, Gate 403 mapping to MCP tool error, invalid input rejected before Gate dispatch, correlation and principal forwarding; invalid Host/SERVICE token filter tests pass |
 | Static integration test console | PARTIAL | Cloudflare Pages production deployment is successful. Console supports HUMAN login/refresh/logout, Platform-Administrator SERVICE credential provisioning, SERVICE token issuance, REST Gate and MCP calls; credentials remain in page memory and test-environment confirmation is required. Live browser smoke against the user's deployed Core/MCP remains. |
@@ -94,9 +95,10 @@ Status meanings:
 
 ## 6. Verification baseline
 
-- Current code commit `104431d5cb4072c10bf9e990a11babe687e5bfcf`: GitHub Actions CI run #1350 / `49477010764` succeeded on 2026-12-15. Maven Verify reported 358 Core tests + 19 MCP tests = 377 total, zero failures, zero errors, zero skipped.
+- Current code commit `b02caec7fcb6d8c39ad19b361606c913510f3846`: GitHub Actions CI run #1355 / `49479423502` succeeded on 2026-12-15. Maven Verify reported 359 Core tests + 19 MCP tests = 378 total, zero failures, zero errors, zero skipped.
 - The run regenerated jOOQ from a fresh PostgreSQL 16 database using Flyway migrations through V50, verified the generated schema baseline, uploaded the schema/jOOQ artifact, and built the diagnostic plugin JAR plus SHA-256 sidecar.
 - OAuth Token PostgreSQL tests cover V49 OAuth Refresh Token lifecycle audit, V50 delegated assertion persistence, sequential/concurrent replay, and independent consumption surviving an outer business rollback.
+- Gate/MCP regression tests verify platform-owned actions cannot be granted to non-administrator roles and HUMAN-only actions are omitted from MCP tool discovery.
 - CI workflow also validates the test-console JavaScript and shell scripts.
 - ADR-0011 records the distributed consistency contract; ADR-0013 freezes the supported v1 topology as single-instance and defers scale-out.
 - ADR-0012 records the MCP and test-console integration boundary.

@@ -144,30 +144,32 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `104431d5cb4072c10bf9e990a11babe687e5bfcf`.
-- CI run #1350 / `49477010764`: success.
-- Maven Verify: 358 Core tests + 19 MCP tests = 377; 0 failures, 0 errors, 0 skipped.
+- Code HEAD: `b02caec7fcb6d8c39ad19b361606c913510f3846`.
+- CI run #1355 / `49479423502`: success.
+- Maven Verify: 359 Core tests + 19 MCP tests = 378; 0 failures, 0 errors, 0 skipped.
 - Fresh PostgreSQL 16 Flyway migration through V50 and jOOQ Codegen passed.
 - Generated schema baseline verification/upload and diagnostic plugin JAR + SHA-256 generation passed.
 
-### Completed Auth work
+### Completed Auth and Gate work
 
 - RFC 7009 OAuth token revocation is implemented and covered.
 - V49 adds transactional OAuth Refresh Token issuance/rotation audit.
 - V50 adds one-time Gate-bound delegated HUMAN assertions.
-- MCP sends the dedicated `X-Delegated-Human-Authorization` header only for actions requiring both SERVICE and HUMAN.
+- MCP sends the dedicated `X-Delegated-Human-Authorization` header only for actions requiring both SERVICE and HUMAN; HUMAN-only actions are excluded from MCP tool discovery.
 - Gate enforces exact audience, service binding, current OAuth/HUMAN state, one-time consumption, session-first locking, and no fallback to ordinary HUMAN token validation.
+- Platform-owned Gate actions can only be granted to the reserved Platform Administrator role, independent of action-name prefix.
 - Sequential replay, concurrent replay, direct HUMAN regression, wrong claims, and outer business rollback tests pass.
 - Introspection and delegation endpoints return no-store responses.
 
 ### Remaining engineering work before deployment
 
-1. Complete the final Node/Role/Gate authorization audit: verify Role Node resolution, policy declarations, runtime action authorization, and cross-organization isolation against actual code and PostgreSQL tests.
-2. Define bounded cleanup/retention for expired V50 delegated assertion rows before high-volume production use. General audit retention/export/WORM remains a separate unfinished capability.
-3. Finish the HUMAN Credential lifecycle scope decision: password-change/reset/suspend/revoke/admin-recovery are not currently implemented. Natural expiry without persisted state transitions is not always audited.
-4. Complete the external production App Manifest resolver adapter and the Agent Host multi-MCP connection/token-store acceptance (ADR-0017).
-5. Prepare an isolated test-environment deployment package and perform live browser login, OAuth consent/token, REST Gate, MCP discovery/call, fixture startup, and echo acceptance.
-6. Only after those checks, request approval for any deployment. Production deployment remains unauthorized.
+1. Close Platform Administrator continuity: prevent revoking the last permanent administrator membership and prevent archiving/deleting a HUMAN Node while it still has Platform Administrator membership. Make initial administrator provisioning truly one-shot and define an explicit operator-controlled recovery path.
+2. Complete the final Node/Role/Gate authorization audit, including role scope and the relationship between Framework-global roles and App-owned business roles.
+3. Define bounded cleanup/retention for expired V50 delegated assertion rows before high-volume production use. General audit retention/export/WORM remains separate.
+4. Finish the HUMAN Credential lifecycle scope decision: password-change/reset/suspend/revoke/admin-recovery are not currently implemented. Natural expiry without persisted state transitions is not always audited.
+5. Complete the external production App Manifest resolver adapter and the Agent Host multi-MCP connection/token-store acceptance (ADR-0017).
+6. Prepare an isolated test-environment deployment package and perform live browser login, OAuth consent/token, REST Gate, MCP discovery/call, fixture startup, and echo acceptance.
+7. Only after those checks, request approval for any deployment. Production deployment remains unauthorized.
 
 ### User action required now
 
