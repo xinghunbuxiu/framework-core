@@ -10,6 +10,7 @@ public record InvocationRequest(
     JsonNode input,
     String serviceAccessToken,
     String humanAccessToken,
+    String delegatedHumanAssertion,
     UUID correlationId
 ) {
     public InvocationRequest {
