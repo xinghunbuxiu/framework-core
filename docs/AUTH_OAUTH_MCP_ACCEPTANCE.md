@@ -81,11 +81,10 @@ This section supersedes the earlier baseline/HEAD and the earlier statement that
 
 ### Current code and CI evidence
 
-- Current code HEAD at this checkpoint: `692f26f4c6f52e89988f9e3df895a399ffdffcfe`.
-- GitHub Actions CI run #1300 / `49464436182`: SUCCESS.
-- Maven Verify: 345 Core tests + 19 MCP tests = 364 total; zero failures, zero errors, zero skipped.
-- The same run completed fresh PostgreSQL 16 Flyway migration, jOOQ Codegen, generated schema baseline verification/upload, and diagnostic plugin JAR + SHA-256 generation.
-- The first attempt hit Maven Central HTTP 429 resolving `maven-install-plugin:3.1.3`; the failed job was rerun and passed. Only the successful rerun is acceptance evidence.
+- Current code HEAD at this checkpoint: `3d92525c22ba36738571b4e8f04f2e3f49080662`.
+- GitHub Actions CI run #1311 / `49472013635`: SUCCESS.
+- Maven Verify: 346 Core tests + 19 MCP tests = 365 total; zero failures, zero errors, zero skipped.
+- The same run completed fresh PostgreSQL 16 Flyway migration through V49, jOOQ Codegen, generated schema baseline verification/upload, and diagnostic plugin JAR + SHA-256 generation.
 
 ### RFC 7009 token revocation — implemented
 
@@ -97,10 +96,18 @@ This section supersedes the earlier baseline/HEAD and the earlier statement that
 - Unknown tokens and tokens belonging to another client do not reveal token existence through a different response.
 - Controller contract coverage and PostgreSQL-backed service tests are included in CI #1300. The latest changes also cover revocation revalidation under the session lock and assert the native jOOQ constraint exception in the concurrency/transaction test.
 
+### Newly closed OAuth Refresh Token audit behavior
+
+- Migration V49 adds `fw_auth_oauth_refresh_token_audit_event` with foreign-key binding to the issued token, previous token, Grant, OAuth Client, HUMAN identity, and HUMAN Session.
+- Initial issuance writes an `ISSUE` event; successful refresh writes a `ROTATE` event linking the previous and replacement token IDs.
+- Audit events are inserted in the same database transaction as token issuance/rotation. A failed audit insert rolls back the new token and preserves the presented token as unconsumed.
+- No raw access or refresh-token values are stored in the audit table.
+- CI #1311 includes 25 PostgreSQL OAuth token-service tests; the complete build passed 346 Core + 19 MCP tests (365 total), with zero failures/errors/skips.
+
 ### Remaining limitations — still open
 
 1. Delegated HUMAN assertion is still a short-lived `human_access` JWT. A dedicated Gate-audience-bound assertion type and its complete issuer/audience/session/grant/replay acceptance suite remain open.
-2. Auth lifecycle audit is not globally complete. SERVICE credential create/rotate/suspend/resume/revoke/expiry and OAuth Client create/secret rotation/revoke have dedicated audit repositories with validated HUMAN administrator provenance; OAuth code exchange and grant revocation are also audited. Remaining gaps are OAuth Refresh Token issue/rotation and natural expiry without a persisted state transition, plus HUMAN Credential password-change/reset/suspend/revoke/admin-recovery use cases (which are not yet implemented).
+2. Auth lifecycle audit is not globally complete. Natural expiry without a persisted state transition remains unrecorded. HUMAN Credential password-change/reset/suspend/revoke/admin-recovery use cases are not implemented. SERVICE credential, OAuth Client, OAuth code exchange, OAuth Grant, HUMAN Session, HUMAN Refresh Token, and OAuth Refresh Token issue/rotation events have dedicated audit coverage within their stated scope.
 3. General audit retention/export/WORM is not implemented and is not implied by append-only application repositories.
 4. MCP client/host connection identity and token-cache partitioning are governed by ADR-0017. Framework cannot control a third-party host's private token store; first-party client acceptance is still required.
 5. Live browser smoke against an isolated Core + MCP deployment has not been performed because the user has not deployed the test environment. No deployment is implied by CI success.

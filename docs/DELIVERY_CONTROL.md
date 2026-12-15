@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
-- Latest code-verified baseline: `692f26f4c6f52e89988f9e3df895a399ffdffcfe` (CI run `49464436182`, #1300: 364 tests, zero failures/errors/skips; 345 Core + 19 MCP). jOOQ Codegen, Flyway fresh-database migration, schema-baseline generation, test-console/shell validation, and diagnostic plugin packaging all passed.
+- Latest code-verified baseline: `3d92525c22ba36738571b4e8f04f2e3f49080662` (CI run `49472013635`, #1311: 365 tests, zero failures/errors/skips; 346 Core + 19 MCP). jOOQ Codegen, Flyway fresh-database migration through V49, schema-baseline generation, test-console/shell validation, and diagnostic plugin packaging all passed.
 - Latest documentation decision: ADR-0017, MCP multi-server connection identity and token isolation.
 - Reconciled: 2026-12-15.
 - Production deployment: not authorized.
@@ -144,12 +144,11 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `692f26f4c6f52e89988f9e3df895a399ffdffcfe`.
-- CI run #1300 / `49464436182`: success.
-- Maven Verify: 345 Core tests + 19 MCP tests = 364 tests; 0 failures, 0 errors, 0 skipped.
-- jOOQ Codegen from a fresh PostgreSQL 16 container and Flyway migration completed successfully.
+- Code HEAD: `3d92525c22ba36738571b4e8f04f2e3f49080662`.
+- CI run #1311 / `49472013635`: success.
+- Maven Verify: 346 Core tests + 19 MCP tests = 365 tests; 0 failures, 0 errors, 0 skipped.
+- jOOQ Codegen from a fresh PostgreSQL 16 container and Flyway migration through V49 completed successfully.
 - Generated schema/jOOQ artifact upload and diagnostic plugin JAR + SHA-256 generation completed.
-- The run first hit Maven Central HTTP 429 while resolving `maven-install-plugin:3.1.3`; retry succeeded without a source change. Treat the first failure as transient dependency throttling, not as a passing run; the successful retry is the release evidence.
 
 ### Newly closed OAuth behavior
 
@@ -160,9 +159,9 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Remaining engineering work before any deployment
 
-1. Finish the Auth lifecycle audit review: add explicit OAuth Refresh Token issue/rotation and natural-expiry evidence; decide whether HUMAN password-change/reset/suspend/revoke/admin-recovery use cases belong in v1 and design them before implementation. SERVICE credential and OAuth Client administrative mutations already have validated HUMAN administrator provenance and dedicated lifecycle audit records. Do not mark general audit complete; retention/export/WORM is a separate capability.
+1. Finish the Auth lifecycle audit review: OAuth Refresh Token issue/rotation is now covered by V49 token-level audit. Remaining lifecycle questions are natural expiry without a persisted state transition and whether HUMAN password-change/reset/suspend/revoke/admin-recovery use cases belong in v1. Do not mark general audit complete; retention/export/WORM is a separate capability.
 2. Complete the delegated HUMAN assertion design: replace the documented short-lived `human_access` JWT handoff with an explicitly Gate-audience-bound internal assertion contract, then add negative tests for issuer, audience, session, grant, and replay.
-3. Reconcile the old `docs/AUTH_OAUTH_MCP_ACCEPTANCE.md` checkpoint, whose baseline and limitations predate the current RFC 7009 implementation.
+3. Keep `docs/AUTH_OAUTH_MCP_ACCEPTANCE.md` synchronized with the current CI and remaining delegated-assertion boundary.
 4. Review the remaining v1 handoff gaps: trusted App Manifest production adapter, live test-console/Core/MCP smoke, and isolated fixture startup/echo invocation. These require the owning App registry or an isolated test deployment; they are not reasons to deploy production now.
 5. Complete a final architecture and security audit, then prepare a test-environment deployment package/runbook.
 

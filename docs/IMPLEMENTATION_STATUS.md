@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: `692f26f4c6f52e89988f9e3df895a399ffdffcfe`
+- Reconciled against code: `3d92525c22ba36738571b4e8f04f2e3f49080662`
 - Reconciled on: 2026-12-15
 - Latest documentation decision: ADR-0017 (MCP multi-server connection identity and token isolation)
 - Production deployment: not authorized
@@ -94,9 +94,9 @@ Status meanings:
 
 ## 6. Verification baseline
 
-- Current code commit `692f26f4c6f52e89988f9e3df895a399ffdffcfe`: GitHub Actions CI run `49464436182` (#1300) succeeded on 2026-12-15. Maven Verify reported 345 Core tests + 19 MCP tests = 364 tests, zero failures, zero errors, zero skipped.
-- The same run regenerated jOOQ from a fresh PostgreSQL 16 database using the Flyway migration chain, completed the generated-source/schema-baseline commit step without requiring a new generated-code commit, uploaded the schema/jOOQ artifact, and built the diagnostic plugin JAR plus SHA-256 sidecar.
-- CI run #1300 initially encountered Maven Central HTTP 429 while resolving `maven-install-plugin:3.1.3`; rerunning the failed job completed successfully. This was an external dependency rate-limit failure, not a test assertion failure.
+- Current code commit `3d92525c22ba36738571b4e8f04f2e3f49080662`: GitHub Actions CI run `49472013635` (#1311) succeeded on 2026-12-15. Maven Verify reported 346 Core tests + 19 MCP tests = 365 tests, zero failures, zero errors, zero skipped.
+- The run regenerated jOOQ from a fresh PostgreSQL 16 database using the Flyway migration chain including V49, verified the generated source/schema baseline, uploaded the schema/jOOQ artifact, and built the diagnostic plugin JAR plus SHA-256 sidecar.
+- The new OAuth Refresh Token PostgreSQL suite has 25 tests, including initial issue, old/new rotation linkage, and rollback when rotation-audit insertion fails.
 - CI workflow also validates the test-console JavaScript and shell scripts.
 - ADR-0011 records the distributed consistency contract; ADR-0013 freezes the supported v1 topology as single-instance and defers scale-out.
 - ADR-0012 records the MCP and test-console integration boundary.
