@@ -637,6 +637,12 @@ class OAuthTokenServicePostgresTest {
             UPDATE fw_auth_human_credential SET status='REVOKED' WHERE id=?
             """, CREDENTIAL_ID);
         assertThat(tokens.introspect(credentialToken.accessToken(), RESOURCE).active()).isFalse();
+        assertThatThrownBy(() -> tokens.refresh(new OAuthTokenService.TokenRequest(
+            "refresh_token", CLIENT_ID, null, null, null, credentialToken.refreshToken(), RESOURCE), null))
+            .isInstanceOf(ResponseStatusException.class);
+        assertThat(dsl.fetchOne("""
+            SELECT consumed_at FROM fw_auth_oauth_refresh_token WHERE token_hash=?
+            """, hash(credentialToken.refreshToken())).get("consumed_at")).isNull();
         dsl.execute("""
             UPDATE fw_auth_human_credential SET status='ACTIVE' WHERE id=?
             """, CREDENTIAL_ID);
@@ -646,6 +652,12 @@ class OAuthTokenServicePostgresTest {
             "authorization_code", CLIENT_ID, revisionCode, REDIRECT, VERIFIER, null, RESOURCE), null);
         dsl.execute("UPDATE fw_node SET revision=revision+1 WHERE id=?", HUMAN_ID);
         assertThat(tokens.introspect(revisionToken.accessToken(), RESOURCE).active()).isFalse();
+        assertThatThrownBy(() -> tokens.refresh(new OAuthTokenService.TokenRequest(
+            "refresh_token", CLIENT_ID, null, null, null, revisionToken.refreshToken(), RESOURCE), null))
+            .isInstanceOf(ResponseStatusException.class);
+        assertThat(dsl.fetchOne("""
+            SELECT consumed_at FROM fw_auth_oauth_refresh_token WHERE token_hash=?
+            """, hash(revisionToken.refreshToken())).get("consumed_at")).isNull();
         dsl.execute("""
             UPDATE fw_auth_human_session SET identity_revision=2 WHERE id=?
             """, SESSION_ID);
@@ -662,6 +674,26 @@ class OAuthTokenServicePostgresTest {
         assertThat(tokens.introspect(expiryToken.accessToken(), RESOURCE).active()).isFalse();
         assertThat(dsl.fetchExists(dsl.selectOne().from(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
             .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.TOKEN_HASH.eq(expiryToken.accessToken())))).isFalse();
+    }
+
+    @Test
+    void authorizationCodeExchangeRejectsSuspendedCredentialWithoutConsumingCode() throws Exception {
+        String rawCode = issueAuthorizationCode();
+        dsl.execute("""
+            UPDATE fw_auth_human_credential SET status='SUSPENDED' WHERE id=?
+            """, CREDENTIAL_ID);
+
+        assertThatThrownBy(() -> codeExchanges.exchange(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null))
+            .isInstanceOf(ResponseStatusException.class);
+        assertThat(dsl.fetchOne("""
+            SELECT consumed_at FROM fw_auth_oauth_authorization_code WHERE code_hash=?
+            """, hash(rawCode)).get("consumed_at")).isNull();
+        assertThat(dsl.fetchOne("""
+            SELECT COUNT(*) AS event_count FROM fw_auth_oauth_code_exchange_audit_event
+            WHERE client_id=? AND outcome='REJECTED' AND reason_code='GRANT_OR_SESSION_INACTIVE'
+            """, CLIENT_ID).get("event_count", Integer.class)).isEqualTo(1);
+        assertThat(dsl.fetchCount(dsl.selectFrom(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN))).isZero();
     }
 
     @Test
