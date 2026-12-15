@@ -4,11 +4,9 @@ import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_SESSION;
 import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_REFRESH_TOKEN;
 
 import io.framework.core.auth.oauth.OAuthTokenService;
-import io.framework.core.observability.RuntimeEventRecorder;
 import io.framework.core.observability.context.CorrelationContext;
 import org.jooq.DSLContext;
 import org.jooq.Record;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,8 +28,6 @@ public class HumanRefreshTokenService {
     private final HumanSessionAuditRepository sessionAudit;
     private final HumanRefreshTokenAuditRepository refreshAudit;
     private final SecureRandom random = new SecureRandom();
-    @Autowired(required = false)
-    private RuntimeEventRecorder runtimeEvents;
 
     public HumanRefreshTokenService(DSLContext dsl, HumanSessionService sessions,
                                     OAuthTokenService oauthTokens, HumanSessionAuditRepository sessionAudit,
@@ -106,8 +102,6 @@ public class HumanRefreshTokenService {
         if (HumanRefreshTokenStatus.ROTATED.matches(status)) {
             revokeForSecurity(sessionId,
                 HumanSessionAuditRepository.SecurityRevocationReason.REFRESH_REUSE_DETECTED);
-            emitAuth("HUMAN_REFRESH_REUSE", RuntimeEventRecorder.Outcome.REJECTED,
-                "REFRESH_REUSE_DETECTED", HttpStatus.UNAUTHORIZED.value());
             throw unauthorized();
         }
         if (!HumanRefreshTokenStatus.ACTIVE.matches(status)
@@ -228,15 +222,6 @@ public class HumanRefreshTokenService {
         }
         // HUMAN session teardown must also hard-revoke delegated OAuth grants for that session.
         oauthTokens.revokeGrantsBoundToHumanSession(sessionId);
-        emitAuth("HUMAN_SESSION_REVOKE", RuntimeEventRecorder.Outcome.SUCCEEDED,
-            humanReason != null ? humanReason.code() : securityReason.code(), null);
-    }
-
-    private void emitAuth(String operation, RuntimeEventRecorder.Outcome outcome,
-                          String reasonCode, Integer httpStatus) {
-        if (runtimeEvents == null) return;
-        runtimeEvents.recordAuthEvent(CorrelationContext.current(), "AUTH", operation, outcome,
-            reasonCode, null, null, httpStatus);
     }
 
     private String generateToken() {
