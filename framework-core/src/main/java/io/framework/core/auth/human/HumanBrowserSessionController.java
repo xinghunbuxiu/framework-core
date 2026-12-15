@@ -179,7 +179,8 @@ public class HumanBrowserSessionController {
         requireAllowedOrigin(httpRequest);
         try {
             var principal = identities.authenticatePassword(identifier, password);
-            tokens.revokeRefreshSession(previousRefreshToken);
+            tokens.revokeRefreshSession(previousRefreshToken,
+                HumanSessionAuditRepository.RevocationReason.SESSION_REPLACED);
             writeCookies(response, tokens.issue(principal));
             emitAuth("HUMAN_LOGIN", RuntimeEventRecorder.Outcome.SUCCEEDED, "LOGIN_OK",
                 principal.humanIdentityNodeId(), HttpStatus.FOUND.value(), "Browser form login succeeded");
