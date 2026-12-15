@@ -101,8 +101,8 @@ Implemented:
 Not implemented yet:
 
 - Artifact publisher authentication and signature verification. SHA-256 is integrity verification only and must not be treated as publisher identity.
-- Administrative identity/permission enforcement for grant and revoke operations. The grant service is an internal core service and must be exposed only through the platform's administrator authorization boundary. The deployment-owned `PluginContextFactory` remains responsible for plugin configuration, not service authorization.
-- Upgrade/rollback orchestration and lifecycle-aware garbage collection for unreferenced content-addressed artifacts.
+- Administrative identity/permission enforcement for plugin service grant and revoke operations is implemented by the reserved `SYS/PLUGIN` Node and the Platform Administrator boundary in ADR-0024. This does not yet expose the broader install/enable/disable/uninstall lifecycle as Gate actions.
+- A complete administrator-facing lifecycle management surface, including controlled installation, enablement, disablement, retryable cleanup, and uninstall actions. The coordinator currently has internal install/disable/uninstall operations, but these are not all exposed as protected Gate actions; re-enable orchestration is not implemented.
 - Out-of-process execution for untrusted or third-party plugins.
 
 ## Consequences
