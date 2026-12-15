@@ -245,9 +245,9 @@ public class PlatformBootstrap implements ApplicationRunner {
                 "Configured bootstrap HUMAN already has administrator membership history; automatic reactivation is forbidden");
 
         try {
-            relations.createHumanRoleMembership(new NodeRelationDtos.CreateRequest(
+            relations.createPlatformManaged(new NodeRelationDtos.CreateRequest(
                 humanNodeId, NodeCodes.AUTH_MEMBER_OF, PLATFORM_ADMINISTRATOR_ROLE_ID,
-                PLATFORM_NODE_ID, null, null, objectMapper.createObjectNode()), humanNodeId);
+                PLATFORM_NODE_ID, null, null, objectMapper.createObjectNode()));
             int completed = dsl.update(Tables.FW_PLATFORM_BOOTSTRAP_STATE)
                 .set(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS, PlatformBootstrapState.COMPLETED)
                 .set(Tables.FW_PLATFORM_BOOTSTRAP_STATE.HUMAN_NODE_ID, humanNodeId)
