@@ -45,6 +45,7 @@ public class OAuthTokenService {
     private final ObjectMapper mapper;
     private final OAuthAuthorizationCodeAuditRepository codeAudit;
     private final OAuthGrantAuditRepository grantAudit;
+    private final OAuthRefreshTokenAuditRepository refreshTokenAudit;
     private final SecureRandom random = new SecureRandom();
     @Autowired(required = false)
     private RuntimeEventRecorder runtimeEvents;
@@ -52,12 +53,14 @@ public class OAuthTokenService {
     @Autowired
     public OAuthTokenService(DSLContext dsl, OAuthClientService clients, ObjectMapper mapper,
                              OAuthAuthorizationCodeAuditRepository codeAudit,
-                             OAuthGrantAuditRepository grantAudit) {
+                             OAuthGrantAuditRepository grantAudit,
+                             OAuthRefreshTokenAuditRepository refreshTokenAudit) {
         this.dsl = dsl;
         this.clients = clients;
         this.mapper = mapper;
         this.codeAudit = codeAudit;
         this.grantAudit = grantAudit;
+        this.refreshTokenAudit = refreshTokenAudit;
     }
 
     @Transactional(readOnly = true)
@@ -281,11 +284,13 @@ public class OAuthTokenService {
                 authenticatedClientId, codeId, grantId, "REJECTED", "CODE_CONSUMPTION_CONFLICT");
         }
 
-        TokenResponse response = issueTokens(grant, scopes, null);
+        IssuedTokens issued = issueTokens(grant, scopes, null);
+        refreshTokenAudit.appendIssued(issued.refreshTokenId(), grant.grantId(), grant.clientId(),
+            grant.humanNodeId(), grant.humanSessionId(), CorrelationContext.current());
         codeAudit.append(new OAuthAuthorizationCodeAuditRepository.Event(
             codeId, grantId, authenticatedClientId, "SUCCEEDED", "CODE_EXCHANGED",
             CorrelationContext.current()));
-        return response;
+        return issued.response();
     }
 
     private OAuthAuthorizationCodeExchangeException exchangeFailure(
@@ -364,7 +369,7 @@ public class OAuthTokenService {
         UUID replacementId = UUID.randomUUID();
         String replacementRefresh = randomToken(48);
         List<String> scopes = readScopes(grant.scopes());
-        TokenResponse response = issueTokens(grant, scopes, new RefreshReplacement(
+        IssuedTokens issued = issueTokens(grant, scopes, new RefreshReplacement(
             replacementId, familyId, replacementRefresh));
 
         // Insert the replacement first because replaced_by_id is protected by an immediate FK.
@@ -380,7 +385,10 @@ public class OAuthTokenService {
                 OAuthGrantAuditRepository.RefreshRevocationReason.REFRESH_ROTATION_CONFLICT);
             throw unauthorized();
         }
-        return response;
+        refreshTokenAudit.appendRotated(issued.refreshTokenId(),
+            token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.ID), grant.grantId(), grant.clientId(),
+            grant.humanNodeId(), grant.humanSessionId(), CorrelationContext.current());
+        return issued.response();
     }
 
     /**
@@ -569,7 +577,7 @@ public class OAuthTokenService {
             row.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.ID));
     }
 
-    private TokenResponse issueTokens(GrantContext grant, List<String> scopes,
+    private IssuedTokens issueTokens(GrantContext grant, List<String> scopes,
         RefreshReplacement replacement) {
         String accessToken = randomToken(32);
         long expiresIn = Math.min(ACCESS_TOKEN_TTL_SECONDS, grant.remainingSeconds());
@@ -624,8 +632,8 @@ public class OAuthTokenService {
         if (refreshInserted != 1)
             throw new IllegalStateException("OAuth refresh token could not be persisted for the active grant");
 
-        return new TokenResponse(accessToken, OAuthCodes.TOKEN_TYPE_BEARER, expiresIn, refreshToken,
-            String.join(" ", scopes), grant.resourceUri());
+        return new IssuedTokens(new TokenResponse(accessToken, OAuthCodes.TOKEN_TYPE_BEARER,
+            expiresIn, refreshToken, String.join(" ", scopes), grant.resourceUri()), refreshId);
     }
 
     private GrantContext activeGrant(UUID grantId, String clientId, String resourceUri) {
@@ -882,6 +890,7 @@ public class OAuthTokenService {
     ) {}
 
     private record ClientAuthentication(OAuthClientDtos.ClientView client) {}
+    private record IssuedTokens(TokenResponse response, UUID refreshTokenId) {}
     private record RefreshReplacement(UUID id, UUID familyId, String refreshToken) {}
     private record RevocationTarget(
         UUID accessTokenId, UUID grantId, String clientId, UUID humanNodeId,
