@@ -240,7 +240,7 @@ public class HumanBrowserSessionController {
         if (accessToken != null && !accessToken.isBlank()) {
             try {
                 var context = tokens.validate(accessToken);
-                tokens.revokeSession((String) context.attributes().get("sessionId"));
+                tokens.revokeSession(context);
             } catch (ResponseStatusException ignored) {
                 // An expired access cookie must not prevent logout through the refresh credential.
             }
