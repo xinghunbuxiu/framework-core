@@ -383,6 +383,120 @@ public class OAuthTokenService {
         return response;
     }
 
+    /**
+     * RFC 7009 revocation. A client revokes the authorization grant that issued
+     * the presented token, which invalidates every access and refresh token in it.
+     */
+    @Transactional
+    public void revoke(TokenRevocationRequest request, String authorizationHeader) {
+        if (request == null) throw badRequest("token is required");
+        ClientAuthentication authentication = authenticateClient(request.clientId(), authorizationHeader);
+        String tokenValue = request.token();
+        if (tokenValue == null || tokenValue.isBlank() || tokenValue.length() > 4096)
+            throw badRequest("token is required and must not exceed 4096 characters");
+
+        String tokenHash = hash(tokenValue);
+        RevocationTarget target = findRevocationTarget(tokenHash, request.tokenTypeHint());
+        if (target == null || !authentication.client().clientId().equals(target.clientId()))
+            return;
+
+        // Keep the same first lock as refresh and HUMAN session teardown.
+        Record lockedSession = dsl.select(FW_AUTH_HUMAN_SESSION.ID)
+            .from(FW_AUTH_HUMAN_SESSION)
+            .where(FW_AUTH_HUMAN_SESSION.ID.eq(target.humanSessionId()))
+            .forUpdate()
+            .fetchOne();
+        if (lockedSession == null) return;
+
+        Record grant = dsl.select(
+                Tables.FW_AUTH_OAUTH_GRANT.ID,
+                Tables.FW_AUTH_OAUTH_GRANT.CLIENT_ID,
+                Tables.FW_AUTH_OAUTH_GRANT.HUMAN_NODE_ID,
+                Tables.FW_AUTH_OAUTH_GRANT.HUMAN_SESSION_ID,
+                Tables.FW_AUTH_OAUTH_GRANT.STATUS)
+            .from(Tables.FW_AUTH_OAUTH_GRANT)
+            .where(Tables.FW_AUTH_OAUTH_GRANT.ID.eq(target.grantId())
+                .and(Tables.FW_AUTH_OAUTH_GRANT.CLIENT_ID.eq(authentication.client().clientId())))
+            .forUpdate()
+            .fetchOne();
+        if (grant == null || !OAuthGrantStatus.ACTIVE.matches(
+            grant.get(Tables.FW_AUTH_OAUTH_GRANT.STATUS)))
+            return;
+
+        int changed = dsl.update(Tables.FW_AUTH_OAUTH_GRANT)
+            .set(Tables.FW_AUTH_OAUTH_GRANT.STATUS, OAuthGrantStatus.REVOKED.code())
+            .set(Tables.FW_AUTH_OAUTH_GRANT.REVOKED_AT, currentOffsetDateTime())
+            .where(Tables.FW_AUTH_OAUTH_GRANT.ID.eq(target.grantId())
+                .and(Tables.FW_AUTH_OAUTH_GRANT.STATUS.eq(OAuthGrantStatus.ACTIVE.code())))
+            .execute();
+        if (changed != 1) return;
+
+        dsl.update(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
+            .set(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT, currentOffsetDateTime())
+            .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID.eq(target.grantId())
+                .and(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT.isNull()))
+            .execute();
+        dsl.update(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
+            .set(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT, currentOffsetDateTime())
+            .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID.eq(target.grantId())
+                .and(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT.isNull()))
+            .execute();
+
+        grantAudit.appendClientRevoked(
+            grant.get(Tables.FW_AUTH_OAUTH_GRANT.ID),
+            grant.get(Tables.FW_AUTH_OAUTH_GRANT.CLIENT_ID),
+            grant.get(Tables.FW_AUTH_OAUTH_GRANT.HUMAN_NODE_ID),
+            grant.get(Tables.FW_AUTH_OAUTH_GRANT.HUMAN_SESSION_ID),
+            target.accessTokenId(), target.refreshTokenId(), CorrelationContext.current());
+    }
+
+    private RevocationTarget findRevocationTarget(String tokenHash, String tokenTypeHint) {
+        if ("refresh_token".equals(tokenTypeHint)) {
+            RevocationTarget refresh = findRefreshRevocationTarget(tokenHash);
+            return refresh != null ? refresh : findAccessRevocationTarget(tokenHash);
+        }
+        RevocationTarget access = findAccessRevocationTarget(tokenHash);
+        return access != null ? access : findRefreshRevocationTarget(tokenHash);
+    }
+
+    private RevocationTarget findAccessRevocationTarget(String tokenHash) {
+        Record row = dsl.select(
+                Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.ID,
+                Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID,
+                Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.CLIENT_ID,
+                Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_NODE_ID,
+                Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_SESSION_ID)
+            .from(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
+            .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.TOKEN_HASH.eq(tokenHash))
+            .fetchOne();
+        return row == null ? null : new RevocationTarget(
+            row.get(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.ID),
+            row.get(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID),
+            row.get(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.CLIENT_ID),
+            row.get(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_NODE_ID),
+            row.get(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_SESSION_ID),
+            null);
+    }
+
+    private RevocationTarget findRefreshRevocationTarget(String tokenHash) {
+        Record row = dsl.select(
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.ID,
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID,
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CLIENT_ID,
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_NODE_ID,
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_SESSION_ID)
+            .from(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
+            .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.TOKEN_HASH.eq(tokenHash))
+            .fetchOne();
+        return row == null ? null : new RevocationTarget(
+            null,
+            row.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID),
+            row.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CLIENT_ID),
+            row.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_NODE_ID),
+            row.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_SESSION_ID),
+            row.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.ID));
+    }
+
     private TokenResponse issueTokens(GrantContext grant, List<String> scopes,
         RefreshReplacement replacement) {
         String accessToken = randomToken(32);
@@ -684,6 +798,8 @@ public class OAuthTokenService {
         String resource
     ) {}
 
+    public record TokenRevocationRequest(String clientId, String token, String tokenTypeHint) {}
+
     public record TokenResponse(
         String accessToken,
         String tokenType,
@@ -695,6 +811,10 @@ public class OAuthTokenService {
 
     private record ClientAuthentication(OAuthClientDtos.ClientView client) {}
     private record RefreshReplacement(UUID id, UUID familyId, String refreshToken) {}
+    private record RevocationTarget(
+        UUID accessTokenId, UUID grantId, String clientId, UUID humanNodeId,
+        UUID humanSessionId, UUID refreshTokenId
+    ) {}
     private record GrantContext(
         UUID grantId, String clientId, UUID humanNodeId, UUID humanSessionId,
         String resourceUri, JSONB scopes, OffsetDateTime grantExpiresAt,
