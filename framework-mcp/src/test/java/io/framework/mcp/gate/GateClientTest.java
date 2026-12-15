@@ -39,7 +39,7 @@ class GateClientTest {
             .andExpect(header("Authorization", "Bearer internal-service-token"))
             .andExpect(content().json("{\"token\":\"opaque-agent-token\",\"resource\":\"https://mcp.example.test/mcp\"}"))
             .andRespond(withSuccess("""
-                {"authorization":"Bearer delegated-human-token","expiresIn":300}
+                {"authorization":"Bearer delegated-human-token","expiresIn":30}
                 """, MediaType.APPLICATION_JSON));
 
         var introspection = gate.introspect("opaque-agent-token", "https://mcp.example.test/mcp",
@@ -67,13 +67,13 @@ class GateClientTest {
         server.expect(requestTo("https://framework.example.test/gate/invoke"))
             .andExpect(method(org.springframework.http.HttpMethod.POST))
             .andExpect(header("Authorization", "Bearer service-token"))
-            .andExpect(header("X-Human-Authorization", "Bearer human-token"))
+            .andExpect(header("X-Delegated-Human-Authorization", "Bearer delegated-human-token"))
             .andExpect(header("X-Correlation-ID", correlationId))
             .andExpect(content().json("{\"action\":\"demo.echo\",\"input\":{\"value\":1}}"))
             .andRespond(withSuccess("{\"ok\":true}", MediaType.APPLICATION_JSON));
 
         var result = gate.invoke(action, mapper.readTree("{\"value\":1}"),
-            "Bearer service-token", "Bearer human-token", correlationId);
+            "Bearer service-token", "Bearer delegated-human-token", correlationId);
         assertThat(result.path("ok").asBoolean()).isTrue();
         server.verify();
     }
