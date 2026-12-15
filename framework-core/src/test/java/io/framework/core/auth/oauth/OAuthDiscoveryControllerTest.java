@@ -21,6 +21,9 @@ class OAuthDiscoveryControllerTest {
         assertThat(authorization.authorizationEndpoint())
             .isEqualTo("https://auth.example.test/oauth/authorize");
         assertThat(authorization.tokenEndpoint()).isEqualTo("https://auth.example.test/oauth/token");
+        assertThat(authorization.revocationEndpoint()).isEqualTo("https://auth.example.test/oauth/revoke");
+        assertThat(authorization.revocationEndpointAuthMethodsSupported())
+            .containsExactly("none", "client_secret_basic");
         assertThat(authorization.codeChallengeMethodsSupported()).containsExactly("S256");
         assertThat(resource.resource()).isEqualTo("https://mcp.example.test/mcp");
         assertThat(resource.authorizationServers()).containsExactly("https://auth.example.test");
