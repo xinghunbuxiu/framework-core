@@ -86,7 +86,7 @@ Expected result: exactly one row, with the HUMAN Node, credential, and membershi
 - If the identifier is already in use, choose the existing account's intended recovery process; do not create a second account with a modified identifier just to bypass the conflict.
 - If the HUMAN membership was later revoked or suspended, a restart does not restore it. The bootstrap marker remains completed and relation history is authoritative.
 - The Platform Administrator membership must be permanent; the Auth role-management path rejects a finite `validUntil`.
-- A HUMAN identity that has ever held the reserved Platform Administrator role cannot be archived or deleted, even after demotion. Password changes and credential recovery remain separate operations and do not remove the administrator membership.
+- A HUMAN identity that has ever held the reserved Platform Administrator role cannot be archived or deleted, even after demotion. Password change/reset is a separate required capability, but the current HUMAN implementation exposes credential creation and authentication only; it does not yet expose a password-change/reset operation. Do not claim this capability is available until its secured lifecycle action and tests are delivered.
 - If the reserved Platform Administrator role's own action grants are invalidated, startup fails closed. Do not edit the database to reactivate them. Restore platform authorization through a reviewed, explicit administrative recovery procedure.
 - If the initial account password is exposed, rotate/revoke its credential through the credential lifecycle service and issue a new credential under the normal secured administration workflow.
 
