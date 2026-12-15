@@ -70,6 +70,7 @@ class NodeCrudPostgresTest {
     @Autowired com.fasterxml.jackson.databind.ObjectMapper objectMapper;
     @Autowired JdbcTemplate jdbc;
     @Autowired org.jooq.DSLContext dsl;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     @Autowired TestClock clock;
     UUID rootId;
     UUID typeId;
@@ -78,6 +79,11 @@ class NodeCrudPostgresTest {
     void seed() {
         clock.set(Instant.parse("2026-12-09T12:00:00Z"));
         rootId = PlatformBootstrap.PLATFORM_NODE_ID;
+        jdbc.update("""
+            UPDATE fw_platform_bootstrap_state
+            SET status='PENDING', human_node_id=NULL, completed_at=NULL
+            WHERE state_key='INITIAL_ADMINISTRATOR'
+            """);
         jdbc.update("DELETE FROM fw_authz_decision_event");
         jdbc.update("DELETE FROM fw_node_relation_audit_event");
         jdbc.update("DELETE FROM fw_node_relation");
@@ -234,9 +240,10 @@ class NodeCrudPostgresTest {
 
         InitialPlatformAdministratorProvisioner provisioner =
             new InitialPlatformAdministratorProvisioner(
-                humanIdentityService, nodeRelationService, objectMapper,
+                dsl, clock, humanIdentityService, nodeRelationService, objectMapper,
                 "Initial Platform Administrator", identifier, password);
-        provisioner.provisionAfterPlatformBootstrap();
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager)
+            .executeWithoutResult(status -> provisioner.provisionAfterPlatformBootstrap());
 
         var principal = humanIdentityService.authenticatePassword(identifier, password);
         assertThat(principal.humanIdentityNodeId()).isNotNull();
@@ -383,7 +390,9 @@ class NodeCrudPostgresTest {
         var configuredBootstrap = new PlatformBootstrap(
             dsl, nodeRelationService, objectMapper, platformRoleCatalogRegistrar, human.id().toString());
         configuredBootstrap.initialize();
-        configuredBootstrap.initialize();
+        assertThatThrownBy(configuredBootstrap::initialize)
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("already completed");
 
         Integer memberships = jdbc.queryForObject("""
             SELECT count(*) FROM fw_node_relation
@@ -399,8 +408,8 @@ class NodeCrudPostgresTest {
                 SELECT id FROM fw_node_relation
                 WHERE source_node_id=? AND target_node_id=?
                   AND relation_type='AUTH.MEMBER_OF'
-            ) AND actor_kind='HUMAN' AND actor_node_id=? AND operation='CREATE'
-            """, Integer.class, human.id(), PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, human.id());
+            ) AND actor_kind='FRAMEWORK' AND actor_node_id=? AND operation='CREATE'
+            """, Integer.class, human.id(), PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, rootId);
         assertThat(auditEvents).isEqualTo(1);
 
         AuthenticatedContext actorContext = new AuthenticatedContext(null, null, human.id(), Map.of());
