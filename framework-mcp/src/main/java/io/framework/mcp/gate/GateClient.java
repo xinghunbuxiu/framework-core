@@ -57,7 +57,7 @@ public class GateClient {
     }
 
     public JsonNode invoke(ActionCatalog.ActionDescriptor action, JsonNode input,
-                           String serviceAuthorization, String humanAuthorization,
+                           String serviceAuthorization, String delegatedHumanAuthorization,
                            String correlationId) {
         RestClient.RequestBodySpec request = client.post()
             .uri("/gate/invoke")
@@ -65,8 +65,8 @@ public class GateClient {
             .header("X-Correlation-ID", correlationId);
         if (action.requiresService() && serviceAuthorization != null)
             request.header("Authorization", serviceAuthorization);
-        if (action.requiresHuman() && humanAuthorization != null)
-            request.header("X-Human-Authorization", humanAuthorization);
+        if (action.requiresHuman() && delegatedHumanAuthorization != null)
+            request.header("X-Delegated-Human-Authorization", delegatedHumanAuthorization);
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("action", action.action());
