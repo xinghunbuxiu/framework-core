@@ -8,7 +8,10 @@ import io.framework.core.jooq.DefaultSchema;
 import io.framework.core.jooq.Indexes;
 import io.framework.core.jooq.Keys;
 import io.framework.core.jooq.tables.FwAuthHumanSession.FwAuthHumanSessionPath;
+import io.framework.core.jooq.tables.FwAuthOauthAccessToken.FwAuthOauthAccessTokenPath;
+import io.framework.core.jooq.tables.FwAuthOauthClient.FwAuthOauthClientPath;
 import io.framework.core.jooq.tables.FwAuthOauthGrant.FwAuthOauthGrantPath;
+import io.framework.core.jooq.tables.FwAuthOauthRefreshToken.FwAuthOauthRefreshTokenPath;
 import io.framework.core.jooq.tables.FwNode.FwNodePath;
 import io.framework.core.jooq.tables.records.FwAuthOauthGrantAuditEventRecord;
 
@@ -135,6 +138,23 @@ public class FwAuthOauthGrantAuditEvent extends TableImpl<FwAuthOauthGrantAuditE
      */
     public final TableField<FwAuthOauthGrantAuditEventRecord, OffsetDateTime> OCCURRED_AT = createField(DSL.name("occurred_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_auth_oauth_grant_audit_event.actor_client_id</code>.
+     */
+    public final TableField<FwAuthOauthGrantAuditEventRecord, String> ACTOR_CLIENT_ID = createField(DSL.name("actor_client_id"), SQLDataType.VARCHAR(96), this, "");
+
+    /**
+     * The column
+     * <code>fw_auth_oauth_grant_audit_event.trigger_access_token_id</code>.
+     */
+    public final TableField<FwAuthOauthGrantAuditEventRecord, UUID> TRIGGER_ACCESS_TOKEN_ID = createField(DSL.name("trigger_access_token_id"), SQLDataType.UUID, this, "");
+
+    /**
+     * The column
+     * <code>fw_auth_oauth_grant_audit_event.trigger_refresh_token_id</code>.
+     */
+    public final TableField<FwAuthOauthGrantAuditEventRecord, UUID> TRIGGER_REFRESH_TOKEN_ID = createField(DSL.name("trigger_refresh_token_id"), SQLDataType.UUID, this, "");
+
     private FwAuthOauthGrantAuditEvent(Name alias, Table<FwAuthOauthGrantAuditEventRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -206,7 +226,7 @@ public class FwAuthOauthGrantAuditEvent extends TableImpl<FwAuthOauthGrantAuditE
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_AUTH_OAUTH_GRANT_AUDIT_CLIENT_TIME, Indexes.IX_FW_AUTH_OAUTH_GRANT_AUDIT_GRANT_TIME, Indexes.IX_FW_AUTH_OAUTH_GRANT_AUDIT_HUMAN_TIME, Indexes.IX_FW_AUTH_OAUTH_GRANT_AUDIT_SESSION_TIME);
+        return Arrays.asList(Indexes.IX_FW_AUTH_OAUTH_GRANT_AUDIT_ACTOR_CLIENT_TIME, Indexes.IX_FW_AUTH_OAUTH_GRANT_AUDIT_CLIENT_TIME, Indexes.IX_FW_AUTH_OAUTH_GRANT_AUDIT_GRANT_TIME, Indexes.IX_FW_AUTH_OAUTH_GRANT_AUDIT_HUMAN_TIME, Indexes.IX_FW_AUTH_OAUTH_GRANT_AUDIT_SESSION_TIME);
     }
 
     @Override
@@ -216,7 +236,20 @@ public class FwAuthOauthGrantAuditEvent extends TableImpl<FwAuthOauthGrantAuditE
 
     @Override
     public List<ForeignKey<FwAuthOauthGrantAuditEventRecord, ?>> getReferences() {
-        return Arrays.asList(Keys.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT__FW_AUTH_OAUTH_GRANT_AUDIT_EVENT_ACTOR_NODE_ID_FKEY, Keys.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT__FW_AUTH_OAUTH_GRANT_AUDIT_EVENT_GRANT_ID_FKEY, Keys.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT__FW_AUTH_OAUTH_GRANT_AUDIT_EVENT_HUMAN_NODE_ID_FKEY, Keys.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT__FW_AUTH_OAUTH_GRANT_AUDIT_EVENT_HUMAN_SESSION_ID_FKEY);
+        return Arrays.asList(Keys.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT__FW_AUTH_OAUTH_GRANT_AUDIT_EVENT_ACTOR_CLIENT_ID_FKEY, Keys.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT__FW_AUTH_OAUTH_GRANT_AUDIT_EVENT_ACTOR_NODE_ID_FKEY, Keys.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT__FW_AUTH_OAUTH_GRANT_AUDIT_EVENT_GRANT_ID_FKEY, Keys.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT__FW_AUTH_OAUTH_GRANT_AUDIT_EVENT_HUMAN_NODE_ID_FKEY, Keys.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT__FW_AUTH_OAUTH_GRANT_AUDIT_EVENT_HUMAN_SESSION_ID_FKEY, Keys.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT__FW_AUTH_OAUTH_GRANT_AUDIT_EVENT_TRIGGER_ACCESS_TOKEN_ID_FKEY, Keys.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT__FW_AUTH_OAUTH_GRANT_AUDIT_EVENT_TRIGGER_REFRESH_TOKEN_ID_FKEY);
+    }
+
+    private transient FwAuthOauthClientPath _fwAuthOauthClient;
+
+    /**
+     * Get the implicit join path to the
+     * <code>public.fw_auth_oauth_client</code> table.
+     */
+    public FwAuthOauthClientPath fwAuthOauthClient() {
+        if (_fwAuthOauthClient == null)
+            _fwAuthOauthClient = new FwAuthOauthClientPath(this, Keys.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT__FW_AUTH_OAUTH_GRANT_AUDIT_EVENT_ACTOR_CLIENT_ID_FKEY, null);
+
+        return _fwAuthOauthClient;
     }
 
     private transient FwNodePath _fwAuthOauthGrantAuditEventActorNodeIdFkey;
@@ -271,11 +304,37 @@ public class FwAuthOauthGrantAuditEvent extends TableImpl<FwAuthOauthGrantAuditE
         return _fwAuthHumanSession;
     }
 
+    private transient FwAuthOauthAccessTokenPath _fwAuthOauthAccessToken;
+
+    /**
+     * Get the implicit join path to the
+     * <code>public.fw_auth_oauth_access_token</code> table.
+     */
+    public FwAuthOauthAccessTokenPath fwAuthOauthAccessToken() {
+        if (_fwAuthOauthAccessToken == null)
+            _fwAuthOauthAccessToken = new FwAuthOauthAccessTokenPath(this, Keys.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT__FW_AUTH_OAUTH_GRANT_AUDIT_EVENT_TRIGGER_ACCESS_TOKEN_ID_FKEY, null);
+
+        return _fwAuthOauthAccessToken;
+    }
+
+    private transient FwAuthOauthRefreshTokenPath _fwAuthOauthRefreshToken;
+
+    /**
+     * Get the implicit join path to the
+     * <code>public.fw_auth_oauth_refresh_token</code> table.
+     */
+    public FwAuthOauthRefreshTokenPath fwAuthOauthRefreshToken() {
+        if (_fwAuthOauthRefreshToken == null)
+            _fwAuthOauthRefreshToken = new FwAuthOauthRefreshTokenPath(this, Keys.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT__FW_AUTH_OAUTH_GRANT_AUDIT_EVENT_TRIGGER_REFRESH_TOKEN_ID_FKEY, null);
+
+        return _fwAuthOauthRefreshToken;
+    }
+
     @Override
     public List<Check<FwAuthOauthGrantAuditEventRecord>> getChecks() {
         return Arrays.asList(
-            Internal.createCheck(this, DSL.name("ck_fw_auth_oauth_grant_audit_actor"), "(((((actor_type)::text = 'HUMAN'::text) AND (actor_node_id IS NOT NULL) AND (actor_system_code IS NULL)) OR (((actor_type)::text = 'SYSTEM'::text) AND (actor_node_id IS NULL) AND (actor_system_code IS NOT NULL))))", true),
-            Internal.createCheck(this, DSL.name("ck_fw_auth_oauth_grant_audit_operation"), "(((((operation)::text = 'CREATE'::text) AND ((actor_type)::text = 'HUMAN'::text) AND (before_status IS NULL) AND ((after_status)::text = 'ACTIVE'::text) AND ((reason_code)::text = 'HUMAN_CONSENT_APPROVED'::text)) OR (((operation)::text = 'REVOKE_SESSION'::text) AND ((actor_type)::text = 'SYSTEM'::text) AND ((before_status)::text = 'ACTIVE'::text) AND ((after_status)::text = 'REVOKED'::text) AND ((actor_system_code)::text = 'HUMAN_SESSION_TEARDOWN'::text) AND ((reason_code)::text = 'HUMAN_SESSION_TEARDOWN'::text)) OR (((operation)::text = 'REVOKE_REFRESH_FAMILY'::text) AND ((actor_type)::text = 'SYSTEM'::text) AND ((before_status)::text = 'ACTIVE'::text) AND ((after_status)::text = 'REVOKED'::text) AND ((actor_system_code)::text = 'OAUTH_REFRESH_SECURITY'::text) AND ((reason_code)::text = ANY ((ARRAY['REFRESH_REUSE_DETECTED'::character varying, 'REFRESH_ROTATION_CONFLICT'::character varying])::text[])))))", true)
+            Internal.createCheck(this, DSL.name("ck_fw_auth_oauth_grant_audit_actor"), "(((((actor_type)::text = 'HUMAN'::text) AND (actor_node_id IS NOT NULL) AND (actor_system_code IS NULL) AND (actor_client_id IS NULL)) OR (((actor_type)::text = 'SYSTEM'::text) AND (actor_node_id IS NULL) AND (actor_system_code IS NOT NULL) AND (actor_client_id IS NULL)) OR (((actor_type)::text = 'OAUTH_CLIENT'::text) AND (actor_node_id IS NULL) AND (actor_system_code IS NULL) AND (actor_client_id IS NOT NULL) AND ((actor_client_id)::text = (client_id)::text))))", true),
+            Internal.createCheck(this, DSL.name("ck_fw_auth_oauth_grant_audit_operation"), "(((((operation)::text = 'CREATE'::text) AND ((actor_type)::text = 'HUMAN'::text) AND (actor_client_id IS NULL) AND (trigger_access_token_id IS NULL) AND (trigger_refresh_token_id IS NULL) AND (before_status IS NULL) AND ((after_status)::text = 'ACTIVE'::text) AND ((reason_code)::text = 'HUMAN_CONSENT_APPROVED'::text)) OR (((operation)::text = 'REVOKE_SESSION'::text) AND ((actor_type)::text = 'SYSTEM'::text) AND (actor_client_id IS NULL) AND (trigger_access_token_id IS NULL) AND (trigger_refresh_token_id IS NULL) AND ((before_status)::text = 'ACTIVE'::text) AND ((after_status)::text = 'REVOKED'::text) AND ((actor_system_code)::text = 'HUMAN_SESSION_TEARDOWN'::text) AND ((reason_code)::text = 'HUMAN_SESSION_TEARDOWN'::text)) OR (((operation)::text = 'REVOKE_REFRESH_FAMILY'::text) AND ((actor_type)::text = 'SYSTEM'::text) AND (actor_client_id IS NULL) AND (trigger_access_token_id IS NULL) AND (trigger_refresh_token_id IS NULL) AND ((before_status)::text = 'ACTIVE'::text) AND ((after_status)::text = 'REVOKED'::text) AND ((actor_system_code)::text = 'OAUTH_REFRESH_SECURITY'::text) AND ((reason_code)::text = ANY ((ARRAY['REFRESH_REUSE_DETECTED'::character varying, 'REFRESH_ROTATION_CONFLICT'::character varying])::text[]))) OR (((operation)::text = 'REVOKE_CLIENT'::text) AND ((actor_type)::text = 'OAUTH_CLIENT'::text) AND ((actor_client_id)::text = (client_id)::text) AND (actor_system_code IS NULL) AND (actor_node_id IS NULL) AND ((before_status)::text = 'ACTIVE'::text) AND ((after_status)::text = 'REVOKED'::text) AND ((reason_code)::text = 'RFC7009_CLIENT_REQUESTED_REVOCATION'::text) AND (((trigger_access_token_id IS NOT NULL) AND (trigger_refresh_token_id IS NULL)) OR ((trigger_access_token_id IS NULL) AND (trigger_refresh_token_id IS NOT NULL))))))", true)
         );
     }
 

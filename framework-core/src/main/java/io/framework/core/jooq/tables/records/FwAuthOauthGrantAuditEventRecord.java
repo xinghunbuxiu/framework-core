@@ -233,6 +233,55 @@ public class FwAuthOauthGrantAuditEventRecord extends UpdatableRecordImpl<FwAuth
         return (OffsetDateTime) get(13);
     }
 
+    /**
+     * Setter for <code>fw_auth_oauth_grant_audit_event.actor_client_id</code>.
+     */
+    public FwAuthOauthGrantAuditEventRecord setActorClientId(String value) {
+        set(14, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_auth_oauth_grant_audit_event.actor_client_id</code>.
+     */
+    public String getActorClientId() {
+        return (String) get(14);
+    }
+
+    /**
+     * Setter for
+     * <code>fw_auth_oauth_grant_audit_event.trigger_access_token_id</code>.
+     */
+    public FwAuthOauthGrantAuditEventRecord setTriggerAccessTokenId(UUID value) {
+        set(15, value);
+        return this;
+    }
+
+    /**
+     * Getter for
+     * <code>fw_auth_oauth_grant_audit_event.trigger_access_token_id</code>.
+     */
+    public UUID getTriggerAccessTokenId() {
+        return (UUID) get(15);
+    }
+
+    /**
+     * Setter for
+     * <code>fw_auth_oauth_grant_audit_event.trigger_refresh_token_id</code>.
+     */
+    public FwAuthOauthGrantAuditEventRecord setTriggerRefreshTokenId(UUID value) {
+        set(16, value);
+        return this;
+    }
+
+    /**
+     * Getter for
+     * <code>fw_auth_oauth_grant_audit_event.trigger_refresh_token_id</code>.
+     */
+    public UUID getTriggerRefreshTokenId() {
+        return (UUID) get(16);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -256,7 +305,7 @@ public class FwAuthOauthGrantAuditEventRecord extends UpdatableRecordImpl<FwAuth
     /**
      * Create a detached, initialised FwAuthOauthGrantAuditEventRecord
      */
-    public FwAuthOauthGrantAuditEventRecord(UUID id, UUID grantId, String clientId, UUID humanNodeId, UUID humanSessionId, String actorType, UUID actorNodeId, String actorSystemCode, String operation, String beforeStatus, String afterStatus, String reasonCode, UUID correlationId, OffsetDateTime occurredAt) {
+    public FwAuthOauthGrantAuditEventRecord(UUID id, UUID grantId, String clientId, UUID humanNodeId, UUID humanSessionId, String actorType, UUID actorNodeId, String actorSystemCode, String operation, String beforeStatus, String afterStatus, String reasonCode, UUID correlationId, OffsetDateTime occurredAt, String actorClientId, UUID triggerAccessTokenId, UUID triggerRefreshTokenId) {
         super(FwAuthOauthGrantAuditEvent.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT);
 
         setId(id);
@@ -273,6 +322,9 @@ public class FwAuthOauthGrantAuditEventRecord extends UpdatableRecordImpl<FwAuth
         setReasonCode(reasonCode);
         setCorrelationId(correlationId);
         setOccurredAt(occurredAt);
+        setActorClientId(actorClientId);
+        setTriggerAccessTokenId(triggerAccessTokenId);
+        setTriggerRefreshTokenId(triggerRefreshTokenId);
         resetChangedOnNotNull();
     }
 }

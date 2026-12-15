@@ -366,8 +366,11 @@ CREATE TABLE public.fw_auth_oauth_grant_audit_event (
     reason_code character varying(64) NOT NULL,
     correlation_id uuid,
     occurred_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    CONSTRAINT ck_fw_auth_oauth_grant_audit_actor CHECK (((((actor_type)::text = 'HUMAN'::text) AND (actor_node_id IS NOT NULL) AND (actor_system_code IS NULL)) OR (((actor_type)::text = 'SYSTEM'::text) AND (actor_node_id IS NULL) AND (actor_system_code IS NOT NULL)))),
-    CONSTRAINT ck_fw_auth_oauth_grant_audit_operation CHECK (((((operation)::text = 'CREATE'::text) AND ((actor_type)::text = 'HUMAN'::text) AND (before_status IS NULL) AND ((after_status)::text = 'ACTIVE'::text) AND ((reason_code)::text = 'HUMAN_CONSENT_APPROVED'::text)) OR (((operation)::text = 'REVOKE_SESSION'::text) AND ((actor_type)::text = 'SYSTEM'::text) AND ((before_status)::text = 'ACTIVE'::text) AND ((after_status)::text = 'REVOKED'::text) AND ((actor_system_code)::text = 'HUMAN_SESSION_TEARDOWN'::text) AND ((reason_code)::text = 'HUMAN_SESSION_TEARDOWN'::text)) OR (((operation)::text = 'REVOKE_REFRESH_FAMILY'::text) AND ((actor_type)::text = 'SYSTEM'::text) AND ((before_status)::text = 'ACTIVE'::text) AND ((after_status)::text = 'REVOKED'::text) AND ((actor_system_code)::text = 'OAUTH_REFRESH_SECURITY'::text) AND ((reason_code)::text = ANY ((ARRAY['REFRESH_REUSE_DETECTED'::character varying, 'REFRESH_ROTATION_CONFLICT'::character varying])::text[])))))
+    actor_client_id character varying(96),
+    trigger_access_token_id uuid,
+    trigger_refresh_token_id uuid,
+    CONSTRAINT ck_fw_auth_oauth_grant_audit_actor CHECK (((((actor_type)::text = 'HUMAN'::text) AND (actor_node_id IS NOT NULL) AND (actor_system_code IS NULL) AND (actor_client_id IS NULL)) OR (((actor_type)::text = 'SYSTEM'::text) AND (actor_node_id IS NULL) AND (actor_system_code IS NOT NULL) AND (actor_client_id IS NULL)) OR (((actor_type)::text = 'OAUTH_CLIENT'::text) AND (actor_node_id IS NULL) AND (actor_system_code IS NULL) AND (actor_client_id IS NOT NULL) AND ((actor_client_id)::text = (client_id)::text)))),
+    CONSTRAINT ck_fw_auth_oauth_grant_audit_operation CHECK (((((operation)::text = 'CREATE'::text) AND ((actor_type)::text = 'HUMAN'::text) AND (actor_client_id IS NULL) AND (trigger_access_token_id IS NULL) AND (trigger_refresh_token_id IS NULL) AND (before_status IS NULL) AND ((after_status)::text = 'ACTIVE'::text) AND ((reason_code)::text = 'HUMAN_CONSENT_APPROVED'::text)) OR (((operation)::text = 'REVOKE_SESSION'::text) AND ((actor_type)::text = 'SYSTEM'::text) AND (actor_client_id IS NULL) AND (trigger_access_token_id IS NULL) AND (trigger_refresh_token_id IS NULL) AND ((before_status)::text = 'ACTIVE'::text) AND ((after_status)::text = 'REVOKED'::text) AND ((actor_system_code)::text = 'HUMAN_SESSION_TEARDOWN'::text) AND ((reason_code)::text = 'HUMAN_SESSION_TEARDOWN'::text)) OR (((operation)::text = 'REVOKE_REFRESH_FAMILY'::text) AND ((actor_type)::text = 'SYSTEM'::text) AND (actor_client_id IS NULL) AND (trigger_access_token_id IS NULL) AND (trigger_refresh_token_id IS NULL) AND ((before_status)::text = 'ACTIVE'::text) AND ((after_status)::text = 'REVOKED'::text) AND ((actor_system_code)::text = 'OAUTH_REFRESH_SECURITY'::text) AND ((reason_code)::text = ANY ((ARRAY['REFRESH_REUSE_DETECTED'::character varying, 'REFRESH_ROTATION_CONFLICT'::character varying])::text[]))) OR (((operation)::text = 'REVOKE_CLIENT'::text) AND ((actor_type)::text = 'OAUTH_CLIENT'::text) AND ((actor_client_id)::text = (client_id)::text) AND (actor_system_code IS NULL) AND (actor_node_id IS NULL) AND ((before_status)::text = 'ACTIVE'::text) AND ((after_status)::text = 'REVOKED'::text) AND ((reason_code)::text = 'RFC7009_CLIENT_REQUESTED_REVOCATION'::text) AND (((trigger_access_token_id IS NOT NULL) AND (trigger_refresh_token_id IS NULL)) OR ((trigger_access_token_id IS NULL) AND (trigger_refresh_token_id IS NOT NULL))))))
 );
 
 
@@ -1284,6 +1287,13 @@ CREATE INDEX ix_fw_auth_oauth_code_expiry ON public.fw_auth_oauth_authorization_
 
 
 --
+-- Name: ix_fw_auth_oauth_grant_audit_actor_client_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_oauth_grant_audit_actor_client_time ON public.fw_auth_oauth_grant_audit_event USING btree (actor_client_id, occurred_at DESC) WHERE (actor_client_id IS NOT NULL);
+
+
+--
 -- Name: ix_fw_auth_oauth_grant_audit_client_time; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1718,6 +1728,14 @@ ALTER TABLE ONLY public.fw_auth_oauth_code_exchange_audit_event
 
 
 --
+-- Name: fw_auth_oauth_grant_audit_event fw_auth_oauth_grant_audit_event_actor_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_oauth_grant_audit_event
+    ADD CONSTRAINT fw_auth_oauth_grant_audit_event_actor_client_id_fkey FOREIGN KEY (actor_client_id) REFERENCES public.fw_auth_oauth_client(client_id);
+
+
+--
 -- Name: fw_auth_oauth_grant_audit_event fw_auth_oauth_grant_audit_event_actor_node_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1747,6 +1765,22 @@ ALTER TABLE ONLY public.fw_auth_oauth_grant_audit_event
 
 ALTER TABLE ONLY public.fw_auth_oauth_grant_audit_event
     ADD CONSTRAINT fw_auth_oauth_grant_audit_event_human_session_id_fkey FOREIGN KEY (human_session_id) REFERENCES public.fw_auth_human_session(id);
+
+
+--
+-- Name: fw_auth_oauth_grant_audit_event fw_auth_oauth_grant_audit_event_trigger_access_token_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_oauth_grant_audit_event
+    ADD CONSTRAINT fw_auth_oauth_grant_audit_event_trigger_access_token_id_fkey FOREIGN KEY (trigger_access_token_id) REFERENCES public.fw_auth_oauth_access_token(id);
+
+
+--
+-- Name: fw_auth_oauth_grant_audit_event fw_auth_oauth_grant_audit_event_trigger_refresh_token_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_oauth_grant_audit_event
+    ADD CONSTRAINT fw_auth_oauth_grant_audit_event_trigger_refresh_token_id_fkey FOREIGN KEY (trigger_refresh_token_id) REFERENCES public.fw_auth_oauth_refresh_token(id);
 
 
 --
