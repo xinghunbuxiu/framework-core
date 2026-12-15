@@ -44,6 +44,7 @@ class HumanIdentityPostgresTest {
         bootstrap.initialize();
         jdbc.update("DELETE FROM fw_auth_oauth_grant_audit_event");
         jdbc.update("DELETE FROM fw_auth_human_session_audit_event");
+        jdbc.update("DELETE FROM fw_auth_human_refresh_token_audit_event");
         jdbc.update("DELETE FROM fw_auth_human_refresh_token");
         jdbc.update("DELETE FROM fw_auth_human_session");
         jdbc.update("DELETE FROM fw_auth_human_credential");
