@@ -1,6 +1,7 @@
 package io.framework.core.auth.human;
 
 import io.framework.core.node.NodeStatus;
+import io.framework.core.observability.context.CorrelationContext;
 
 import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_CREDENTIAL;
 import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_SESSION;
@@ -25,10 +26,12 @@ public class HumanSessionService {
 
     private final DSLContext dsl;
     private final Clock clock;
+    private final HumanSessionAuditRepository audit;
 
-    public HumanSessionService(DSLContext dsl, Clock clock) {
+    public HumanSessionService(DSLContext dsl, Clock clock, HumanSessionAuditRepository audit) {
         this.dsl = dsl;
         this.clock = clock;
+        this.audit = audit;
     }
 
     @Transactional
@@ -51,6 +54,8 @@ public class HumanSessionService {
                 principal.credentialRevision(),
                 expiresAt)
             .execute();
+        audit.appendCreated(id, principal.humanIdentityNodeId(), principal.credentialId(),
+            CorrelationContext.current());
         return id;
     }
 
@@ -90,16 +95,6 @@ public class HumanSessionService {
             row.get("current_identity_revision", Long.class));
     }
 
-    @Transactional
-    public void revoke(UUID sessionId) {
-        dsl.update(FW_AUTH_HUMAN_SESSION)
-            .set(FW_AUTH_HUMAN_SESSION.STATUS, HumanSessionStatus.REVOKED.code())
-            .set(FW_AUTH_HUMAN_SESSION.REVOKED_AT, currentOffsetDateTime())
-            .set(FW_AUTH_HUMAN_SESSION.UPDATED_AT, currentOffsetDateTime())
-            .where(FW_AUTH_HUMAN_SESSION.ID.eq(sessionId)
-                .and(FW_AUTH_HUMAN_SESSION.STATUS.eq(HumanSessionStatus.ACTIVE.code())))
-            .execute();
-    }
 
     private ResponseStatusException unauthorized() {
         return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid or expired HUMAN session");
