@@ -159,6 +159,20 @@ public class HumanRefreshTokenService {
             HumanSessionAuditRepository.RevocationReason.USER_LOGOUT, null);
     }
 
+    @Transactional
+    public void revokeAllForCredentialPasswordChange(UUID credentialId) {
+        var sessionIds = dsl.select(FW_AUTH_HUMAN_SESSION.ID)
+            .from(FW_AUTH_HUMAN_SESSION)
+            .where(FW_AUTH_HUMAN_SESSION.HUMAN_CREDENTIAL_ID.eq(credentialId)
+                .and(FW_AUTH_HUMAN_SESSION.STATUS.eq(HumanSessionStatus.ACTIVE.code())))
+            .orderBy(FW_AUTH_HUMAN_SESSION.ID)
+            .fetch(FW_AUTH_HUMAN_SESSION.ID);
+        for (UUID sessionId : sessionIds) {
+            revokeFamily(sessionId, null, null,
+                HumanSessionAuditRepository.SecurityRevocationReason.PASSWORD_CHANGED);
+        }
+    }
+
     private void revokeForSecurity(UUID sessionId,
                                    HumanSessionAuditRepository.SecurityRevocationReason reason) {
         revokeFamily(sessionId, null, null, reason);
