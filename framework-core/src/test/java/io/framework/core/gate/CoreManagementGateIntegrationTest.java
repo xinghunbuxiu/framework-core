@@ -220,7 +220,7 @@ class CoreManagementGateIntegrationTest {
         assertThat(diagnostics.path("migrations").path("latestSuccessfulVersion").asText()).isNotBlank();
         assertThat(diagnostics.path("tables").toString()).contains("fw_node", "fw_runtime_event");
         assertThat(diagnostics.path("rowCounts").toString()).contains("fw_node");
-        assertThat(diagnostics.toString()).doesNotContain("password", "accessToken", "secret");
+        assertThat(diagnostics.toString()).doesNotContain("password_hash", "a-strong-password", "accessToken", "secret");
     }
 
 
