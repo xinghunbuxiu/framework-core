@@ -197,6 +197,38 @@ class PlatformAdministratorContinuityPostgresTest {
     }
 
     @Test
+    void failedInitialProvisioningRollsBackAndLeavesMarkerRetryable() {
+        String identifier = "retry-admin-" + UUID.randomUUID() + "@example.test";
+        var invalid = new InitialPlatformAdministratorProvisioner(
+            dsl, clock, humans, relationService, mapper,
+            "Retry Administrator", identifier, "short");
+        TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status ->
+            invalid.provisionAfterPlatformBootstrap()))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(jdbc.queryForObject(
+            "SELECT status FROM fw_platform_bootstrap_state WHERE state_key='INITIAL_ADMINISTRATOR'",
+            String.class)).isEqualTo(PlatformBootstrapState.PENDING);
+        assertThat(jdbc.queryForObject(
+            "SELECT COUNT(*) FROM fw_auth_human_credential WHERE normalized_identifier=lower(?)",
+            Integer.class, identifier)).isZero();
+
+        var retry = new InitialPlatformAdministratorProvisioner(
+            dsl, clock, humans, relationService, mapper,
+            "Retry Administrator", identifier, "a-strong-password-123");
+        transaction.executeWithoutResult(status -> retry.provisionAfterPlatformBootstrap());
+
+        assertThat(jdbc.queryForObject(
+            "SELECT status FROM fw_platform_bootstrap_state WHERE state_key='INITIAL_ADMINISTRATOR'",
+            String.class)).isEqualTo(PlatformBootstrapState.COMPLETED);
+        assertThat(jdbc.queryForObject(
+            "SELECT COUNT(*) FROM fw_auth_human_credential WHERE normalized_identifier=lower(?)",
+            Integer.class, identifier)).isEqualTo(1);
+    }
+
+    @Test
     void initialAdministratorProvisioningIsPersistentlyOneShot() {
         var provisioner = new InitialPlatformAdministratorProvisioner(
             dsl, clock, humans, relationService, mapper,
