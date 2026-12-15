@@ -1,0 +1,80 @@
+package io.framework.core.auth.oauth;
+
+import org.jooq.DSLContext;
+import org.springframework.stereotype.Repository;
+
+import java.util.UUID;
+
+import static io.framework.core.jooq.Tables.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT;
+
+/** Strict transaction-participating persistence for OAuth grant lifecycle changes. */
+@Repository
+public class OAuthGrantAuditRepository {
+    private final DSLContext dsl;
+
+    public OAuthGrantAuditRepository(DSLContext dsl) {
+        this.dsl = dsl;
+    }
+
+    public void appendCreated(UUID grantId, String clientId, UUID humanNodeId,
+                               UUID humanSessionId, UUID correlationId) {
+        append(grantId, clientId, humanNodeId, humanSessionId,
+            "HUMAN", humanNodeId, null, "CREATE", null, "ACTIVE",
+            "HUMAN_CONSENT_APPROVED", correlationId);
+    }
+
+    public void appendSessionRevoked(UUID grantId, String clientId, UUID humanNodeId,
+                                     UUID humanSessionId, UUID correlationId) {
+        append(grantId, clientId, humanNodeId, humanSessionId,
+            "SYSTEM", null, "HUMAN_SESSION_TEARDOWN", "REVOKE_SESSION",
+            "ACTIVE", "REVOKED", "HUMAN_SESSION_TEARDOWN", correlationId);
+    }
+
+    public void appendRefreshFamilyRevoked(UUID grantId, String clientId, UUID humanNodeId,
+                                            UUID humanSessionId, RefreshRevocationReason reason,
+                                            UUID correlationId) {
+        append(grantId, clientId, humanNodeId, humanSessionId,
+            "SYSTEM", null, "OAUTH_REFRESH_SECURITY", "REVOKE_REFRESH_FAMILY",
+            "ACTIVE", "REVOKED", reason.code(), correlationId);
+    }
+
+    private void append(UUID grantId, String clientId, UUID humanNodeId, UUID humanSessionId,
+                        String actorType, UUID actorNodeId, String actorSystemCode,
+                        String operation, String beforeStatus, String afterStatus,
+                        String reasonCode, UUID correlationId) {
+        dsl.insertInto(FW_AUTH_OAUTH_GRANT_AUDIT_EVENT)
+            .columns(
+                FW_AUTH_OAUTH_GRANT_AUDIT_EVENT.ID,
+                FW_AUTH_OAUTH_GRANT_AUDIT_EVENT.GRANT_ID,
+                FW_AUTH_OAUTH_GRANT_AUDIT_EVENT.CLIENT_ID,
+                FW_AUTH_OAUTH_GRANT_AUDIT_EVENT.HUMAN_NODE_ID,
+                FW_AUTH_OAUTH_GRANT_AUDIT_EVENT.HUMAN_SESSION_ID,
+                FW_AUTH_OAUTH_GRANT_AUDIT_EVENT.ACTOR_TYPE,
+                FW_AUTH_OAUTH_GRANT_AUDIT_EVENT.ACTOR_NODE_ID,
+                FW_AUTH_OAUTH_GRANT_AUDIT_EVENT.ACTOR_SYSTEM_CODE,
+                FW_AUTH_OAUTH_GRANT_AUDIT_EVENT.OPERATION,
+                FW_AUTH_OAUTH_GRANT_AUDIT_EVENT.BEFORE_STATUS,
+                FW_AUTH_OAUTH_GRANT_AUDIT_EVENT.AFTER_STATUS,
+                FW_AUTH_OAUTH_GRANT_AUDIT_EVENT.REASON_CODE,
+                FW_AUTH_OAUTH_GRANT_AUDIT_EVENT.CORRELATION_ID)
+            .values(UUID.randomUUID(), grantId, clientId, humanNodeId, humanSessionId,
+                actorType, actorNodeId, actorSystemCode, operation, beforeStatus,
+                afterStatus, reasonCode, correlationId)
+            .execute();
+    }
+
+    public enum RefreshRevocationReason {
+        REFRESH_REUSE_DETECTED("REFRESH_REUSE_DETECTED"),
+        REFRESH_ROTATION_CONFLICT("REFRESH_ROTATION_CONFLICT");
+
+        private final String code;
+
+        RefreshRevocationReason(String code) {
+            this.code = code;
+        }
+
+        String code() {
+            return code;
+        }
+    }
+}
