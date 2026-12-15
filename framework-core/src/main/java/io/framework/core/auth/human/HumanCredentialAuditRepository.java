@@ -46,9 +46,10 @@ public class HumanCredentialAuditRepository {
     }
 
     public void appendPasswordChanged(UUID credentialId, UUID humanNodeId,
-                                      int beforeFailedAttempts, UUID correlationId) {
+                                      int beforeFailedAttempts, OffsetDateTime beforeLockedUntil,
+                                      UUID correlationId) {
         append(credentialId, humanNodeId, "HUMAN", humanNodeId, null, "CHANGE_PASSWORD",
-            "ACTIVE", "ACTIVE", beforeFailedAttempts, 0, null, null,
+            "ACTIVE", "ACTIVE", beforeFailedAttempts, 0, beforeLockedUntil, null,
             "PASSWORD_CHANGED", correlationId, humanNodeId);
     }
 
