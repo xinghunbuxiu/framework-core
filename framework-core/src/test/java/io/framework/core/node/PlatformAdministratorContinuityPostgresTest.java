@@ -222,7 +222,8 @@ class PlatformAdministratorContinuityPostgresTest {
 
         assertThatThrownBy(() -> transaction.executeWithoutResult(status ->
             invalid.provisionAfterPlatformBootstrap()))
-            .isInstanceOf(IllegalArgumentException.class);
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode().value()).isEqualTo(400));
 
         assertThat(jdbc.queryForObject(
             "SELECT status FROM fw_platform_bootstrap_state WHERE state_key='INITIAL_ADMINISTRATOR'",
