@@ -73,7 +73,7 @@ class GateRegistryTest {
         };
         GateDispatcher dispatcher = new GateDispatcher(registry, security, ignored -> true);
         var output = dispatcher.dispatch(new InvocationRequest("demo.echo",
-            mapper.readTree("{\"message\":\"hello\"}"), "Bearer token", null, UUID.randomUUID()));
+            mapper.readTree("{\"message\":\"hello\"}"), "Bearer token", null, null, UUID.randomUUID()));
         assertThat(output.get("message").asText()).isEqualTo("hello");
         assertThat(authCalls).hasValue(1);
 
