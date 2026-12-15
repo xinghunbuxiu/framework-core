@@ -646,6 +646,20 @@ CREATE TABLE public.fw_node_type (
 
 
 --
+-- Name: fw_platform_bootstrap_state; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_platform_bootstrap_state (
+    state_key character varying(64) NOT NULL,
+    status character varying(16) NOT NULL,
+    human_node_id uuid,
+    completed_at timestamp with time zone,
+    CONSTRAINT ck_fw_platform_bootstrap_state_key CHECK (((state_key)::text = 'INITIAL_ADMINISTRATOR'::text)),
+    CONSTRAINT ck_fw_platform_bootstrap_state_status CHECK (((((status)::text = 'PENDING'::text) AND (human_node_id IS NULL) AND (completed_at IS NULL)) OR (((status)::text = 'COMPLETED'::text) AND (human_node_id IS NOT NULL) AND (completed_at IS NOT NULL))))
+);
+
+
+--
 -- Name: fw_platform_role_catalog_entry; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1023,6 +1037,14 @@ ALTER TABLE ONLY public.fw_node_relation
 
 ALTER TABLE ONLY public.fw_node_type
     ADD CONSTRAINT fw_node_type_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: fw_platform_bootstrap_state fw_platform_bootstrap_state_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_platform_bootstrap_state
+    ADD CONSTRAINT fw_platform_bootstrap_state_pkey PRIMARY KEY (state_key);
 
 
 --
@@ -2164,6 +2186,14 @@ ALTER TABLE ONLY public.fw_node_relation_audit_event
 
 ALTER TABLE ONLY public.fw_node_relation_audit_event
     ADD CONSTRAINT fw_node_relation_audit_event_relation_id_fkey FOREIGN KEY (relation_id) REFERENCES public.fw_node_relation(id);
+
+
+--
+-- Name: fw_platform_bootstrap_state fw_platform_bootstrap_state_human_node_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_platform_bootstrap_state
+    ADD CONSTRAINT fw_platform_bootstrap_state_human_node_id_fkey FOREIGN KEY (human_node_id) REFERENCES public.fw_node(id);
 
 
 --

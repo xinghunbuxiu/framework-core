@@ -30,6 +30,7 @@ import io.framework.core.jooq.tables.FwNodeAttr;
 import io.framework.core.jooq.tables.FwNodeRelation;
 import io.framework.core.jooq.tables.FwNodeRelationAuditEvent;
 import io.framework.core.jooq.tables.FwNodeType;
+import io.framework.core.jooq.tables.FwPlatformBootstrapState;
 import io.framework.core.jooq.tables.FwPlatformRoleCatalogEntry;
 import io.framework.core.jooq.tables.FwPluginInstallation;
 import io.framework.core.jooq.tables.FwPluginNodeBinding;
@@ -188,6 +189,11 @@ public class DefaultSchema extends SchemaImpl {
     public final FwNodeType FW_NODE_TYPE = FwNodeType.FW_NODE_TYPE;
 
     /**
+     * The table <code>fw_platform_bootstrap_state</code>.
+     */
+    public final FwPlatformBootstrapState FW_PLATFORM_BOOTSTRAP_STATE = FwPlatformBootstrapState.FW_PLATFORM_BOOTSTRAP_STATE;
+
+    /**
      * The table <code>fw_platform_role_catalog_entry</code>.
      */
     public final FwPlatformRoleCatalogEntry FW_PLATFORM_ROLE_CATALOG_ENTRY = FwPlatformRoleCatalogEntry.FW_PLATFORM_ROLE_CATALOG_ENTRY;
@@ -254,6 +260,7 @@ public class DefaultSchema extends SchemaImpl {
             FwNodeRelation.FW_NODE_RELATION,
             FwNodeRelationAuditEvent.FW_NODE_RELATION_AUDIT_EVENT,
             FwNodeType.FW_NODE_TYPE,
+            FwPlatformBootstrapState.FW_PLATFORM_BOOTSTRAP_STATE,
             FwPlatformRoleCatalogEntry.FW_PLATFORM_ROLE_CATALOG_ENTRY,
             FwPluginInstallation.FW_PLUGIN_INSTALLATION,
             FwPluginNodeBinding.FW_PLUGIN_NODE_BINDING,

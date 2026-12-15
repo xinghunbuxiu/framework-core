@@ -30,6 +30,7 @@ import io.framework.core.jooq.tables.FwNodeAttr;
 import io.framework.core.jooq.tables.FwNodeRelation;
 import io.framework.core.jooq.tables.FwNodeRelationAuditEvent;
 import io.framework.core.jooq.tables.FwNodeType;
+import io.framework.core.jooq.tables.FwPlatformBootstrapState;
 import io.framework.core.jooq.tables.FwPlatformRoleCatalogEntry;
 import io.framework.core.jooq.tables.FwPluginInstallation;
 import io.framework.core.jooq.tables.FwPluginNodeBinding;
@@ -172,6 +173,11 @@ public class Tables {
      * The table <code>fw_node_type</code>.
      */
     public static final FwNodeType FW_NODE_TYPE = FwNodeType.FW_NODE_TYPE;
+
+    /**
+     * The table <code>fw_platform_bootstrap_state</code>.
+     */
+    public static final FwPlatformBootstrapState FW_PLATFORM_BOOTSTRAP_STATE = FwPlatformBootstrapState.FW_PLATFORM_BOOTSTRAP_STATE;
 
     /**
      * The table <code>fw_platform_role_catalog_entry</code>.

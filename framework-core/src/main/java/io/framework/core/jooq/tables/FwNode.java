@@ -18,6 +18,7 @@ import io.framework.core.jooq.tables.FwAuthOauthRefreshTokenAuditEvent.FwAuthOau
 import io.framework.core.jooq.tables.FwAuthServiceCredentialAuditEvent.FwAuthServiceCredentialAuditEventPath;
 import io.framework.core.jooq.tables.FwAuthzDecisionEvent.FwAuthzDecisionEventPath;
 import io.framework.core.jooq.tables.FwNodeRelationAuditEvent.FwNodeRelationAuditEventPath;
+import io.framework.core.jooq.tables.FwPlatformBootstrapState.FwPlatformBootstrapStatePath;
 import io.framework.core.jooq.tables.FwPlatformRoleCatalogEntry.FwPlatformRoleCatalogEntryPath;
 import io.framework.core.jooq.tables.FwRuntimeEvent.FwRuntimeEventPath;
 import io.framework.core.jooq.tables.records.FwNodeRecord;
@@ -555,6 +556,19 @@ public class FwNode extends TableImpl<FwNodeRecord> {
             _fwNodeRelationAuditEventDeclaredByNodeIdFkey = new FwNodeRelationAuditEventPath(this, null, Keys.FW_NODE_RELATION_AUDIT_EVENT__FW_NODE_RELATION_AUDIT_EVENT_DECLARED_BY_NODE_ID_FKEY.getInverseKey());
 
         return _fwNodeRelationAuditEventDeclaredByNodeIdFkey;
+    }
+
+    private transient FwPlatformBootstrapStatePath _fwPlatformBootstrapState;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_platform_bootstrap_state</code> table
+     */
+    public FwPlatformBootstrapStatePath fwPlatformBootstrapState() {
+        if (_fwPlatformBootstrapState == null)
+            _fwPlatformBootstrapState = new FwPlatformBootstrapStatePath(this, null, Keys.FW_PLATFORM_BOOTSTRAP_STATE__FW_PLATFORM_BOOTSTRAP_STATE_HUMAN_NODE_ID_FKEY.getInverseKey());
+
+        return _fwPlatformBootstrapState;
     }
 
     private transient FwRuntimeEventPath _fwRuntimeEventAppNodeIdFkey;
