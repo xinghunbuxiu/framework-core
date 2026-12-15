@@ -40,15 +40,15 @@
 1. **No RFC 7009 `/oauth/revoke` endpoint.** Metadata correctly does **not** advertise revocation. Explicit client-initiated token revocation and an operator-facing OAuth Grant revoke action remain follow-ups.
 2. **Delegated HUMAN assertion remains a short-lived `human_access` JWT** (`HumanTokenService.issueDelegatedAccess`), not a Gate-audience-bound assertion type.
 3. **Auth lifecycle audit remains PARTIAL, with explicit per-resource scope:**
-   - Implemented and CI-verified: SERVICE Credential create/rotate/suspend/resume/revoke/expiry (V40); OAuth Authorization Code exchange success/reject/replay (V41); OAuth Client create/secret rotation/revoke (V42); OAuth Grant create/session teardown/refresh reuse revocation (V43); HUMAN Session create/logout/replacement/security revoke (V44).
-   - Not yet covered: individual HUMAN Refresh Token issue/rotate/revoke records; HUMAN Credential lifecycle (create/suspend/revoke/password reset/failed-attempt lockout); ordinary OAuth Refresh Token issuance/rotation as token-level events; natural Session/Grant expiry if no persisted state transition occurs.
+   - Implemented and CI-verified: SERVICE Credential create/rotate/suspend/resume/revoke/expiry (V40); OAuth Authorization Code exchange success/reject/replay (V41); OAuth Client create/secret rotation/revoke (V42); OAuth Grant create/session teardown/refresh reuse revocation (V43); HUMAN Session create/logout/replacement/security revoke (V44); HUMAN Refresh Token issue/rotate/revoke (V45).
+   - Not yet covered: HUMAN Credential lifecycle (create/suspend/revoke/password reset/failed-attempt lockout); OAuth Refresh Token issuance/rotation as token-level events; natural Session/Grant/Refresh Token expiry if no persisted state transition occurs.
    - Audit tables are application-append-only through strict INSERT-only repositories; database-owner UPDATE/DELETE tamper resistance and retention/export are not implemented.
 4. **OAuth Grant revocation is not a user-facing capability yet.** Current Grant revocation is automatic through HUMAN Session teardown or Refresh Token security handling; this does not provide an explicit per-Grant revoke action or RFC 7009 token revocation endpoint.
 5. **Client-side MCP multi-connection Token Store isolation** remains an Agent Host responsibility (ADR-0017); Framework rejects cross-resource/wrong-installation tokens server-side.
 
 ## Deploy notes (manual)
 
-This branch adds Flyway migrations V40–V44 for lifecycle audit records. Deploy through the normal Flyway-managed startup path so the schema is migrated before the new application code handles these flows. Do not manually mark migrations as applied or remove the new audit tables.
+This branch adds Flyway migrations V40–V45 for lifecycle audit records. Deploy through the normal Flyway-managed startup path so the schema is migrated before the new application code handles these flows. Do not manually mark migrations as applied or remove the new audit tables.
 
 ### Required config (unchanged names)
 
