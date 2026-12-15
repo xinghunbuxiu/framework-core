@@ -3,7 +3,9 @@ package io.framework.core.auth.oauth;
 import io.framework.core.jooq.Tables;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.auth.human.HumanCredentialStatus;
 import io.framework.core.auth.human.HumanSessionStatus;
+import io.framework.core.node.NodeStatus;
 import io.framework.core.observability.RuntimeEventRecorder;
 import io.framework.core.observability.context.CorrelationContext;
 import org.jooq.DSLContext;
@@ -25,7 +27,9 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
+import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_CREDENTIAL;
 import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_SESSION;
+import static io.framework.core.jooq.Tables.FW_NODE;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 import static org.jooq.impl.DSL.least;
 import static org.jooq.impl.DSL.select;
@@ -88,6 +92,7 @@ public class OAuthAuthorizationService {
             || !client.allowedScopes().containsAll(scopes))
             throw badRequest("Requested scopes are empty, invalid, duplicated, or not allowed");
 
+        lockActiveHumanSession(humanNodeId, sessionId);
         String csrfToken = randomToken(32);
         UUID requestId = UUID.randomUUID();
         dsl.insertInto(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION)
@@ -116,6 +121,7 @@ public class OAuthAuthorizationService {
     ) {
         UUID humanNodeId = requireHuman(human);
         UUID sessionId = sessionId(human);
+        lockActiveHumanSession(humanNodeId, sessionId);
         Record pending = dsl.select(
                 Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.ID, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.CLIENT_ID, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.HUMAN_NODE_ID, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.HUMAN_SESSION_ID,
                 Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.REDIRECT_URI, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.RESOURCE_URI, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.SCOPES, Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.CODE_CHALLENGE,
@@ -230,6 +236,38 @@ public class OAuthAuthorizationService {
             .queryParam(key, value)
             .queryParam("state", state)
             .build().encode().toUriString();
+    }
+
+    private void lockActiveHumanSession(UUID humanNodeId, UUID sessionId) {
+        Record session = dsl.select(
+                FW_AUTH_HUMAN_SESSION.HUMAN_CREDENTIAL_ID,
+                FW_AUTH_HUMAN_SESSION.CREDENTIAL_REVISION,
+                FW_AUTH_HUMAN_SESSION.IDENTITY_REVISION)
+            .from(FW_AUTH_HUMAN_SESSION)
+            .where(FW_AUTH_HUMAN_SESSION.ID.eq(sessionId)
+                .and(FW_AUTH_HUMAN_SESSION.HUMAN_IDENTITY_NODE_ID.eq(humanNodeId))
+                .and(FW_AUTH_HUMAN_SESSION.STATUS.eq(HumanSessionStatus.ACTIVE.code()))
+                .and(FW_AUTH_HUMAN_SESSION.EXPIRES_AT.gt(currentOffsetDateTime())))
+            .forUpdate()
+            .fetchOne();
+        if (session == null) throw new ResponseStatusException(
+            HttpStatus.UNAUTHORIZED, "HUMAN browser session is no longer active");
+
+        boolean credentialActive = dsl.fetchExists(dsl.selectOne()
+            .from(FW_AUTH_HUMAN_CREDENTIAL)
+            .where(FW_AUTH_HUMAN_CREDENTIAL.ID.eq(
+                    session.get(FW_AUTH_HUMAN_SESSION.HUMAN_CREDENTIAL_ID))
+                .and(FW_AUTH_HUMAN_CREDENTIAL.HUMAN_IDENTITY_NODE_ID.eq(humanNodeId))
+                .and(FW_AUTH_HUMAN_CREDENTIAL.STATUS.eq(HumanCredentialStatus.ACTIVE.code()))
+                .and(FW_AUTH_HUMAN_CREDENTIAL.REVISION.eq(
+                    session.get(FW_AUTH_HUMAN_SESSION.CREDENTIAL_REVISION)))));
+        boolean identityActive = dsl.fetchExists(dsl.selectOne()
+            .from(FW_NODE)
+            .where(FW_NODE.ID.eq(humanNodeId)
+                .and(FW_NODE.STATUS.eq(NodeStatus.ACTIVE.code()))
+                .and(FW_NODE.REVISION.eq(session.get(FW_AUTH_HUMAN_SESSION.IDENTITY_REVISION)))));
+        if (!credentialActive || !identityActive) throw new ResponseStatusException(
+            HttpStatus.UNAUTHORIZED, "HUMAN identity or credential is no longer active");
     }
 
     private UUID requireHuman(AuthenticatedContext context) {
