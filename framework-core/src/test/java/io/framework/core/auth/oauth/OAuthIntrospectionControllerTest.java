@@ -4,6 +4,7 @@ import io.framework.api.security.AuthenticatedContext;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.util.Map;
 import java.util.UUID;
@@ -35,7 +36,8 @@ class OAuthIntrospectionControllerTest {
                 UUID.randomUUID().toString(), UUID.randomUUID().toString(), "https://mcp.example/mcp", "mcp:tools", 1_700_000_000L));
 
         var result = controller.introspect("Bearer service-token",
-            new OAuthIntrospectionController.IntrospectionRequest("access", "https://mcp.example/mcp"));
+            new OAuthIntrospectionController.IntrospectionRequest("access", "https://mcp.example/mcp"),
+            new MockHttpServletResponse());
 
         assertThat(result.active()).isTrue();
         assertThat(result.scope()).isEqualTo("mcp:tools");
@@ -47,7 +49,8 @@ class OAuthIntrospectionControllerTest {
         when(serviceTokens.validate("Bearer service-token")).thenReturn(untrustedService);
 
         assertThatThrownBy(() -> controller.introspect("Bearer service-token",
-            new OAuthIntrospectionController.IntrospectionRequest("access", "https://mcp.example/mcp")))
+            new OAuthIntrospectionController.IntrospectionRequest("access", "https://mcp.example/mcp"),
+            new MockHttpServletResponse()))
             .isInstanceOf(ResponseStatusException.class)
             .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN));
@@ -66,12 +69,14 @@ class OAuthIntrospectionControllerTest {
                 "https://mcp.example/mcp", "openid", 1_700_000_000L));
 
         assertThatThrownBy(() -> controller.delegateHuman("Bearer service-token",
-            new OAuthIntrospectionController.IntrospectionRequest("inactive", "https://mcp.example/mcp")))
+            new OAuthIntrospectionController.IntrospectionRequest("inactive", "https://mcp.example/mcp"),
+            new MockHttpServletResponse()))
             .isInstanceOf(ResponseStatusException.class)
             .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED));
         assertThatThrownBy(() -> controller.delegateHuman("Bearer service-token",
-            new OAuthIntrospectionController.IntrospectionRequest("narrow", "https://mcp.example/mcp")))
+            new OAuthIntrospectionController.IntrospectionRequest("narrow", "https://mcp.example/mcp"),
+            new MockHttpServletResponse()))
             .isInstanceOf(ResponseStatusException.class)
             .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
                 .isEqualTo(HttpStatus.UNAUTHORIZED));
@@ -92,7 +97,8 @@ class OAuthIntrospectionControllerTest {
             .thenReturn(new DelegatedHumanAssertionService.IssuedAssertion("Bearer delegated", 30));
 
         var result = controller.delegateHuman("Bearer service-token",
-            new OAuthIntrospectionController.IntrospectionRequest("access", "https://mcp.example/mcp"));
+            new OAuthIntrospectionController.IntrospectionRequest("access", "https://mcp.example/mcp"),
+            new MockHttpServletResponse());
 
         assertThat(result.authorization()).isEqualTo("Bearer delegated");
         assertThat(result.expiresIn()).isEqualTo(30);

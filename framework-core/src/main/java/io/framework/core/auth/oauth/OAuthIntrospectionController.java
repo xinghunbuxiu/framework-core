@@ -1,6 +1,7 @@
 package io.framework.core.auth.oauth;
 
 import io.framework.api.security.AuthenticatedContext;
+import jakarta.servlet.http.HttpServletResponse;
 import io.framework.core.observability.RuntimeEventRecorder;
 import io.framework.core.observability.context.CorrelationContext;
 import jakarta.validation.Valid;
@@ -43,8 +44,11 @@ public class OAuthIntrospectionController {
     @PostMapping("/introspect")
     public OAuthIntrospectionResponse introspect(
         @RequestHeader(value = "Authorization", required = false) String authorization,
-        @Valid @RequestBody IntrospectionRequest request
+        @Valid @RequestBody IntrospectionRequest request,
+        HttpServletResponse response
     ) {
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("Pragma", "no-cache");
         AuthenticatedContext service = requireTrustedService(authorization);
         OAuthTokenService.TokenIntrospection result = oauthTokens.introspect(request.token(), request.resource());
         if (!result.active()) {
@@ -59,8 +63,11 @@ public class OAuthIntrospectionController {
     @PostMapping("/delegate-human")
     public DelegatedHumanAssertion delegateHuman(
         @RequestHeader(value = "Authorization", required = false) String authorization,
-        @Valid @RequestBody IntrospectionRequest request
+        @Valid @RequestBody IntrospectionRequest request,
+        HttpServletResponse response
     ) {
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("Pragma", "no-cache");
         AuthenticatedContext service = requireTrustedService(authorization);
         OAuthTokenService.TokenIntrospection token = oauthTokens.introspect(request.token(), request.resource());
         if (!token.active() || token.scope() == null
