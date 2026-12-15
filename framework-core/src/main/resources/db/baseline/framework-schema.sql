@@ -143,7 +143,7 @@ CREATE TABLE public.fw_auth_human_session_audit_event (
     reason_code character varying(64) NOT NULL,
     correlation_id uuid,
     occurred_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
-    CONSTRAINT ck_fw_auth_human_session_audit_actor CHECK (((((actor_type)::text = 'HUMAN'::text) AND (actor_node_id = human_node_id) AND (actor_system_code IS NULL)) OR (((actor_type)::text = 'SYSTEM'::text) AND (actor_node_id IS NULL) AND ((actor_system_code)::text = 'HUMAN_REFRESH_SECURITY'::text)))),
+    CONSTRAINT ck_fw_auth_human_session_audit_actor CHECK (((((actor_type)::text = 'HUMAN'::text) AND (actor_node_id IS NOT NULL) AND (actor_node_id = human_node_id) AND (actor_system_code IS NULL)) OR (((actor_type)::text = 'SYSTEM'::text) AND (actor_node_id IS NULL) AND ((actor_system_code)::text = 'HUMAN_REFRESH_SECURITY'::text)))),
     CONSTRAINT ck_fw_auth_human_session_audit_operation CHECK (((((operation)::text = 'CREATE'::text) AND ((actor_type)::text = 'HUMAN'::text) AND (before_status IS NULL) AND ((after_status)::text = 'ACTIVE'::text) AND ((reason_code)::text = 'LOGIN_SUCCEEDED'::text)) OR (((operation)::text = 'REVOKE'::text) AND ((actor_type)::text = 'HUMAN'::text) AND ((before_status)::text = 'ACTIVE'::text) AND ((after_status)::text = 'REVOKED'::text) AND ((reason_code)::text = ANY ((ARRAY['USER_LOGOUT'::character varying, 'SESSION_REPLACED'::character varying])::text[]))) OR (((operation)::text = 'REVOKE'::text) AND ((actor_type)::text = 'SYSTEM'::text) AND ((before_status)::text = 'ACTIVE'::text) AND ((after_status)::text = 'REVOKED'::text) AND ((reason_code)::text = ANY ((ARRAY['REFRESH_REUSE_DETECTED'::character varying, 'REFRESH_ROTATION_CONFLICT'::character varying])::text[])))))
 );
 
