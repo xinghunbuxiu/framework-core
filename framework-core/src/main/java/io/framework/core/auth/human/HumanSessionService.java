@@ -1,7 +1,6 @@
 package io.framework.core.auth.human;
 
 import io.framework.core.node.NodeStatus;
-import io.framework.core.auth.human.HumanCredentialStatus;
 import io.framework.core.observability.context.CorrelationContext;
 
 import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_CREDENTIAL;
