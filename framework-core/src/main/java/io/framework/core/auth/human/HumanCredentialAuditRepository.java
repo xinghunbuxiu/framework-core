@@ -23,7 +23,7 @@ public class HumanCredentialAuditRepository {
     public void appendCreated(UUID credentialId, UUID humanNodeId, UUID correlationId) {
         append(credentialId, humanNodeId, PROVISIONING_ACTOR, "CREATE",
             null, "ACTIVE", null, 0, null, null,
-            "IDENTITY_PROVISIONED", correlationId);
+            "IDENTITY_PROVISIONED", correlationId, null);
     }
 
     public void appendLocked(UUID credentialId, UUID humanNodeId,
@@ -33,7 +33,7 @@ public class HumanCredentialAuditRepository {
         append(credentialId, humanNodeId, POLICY_ACTOR, "LOCK",
             beforeStatus, "ACTIVE", beforeFailedAttempts, afterFailedAttempts,
             beforeLockedUntil, afterLockedUntil,
-            "FAILED_ATTEMPTS_THRESHOLD_REACHED", correlationId);
+            "FAILED_ATTEMPTS_THRESHOLD_REACHED", correlationId, null);
     }
 
     public void appendUnlocked(UUID credentialId, UUID humanNodeId,
@@ -42,14 +42,21 @@ public class HumanCredentialAuditRepository {
         append(credentialId, humanNodeId, POLICY_ACTOR, "UNLOCK",
             beforeStatus, "ACTIVE", beforeFailedAttempts, 0,
             beforeLockedUntil, null,
-            "SUCCESSFUL_AUTHENTICATION_AFTER_LOCK_EXPIRY", correlationId);
+            "SUCCESSFUL_AUTHENTICATION_AFTER_LOCK_EXPIRY", correlationId, null);
+    }
+
+    public void appendPasswordChanged(UUID credentialId, UUID humanNodeId,
+                                      int beforeFailedAttempts, UUID correlationId) {
+        append(credentialId, humanNodeId, "HUMAN", "CHANGE_PASSWORD",
+            "ACTIVE", "ACTIVE", beforeFailedAttempts, 0, null, null,
+            "PASSWORD_CHANGED", correlationId, humanNodeId);
     }
 
     private void append(UUID credentialId, UUID humanNodeId, String actorSystemCode,
                         String operation, String beforeStatus, String afterStatus,
                         Integer beforeFailedAttempts, int afterFailedAttempts,
                         OffsetDateTime beforeLockedUntil, OffsetDateTime afterLockedUntil,
-                        String reasonCode, UUID correlationId) {
+                        String reasonCode, UUID correlationId, UUID actorNodeId) {
         dsl.insertInto(FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT)
             .columns(
                 FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.ID,
@@ -66,8 +73,8 @@ public class HumanCredentialAuditRepository {
                 FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.AFTER_LOCKED_UNTIL,
                 FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.REASON_CODE,
                 FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.CORRELATION_ID)
-            .values(UUID.randomUUID(), credentialId, humanNodeId, "SYSTEM",
-                actorSystemCode, operation, beforeStatus, afterStatus,
+            .values(UUID.randomUUID(), credentialId, humanNodeId, actorSystemCode.equals("HUMAN") ? "HUMAN" : "SYSTEM",
+                actorNodeId, actorSystemCode.equals("HUMAN") ? null : actorSystemCode, operation, beforeStatus, afterStatus,
                 beforeFailedAttempts, afterFailedAttempts, beforeLockedUntil,
                 afterLockedUntil, reasonCode, correlationId)
             .execute();
