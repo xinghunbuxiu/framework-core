@@ -1,6 +1,7 @@
 package io.framework.core.auth.human;
 
 import io.framework.core.node.NodeStatus;
+import io.framework.core.auth.human.HumanCredentialStatus;
 import io.framework.core.observability.context.CorrelationContext;
 
 import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_CREDENTIAL;
@@ -36,8 +37,31 @@ public class HumanSessionService {
 
     @Transactional
     public UUID create(HumanCredentialDtos.HumanPrincipal principal) {
+        if (principal == null) throw unauthorized();
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        var c = FW_AUTH_HUMAN_CREDENTIAL.as("c");
+        var n = FW_NODE.as("n");
+        Record current = dsl.select(
+                c.STATUS, c.REVISION, c.LOCKED_UNTIL,
+                n.STATUS.as("identity_status"), n.REVISION.as("identity_revision"))
+            .from(c)
+            .join(n).on(n.ID.eq(c.HUMAN_IDENTITY_NODE_ID))
+            .where(c.ID.eq(principal.credentialId())
+                .and(c.HUMAN_IDENTITY_NODE_ID.eq(principal.humanIdentityNodeId())))
+            .forUpdate().of(c, n)
+            .fetchOne();
+        OffsetDateTime lockedUntil = current == null ? null : current.get(c.LOCKED_UNTIL);
+        if (current == null
+            || !HumanCredentialStatus.ACTIVE.matches(current.get(c.STATUS))
+            || !NodeStatus.ACTIVE.code().equals(current.get("identity_status", String.class))
+            || current.get(c.REVISION).longValue() != principal.credentialRevision().longValue()
+            || current.get("identity_revision", Long.class).longValue() != principal.identityRevision().longValue()
+            || (lockedUntil != null && lockedUntil.isAfter(now))) {
+            throw unauthorized();
+        }
+
         UUID id = UUID.randomUUID();
-        OffsetDateTime expiresAt = OffsetDateTime.now(clock).plusDays(SESSION_TTL_DAYS);
+        OffsetDateTime expiresAt = now.plusDays(SESSION_TTL_DAYS);
         dsl.insertInto(FW_AUTH_HUMAN_SESSION)
             .columns(
                 FW_AUTH_HUMAN_SESSION.ID,
