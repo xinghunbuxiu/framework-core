@@ -221,6 +221,45 @@ class HumanIdentityPostgresTest {
     }
 
     @Test
+    void passwordChangeRollsBackWhenSessionRevocationAuditFails() {
+        var created = humans.create("Password Change Session Audit Failure",
+            "password-change-session-audit@example.com", "old-password-12345");
+        var issued = humanTokens.issue(humans.authenticatePassword(
+            "password-change-session-audit@example.com", "old-password-12345"));
+        var context = humanTokens.validate(issued.accessToken());
+        String originalHash = jdbc.queryForObject(
+            "SELECT password_hash FROM fw_auth_human_credential WHERE id=?",
+            String.class, created.credentialId());
+        jdbc.execute("""
+            ALTER TABLE fw_auth_human_session_audit_event
+            ADD CONSTRAINT ck_test_reject_password_change_session_revoke
+            CHECK (reason_code <> 'PASSWORD_CHANGED') NOT VALID
+            """);
+        try {
+            assertThatThrownBy(() -> humans.changePassword(context,
+                "old-password-12345", "new-password-67890"))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThat(jdbc.queryForObject(
+                "SELECT password_hash FROM fw_auth_human_credential WHERE id=?",
+                String.class, created.credentialId())).isEqualTo(originalHash);
+            assertThat(jdbc.queryForObject("""
+                SELECT status FROM fw_auth_human_session WHERE id=?
+                """, String.class, issued.sessionId())).isEqualTo("ACTIVE");
+            assertThat(jdbc.queryForObject("""
+                SELECT status FROM fw_auth_human_refresh_token WHERE session_id=?
+                """, String.class, issued.sessionId())).isEqualTo("ACTIVE");
+            assertThat(humanTokens.validate(issued.accessToken()).humanNodeId())
+                .isEqualTo(created.humanIdentityNodeId());
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_auth_human_credential_audit_event
+                WHERE credential_id=? AND operation='CHANGE_PASSWORD'
+                """, Integer.class, created.credentialId())).isZero();
+        } finally {
+            jdbc.execute("ALTER TABLE fw_auth_human_session_audit_event DROP CONSTRAINT ck_test_reject_password_change_session_revoke");
+        }
+    }
+
+    @Test
     void passwordChangeCannotTargetAnotherHumanCredential() {
         var first = humans.create("Password Change First", "password-change-first@example.com",
             "first-password-12345");
