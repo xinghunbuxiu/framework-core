@@ -97,7 +97,7 @@ class PlatformAdministratorContinuityPostgresTest {
             """, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
         jdbc.update("""
             DELETE FROM fw_auth_human_session
-            WHERE human_node_id IN (SELECT id FROM fw_node WHERE type_id=?)
+            WHERE human_identity_node_id IN (SELECT id FROM fw_node WHERE type_id=?)
             """, PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID);
         jdbc.update("""
             DELETE FROM fw_auth_human_credential
