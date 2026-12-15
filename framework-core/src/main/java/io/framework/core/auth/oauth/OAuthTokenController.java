@@ -42,6 +42,21 @@ public class OAuthTokenController {
                 result.refreshToken(), result.scope(), result.resource()));
     }
 
+    @PostMapping(value = "/revoke", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+    public ResponseEntity<Void> revoke(
+        @RequestParam(value = "token", required = false) String token,
+        @RequestParam(value = "client_id", required = false) String clientId,
+        @RequestParam(value = "token_type_hint", required = false) String tokenTypeHint,
+        @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization
+    ) {
+        tokens.revoke(new OAuthTokenService.TokenRevocationRequest(
+            clientId, token, tokenTypeHint), authorization);
+        return ResponseEntity.ok()
+            .cacheControl(CacheControl.noStore())
+            .header(HttpHeaders.PRAGMA, "no-cache")
+            .build();
+    }
+
     public record TokenResponse(
         @JsonProperty("access_token") String accessToken,
         @JsonProperty("token_type") String tokenType,
