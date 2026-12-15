@@ -15,15 +15,34 @@ CREATE TABLE fw_platform_bootstrap_state (
 
 
 -- Existing active administrator memberships become permanent under ADR-0021.
-UPDATE fw_node_relation
-SET valid_until = NULL,
-    revision = revision + 1,
-    updated_at = CURRENT_TIMESTAMP
-WHERE target_node_id = '00000000-0000-4000-8000-000000000008'
-  AND declared_by_node_id = '00000000-0000-4000-8000-000000000002'
-  AND relation_type = 'AUTH.MEMBER_OF'
-  AND status IN ('ACTIVE', 'SUSPENDED')
-  AND valid_until IS NOT NULL;
+WITH changed_memberships AS (
+    UPDATE fw_node_relation
+    SET valid_until = NULL,
+        revision = revision + 1,
+        updated_at = CURRENT_TIMESTAMP
+    WHERE target_node_id = '00000000-0000-4000-8000-000000000008'
+      AND declared_by_node_id = '00000000-0000-4000-8000-000000000002'
+      AND relation_type = 'AUTH.MEMBER_OF'
+      AND status IN ('ACTIVE', 'SUSPENDED')
+      AND valid_until IS NOT NULL
+    RETURNING id, declared_by_node_id
+)
+INSERT INTO fw_node_relation_audit_event (
+    id, relation_id, actor_kind, actor_node_id, declared_by_node_id,
+    operation, decision, decision_context, occurred_at
+)
+SELECT
+    gen_random_uuid(), changed.id, 'FRAMEWORK',
+    '00000000-0000-4000-8000-000000000002',
+    changed.declared_by_node_id,
+    'UPDATE_VALIDITY', 'ALLOW',
+    jsonb_build_object(
+        'origin', 'database-migration',
+        'migrationVersion', 'V51',
+        'reason', 'PLATFORM_ADMINISTRATOR_MEMBERSHIP_MADE_PERMANENT'
+    ),
+    CURRENT_TIMESTAMP
+FROM changed_memberships changed;
 
 -- Do not silently accept a database that already has administrator history but no active
 -- permanent administrator. Fresh installations have no membership history and remain PENDING.
