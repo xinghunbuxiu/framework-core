@@ -1,8 +1,6 @@
 package io.framework.core.auth.human;
 
 import io.framework.api.security.AuthenticatedContext;
-
-import io.framework.api.security.AuthenticatedContext;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
@@ -107,14 +105,6 @@ public class HumanTokenService {
         } catch (Exception e) {
             throw unauthorized();
         }
-    }
-
-    public TokenIssue issueDelegatedAccess(UUID sessionId, UUID expectedHumanNodeId) {
-        HumanCredentialDtos.HumanPrincipal principal = sessions.validate(sessionId);
-        if (!principal.humanIdentityNodeId().equals(expectedHumanNodeId)) {
-            throw unauthorized();
-        }
-        return issueAccess(principal, sessionId, null);
     }
 
     public void revokeRefreshSession(String refreshToken,
