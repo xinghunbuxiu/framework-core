@@ -176,7 +176,7 @@ public class HumanIdentityService {
             "HUMAN credential changed concurrently; retry the operation");
 
         credentialAudit.appendPasswordChanged(credentialId, context.humanNodeId(),
-            failedAttempts, CorrelationContext.current());
+            failedAttempts, lockedUntil, CorrelationContext.current());
         refreshTokens.revokeAllForCredentialPasswordChange(credentialId);
     }
 
