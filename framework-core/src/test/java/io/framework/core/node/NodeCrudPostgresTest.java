@@ -390,7 +390,9 @@ class NodeCrudPostgresTest {
         var configuredBootstrap = new PlatformBootstrap(
             dsl, nodeRelationService, objectMapper, platformRoleCatalogRegistrar, human.id().toString());
         configuredBootstrap.initialize();
-        configuredBootstrap.initialize();
+        assertThatThrownBy(configuredBootstrap::initialize)
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("already completed");
 
         Integer memberships = jdbc.queryForObject("""
             SELECT count(*) FROM fw_node_relation
@@ -406,8 +408,8 @@ class NodeCrudPostgresTest {
                 SELECT id FROM fw_node_relation
                 WHERE source_node_id=? AND target_node_id=?
                   AND relation_type='AUTH.MEMBER_OF'
-            ) AND actor_kind='HUMAN' AND actor_node_id=? AND operation='CREATE'
-            """, Integer.class, human.id(), PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, human.id());
+            ) AND actor_kind='FRAMEWORK' AND actor_node_id=? AND operation='CREATE'
+            """, Integer.class, human.id(), PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, rootId);
         assertThat(auditEvents).isEqualTo(1);
 
         AuthenticatedContext actorContext = new AuthenticatedContext(null, null, human.id(), Map.of());
