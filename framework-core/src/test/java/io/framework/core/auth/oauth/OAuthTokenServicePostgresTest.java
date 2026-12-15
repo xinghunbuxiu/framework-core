@@ -74,6 +74,7 @@ class OAuthTokenServicePostgresTest {
         dsl = DSL.using(new TransactionAwareDataSourceProxy(dataSource), SQLDialect.POSTGRES);
 
         try (var statement = connection.createStatement()) {
+            statement.execute("DROP TABLE IF EXISTS fw_auth_gate_delegated_human_assertion CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_refresh_token_audit_event CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_grant_audit_event CASCADE");
             statement.execute("DROP TABLE IF EXISTS fw_auth_oauth_client_audit_event CASCADE");
@@ -138,6 +139,7 @@ class OAuthTokenServicePostgresTest {
         executeMigration("V43__oauth_grant_lifecycle_audit.sql");
         executeMigration("V48__oauth_client_token_revocation.sql");
         executeMigration("V49__oauth_refresh_token_lifecycle_audit.sql");
+        executeMigration("V50__gate_delegated_human_assertions.sql");
 
         try (var statement = connection.createStatement()) {
             statement.execute("""
@@ -210,6 +212,55 @@ class OAuthTokenServicePostgresTest {
     @AfterEach
     void tearDown() throws Exception {
         if (connection != null) connection.close();
+    }
+
+    @Test
+    void delegatedHumanAssertionIsServiceBoundAndConsumedOnlyOnce() throws Exception {
+        String code = issueAuthorizationCode();
+        var issuedOAuth = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, code, REDIRECT, VERIFIER, null, RESOURCE), null);
+        var source = tokens.introspect(issuedOAuth.accessToken(), RESOURCE);
+        var sessions = org.mockito.Mockito.mock(io.framework.core.auth.human.HumanSessionService.class);
+        org.mockito.Mockito.when(sessions.validate(SESSION_ID)).thenReturn(
+            new io.framework.core.auth.human.HumanCredentialDtos.HumanPrincipal(
+                HUMAN_ID, CREDENTIAL_ID, 1L, 1L));
+        String audience = "https://framework.example.test/gate";
+        var assertions = new io.framework.core.auth.human.DelegatedHumanAssertionService(
+            dsl, sessions, tokens, new ObjectMapper(),
+            "delegated-assertion-test-secret-at-least-32-bytes", audience);
+        var service = new AuthenticatedContext("mcp-service",
+            PlatformBootstrap.PLATFORM_NODE_ID, null, Map.of());
+        var issued = assertions.issue(service, source, UUID.randomUUID());
+        String rawAssertion = issued.authorization().substring("Bearer ".length());
+        String assertionHash = hash(rawAssertion);
+
+        assertThat(issued.expiresIn()).isEqualTo(30);
+        assertThat(dsl.fetchOne("""
+            SELECT assertion_hash, consumed_at FROM fw_auth_gate_delegated_human_assertion
+            WHERE assertion_hash=?
+            """, assertionHash).get("consumed_at")).isNull();
+
+        var otherService = new AuthenticatedContext("other-service",
+            PlatformBootstrap.PLATFORM_NODE_ID, null, Map.of());
+        assertThatThrownBy(() -> assertions.consume(issued.authorization(), otherService))
+            .isInstanceOf(ResponseStatusException.class);
+        assertThat(dsl.fetchOne("""
+            SELECT consumed_at FROM fw_auth_gate_delegated_human_assertion
+            WHERE assertion_hash=?
+            """, assertionHash).get("consumed_at")).isNull();
+
+        AuthenticatedContext delegated = transactions.execute(status ->
+            assertions.consume(issued.authorization(), service));
+        assertThat(delegated.humanNodeId()).isEqualTo(HUMAN_ID);
+        assertThat(delegated.attributes()).containsEntry("delegated", true);
+        assertThat(dsl.fetchOne("""
+            SELECT consumed_at FROM fw_auth_gate_delegated_human_assertion
+            WHERE assertion_hash=?
+            """, assertionHash).get("consumed_at")).isNotNull();
+
+        assertThatThrownBy(() -> transactions.execute(status ->
+            assertions.consume(issued.authorization(), service)))
+            .isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
