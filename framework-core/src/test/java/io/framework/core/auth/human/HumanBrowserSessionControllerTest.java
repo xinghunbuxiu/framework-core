@@ -326,7 +326,8 @@ class HumanBrowserSessionControllerTest {
         assertThat(result.status()).isEqualTo("SIGNED_OUT");
         verify(tokens).validate("live-access");
         verify(tokens).revokeSession(context);
-        verify(tokens).revokeRefreshSession("refresh-value");
+        verify(tokens).revokeRefreshSession("refresh-value",
+            HumanSessionAuditRepository.RevocationReason.USER_LOGOUT);
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).hasSize(2);
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
             .allSatisfy(value -> assertThat(value.toString()).contains("Max-Age=0", "HttpOnly", "Secure"));
@@ -344,7 +345,7 @@ class HumanBrowserSessionControllerTest {
         verify(tokens).revokeRefreshSession(null,
             HumanSessionAuditRepository.RevocationReason.USER_LOGOUT);
         verify(tokens, never()).validate(anyString());
-        verify(tokens, never()).revokeSession(anyString());
+        verify(tokens, never()).revokeSession(any(io.framework.api.security.AuthenticatedContext.class));
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).hasSize(2);
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE))
             .allSatisfy(value -> assertThat(value.toString()).contains("Max-Age=0"));
