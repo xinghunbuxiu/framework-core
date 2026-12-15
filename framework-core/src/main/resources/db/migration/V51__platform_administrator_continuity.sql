@@ -22,7 +22,7 @@ SET valid_until = NULL,
 WHERE target_node_id = '00000000-0000-4000-8000-000000000008'
   AND declared_by_node_id = '00000000-0000-4000-8000-000000000002'
   AND relation_type = 'AUTH.MEMBER_OF'
-  AND status = 'ACTIVE'
+  AND status IN ('ACTIVE', 'SUSPENDED')
   AND valid_until IS NOT NULL;
 
 -- Do not silently accept a database that already has administrator history but no active
