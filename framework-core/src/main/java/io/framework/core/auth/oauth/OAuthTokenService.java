@@ -420,7 +420,9 @@ public class OAuthTokenService {
             .forUpdate()
             .fetchOne();
         if (grant == null || !OAuthGrantStatus.ACTIVE.matches(
-            grant.get(Tables.FW_AUTH_OAUTH_GRANT.STATUS)))
+            grant.get(Tables.FW_AUTH_OAUTH_GRANT.STATUS))
+            || !target.humanNodeId().equals(grant.get(Tables.FW_AUTH_OAUTH_GRANT.HUMAN_NODE_ID))
+            || !target.humanSessionId().equals(grant.get(Tables.FW_AUTH_OAUTH_GRANT.HUMAN_SESSION_ID)))
             return;
 
         int changed = dsl.update(Tables.FW_AUTH_OAUTH_GRANT)
@@ -451,25 +453,31 @@ public class OAuthTokenService {
     }
 
     private RevocationTarget findRevocationTarget(String tokenHash, String tokenTypeHint) {
+        OffsetDateTime now = OffsetDateTime.now();
         if ("refresh_token".equals(tokenTypeHint)) {
-            RevocationTarget refresh = findRefreshRevocationTarget(tokenHash);
-            return refresh != null ? refresh : findAccessRevocationTarget(tokenHash);
+            RevocationTarget refresh = findRefreshRevocationTarget(tokenHash, now);
+            return refresh != null ? refresh : findAccessRevocationTarget(tokenHash, now);
         }
-        RevocationTarget access = findAccessRevocationTarget(tokenHash);
-        return access != null ? access : findRefreshRevocationTarget(tokenHash);
+        RevocationTarget access = findAccessRevocationTarget(tokenHash, now);
+        return access != null ? access : findRefreshRevocationTarget(tokenHash, now);
     }
 
-    private RevocationTarget findAccessRevocationTarget(String tokenHash) {
+    private RevocationTarget findAccessRevocationTarget(String tokenHash, OffsetDateTime now) {
         Record row = dsl.select(
                 Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.ID,
                 Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID,
                 Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.CLIENT_ID,
                 Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_NODE_ID,
-                Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_SESSION_ID)
+                Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_SESSION_ID,
+                Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.EXPIRES_AT,
+                Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT)
             .from(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
             .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.TOKEN_HASH.eq(tokenHash))
             .fetchOne();
-        return row == null ? null : new RevocationTarget(
+        if (row == null || row.get(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT) != null
+            || !row.get(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.EXPIRES_AT).isAfter(now))
+            return null;
+        return new RevocationTarget(
             row.get(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.ID),
             row.get(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID),
             row.get(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.CLIENT_ID),
@@ -478,17 +486,26 @@ public class OAuthTokenService {
             null);
     }
 
-    private RevocationTarget findRefreshRevocationTarget(String tokenHash) {
+    private RevocationTarget findRefreshRevocationTarget(String tokenHash, OffsetDateTime now) {
         Record row = dsl.select(
                 Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.ID,
                 Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID,
                 Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CLIENT_ID,
                 Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_NODE_ID,
-                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_SESSION_ID)
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_SESSION_ID,
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.EXPIRES_AT,
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CONSUMED_AT,
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT,
+                Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REPLACED_BY_ID)
             .from(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
             .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.TOKEN_HASH.eq(tokenHash))
             .fetchOne();
-        return row == null ? null : new RevocationTarget(
+        if (row == null || row.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CONSUMED_AT) != null
+            || row.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT) != null
+            || row.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REPLACED_BY_ID) != null
+            || !row.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.EXPIRES_AT).isAfter(now))
+            return null;
+        return new RevocationTarget(
             null,
             row.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID),
             row.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CLIENT_ID),
