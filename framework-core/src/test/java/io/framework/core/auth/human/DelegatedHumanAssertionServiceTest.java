@@ -29,11 +29,11 @@ class DelegatedHumanAssertionServiceTest {
         "mcp-service", UUID.randomUUID(), null, Map.of());
 
     @Test
-    void missingGateAudienceDisablesDelegationWithoutDisablingServiceStartup() {
-        var assertions = new DelegatedHumanAssertionService(
-            dsl, sessions, oauthTokens, mapper, SECRET, "");
-
-        assertStatus(() -> assertions.consume("Bearer malformed", service), HttpStatus.SERVICE_UNAVAILABLE);
+    void missingGateAudienceFailsClosedAtConstruction() {
+        assertThatThrownBy(() -> new DelegatedHumanAssertionService(
+            dsl, sessions, oauthTokens, mapper, SECRET, ""))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("framework.auth.gate-audience-uri");
         verifyNoInteractions(dsl, sessions, oauthTokens);
     }
 

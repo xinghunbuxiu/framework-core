@@ -32,7 +32,7 @@ Configure these values before enabling the OAuth flow:
 - `FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS`: comma-separated exact browser origins allowed to submit HUMAN login, refresh, logout, and consent decisions.
 - `FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE`: keep `true` for HTTPS deployments.
 - `FRAMEWORK_AUTH_OAUTH_INTROSPECTION_ALLOWED_SERVICE_CLIENT_IDS`: explicit SERVICE client IDs trusted to call OAuth introspection and delegated-HUMAN exchange.
-- `FRAMEWORK_AUTH_GATE_AUDIENCE_URI`: exact Gate audience identifier (for example, `https://framework.example.com/gate`). Optional at startup; delegated HUMAN actions remain disabled until configured.
+- `FRAMEWORK_AUTH_GATE_AUDIENCE_URI`: required exact Gate audience URI for this deployment (for example, `https://framework.example.com/gate`). Core fails startup when it is missing or blank. The same value binds SERVICE access tokens and delegated HUMAN assertions. Each independent Core deployment must configure its own audience and its own `FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET`; do not share either value across deployments.
 
 The browser origin allowlist is separate from general API CORS. Do not use wildcard origins. Do not expose SERVICE client secrets to OAuth clients or browser code. Public OAuth must not be considered production-ready until the trusted delegated-HUMAN assertion is validated at Gate and the deployed browser/MCP flow has been exercised end to end. See ADR-0015 and ADR-0017.
 

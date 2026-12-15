@@ -32,6 +32,7 @@ class HumanIdentityPostgresTest {
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("framework.auth.service-token-signing-secret",
             () -> "test-only-signing-secret-at-least-32-bytes-long");
+        registry.add("framework.auth.gate-audience-uri", () -> "https://framework.example.test/gate");
     }
 
     @Autowired NodeService nodes;

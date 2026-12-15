@@ -1,6 +1,6 @@
 # ADR-0023: Deployment-bound SERVICE token audience
 
-- Status: Accepted; implementation pending
+- Status: Accepted; implemented
 - Date: 2026-12-15
 - Scope: Framework Core SERVICE access tokens and Gate authentication boundary
 - Related: ADR-0020 (Gate-bound delegated HUMAN assertions)

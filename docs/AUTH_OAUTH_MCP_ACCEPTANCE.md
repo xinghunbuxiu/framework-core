@@ -101,7 +101,7 @@ This section supersedes earlier baseline/HEAD, test counts, and statements that 
 - Gate revalidates the source OAuth authorization and HUMAN session state, then atomically consumes the assertion once. Session-first locking matches OAuth refresh/revocation. `REQUIRES_NEW` commits consumption before business dispatch.
 - `/oauth/introspect` and `/oauth/delegate-human` are no-store.
 - CI #1350 includes negative claim tests, direct-HUMAN regression, Gate dual-principal tests, sequential/concurrent replay tests, and outer-business-transaction rollback coverage. CI #1355 additionally verifies platform-owned action grant restrictions and MCP exclusion of HUMAN-only actions.
-- `FRAMEWORK_AUTH_GATE_AUDIENCE_URI` is optional at startup but must be configured to enable delegated HUMAN tool calls. Missing configuration fails closed without disabling ordinary HUMAN authentication.
+- `FRAMEWORK_AUTH_GATE_AUDIENCE_URI` is required at Core startup. It binds SERVICE access tokens and delegated HUMAN assertions to one deployment. Missing or blank configuration prevents startup.
 
 ### Platform Administrator continuity — merged to main
 

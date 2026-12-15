@@ -51,19 +51,22 @@ public class DelegatedHumanAssertionService {
     ) {
         if (signingSecret == null || signingSecret.getBytes(StandardCharsets.UTF_8).length < 32)
             throw new IllegalStateException("Framework token signing secret must contain at least 32 bytes");
+        String audience = gateAudience == null ? "" : gateAudience.trim();
+        if (audience.isBlank())
+            throw new IllegalStateException(
+                "framework.auth.gate-audience-uri must be configured for this deployment");
         this.dsl = dsl;
         this.sessions = sessions;
         this.oauthTokens = oauthTokens;
         this.mapper = mapper;
         this.signingKey = signingSecret.getBytes(StandardCharsets.UTF_8);
-        this.gateAudience = gateAudience == null ? "" : gateAudience.trim();
+        this.gateAudience = audience;
     }
 
     @Transactional
     public IssuedAssertion issue(AuthenticatedContext service,
                                  OAuthTokenService.TokenIntrospection source,
                                  UUID correlationId) {
-        requireAudience();
         if (service == null || service.clientId() == null || service.serviceNodeId() == null
             || source == null || !source.active()
             || source.accessTokenId() == null || source.grantId() == null
@@ -130,7 +133,6 @@ public class DelegatedHumanAssertionService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public AuthenticatedContext consume(String authorization, AuthenticatedContext service) {
-        requireAudience();
         if (authorization == null || !authorization.startsWith("Bearer ")
             || authorization.substring(7).isBlank() || service == null
             || service.clientId() == null || service.serviceNodeId() == null)
@@ -245,12 +247,6 @@ public class DelegatedHumanAssertionService {
         } catch (Exception exception) {
             throw new IllegalStateException("Cannot hash delegated HUMAN assertion", exception);
         }
-    }
-
-    private void requireAudience() {
-        if (gateAudience.isBlank())
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                "Delegated HUMAN assertions are disabled because Gate audience is not configured");
     }
 
     private ResponseStatusException unauthorized() {
