@@ -269,6 +269,54 @@ class OAuthTokenServicePostgresTest {
     }
 
     @Test
+    void consumedDelegatedAssertionSurvivesOuterBusinessTransactionRollback() throws Exception {
+        String code = issueAuthorizationCode();
+        var issuedOAuth = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, code, REDIRECT, VERIFIER, null, RESOURCE), null);
+        var source = tokens.introspect(issuedOAuth.accessToken(), RESOURCE);
+        var sessions = org.mockito.Mockito.mock(io.framework.core.auth.human.HumanSessionService.class);
+        org.mockito.Mockito.when(sessions.validate(SESSION_ID)).thenReturn(
+            new io.framework.core.auth.human.HumanCredentialDtos.HumanPrincipal(
+                HUMAN_ID, CREDENTIAL_ID, 1L, 1L));
+        String secret = "delegated-assertion-test-secret-at-least-32-bytes";
+        String audience = "https://framework.example.test/gate";
+        var issuer = new io.framework.core.auth.human.DelegatedHumanAssertionService(
+            dsl, sessions, tokens, new ObjectMapper(), secret, audience);
+        var service = new AuthenticatedContext("mcp-service",
+            PlatformBootstrap.PLATFORM_NODE_ID, null, Map.of());
+        var issued = transactions.execute(status -> issuer.issue(service, source, UUID.randomUUID()));
+
+        DriverManagerDataSource dataSource = new DriverManagerDataSource(
+            POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+        DSLContext independentDsl = DSL.using(
+            new TransactionAwareDataSourceProxy(dataSource), SQLDialect.POSTGRES);
+        PlatformTransactionManager independentManager = new DataSourceTransactionManager(dataSource);
+        var independentClients = new OAuthClientService(independentDsl, new ObjectMapper(), administrators,
+            new OAuthClientAuditRepository(independentDsl));
+        var independentTokens = new OAuthTokenService(independentDsl, independentClients,
+            new ObjectMapper(), new OAuthAuthorizationCodeAuditRepository(independentDsl),
+            new OAuthGrantAuditRepository(independentDsl),
+            new OAuthRefreshTokenAuditRepository(independentDsl));
+        var consumer = new io.framework.core.auth.human.DelegatedHumanAssertionService(
+            independentDsl, sessions, independentTokens, new ObjectMapper(), secret, audience);
+        var outer = new TransactionTemplate(independentManager);
+        var oneTimeConsume = new TransactionTemplate(independentManager);
+        oneTimeConsume.setPropagationBehavior(
+            org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        assertThatThrownBy(() -> outer.execute(status -> {
+            oneTimeConsume.execute(inner -> consumer.consume(issued.authorization(), service));
+            throw new IllegalStateException("Simulated Gate business-handler failure");
+        })).isInstanceOf(IllegalStateException.class);
+
+        String rawAssertion = issued.authorization().substring("Bearer ".length());
+        assertThat(dsl.fetchOne("""
+            SELECT consumed_at FROM fw_auth_gate_delegated_human_assertion
+            WHERE assertion_hash=?
+            """, hash(rawAssertion)).get("consumed_at")).isNotNull();
+    }
+
+    @Test
     void delegatedHumanAssertionConcurrentReplayHasExactlyOneWinner() throws Exception {
         String code = issueAuthorizationCode();
         var issuedOAuth = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
