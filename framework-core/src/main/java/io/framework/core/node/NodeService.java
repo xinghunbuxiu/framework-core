@@ -113,12 +113,13 @@ public class NodeService {
 
     @Transactional
     public void delete(UUID id, long expectedRevision) {
-        administratorGuard.lockPlatformAdministratorRole();
-        if (repository.find(id).isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found");
+        var existing = repository.find(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
+        lockAdministratorGuardIfHuman(existing);
         var current = repository.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
         assertNotReservedForMutation(id, "deleted");
-        assertNotAdministratorIdentity(id);
+        assertNotAdministratorIdentity(existing);
         if (NodeStatus.ARCHIVED.matches(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Archived Nodes cannot be tombstoned");
         if (repository.hasLiveDependents(id)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Node still has live dependents");
@@ -129,10 +130,12 @@ public class NodeService {
 
     @Transactional
     public NodeDtos.NodeView archive(UUID id, long expectedRevision) {
-        administratorGuard.lockPlatformAdministratorRole();
+        var existing = repository.find(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
+        lockAdministratorGuardIfHuman(existing);
         var current = repository.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
-        assertNotAdministratorIdentity(id);
+        assertNotAdministratorIdentity(existing);
         if (PlatformBootstrap.PLATFORM_NODE_ID.equals(id))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Platform root Node cannot be archived");
         if (PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID.equals(id))
@@ -154,8 +157,14 @@ public class NodeService {
         return get(id);
     }
 
-    private void assertNotAdministratorIdentity(UUID id) {
-        if (administratorGuard.hasAdministratorMembershipHistory(id))
+    private void lockAdministratorGuardIfHuman(NodeDtos.NodeView node) {
+        if (PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID.equals(node.typeId()))
+            administratorGuard.lockPlatformAdministratorRole();
+    }
+
+    private void assertNotAdministratorIdentity(NodeDtos.NodeView node) {
+        if (PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID.equals(node.typeId())
+            && administratorGuard.hasAdministratorMembershipHistory(node.id()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "A HUMAN identity assigned to Platform Administrator cannot be archived or deleted");
     }
