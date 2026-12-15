@@ -8,6 +8,7 @@ import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.auth.authorization.PlatformAdministratorGuard;
 import io.framework.core.gate.GateRegistry;
 import io.framework.core.node.PlatformBootstrap;
+import io.framework.core.node.NodeCodes;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -21,10 +22,6 @@ import java.util.Map;
  */
 @Component
 public final class PluginServiceGrantNodeRegistrar {
-    private static final String CREATE = "plugin.service-grant.create";
-    private static final String REVOKE = "plugin.service-grant.revoke";
-    private static final String REGRANT = "plugin.service-grant.regrant";
-    private static final String GET = "plugin.service-grant.get";
 
     private final GateRegistry gate;
     private final PluginServiceGrantService grants;
@@ -43,21 +40,21 @@ public final class PluginServiceGrantNodeRegistrar {
     @EventListener(ApplicationReadyEvent.class)
     public void register() {
         List<NodeManifest.Entry> entries = List.of(
-            entry(CREATE, """
+            entry(NodeCodes.PLUGIN_SERVICE_GRANT_CREATE, """
                 {"type":"object","additionalProperties":false,
                  "required":["pluginId","serviceId","contractVersion"],
                  "properties":{"pluginId":{"type":"string","minLength":1,"maxLength":200},
                    "serviceId":{"type":"string","minLength":1,"maxLength":200},
                    "contractVersion":{"type":"string","minLength":1,"maxLength":64}}}
                 """),
-            entry(REVOKE, """
+            entry(NodeCodes.PLUGIN_SERVICE_GRANT_REVOKE, """
                 {"type":"object","additionalProperties":false,
                  "required":["pluginId","serviceId","expectedRevision"],
                  "properties":{"pluginId":{"type":"string","minLength":1,"maxLength":200},
                    "serviceId":{"type":"string","minLength":1,"maxLength":200},
                    "expectedRevision":{"type":"integer","minimum":1}}}
                 """),
-            entry(REGRANT, """
+            entry(NodeCodes.PLUGIN_SERVICE_GRANT_REGRANT, """
                 {"type":"object","additionalProperties":false,
                  "required":["pluginId","serviceId","contractVersion","expectedRevision"],
                  "properties":{"pluginId":{"type":"string","minLength":1,"maxLength":200},
@@ -65,7 +62,7 @@ public final class PluginServiceGrantNodeRegistrar {
                    "contractVersion":{"type":"string","minLength":1,"maxLength":64},
                    "expectedRevision":{"type":"integer","minimum":1}}}
                 """),
-            entry(GET, """
+            entry(NodeCodes.PLUGIN_SERVICE_GRANT_GET, """
                 {"type":"object","additionalProperties":false,
                  "required":["pluginId","serviceId"],
                  "properties":{"pluginId":{"type":"string","minLength":1,"maxLength":200},
@@ -74,16 +71,16 @@ public final class PluginServiceGrantNodeRegistrar {
         );
 
         Map<String, NodeHandler> handlers = Map.of(
-            CREATE, admin((input, context) -> mapper.valueToTree(grants.grant(
+            NodeCodes.PLUGIN_SERVICE_GRANT_CREATE, admin((input, context) -> mapper.valueToTree(grants.grant(
                 requiredText(input, "pluginId"), requiredText(input, "serviceId"),
                 requiredText(input, "contractVersion"), context))),
-            REVOKE, admin((input, context) -> mapper.valueToTree(grants.revoke(
+            NodeCodes.PLUGIN_SERVICE_GRANT_REVOKE, admin((input, context) -> mapper.valueToTree(grants.revoke(
                 requiredText(input, "pluginId"), requiredText(input, "serviceId"),
                 requiredLong(input, "expectedRevision"), context))),
-            REGRANT, admin((input, context) -> mapper.valueToTree(grants.regrant(
+            NodeCodes.PLUGIN_SERVICE_GRANT_REGRANT, admin((input, context) -> mapper.valueToTree(grants.regrant(
                 requiredText(input, "pluginId"), requiredText(input, "serviceId"),
                 requiredText(input, "contractVersion"), requiredLong(input, "expectedRevision"), context))),
-            GET, admin((input, context) -> mapper.valueToTree(grants.findRequired(
+            NodeCodes.PLUGIN_SERVICE_GRANT_GET, admin((input, context) -> mapper.valueToTree(grants.findRequired(
                 requiredText(input, "pluginId"), requiredText(input, "serviceId"), context)))
         );
 
@@ -91,7 +88,7 @@ public final class PluginServiceGrantNodeRegistrar {
     }
 
     public static List<String> administrativeActionIds() {
-        return List.of(CREATE, REVOKE, REGRANT, GET);
+        return NodeCodes.pluginServiceGrantActionIds();
     }
 
     private NodeHandler admin(NodeHandler operation) {
@@ -122,7 +119,7 @@ public final class PluginServiceGrantNodeRegistrar {
                          "grantedAt","revokedAt","updatedAt"],
              "properties":{
                "pluginId":{"type":"string"},"serviceId":{"type":"string"},
-               "contractVersion":{"type":"string"},"status":{"type":"string","enum":["GRANTED","REVOKED"]},
+               "contractVersion":{"type":"string"},"status":{"type":"string","enum":["GRANTED","NodeCodes.PLUGIN_SERVICE_GRANT_REVOKED"]},
                "revision":{"type":"integer"},
                "grantedAt":{"type":["string","null"],"format":"date-time"},
                "revokedAt":{"type":["string","null"],"format":"date-time"},
