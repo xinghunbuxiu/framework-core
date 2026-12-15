@@ -32,7 +32,7 @@ public class HumanTokenController {
                 org.springframework.http.HttpStatus.UNAUTHORIZED, "HUMAN bearer token is required");
         }
         var context = tokens.validate(authorization);
-        tokens.revokeSession((String) context.attributes().get("sessionId"));
+        tokens.revokeSession(context);
     }
 
     public record LoginRequest(@NotBlank String identifier, @NotBlank String password) {}
