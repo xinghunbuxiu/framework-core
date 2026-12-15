@@ -3,11 +3,16 @@ package io.framework.core.node;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.core.auth.human.HumanCredentialDtos;
 import io.framework.core.auth.human.HumanIdentityService;
+import io.framework.core.jooq.Tables;
+import org.jooq.DSLContext;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.OffsetDateTime;
 
 /**
  * One-shot operator provisioning. Remove the secret-bearing environment
@@ -17,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnProperty(prefix = "framework.auth.initial-administrator",
     name = "enabled", havingValue = "true")
 public class InitialPlatformAdministratorProvisioner {
+    private final DSLContext dsl;
+    private final Clock clock;
     private final HumanIdentityService identities;
     private final NodeRelationService relations;
     private final ObjectMapper objectMapper;
@@ -25,6 +32,8 @@ public class InitialPlatformAdministratorProvisioner {
     private final String password;
 
     public InitialPlatformAdministratorProvisioner(
+        DSLContext dsl,
+        Clock clock,
         HumanIdentityService identities,
         NodeRelationService relations,
         ObjectMapper objectMapper,
@@ -35,6 +44,8 @@ public class InitialPlatformAdministratorProvisioner {
         @org.springframework.beans.factory.annotation.Value(
             "${framework.auth.initial-administrator.password}") String password
     ) {
+        this.dsl = dsl;
+        this.clock = clock;
         this.identities = identities;
         this.relations = relations;
         this.objectMapper = objectMapper;
@@ -46,6 +57,17 @@ public class InitialPlatformAdministratorProvisioner {
     @EventListener(ApplicationReadyEvent.class)
     @Transactional
     public void provisionAfterPlatformBootstrap() {
+        String state = dsl.select(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS)
+            .from(Tables.FW_PLATFORM_BOOTSTRAP_STATE)
+            .where(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATE_KEY.eq("INITIAL_ADMINISTRATOR"))
+            .forUpdate()
+            .fetchOne(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS);
+        if (state == null)
+            throw new IllegalStateException("Initial administrator bootstrap-state row is missing");
+        if (!"PENDING".equals(state))
+            throw new IllegalStateException(
+                "Initial administrator provisioning has already completed; use the secured credential lifecycle");
+
         HumanCredentialDtos.CreatedIdentity created =
             identities.create(displayName, identifier, password);
         relations.createHumanRoleMembership(new NodeRelationDtos.CreateRequest(
@@ -53,5 +75,15 @@ public class InitialPlatformAdministratorProvisioner {
             PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
             PlatformBootstrap.PLATFORM_NODE_ID, null, null,
             objectMapper.createObjectNode()), created.humanIdentityNodeId());
+
+        int completed = dsl.update(Tables.FW_PLATFORM_BOOTSTRAP_STATE)
+            .set(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS, "COMPLETED")
+            .set(Tables.FW_PLATFORM_BOOTSTRAP_STATE.HUMAN_NODE_ID, created.humanIdentityNodeId())
+            .set(Tables.FW_PLATFORM_BOOTSTRAP_STATE.COMPLETED_AT, OffsetDateTime.now(clock))
+            .where(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATE_KEY.eq("INITIAL_ADMINISTRATOR")
+                .and(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS.eq("PENDING")))
+            .execute();
+        if (completed != 1)
+            throw new IllegalStateException("Initial administrator bootstrap-state transition failed");
     }
 }
