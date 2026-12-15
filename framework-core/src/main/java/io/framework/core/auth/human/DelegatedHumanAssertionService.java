@@ -17,7 +17,6 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Base64;
@@ -42,7 +41,6 @@ public class DelegatedHumanAssertionService {
     private final ObjectMapper mapper;
     private final byte[] signingKey;
     private final String gateAudience;
-    private final SecureRandom random = new SecureRandom();
 
     public DelegatedHumanAssertionService(
         DSLContext dsl,
@@ -87,7 +85,7 @@ public class DelegatedHumanAssertionService {
 
         long issuedAt = Instant.now().getEpochSecond();
         long expiresAt = issuedAt + TTL_SECONDS;
-        String jti = randomId();
+        String jti = UUID.randomUUID().toString();
         var header = mapper.createObjectNode().put("alg", "HS256").put("typ", "JWT");
         var claims = mapper.createObjectNode()
             .put("iss", ISSUER)
@@ -247,12 +245,6 @@ public class DelegatedHumanAssertionService {
         } catch (Exception exception) {
             throw new IllegalStateException("Cannot hash delegated HUMAN assertion", exception);
         }
-    }
-
-    private String randomId() {
-        byte[] bytes = new byte[24];
-        random.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     private void requireAudience() {
