@@ -91,14 +91,61 @@ class DelegatedHumanAssertionServiceTest {
         verifyNoInteractions(dsl, sessions, oauthTokens);
     }
 
+    @Test
+    void wrongIssuerAndExpiredAssertionsAreRejected() throws Exception {
+        var assertions = new DelegatedHumanAssertionService(
+            dsl, sessions, oauthTokens, mapper, SECRET, AUDIENCE);
+        long now = java.time.Instant.now().getEpochSecond();
+        String wrongIssuer = signed(Map.of(
+            "iss", "untrusted-issuer", "aud", AUDIENCE, "token_use", "delegated_human",
+            "iat", now, "exp", now + 30, "jti", UUID.randomUUID().toString(),
+            "service_client_id", service.clientId(), "service_node_id", service.serviceNodeId().toString()));
+        String expired = signed(Map.of(
+            "iss", "framework-core", "aud", AUDIENCE, "token_use", "delegated_human",
+            "iat", now - 31, "exp", now - 1, "jti", UUID.randomUUID().toString(),
+            "service_client_id", service.clientId(), "service_node_id", service.serviceNodeId().toString()));
+
+        assertStatus(() -> assertions.consume("Bearer " + wrongIssuer, service), HttpStatus.UNAUTHORIZED);
+        assertStatus(() -> assertions.consume("Bearer " + expired, service), HttpStatus.UNAUTHORIZED);
+        verifyNoInteractions(dsl, sessions, oauthTokens);
+    }
+
+    @Test
+    void invalidSignatureAndMalformedJtiAreRejected() throws Exception {
+        var assertions = new DelegatedHumanAssertionService(
+            dsl, sessions, oauthTokens, mapper, SECRET, AUDIENCE);
+        long now = java.time.Instant.now().getEpochSecond();
+        Map<String, Object> claims = Map.of(
+            "iss", "framework-core", "aud", AUDIENCE, "token_use", "delegated_human",
+            "iat", now, "exp", now + 30, "jti", UUID.randomUUID().toString(),
+            "service_client_id", service.clientId(), "service_node_id", service.serviceNodeId().toString());
+        String invalidSignature = signedWith("different-signing-secret-at-least-32-bytes", claims);
+        String malformedJti = signed(Map.of(
+            "iss", "framework-core", "aud", AUDIENCE, "token_use", "delegated_human",
+            "iat", now, "exp", now + 30, "jti", "not-a-uuid",
+            "service_client_id", service.clientId(), "service_node_id", service.serviceNodeId().toString(),
+            "sub", UUID.randomUUID().toString(), "sid", UUID.randomUUID().toString(),
+            "cid", UUID.randomUUID().toString(), "oauth_access_token_id", UUID.randomUUID().toString(),
+            "grant_id", UUID.randomUUID().toString(), "oauth_client_id", "client-a",
+            "resource", "https://mcp.example.test/mcp", "cr", 1, "hr", 1));
+
+        assertStatus(() -> assertions.consume("Bearer " + invalidSignature, service), HttpStatus.UNAUTHORIZED);
+        assertStatus(() -> assertions.consume("Bearer " + malformedJti, service), HttpStatus.UNAUTHORIZED);
+        verifyNoInteractions(dsl, sessions, oauthTokens);
+    }
+
     private String signed(Map<String, Object> claims) throws Exception {
+        return signedWith(SECRET, claims);
+    }
+
+    private String signedWith(String secret, Map<String, Object> claims) throws Exception {
         String header = Base64.getUrlEncoder().withoutPadding()
             .encodeToString(mapper.writeValueAsBytes(Map.of("alg", "HS256", "typ", "JWT")));
         String payload = Base64.getUrlEncoder().withoutPadding()
             .encodeToString(mapper.writeValueAsBytes(claims));
         String unsigned = header + "." + payload;
         Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
         String signature = Base64.getUrlEncoder().withoutPadding()
             .encodeToString(mac.doFinal(unsigned.getBytes(StandardCharsets.US_ASCII)));
         return unsigned + "." + signature;
