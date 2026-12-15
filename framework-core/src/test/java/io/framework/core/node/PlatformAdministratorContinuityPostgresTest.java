@@ -62,12 +62,12 @@ class PlatformAdministratorContinuityPostgresTest {
 
     @BeforeEach
     void initializePlatform() {
-        bootstrap.initialize();
         jdbc.update("""
             UPDATE fw_platform_bootstrap_state
             SET status='PENDING', human_node_id=NULL, completed_at=NULL
             WHERE state_key='INITIAL_ADMINISTRATOR'
             """);
+        bootstrap.initialize();
         jdbc.update("""
             DELETE FROM fw_node_relation_audit_event
             WHERE relation_id IN (
@@ -194,6 +194,22 @@ class PlatformAdministratorContinuityPostgresTest {
         assertThatThrownBy(() -> nodes.delete(first.humanIdentityNodeId(), 1))
             .isInstanceOf(ResponseStatusException.class)
             .satisfies(error -> assertThat(((ResponseStatusException) error).getStatusCode().value()).isEqualTo(403));
+    }
+
+    @Test
+    void completedBootstrapFailsClosedWhenNoPermanentAdministratorRemains() {
+        HumanCredentialDtos.CreatedIdentity admin = createHuman("startup-guard-admin");
+        NodeRelationDtos.RelationView membership = createAdministratorMembership(admin.humanIdentityNodeId());
+        jdbc.update("""
+            UPDATE fw_platform_bootstrap_state
+            SET status='COMPLETED', human_node_id=?, completed_at=CURRENT_TIMESTAMP
+            WHERE state_key='INITIAL_ADMINISTRATOR'
+            """, admin.humanIdentityNodeId());
+        jdbc.update("UPDATE fw_node_relation SET status='REVOKED' WHERE id=?", membership.id());
+
+        assertThatThrownBy(bootstrap::initialize)
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("no active permanent administrator");
     }
 
     @Test
