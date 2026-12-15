@@ -7,6 +7,7 @@ package io.framework.core.jooq.tables;
 import io.framework.core.jooq.DefaultSchema;
 import io.framework.core.jooq.Indexes;
 import io.framework.core.jooq.Keys;
+import io.framework.core.jooq.tables.FwAuthHumanRefreshTokenAuditEvent.FwAuthHumanRefreshTokenAuditEventPath;
 import io.framework.core.jooq.tables.FwAuthHumanSessionAuditEvent.FwAuthHumanSessionAuditEventPath;
 import io.framework.core.jooq.tables.FwAuthOauthGrantAuditEvent.FwAuthOauthGrantAuditEventPath;
 import io.framework.core.jooq.tables.records.FwAuthHumanSessionRecord;
@@ -188,6 +189,19 @@ public class FwAuthHumanSession extends TableImpl<FwAuthHumanSessionRecord> {
     @Override
     public UniqueKey<FwAuthHumanSessionRecord> getPrimaryKey() {
         return Keys.FW_AUTH_HUMAN_SESSION_PKEY;
+    }
+
+    private transient FwAuthHumanRefreshTokenAuditEventPath _fwAuthHumanRefreshTokenAuditEvent;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_human_refresh_token_audit_event</code> table
+     */
+    public FwAuthHumanRefreshTokenAuditEventPath fwAuthHumanRefreshTokenAuditEvent() {
+        if (_fwAuthHumanRefreshTokenAuditEvent == null)
+            _fwAuthHumanRefreshTokenAuditEvent = new FwAuthHumanRefreshTokenAuditEventPath(this, null, Keys.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT__FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT_SESSION_ID_FKEY.getInverseKey());
+
+        return _fwAuthHumanRefreshTokenAuditEvent;
     }
 
     private transient FwAuthHumanSessionAuditEventPath _fwAuthHumanSessionAuditEvent;

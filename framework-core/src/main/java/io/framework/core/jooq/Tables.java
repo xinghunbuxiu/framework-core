@@ -8,6 +8,7 @@ import io.framework.core.jooq.tables.FwAppActionRequestReview;
 import io.framework.core.jooq.tables.FwAuthClientCredential;
 import io.framework.core.jooq.tables.FwAuthHumanCredential;
 import io.framework.core.jooq.tables.FwAuthHumanRefreshToken;
+import io.framework.core.jooq.tables.FwAuthHumanRefreshTokenAuditEvent;
 import io.framework.core.jooq.tables.FwAuthHumanSession;
 import io.framework.core.jooq.tables.FwAuthHumanSessionAuditEvent;
 import io.framework.core.jooq.tables.FwAuthOauthAccessToken;
@@ -58,6 +59,11 @@ public class Tables {
      * The table <code>fw_auth_human_refresh_token</code>.
      */
     public static final FwAuthHumanRefreshToken FW_AUTH_HUMAN_REFRESH_TOKEN = FwAuthHumanRefreshToken.FW_AUTH_HUMAN_REFRESH_TOKEN;
+
+    /**
+     * The table <code>fw_auth_human_refresh_token_audit_event</code>.
+     */
+    public static final FwAuthHumanRefreshTokenAuditEvent FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT = FwAuthHumanRefreshTokenAuditEvent.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT;
 
     /**
      * The table <code>fw_auth_human_session</code>.

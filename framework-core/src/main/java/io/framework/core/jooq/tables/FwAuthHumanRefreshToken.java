@@ -7,6 +7,7 @@ package io.framework.core.jooq.tables;
 import io.framework.core.jooq.DefaultSchema;
 import io.framework.core.jooq.Indexes;
 import io.framework.core.jooq.Keys;
+import io.framework.core.jooq.tables.FwAuthHumanRefreshTokenAuditEvent.FwAuthHumanRefreshTokenAuditEventPath;
 import io.framework.core.jooq.tables.records.FwAuthHumanRefreshTokenRecord;
 
 import java.time.OffsetDateTime;
@@ -18,10 +19,14 @@ import java.util.UUID;
 import org.jooq.Check;
 import org.jooq.Condition;
 import org.jooq.Field;
+import org.jooq.ForeignKey;
 import org.jooq.Index;
+import org.jooq.InverseForeignKey;
 import org.jooq.Name;
+import org.jooq.Path;
 import org.jooq.PlainSQL;
 import org.jooq.QueryPart;
+import org.jooq.Record;
 import org.jooq.SQL;
 import org.jooq.Schema;
 import org.jooq.Select;
@@ -128,6 +133,39 @@ public class FwAuthHumanRefreshToken extends TableImpl<FwAuthHumanRefreshTokenRe
         this(DSL.name("fw_auth_human_refresh_token"), null);
     }
 
+    public <O extends Record> FwAuthHumanRefreshToken(Table<O> path, ForeignKey<O, FwAuthHumanRefreshTokenRecord> childPath, InverseForeignKey<O, FwAuthHumanRefreshTokenRecord> parentPath) {
+        super(path, childPath, parentPath, FW_AUTH_HUMAN_REFRESH_TOKEN);
+    }
+
+    /**
+     * A subtype implementing {@link Path} for simplified path-based joins.
+     */
+    public static class FwAuthHumanRefreshTokenPath extends FwAuthHumanRefreshToken implements Path<FwAuthHumanRefreshTokenRecord> {
+
+        private static final long serialVersionUID = 1L;
+        public <O extends Record> FwAuthHumanRefreshTokenPath(Table<O> path, ForeignKey<O, FwAuthHumanRefreshTokenRecord> childPath, InverseForeignKey<O, FwAuthHumanRefreshTokenRecord> parentPath) {
+            super(path, childPath, parentPath);
+        }
+        private FwAuthHumanRefreshTokenPath(Name alias, Table<FwAuthHumanRefreshTokenRecord> aliased) {
+            super(alias, aliased);
+        }
+
+        @Override
+        public FwAuthHumanRefreshTokenPath as(String alias) {
+            return new FwAuthHumanRefreshTokenPath(DSL.name(alias), this);
+        }
+
+        @Override
+        public FwAuthHumanRefreshTokenPath as(Name alias) {
+            return new FwAuthHumanRefreshTokenPath(alias, this);
+        }
+
+        @Override
+        public FwAuthHumanRefreshTokenPath as(Table<?> alias) {
+            return new FwAuthHumanRefreshTokenPath(alias.getQualifiedName(), this);
+        }
+    }
+
     @Override
     public Schema getSchema() {
         return aliased() ? null : DefaultSchema.DEFAULT_SCHEMA;
@@ -146,6 +184,37 @@ public class FwAuthHumanRefreshToken extends TableImpl<FwAuthHumanRefreshTokenRe
     @Override
     public List<UniqueKey<FwAuthHumanRefreshTokenRecord>> getUniqueKeys() {
         return Arrays.asList(Keys.FW_AUTH_HUMAN_REFRESH_TOKEN_TOKEN_HASH_KEY);
+    }
+
+    private transient FwAuthHumanRefreshTokenAuditEventPath _fwAuthHumanRefreshTokenAuditEventRelatedTokenIdFkey;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_human_refresh_token_audit_event</code> table, via
+     * the
+     * <code>fw_auth_human_refresh_token_audit_event_related_token_id_fkey</code>
+     * key
+     */
+    public FwAuthHumanRefreshTokenAuditEventPath fwAuthHumanRefreshTokenAuditEventRelatedTokenIdFkey() {
+        if (_fwAuthHumanRefreshTokenAuditEventRelatedTokenIdFkey == null)
+            _fwAuthHumanRefreshTokenAuditEventRelatedTokenIdFkey = new FwAuthHumanRefreshTokenAuditEventPath(this, null, Keys.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT__FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT_RELATED_TOKEN_ID_FKEY.getInverseKey());
+
+        return _fwAuthHumanRefreshTokenAuditEventRelatedTokenIdFkey;
+    }
+
+    private transient FwAuthHumanRefreshTokenAuditEventPath _fwAuthHumanRefreshTokenAuditEventTokenIdFkey;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_human_refresh_token_audit_event</code> table, via
+     * the <code>fw_auth_human_refresh_token_audit_event_token_id_fkey</code>
+     * key
+     */
+    public FwAuthHumanRefreshTokenAuditEventPath fwAuthHumanRefreshTokenAuditEventTokenIdFkey() {
+        if (_fwAuthHumanRefreshTokenAuditEventTokenIdFkey == null)
+            _fwAuthHumanRefreshTokenAuditEventTokenIdFkey = new FwAuthHumanRefreshTokenAuditEventPath(this, null, Keys.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT__FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT_TOKEN_ID_FKEY.getInverseKey());
+
+        return _fwAuthHumanRefreshTokenAuditEventTokenIdFkey;
     }
 
     @Override
