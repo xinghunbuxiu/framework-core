@@ -42,7 +42,7 @@ The operator must remove the temporary bootstrap password and disable the startu
 
 ### 5. Recovery boundary
 
-This decision does not introduce an unauthenticated HTTP recovery endpoint, a permanent bypass credential, or an automatic administrator recreation path. Password recovery and rotation use the existing credential lifecycle under its authorized operating procedure. Any future out-of-band recovery mechanism requires a separate reviewed decision with explicit operator authentication, audit provenance, one-time semantics, and closure behavior.
+This decision does not introduce an unauthenticated HTTP recovery endpoint, a permanent bypass credential, or an automatic administrator recreation path. The current HUMAN implementation has no password-change/reset operation; that capability requires its own authorization, audit and session-invalidation design. Recovery when every administrator has lost access requires a separate reviewed decision with explicit operator authentication, audit provenance, one-time semantics, and closure behavior.
 
 ## Required acceptance evidence
 
