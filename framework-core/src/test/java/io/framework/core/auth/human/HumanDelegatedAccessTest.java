@@ -3,7 +3,6 @@ package io.framework.core.auth.human;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.UUID;
 
@@ -29,7 +28,7 @@ class HumanDelegatedAccessTest {
         when(sessions.validate(sessionId)).thenReturn(principal);
 
         var issued = tokens.issue(principal);
-        String[] parts = issued.accessToken().split("\\\\.");
+        String[] parts = issued.accessToken().split("\\.");
         var claims = mapper.readTree(Base64.getUrlDecoder().decode(parts[1]));
 
         assertThat(claims.path("token_use").asText()).isEqualTo("human_access");
