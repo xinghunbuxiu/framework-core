@@ -160,7 +160,7 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Remaining engineering work before any deployment
 
-1. Finish the Auth lifecycle audit review: verify trusted actor provenance and event completeness for OAuth refresh-token issuance/rotation, natural expiry, SERVICE/OAuth Client mutations, and HUMAN credential lifecycle. Do not mark general audit complete; retention/export/WORM is a separate capability.
+1. Finish the Auth lifecycle audit review: add explicit OAuth Refresh Token issue/rotation and natural-expiry evidence; decide whether HUMAN password-change/reset/suspend/revoke/admin-recovery use cases belong in v1 and design them before implementation. SERVICE credential and OAuth Client administrative mutations already have validated HUMAN administrator provenance and dedicated lifecycle audit records. Do not mark general audit complete; retention/export/WORM is a separate capability.
 2. Complete the delegated HUMAN assertion design: replace the documented short-lived `human_access` JWT handoff with an explicitly Gate-audience-bound internal assertion contract, then add negative tests for issuer, audience, session, grant, and replay.
 3. Reconcile the old `docs/AUTH_OAUTH_MCP_ACCEPTANCE.md` checkpoint, whose baseline and limitations predate the current RFC 7009 implementation.
 4. Review the remaining v1 handoff gaps: trusted App Manifest production adapter, live test-console/Core/MCP smoke, and isolated fixture startup/echo invocation. These require the owning App registry or an isolated test deployment; they are not reasons to deploy production now.
