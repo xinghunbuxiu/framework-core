@@ -99,7 +99,7 @@ class GateRegistryTest {
         }, ignored -> true);
         assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("missing.entry", mapper.readTree("{}"), null, null, null, UUID.randomUUID())))
             .isInstanceOf(GateDispatcher.UnknownEntryException.class);
-        assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("demo.internal", mapper.readTree("{}"), null, null, UUID.randomUUID())))
+        assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest("demo.internal", mapper.readTree("{}"), null, null, null, UUID.randomUUID())))
             .isInstanceOf(GateDispatcher.EntryNotExposedException.class);
         assertThat(authCalls).hasValue(0);
     }
@@ -142,7 +142,7 @@ class GateRegistryTest {
         }, ignored -> false);
 
         assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest(
-            "demo.archived", mapper.readTree("{}"), null, null, UUID.randomUUID())))
+            "demo.archived", mapper.readTree("{}"), null, null, null, UUID.randomUUID())))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
             .hasMessageContaining("Target Node is not active");
         assertThat(authCalls).hasValue(0);
@@ -181,7 +181,7 @@ class GateRegistryTest {
             ignored -> true);
 
         assertThatThrownBy(() -> dispatcher.dispatch(new InvocationRequest(
-            "demo.failure", mapper.readTree("{}"), null, null, UUID.randomUUID())))
+            "demo.failure", mapper.readTree("{}"), null, null, null, UUID.randomUUID())))
             .isInstanceOf(IllegalStateException.class)
             .hasMessage("handler failure");
 
