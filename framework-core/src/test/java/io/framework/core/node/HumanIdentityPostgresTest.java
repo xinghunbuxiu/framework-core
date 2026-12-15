@@ -394,6 +394,38 @@ class HumanIdentityPostgresTest {
     }
 
     @Test
+    void refreshReuseTokenAuditFailureRollsBackSessionAndTokenFamily() {
+        humans.create("Refresh Reuse Token Audit Human", "refresh-reuse-token-audit@example.com",
+            "a-strong-password-123");
+        var initial = humanTokens.issue(humans.authenticatePassword(
+            "refresh-reuse-token-audit@example.com", "a-strong-password-123"));
+        var rotated = humanTokens.refresh(initial.refreshToken());
+        jdbc.execute("""
+            ALTER TABLE fw_auth_human_refresh_token_audit_event
+            ADD CONSTRAINT ck_test_reject_human_refresh_security_revoke
+            CHECK (operation <> 'REVOKE') NOT VALID
+            """);
+        try {
+            assertThatThrownBy(() -> humanTokens.refresh(initial.refreshToken()))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThat(jdbc.queryForObject("""
+                SELECT status FROM fw_auth_human_session WHERE id=?
+                """, String.class, initial.sessionId())).isEqualTo("ACTIVE");
+            assertThat(humanTokens.validate(rotated.accessToken()).humanNodeId()).isNotNull();
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_auth_human_refresh_token
+                WHERE session_id=? AND status='ACTIVE'
+                """, Integer.class, initial.sessionId())).isEqualTo(1);
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_auth_human_session_audit_event
+                WHERE session_id=? AND operation='REVOKE'
+                """, Integer.class, initial.sessionId())).isZero();
+        } finally {
+            jdbc.execute("ALTER TABLE fw_auth_human_refresh_token_audit_event DROP CONSTRAINT ck_test_reject_human_refresh_security_revoke");
+        }
+    }
+
+    @Test
     void refreshTokenIsBoundToCredentialAndIdentityRevisions() {
         var credentialBound = humans.create("Refresh Human", "refresh2@example.com", "a-strong-password-123");
         var credentialIssued = humanTokens.issue(humans.authenticatePassword("refresh2@example.com", "a-strong-password-123"));
