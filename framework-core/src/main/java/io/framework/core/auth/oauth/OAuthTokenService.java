@@ -430,7 +430,7 @@ public class OAuthTokenService {
     @Transactional
     public int revokeGrantsBoundToHumanSession(UUID humanSessionId) {
         if (humanSessionId == null) return 0;
-        List<Record> activeGrants = dsl.select(
+        var activeGrants = dsl.select(
                 Tables.FW_AUTH_OAUTH_GRANT.ID,
                 Tables.FW_AUTH_OAUTH_GRANT.CLIENT_ID,
                 Tables.FW_AUTH_OAUTH_GRANT.HUMAN_NODE_ID,
