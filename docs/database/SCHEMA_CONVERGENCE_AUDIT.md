@@ -404,7 +404,7 @@ Token Endpoint 按 Code Hash 查询并行级锁定记录，校验未消费、未
 5. 审核 HUMAN Session 创建、撤销、自然过期及 Identity 凭证停用/撤销路径。
 6. 为每类事件补充 PostgreSQL 集成测试，验证事件与状态事务的一致性、操作者可信来源和敏感字段不落库。
 
-当前阶段只完成缺口识别和事件边界定义；以上实现项不得标记为 DONE。未执行数据库迁移或状态变更。
+本节记录的是 2026-12-14 的初始静态审计快照，不代表后续实现状态。其后续进展分别见第15节（SERVICE Credential）、第16节（OAuth Authorization Code）、第17节（OAuth Client）和第18节（OAuth Grant）。未被后续章节明确覆盖的项目仍保持待审计，不得从本节的初始缺口描述推断为当前未实现，也不得反向推断为全量完成。
 
 
 ## 15. SERVICE Credential 操作者与事务审计审查（2026-12-14）
@@ -532,3 +532,41 @@ OAuthTokenController 的 Authorization Code 路径已改为调用 Coordinator；
 - OAuth Grant 的 Session teardown / Refresh Token reuse 撤销路径与管理端主动撤销仍需独立审计；不得用 Client 生命周期审计代替 Grant 生命周期审计。
 - 审计表没有数据库级 UPDATE/DELETE 防护；当前只保证应用 Repository 不暴露修改/删除入口，不声称抵御数据库所有者直接篡改。
 - OAuth Client 生命周期审计的 CREATE、ROTATE_SECRET、REVOKE 范围：**CI 验证通过**。OAuth Client 全部可能状态操作的审计覆盖：**尚未完成**。
+
+
+## 18. OAuth Grant 生命周期审计（2026-12-15）
+
+### V43 审计模型
+
+新增 `fw_auth_oauth_grant_audit_event`，记录 Grant 创建和已实现的系统撤销路径：
+
+- `CREATE`：HUMAN 同意后创建 ACTIVE Grant；操作者是通过已认证 HUMAN 上下文得到的 HUMAN Node，原因码固定为 `HUMAN_CONSENT_APPROVED`。
+- `REVOKE_SESSION`：HUMAN Session family teardown 导致 ACTIVE Grant → REVOKED；actor 为 SYSTEM，系统代码与原因码固定为 `HUMAN_SESSION_TEARDOWN`。
+- `REVOKE_REFRESH_FAMILY`：Refresh Token 重放或轮换竞争触发 Grant/Token Family 撤销；actor 为 SYSTEM，系统代码固定为 `OAUTH_REFRESH_SECURITY`，原因码仅允许 `REFRESH_REUSE_DETECTED` 或 `REFRESH_ROTATION_CONFLICT`。
+- 每条事件明确关联 Grant ID、公开 Client ID、HUMAN Node ID、HUMAN Session ID、actor、前后状态、固定原因码、correlation ID 和发生时间。
+- 数据库 CHECK 约束限制 HUMAN/SYSTEM actor 互斥关系及三类事件的合法状态转换与原因码。
+- 表不保存 Authorization Code、Code Hash、Access Token、Refresh Token、Client Secret、Secret Hash 或 PKCE 数据。
+
+### 服务层事务边界
+
+- `OAuthAuthorizationService.decide` 在 HUMAN 批准授权的同一事务中创建 Grant、写入 CREATE 审计、创建 Authorization Code 并完成 Pending Authorization 状态变更。审计 INSERT 失败会回滚整笔批准事务。
+- `OAuthTokenService.revokeGrantsBoundToHumanSession` 锁定该 Session 下 ACTIVE Grant，逐条更新并逐条写入 REVOKE_SESSION 事件；Access/Refresh Token 撤销与 Grant 及审计处于同一事务。不能使用批量 Grant 更新后再补审计。
+- Refresh Token 重放/轮换竞争调用专用 Grant 撤销方法；Grant 状态、Access Token、Refresh Token Family 撤销与 REVOKE_REFRESH_FAMILY 事件参与同一 refresh 事务。refresh 入口对 OAuth 拒绝异常使用既有 noRollbackFor 语义，确保安全撤销事实在返回拒绝响应时仍提交。
+- 专用 `OAuthGrantAuditRepository` 只提供严格 INSERT；异常向上抛出，不吞掉异常，不依赖 best-effort RuntimeEventRecorder。
+- 相关操作不接收外部传入的 SYSTEM actor 字段；系统操作者由固定内部调用路径确定。
+
+### PostgreSQL 测试与 CI
+
+- 覆盖 HUMAN consent 创建事件及 actor/Grant/Session/Client 关联。
+- 覆盖 Refresh Token 重放撤销事件及固定原因码。
+- 覆盖 Session teardown 逐条撤销事件。
+- 分别通过数据库 CHECK 故障注入验证 Grant 创建、Refresh Token 重放撤销、Session teardown 撤销在审计 INSERT 失败时回滚业务状态。
+- CI run `49443322257`，commit `a75438428dcce245184a2ea697c80155a890d1f5`，完整成功：jOOQ Codegen、Maven Verify、Schema artifact 和 test fixture 构建均通过。
+
+### 明确未覆盖的范围
+
+- 当前未发现 HUMAN 主动撤销某个 OAuth Grant 的独立管理 Action。V43 不代表主动撤销功能已经存在。
+- OAuth Grant 的自然过期目前通过时间条件阻止使用；未证明存在将 Grant 状态改写为 EXPIRED 的定时状态转换，因此 V43 不声称覆盖自然过期状态事件。
+- 当前 refresh 相关系统撤销路径记录 Grant 状态变更；Token Family 的所有 Token 记录通过 revoked_at 撤销，但审计事件的主资源是 Grant，不逐个 Token 生成独立审计事件。
+- V43 没有数据库级 UPDATE/DELETE 防篡改策略；只追加边界目前由应用 Repository 不暴露更新/删除接口保证。
+- V43 覆盖的 CREATE、Session teardown revoke、Refresh Token reuse/conflict revoke：**CI 验证通过**。Grant 全部生命周期及主动撤销：**尚未完成**。
