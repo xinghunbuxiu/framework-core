@@ -26,11 +26,11 @@ Revoking an administrator membership is allowed only when another active HUMAN i
 
 ### 3. Administrator identity protection
 
-A HUMAN Node that currently has an active Platform Administrator membership cannot be archived or tombstoned. The lifecycle operation must acquire the reserved role lock before locking the HUMAN Node and checking its membership.
+A HUMAN Node that has ever been assigned the reserved Platform Administrator role cannot be archived or tombstoned, even after that administrator membership is revoked. This protects the administrator account itself from deletion; it is stronger than merely preventing deletion of the last active administrator.
 
 Password and credential changes are separate from HUMAN Node deletion and role membership mutation. Administrators may rotate or reset their password through the existing HUMAN credential lifecycle; doing so must not remove their administrator membership.
 
-An administrator may be demoted only through the protected membership lifecycle, and only while another permanent administrator remains. Once demoted, the HUMAN identity is no longer protected by the active-administrator invariant and follows the ordinary HUMAN identity lifecycle rules.
+An administrator may be demoted only through the protected membership lifecycle, and only while another permanent administrator remains. Demotion does not make the HUMAN identity deletable.
 
 ### 4. First-administrator provisioning is one-shot
 
@@ -50,7 +50,7 @@ This decision does not introduce an unauthenticated HTTP recovery endpoint, a pe
 - A non-final administrator membership can be revoked while another permanent administrator remains.
 - Finite validity for the reserved Platform Administrator membership is rejected.
 - Concurrent attempts to revoke two administrator memberships cannot remove the last permanent administrator.
-- An active administrator HUMAN Node cannot be archived or tombstoned.
+- A HUMAN Node with current or historical Platform Administrator membership cannot be archived or tombstoned.
 - Password rotation does not mutate administrator membership.
 - First-administrator provisioning succeeds once, persists completion, and refuses a second execution after restart.
 - A failed initial provisioning transaction leaves no partial HUMAN identity, credential, membership, or completed marker.
