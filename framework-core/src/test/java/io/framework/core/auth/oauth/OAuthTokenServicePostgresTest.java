@@ -481,6 +481,41 @@ class OAuthTokenServicePostgresTest {
     }
 
     @Test
+    void refreshRotationAuditFailureRollsBackReplacementAndPreservesPresentedToken() throws Exception {
+        String rawCode = issueAuthorizationCode();
+        var issued = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
+            "authorization_code", CLIENT_ID, rawCode, REDIRECT, VERIFIER, null, RESOURCE), null);
+        UUID originalRefreshTokenId = dsl.fetchOne("""
+            SELECT id FROM fw_auth_oauth_refresh_token WHERE token_hash=?
+            """, hash(issued.refreshToken())).get("id", UUID.class);
+        dsl.execute("""
+            ALTER TABLE fw_auth_oauth_refresh_token_audit_event
+            ADD CONSTRAINT ck_test_reject_oauth_refresh_rotation
+            CHECK (operation <> 'ROTATE') NOT VALID
+            """);
+        try {
+            assertThatThrownBy(() -> transactions.execute(status -> tokens.refresh(
+                new OAuthTokenService.TokenRequest("refresh_token", CLIENT_ID, null, null,
+                    null, issued.refreshToken(), RESOURCE), null)))
+                .isInstanceOf(org.jooq.exception.DataAccessException.class);
+            assertThat(dsl.fetchOne("""
+                SELECT consumed_at, replaced_by_id FROM fw_auth_oauth_refresh_token WHERE id=?
+                """, originalRefreshTokenId).get("consumed_at")).isNull();
+            assertThat(dsl.fetchOne("""
+                SELECT replaced_by_id FROM fw_auth_oauth_refresh_token WHERE id=?
+                """, originalRefreshTokenId).get("replaced_by_id")).isNull();
+            assertThat(dsl.fetchOne("""
+                SELECT COUNT(*) AS token_count FROM fw_auth_oauth_refresh_token
+                WHERE grant_id=(SELECT grant_id FROM fw_auth_oauth_refresh_token WHERE id=?)
+                """, originalRefreshTokenId).get("token_count", Integer.class)).isEqualTo(1);
+            assertThat(tokens.introspect(issued.accessToken(), RESOURCE).active()).isTrue();
+        } finally {
+            dsl.execute("ALTER TABLE fw_auth_oauth_refresh_token_audit_event "
+                + "DROP CONSTRAINT ck_test_reject_oauth_refresh_rotation");
+        }
+    }
+
+    @Test
     void rejectsWrongResourceAndWrongPkceWithoutConsumingCode() throws Exception {
         String rawCode = issueAuthorizationCode();
         assertThatThrownBy(() -> codeExchanges.exchange(new OAuthTokenService.TokenRequest(
