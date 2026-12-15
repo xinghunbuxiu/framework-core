@@ -244,6 +244,16 @@ public class PlatformBootstrap implements ApplicationRunner {
             throw new IllegalStateException(
                 "Configured bootstrap HUMAN already has administrator membership history; automatic reactivation is forbidden");
 
+        var administratorRole = dsl.select(Tables.FW_NODE.ID, Tables.FW_NODE.TYPE_ID, Tables.FW_NODE.STATUS)
+            .from(Tables.FW_NODE)
+            .where(Tables.FW_NODE.ID.eq(PLATFORM_ADMINISTRATOR_ROLE_ID))
+            .forUpdate()
+            .fetchOne();
+        if (administratorRole == null
+            || !AUTH_ROLE_TYPE_ID.equals(administratorRole.get(Tables.FW_NODE.TYPE_ID))
+            || !NodeStatus.ACTIVE.code().equals(administratorRole.get(Tables.FW_NODE.STATUS)))
+            throw new IllegalStateException("Reserved Platform Administrator role is missing or inactive");
+
         try {
             relations.createPlatformManaged(new NodeRelationDtos.CreateRequest(
                 humanNodeId, NodeCodes.AUTH_MEMBER_OF, PLATFORM_ADMINISTRATOR_ROLE_ID,
