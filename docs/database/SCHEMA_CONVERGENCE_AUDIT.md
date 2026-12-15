@@ -632,8 +632,49 @@ OAuthTokenController 的 Authorization Code 路径已改为调用 Coordinator；
 3. 不应为当前尚未暴露的 suspend/revoke 方法写入一个虚构的默认 SYSTEM actor。应先确定这些方法是要作为正式管理能力发布，还是在发布前移除/收紧未使用入口。
 4. 对 `failed_attempts` 与 `locked_until`，应区分每次失败登录观测、首次进入锁定状态、成功登录后解除锁定。不要把每次失败请求都混成 Credential lifecycle transition；锁定/解除锁定如需合规审计，应定义固定事件和事务失败语义。
 5. Password Reset / Rotation 尚不存在，本阶段不预先设计没有业务入口的迁移字段或事件。
-6. JSON 登录入口已补齐 AUTH_LIFECYCLE 事件；JSON Refresh 与 Browser Refresh 的成功轮换观测、HUMAN Refresh Token 的 token-level ISSUE/ROTATE/REVOKE 台账仍是后续独立工作。
+6. JSON 登录入口已补齐 AUTH_LIFECYCLE 事件；HUMAN Refresh Token 的 token-level ISSUE/ROTATE/REVOKE 严格事务台账已由 V45 实现。JSON Refresh 与 Browser Refresh 的成功轮换观测是否需要额外 best-effort 事件，仍应与严格凭证审计分开评估。
 
 ### 当前判定
 
 HUMAN Credential 生命周期审计：**设计边界已识别，尚未实现**。当前没有新增 Credential audit migration；待管理 Action、操作者信任边界和锁定事件语义确定后再实施。
+
+
+## 21. HUMAN Refresh Token 生命周期审计（2026-12-15）
+
+### V45 审计模型
+
+新增 `fw_auth_human_refresh_token_audit_event`，以每条 Refresh Token 为审计主资源，覆盖：
+
+- `ISSUE`：Session 创建后首次签发 Refresh Token，HUMAN actor 为 Session 所属 HUMAN Node，`NULL → ACTIVE`，原因码 `SESSION_CREATED`。
+- `ROTATE`：旧 Token `ACTIVE → ROTATED`，事件通过 `related_token_id` 关联新签发的 Token，HUMAN actor 为 Session 所属 HUMAN Node，原因码 `REFRESH_TOKEN_ROTATED`。
+- `REVOKE / USER_LOGOUT`：HUMAN 主动退出时，对仍处于 ACTIVE 的 Token 逐条记录撤销。
+- `REVOKE / SESSION_REPLACED`：新浏览器 Session 替换旧 Session 时，对旧 Token Family 逐条记录撤销。
+- `REVOKE / REFRESH_REUSE_DETECTED` 与 `REFRESH_ROTATION_CONFLICT`：安全检测导致 Token Family 撤销，SYSTEM actor 固定为 `HUMAN_REFRESH_SECURITY`。
+- 每条事件关联 Token ID、替换 Token ID（仅 ROTATE）、Session ID、HUMAN Node ID、actor、前后状态、reason code、correlation ID 和发生时间。
+- CHECK 约束严格限制 HUMAN/SYSTEM actor 形态、操作与状态转换、reason code；唯一索引防止同一 Token 重复写入相同 operation。
+- 不保存 Refresh Token 原文、Token Hash、Access Token、密码或其他凭证秘密。
+
+### 服务层与并发事务边界
+
+- `HumanRefreshTokenAuditRepository` 只提供严格 INSERT；数据库异常向上传播，不吞异常、不使用 best-effort RuntimeEventRecorder。
+- `HumanRefreshTokenService.issue` 锁定 ACTIVE Session，在插入 Token 后同事务写入 ISSUE；审计失败会回滚 Token 插入及同事务中的 Session 创建。
+- `rotate` 先通过 Token Hash 定位 Token/Session，再按固定顺序锁定 Session、Refresh Token。Session Family revoke 同样先锁 Session 再按 Token ID 顺序锁定 ACTIVE Token，避免 rotate 与 revoke 使用相反的锁顺序。
+- 旧 Token 状态更新、新 Token 插入、ROTATE 审计在同一事务；审计 INSERT 失败回滚旧 Token 状态与新 Token 插入。
+- HUMAN Logout、Session replacement、Refresh Token reuse/conflict 对 Token Family 的状态变更采用逐条更新、逐条写入 REVOKE 审计，避免批量更新后无法证明每条 Token 的审计完整性。
+- Session、Refresh Token Family、OAuth Grant 与 Token 撤销仍在同一个事务边界内；V45 Token 审计失败会使整体撤销事务回滚。
+- 生产服务按 Session → Token 的顺序取得行锁；不要在后续代码中引入 Token → Session 的反向锁序。
+
+### PostgreSQL 测试与 CI
+
+- 覆盖 ISSUE、ROTATE、HUMAN Logout、Session replacement、Refresh Token reuse 对应的 token-level audit。
+- 通过数据库 CHECK 约束故障注入，分别验证 ISSUE、ROTATE、HUMAN REVOKE 与 SYSTEM reuse-revoke 的审计 INSERT 失败会回滚 Token/Session 状态。
+- 测试确认 Refresh Token 原文与 Hash 不进入审计表。
+- PostgreSQL 集成测试 `HumanIdentityPostgresTest`：16 项全部通过；Core 测试总数 329 项全部通过；MCP 测试 19 项全部通过。
+- CI run `49457049436`，commit `4945c095c81f0d6c04a023afa7e1bd22549cb6d0`，完整成功：jOOQ Codegen、Maven Verify、Schema artifact 与 test fixture 构建均通过。
+
+### 明确未覆盖的范围
+
+- HUMAN Credential（密码凭证）CREATE/SUSPEND/REVOKE、密码重置/轮换、失败次数与锁定/解除锁定的持久化生命周期审计仍未完成；见第20节。
+- Refresh Token 到达 expires_at 后目前由在线校验拒绝；尚未发现后台把 Token 状态持久化改为 EXPIRED 的流程，因此 V45 不声称覆盖自然过期状态转换。
+- V45 审计表没有数据库级 UPDATE/DELETE 防篡改策略；应用 Repository 只暴露 INSERT，不声称抵御数据库所有者直接修改。
+- V45 的 ISSUE、ROTATE、HUMAN/SYSTEM REVOKE：**CI 验证通过**。HUMAN Credential 生命周期与 Refresh Token 自然过期状态转换：**尚未完成**。
