@@ -45,6 +45,7 @@ class HumanIdentityPostgresTest {
         jdbc.update("DELETE FROM fw_auth_oauth_grant_audit_event");
         jdbc.update("DELETE FROM fw_auth_human_session_audit_event");
         jdbc.update("DELETE FROM fw_auth_human_refresh_token_audit_event");
+        jdbc.update("DELETE FROM fw_auth_human_credential_audit_event");
         jdbc.update("DELETE FROM fw_auth_human_refresh_token");
         jdbc.update("DELETE FROM fw_auth_human_session");
         jdbc.update("DELETE FROM fw_auth_human_credential");
@@ -54,6 +55,14 @@ class HumanIdentityPostgresTest {
     void createsHumanIdentityAndAuthenticatesPasswordWithoutStoringPlaintext() {
         var created = humans.create("Test Human", "Person@Example.com", "a-strong-password-123");
         assertThat(created.humanIdentityNodeId()).isNotNull();
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_auth_human_credential_audit_event
+            WHERE credential_id=? AND human_node_id=? AND actor_type='SYSTEM'
+              AND actor_system_code='HUMAN_IDENTITY_PROVISIONING'
+              AND operation='CREATE' AND before_status IS NULL
+              AND after_status='ACTIVE' AND after_failed_attempts=0
+              AND reason_code='IDENTITY_PROVISIONED'
+            """, Integer.class, created.credentialId(), created.humanIdentityNodeId())).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT status FROM fw_node WHERE id=?",
             String.class, created.humanIdentityNodeId())).isEqualTo("ACTIVE");
         String storedHash = jdbc.queryForObject("SELECT password_hash FROM fw_auth_human_credential WHERE id=?",
@@ -77,8 +86,13 @@ class HumanIdentityPostgresTest {
     @Test
     void suspendedCredentialAndDisabledIdentityCannotAuthenticate() {
         var created = humans.create("Test Human", "person@example.com", "a-strong-password-123");
-        var suspended = humans.suspend(created.credentialId(), 1);
-        assertThat(suspended.status()).isEqualTo("SUSPENDED");
+        jdbc.update("""
+            UPDATE fw_auth_human_credential SET status='SUSPENDED', revision=revision+1
+            WHERE id=?
+            """, created.credentialId());
+        assertThat(jdbc.queryForObject("""
+            SELECT status FROM fw_auth_human_credential WHERE id=?
+            """, String.class, created.credentialId())).isEqualTo("SUSPENDED");
         assertThatThrownBy(() -> humans.authenticatePassword("person@example.com", "a-strong-password-123"))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
 
@@ -124,7 +138,10 @@ class HumanIdentityPostgresTest {
         assertThatThrownBy(() -> humanTokens.validate(tampered))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
 
-        humans.suspend(created.credentialId(), 1);
+        jdbc.update("""
+            UPDATE fw_auth_human_credential SET status='SUSPENDED', revision=revision+1
+            WHERE id=?
+            """, created.credentialId());
         assertThatThrownBy(() -> humanTokens.validate(issued.accessToken()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
@@ -422,6 +439,132 @@ class HumanIdentityPostgresTest {
                 """, Integer.class, initial.sessionId())).isZero();
         } finally {
             jdbc.execute("ALTER TABLE fw_auth_human_refresh_token_audit_event DROP CONSTRAINT ck_test_reject_human_refresh_security_revoke");
+        }
+    }
+
+    @Test
+    void credentialLockAndUnlockAreRecordedAsPolicyTransitions() {
+        var created = humans.create("Credential Lock Human", "credential-lock@example.com",
+            "a-strong-password-123");
+        for (int attempt = 0; attempt < 10; attempt++) {
+            assertThatThrownBy(() -> humans.authenticatePassword(
+                "credential-lock@example.com", "wrong-password"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        }
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_auth_human_credential_audit_event
+            WHERE credential_id=? AND operation='LOCK'
+              AND actor_type='SYSTEM' AND actor_system_code='HUMAN_AUTHENTICATION_POLICY'
+              AND before_failed_attempts=9 AND after_failed_attempts=10
+              AND before_locked_until IS NULL AND after_locked_until > occurred_at
+              AND reason_code='FAILED_ATTEMPTS_THRESHOLD_REACHED'
+            """, Integer.class, created.credentialId())).isEqualTo(1);
+
+        jdbc.update("""
+            UPDATE fw_auth_human_credential SET locked_until=CURRENT_TIMESTAMP - INTERVAL '1 second'
+            WHERE id=?
+            """, created.credentialId());
+        humans.authenticatePassword("credential-lock@example.com", "a-strong-password-123");
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_auth_human_credential_audit_event
+            WHERE credential_id=? AND operation='UNLOCK'
+              AND actor_type='SYSTEM' AND actor_system_code='HUMAN_AUTHENTICATION_POLICY'
+              AND before_failed_attempts=10 AND after_failed_attempts=0
+              AND before_locked_until <= occurred_at AND after_locked_until IS NULL
+              AND reason_code='SUCCESSFUL_AUTHENTICATION_AFTER_LOCK_EXPIRY'
+            """, Integer.class, created.credentialId())).isEqualTo(1);
+    }
+
+    @Test
+    void credentialCreateRollsBackWhenAuditInsertFails() {
+        jdbc.execute("""
+            ALTER TABLE fw_auth_human_credential_audit_event
+            ADD CONSTRAINT ck_test_reject_human_credential_create
+            CHECK (operation <> 'CREATE') NOT VALID
+            """);
+        try {
+            assertThatThrownBy(() -> humans.create("Credential Create Audit Failure",
+                "credential-create-audit-failure@example.com", "a-strong-password-123"))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_auth_human_credential
+                WHERE normalized_identifier='credential-create-audit-failure@example.com'
+                """, Integer.class)).isZero();
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_node WHERE display_name='Credential Create Audit Failure'
+                """, Integer.class)).isZero();
+        } finally {
+            jdbc.execute("ALTER TABLE fw_auth_human_credential_audit_event DROP CONSTRAINT ck_test_reject_human_credential_create");
+        }
+    }
+
+    @Test
+    void credentialLockRollsBackWhenAuditInsertFails() {
+        var created = humans.create("Credential Lock Audit Failure",
+            "credential-lock-audit-failure@example.com", "a-strong-password-123");
+        for (int attempt = 0; attempt < 9; attempt++) {
+            assertThatThrownBy(() -> humans.authenticatePassword(
+                "credential-lock-audit-failure@example.com", "wrong-password"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        }
+        jdbc.execute("""
+            ALTER TABLE fw_auth_human_credential_audit_event
+            ADD CONSTRAINT ck_test_reject_human_credential_lock
+            CHECK (operation <> 'LOCK') NOT VALID
+            """);
+        try {
+            assertThatThrownBy(() -> humans.authenticatePassword(
+                "credential-lock-audit-failure@example.com", "wrong-password"))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThat(jdbc.queryForObject("""
+                SELECT failed_attempts FROM fw_auth_human_credential WHERE id=?
+                """, Integer.class, created.credentialId())).isEqualTo(9);
+            assertThat(jdbc.queryForObject("""
+                SELECT locked_until FROM fw_auth_human_credential WHERE id=?
+                """, java.time.OffsetDateTime.class, created.credentialId())).isNull();
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_auth_human_credential_audit_event
+                WHERE credential_id=? AND operation='LOCK'
+                """, Integer.class, created.credentialId())).isZero();
+        } finally {
+            jdbc.execute("ALTER TABLE fw_auth_human_credential_audit_event DROP CONSTRAINT ck_test_reject_human_credential_lock");
+        }
+    }
+
+    @Test
+    void credentialUnlockRollsBackWhenAuditInsertFails() {
+        var created = humans.create("Credential Unlock Audit Failure",
+            "credential-unlock-audit-failure@example.com", "a-strong-password-123");
+        for (int attempt = 0; attempt < 10; attempt++) {
+            assertThatThrownBy(() -> humans.authenticatePassword(
+                "credential-unlock-audit-failure@example.com", "wrong-password"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        }
+        jdbc.update("""
+            UPDATE fw_auth_human_credential SET locked_until=CURRENT_TIMESTAMP - INTERVAL '1 second'
+            WHERE id=?
+            """, created.credentialId());
+        jdbc.execute("""
+            ALTER TABLE fw_auth_human_credential_audit_event
+            ADD CONSTRAINT ck_test_reject_human_credential_unlock
+            CHECK (operation <> 'UNLOCK') NOT VALID
+            """);
+        try {
+            assertThatThrownBy(() -> humans.authenticatePassword(
+                "credential-unlock-audit-failure@example.com", "a-strong-password-123"))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThat(jdbc.queryForObject("""
+                SELECT failed_attempts FROM fw_auth_human_credential WHERE id=?
+                """, Integer.class, created.credentialId())).isEqualTo(10);
+            assertThat(jdbc.queryForObject("""
+                SELECT locked_until FROM fw_auth_human_credential WHERE id=?
+                """, java.time.OffsetDateTime.class, created.credentialId())).isNotNull();
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_auth_human_credential_audit_event
+                WHERE credential_id=? AND operation='UNLOCK'
+                """, Integer.class, created.credentialId())).isZero();
+        } finally {
+            jdbc.execute("ALTER TABLE fw_auth_human_credential_audit_event DROP CONSTRAINT ck_test_reject_human_credential_unlock");
         }
     }
 
