@@ -7,6 +7,7 @@ package io.framework.core.jooq;
 import io.framework.core.jooq.tables.FwAppActionRequestReview;
 import io.framework.core.jooq.tables.FwAuthClientCredential;
 import io.framework.core.jooq.tables.FwAuthHumanCredential;
+import io.framework.core.jooq.tables.FwAuthHumanCredentialAuditEvent;
 import io.framework.core.jooq.tables.FwAuthHumanRefreshToken;
 import io.framework.core.jooq.tables.FwAuthHumanRefreshTokenAuditEvent;
 import io.framework.core.jooq.tables.FwAuthHumanSession;
@@ -68,6 +69,11 @@ public class DefaultSchema extends SchemaImpl {
      * The table <code>fw_auth_human_credential</code>.
      */
     public final FwAuthHumanCredential FW_AUTH_HUMAN_CREDENTIAL = FwAuthHumanCredential.FW_AUTH_HUMAN_CREDENTIAL;
+
+    /**
+     * The table <code>fw_auth_human_credential_audit_event</code>.
+     */
+    public final FwAuthHumanCredentialAuditEvent FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT = FwAuthHumanCredentialAuditEvent.FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT;
 
     /**
      * The table <code>fw_auth_human_refresh_token</code>.
@@ -213,6 +219,7 @@ public class DefaultSchema extends SchemaImpl {
             FwAppActionRequestReview.FW_APP_ACTION_REQUEST_REVIEW,
             FwAuthClientCredential.FW_AUTH_CLIENT_CREDENTIAL,
             FwAuthHumanCredential.FW_AUTH_HUMAN_CREDENTIAL,
+            FwAuthHumanCredentialAuditEvent.FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT,
             FwAuthHumanRefreshToken.FW_AUTH_HUMAN_REFRESH_TOKEN,
             FwAuthHumanRefreshTokenAuditEvent.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT,
             FwAuthHumanSession.FW_AUTH_HUMAN_SESSION,

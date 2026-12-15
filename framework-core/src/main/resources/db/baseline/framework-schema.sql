@@ -89,6 +89,32 @@ CREATE TABLE public.fw_auth_human_credential (
 
 
 --
+-- Name: fw_auth_human_credential_audit_event; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_auth_human_credential_audit_event (
+    id uuid NOT NULL,
+    credential_id uuid NOT NULL,
+    human_node_id uuid NOT NULL,
+    actor_type character varying(16) NOT NULL,
+    actor_node_id uuid,
+    actor_system_code character varying(64),
+    operation character varying(16) NOT NULL,
+    before_status character varying(24),
+    after_status character varying(24) NOT NULL,
+    before_failed_attempts integer,
+    after_failed_attempts integer NOT NULL,
+    before_locked_until timestamp with time zone,
+    after_locked_until timestamp with time zone,
+    reason_code character varying(64) NOT NULL,
+    correlation_id uuid,
+    occurred_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_auth_human_credential_audit_actor CHECK ((((actor_type)::text = 'SYSTEM'::text) AND (actor_node_id IS NULL) AND ((actor_system_code)::text = ANY ((ARRAY['HUMAN_IDENTITY_PROVISIONING'::character varying, 'HUMAN_AUTHENTICATION_POLICY'::character varying])::text[])))),
+    CONSTRAINT ck_fw_auth_human_credential_audit_operation CHECK (((((operation)::text = 'CREATE'::text) AND ((actor_system_code)::text = 'HUMAN_IDENTITY_PROVISIONING'::text) AND (before_status IS NULL) AND ((after_status)::text = 'ACTIVE'::text) AND (before_failed_attempts IS NULL) AND (after_failed_attempts = 0) AND (before_locked_until IS NULL) AND (after_locked_until IS NULL) AND ((reason_code)::text = 'IDENTITY_PROVISIONED'::text)) OR (((operation)::text = 'LOCK'::text) AND ((actor_system_code)::text = 'HUMAN_AUTHENTICATION_POLICY'::text) AND ((before_status)::text = 'ACTIVE'::text) AND ((after_status)::text = 'ACTIVE'::text) AND (before_failed_attempts IS NOT NULL) AND (after_failed_attempts >= 10) AND ((before_locked_until IS NULL) OR (before_locked_until <= occurred_at)) AND (after_locked_until > occurred_at) AND ((reason_code)::text = 'FAILED_ATTEMPTS_THRESHOLD_REACHED'::text)) OR (((operation)::text = 'UNLOCK'::text) AND ((actor_system_code)::text = 'HUMAN_AUTHENTICATION_POLICY'::text) AND ((before_status)::text = 'ACTIVE'::text) AND ((after_status)::text = 'ACTIVE'::text) AND (before_failed_attempts >= 10) AND (after_failed_attempts = 0) AND (before_locked_until IS NOT NULL) AND (before_locked_until <= occurred_at) AND (after_locked_until IS NULL) AND ((reason_code)::text = 'SUCCESSFUL_AUTHENTICATION_AFTER_LOCK_EXPIRY'::text))))
+);
+
+
+--
 -- Name: fw_auth_human_refresh_token; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -702,6 +728,14 @@ ALTER TABLE ONLY public.fw_auth_client_credential
 
 
 --
+-- Name: fw_auth_human_credential_audit_event fw_auth_human_credential_audit_event_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_human_credential_audit_event
+    ADD CONSTRAINT fw_auth_human_credential_audit_event_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: fw_auth_human_credential fw_auth_human_credential_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1086,6 +1120,20 @@ CREATE INDEX ix_fw_auth_client_credential_expiry ON public.fw_auth_client_creden
 --
 
 CREATE INDEX ix_fw_auth_client_credential_identity_status ON public.fw_auth_client_credential USING btree (identity_node_id, status);
+
+
+--
+-- Name: ix_fw_auth_human_credential_audit_credential_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_human_credential_audit_credential_time ON public.fw_auth_human_credential_audit_event USING btree (credential_id, occurred_at DESC);
+
+
+--
+-- Name: ix_fw_auth_human_credential_audit_human_time; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_human_credential_audit_human_time ON public.fw_auth_human_credential_audit_event USING btree (human_node_id, occurred_at DESC);
 
 
 --
@@ -1507,6 +1555,30 @@ ALTER TABLE ONLY public.fw_app_action_request_review
 
 ALTER TABLE ONLY public.fw_app_action_request_review
     ADD CONSTRAINT fw_app_action_request_review_reviewed_by_human_node_id_fkey FOREIGN KEY (reviewed_by_human_node_id) REFERENCES public.fw_node(id);
+
+
+--
+-- Name: fw_auth_human_credential_audit_event fw_auth_human_credential_audit_event_actor_node_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_human_credential_audit_event
+    ADD CONSTRAINT fw_auth_human_credential_audit_event_actor_node_id_fkey FOREIGN KEY (actor_node_id) REFERENCES public.fw_node(id);
+
+
+--
+-- Name: fw_auth_human_credential_audit_event fw_auth_human_credential_audit_event_credential_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_human_credential_audit_event
+    ADD CONSTRAINT fw_auth_human_credential_audit_event_credential_id_fkey FOREIGN KEY (credential_id) REFERENCES public.fw_auth_human_credential(id);
+
+
+--
+-- Name: fw_auth_human_credential_audit_event fw_auth_human_credential_audit_event_human_node_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_human_credential_audit_event
+    ADD CONSTRAINT fw_auth_human_credential_audit_event_human_node_id_fkey FOREIGN KEY (human_node_id) REFERENCES public.fw_node(id);
 
 
 --

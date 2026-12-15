@@ -7,6 +7,7 @@ package io.framework.core.jooq.tables;
 import io.framework.core.jooq.DefaultSchema;
 import io.framework.core.jooq.Indexes;
 import io.framework.core.jooq.Keys;
+import io.framework.core.jooq.tables.FwAuthHumanCredentialAuditEvent.FwAuthHumanCredentialAuditEventPath;
 import io.framework.core.jooq.tables.FwAuthHumanSessionAuditEvent.FwAuthHumanSessionAuditEventPath;
 import io.framework.core.jooq.tables.records.FwAuthHumanCredentialRecord;
 
@@ -202,6 +203,19 @@ public class FwAuthHumanCredential extends TableImpl<FwAuthHumanCredentialRecord
     @Override
     public UniqueKey<FwAuthHumanCredentialRecord> getPrimaryKey() {
         return Keys.FW_AUTH_HUMAN_CREDENTIAL_PKEY;
+    }
+
+    private transient FwAuthHumanCredentialAuditEventPath _fwAuthHumanCredentialAuditEvent;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_human_credential_audit_event</code> table
+     */
+    public FwAuthHumanCredentialAuditEventPath fwAuthHumanCredentialAuditEvent() {
+        if (_fwAuthHumanCredentialAuditEvent == null)
+            _fwAuthHumanCredentialAuditEvent = new FwAuthHumanCredentialAuditEventPath(this, null, Keys.FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT__FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT_CREDENTIAL_ID_FKEY.getInverseKey());
+
+        return _fwAuthHumanCredentialAuditEvent;
     }
 
     private transient FwAuthHumanSessionAuditEventPath _fwAuthHumanSessionAuditEvent;
