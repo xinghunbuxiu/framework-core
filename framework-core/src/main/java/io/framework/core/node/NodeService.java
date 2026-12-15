@@ -1,6 +1,7 @@
 package io.framework.core.node;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.framework.core.auth.authorization.PlatformAdministratorGuard;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -17,16 +18,19 @@ public class NodeService {
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher events;
     private final PlatformRoleCatalogRepository platformRoleCatalog;
+    private final PlatformAdministratorGuard administratorGuard;
 
     public NodeService(NodeRepository repository, NodeTypeRepository types,
                        NodeSchemaValidator schemaValidator, ObjectMapper objectMapper,
-                       ApplicationEventPublisher events, PlatformRoleCatalogRepository platformRoleCatalog) {
+                       ApplicationEventPublisher events, PlatformRoleCatalogRepository platformRoleCatalog,
+                       PlatformAdministratorGuard administratorGuard) {
         this.repository = repository;
         this.types = types;
         this.schemaValidator = schemaValidator;
         this.objectMapper = objectMapper;
         this.events = events;
         this.platformRoleCatalog = platformRoleCatalog;
+        this.administratorGuard = administratorGuard;
     }
 
     @Transactional
@@ -109,10 +113,12 @@ public class NodeService {
 
     @Transactional
     public void delete(UUID id, long expectedRevision) {
+        administratorGuard.lockPlatformAdministratorRole();
         if (repository.find(id).isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found");
         var current = repository.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
         assertNotReservedForMutation(id, "deleted");
+        assertNotAdministratorIdentity(id);
         if (NodeStatus.ARCHIVED.matches(current.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Archived Nodes cannot be tombstoned");
         if (repository.hasLiveDependents(id)) throw new ResponseStatusException(HttpStatus.CONFLICT, "Node still has live dependents");
@@ -123,8 +129,10 @@ public class NodeService {
 
     @Transactional
     public NodeDtos.NodeView archive(UUID id, long expectedRevision) {
+        administratorGuard.lockPlatformAdministratorRole();
         var current = repository.findForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
+        assertNotAdministratorIdentity(id);
         if (PlatformBootstrap.PLATFORM_NODE_ID.equals(id))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Platform root Node cannot be archived");
         if (PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID.equals(id))
@@ -144,6 +152,12 @@ public class NodeService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Node revision conflict or lifecycle state is not archivable");
         events.publishEvent(new NodeArchivedEvent(id));
         return get(id);
+    }
+
+    private void assertNotAdministratorIdentity(UUID id) {
+        if (administratorGuard.hasAdministratorMembershipHistory(id))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "A HUMAN identity assigned to Platform Administrator cannot be archived or deleted");
     }
 
     private void assertNotReservedForMutation(UUID id, String operation) {
