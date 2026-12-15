@@ -6,6 +6,7 @@ import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_REFRESH_TOKEN;
 import io.framework.core.auth.oauth.OAuthTokenService;
 import io.framework.core.observability.RuntimeEventRecorder;
 import io.framework.core.observability.context.CorrelationContext;
+import io.framework.core.observability.context.CorrelationContext;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,15 +31,17 @@ public class HumanRefreshTokenService {
     private final DSLContext dsl;
     private final HumanSessionService sessions;
     private final OAuthTokenService oauthTokens;
+    private final HumanSessionAuditRepository sessionAudit;
     private final SecureRandom random = new SecureRandom();
     @Autowired(required = false)
     private RuntimeEventRecorder runtimeEvents;
 
     public HumanRefreshTokenService(DSLContext dsl, HumanSessionService sessions,
-                                    OAuthTokenService oauthTokens) {
+                                    OAuthTokenService oauthTokens, HumanSessionAuditRepository sessionAudit) {
         this.dsl = dsl;
         this.sessions = sessions;
         this.oauthTokens = oauthTokens;
+        this.sessionAudit = sessionAudit;
     }
 
     @Transactional
@@ -73,7 +76,8 @@ public class HumanRefreshTokenService {
         UUID sessionId = row.get(FW_AUTH_HUMAN_REFRESH_TOKEN.SESSION_ID);
         String status = row.get(FW_AUTH_HUMAN_REFRESH_TOKEN.STATUS);
         if (HumanRefreshTokenStatus.ROTATED.matches(status)) {
-            revokeFamily(sessionId);
+            revokeForSecurity(sessionId,
+                HumanSessionAuditRepository.SecurityRevocationReason.REFRESH_REUSE_DETECTED);
             emitAuth("HUMAN_REFRESH_REUSE", RuntimeEventRecorder.Outcome.REJECTED,
                 "REFRESH_REUSE_DETECTED", HttpStatus.UNAUTHORIZED.value(),
                 "HUMAN refresh token reuse revoked session family");
@@ -95,7 +99,8 @@ public class HumanRefreshTokenService {
                 .and(FW_AUTH_HUMAN_REFRESH_TOKEN.STATUS.eq(HumanRefreshTokenStatus.ACTIVE.code())))
             .execute();
         if (updated != 1) {
-            revokeFamily(sessionId);
+            revokeForSecurity(sessionId,
+                HumanSessionAuditRepository.SecurityRevocationReason.REFRESH_ROTATION_CONFLICT);
             throw unauthorized();
         }
 
@@ -113,24 +118,66 @@ public class HumanRefreshTokenService {
     }
 
     @Transactional
-    public void revokePresentedToken(String presentedToken) {
+    public void revokePresentedToken(String presentedToken,
+                                     HumanSessionAuditRepository.RevocationReason reason) {
         if (presentedToken == null || presentedToken.isBlank()) return;
-        Record row = dsl.select(FW_AUTH_HUMAN_REFRESH_TOKEN.SESSION_ID)
-            .from(FW_AUTH_HUMAN_REFRESH_TOKEN)
-            .where(FW_AUTH_HUMAN_REFRESH_TOKEN.TOKEN_HASH.eq(hash(presentedToken)))
+        var session = FW_AUTH_HUMAN_SESSION.as("session");
+        var refresh = FW_AUTH_HUMAN_REFRESH_TOKEN.as("refresh");
+        Record row = dsl.select(refresh.SESSION_ID, session.HUMAN_IDENTITY_NODE_ID)
+            .from(refresh)
+            .join(session).on(session.ID.eq(refresh.SESSION_ID))
+            .where(refresh.TOKEN_HASH.eq(hash(presentedToken)))
+            .forUpdate()
             .fetchOne();
-        if (row != null) revokeFamily(row.get(FW_AUTH_HUMAN_REFRESH_TOKEN.SESSION_ID));
+        if (row != null) {
+            revokeFamily(row.get(refresh.SESSION_ID), row.get(session.HUMAN_IDENTITY_NODE_ID),
+                reason, null);
+        }
     }
 
     @Transactional
-    public void revokeFamily(UUID sessionId) {
-        dsl.update(FW_AUTH_HUMAN_SESSION)
+    public void revokeForHumanLogout(UUID sessionId, UUID actorHumanNodeId) {
+        revokeFamily(sessionId, actorHumanNodeId,
+            HumanSessionAuditRepository.RevocationReason.USER_LOGOUT, null);
+    }
+
+    private void revokeForSecurity(UUID sessionId,
+                                   HumanSessionAuditRepository.SecurityRevocationReason reason) {
+        revokeFamily(sessionId, null, null, reason);
+    }
+
+    private void revokeFamily(UUID sessionId, UUID actorHumanNodeId,
+                              HumanSessionAuditRepository.RevocationReason humanReason,
+                              HumanSessionAuditRepository.SecurityRevocationReason securityReason) {
+        Record session = dsl.select(
+                FW_AUTH_HUMAN_SESSION.ID,
+                FW_AUTH_HUMAN_SESSION.HUMAN_IDENTITY_NODE_ID,
+                FW_AUTH_HUMAN_SESSION.HUMAN_CREDENTIAL_ID)
+            .from(FW_AUTH_HUMAN_SESSION)
+            .where(FW_AUTH_HUMAN_SESSION.ID.eq(sessionId))
+            .forUpdate()
+            .fetchOne();
+        if (session == null) return;
+        UUID humanNodeId = session.get(FW_AUTH_HUMAN_SESSION.HUMAN_IDENTITY_NODE_ID);
+        UUID credentialId = session.get(FW_AUTH_HUMAN_SESSION.HUMAN_CREDENTIAL_ID);
+        if (humanReason != null && !humanNodeId.equals(actorHumanNodeId)) throw unauthorized();
+
+        int sessionRevoked = dsl.update(FW_AUTH_HUMAN_SESSION)
             .set(FW_AUTH_HUMAN_SESSION.STATUS, HumanSessionStatus.REVOKED.code())
             .set(FW_AUTH_HUMAN_SESSION.REVOKED_AT, currentOffsetDateTime())
             .set(FW_AUTH_HUMAN_SESSION.UPDATED_AT, currentOffsetDateTime())
             .where(FW_AUTH_HUMAN_SESSION.ID.eq(sessionId)
                 .and(FW_AUTH_HUMAN_SESSION.STATUS.eq(HumanSessionStatus.ACTIVE.code())))
             .execute();
+        if (sessionRevoked == 1) {
+            if (humanReason != null) {
+                sessionAudit.appendHumanRevoked(sessionId, humanNodeId, credentialId,
+                    humanReason, CorrelationContext.current());
+            } else {
+                sessionAudit.appendSystemRevoked(sessionId, humanNodeId, credentialId,
+                    securityReason, CorrelationContext.current());
+            }
+        }
         dsl.update(FW_AUTH_HUMAN_REFRESH_TOKEN)
             .set(FW_AUTH_HUMAN_REFRESH_TOKEN.STATUS, HumanRefreshTokenStatus.REVOKED.code())
             .where(FW_AUTH_HUMAN_REFRESH_TOKEN.SESSION_ID.eq(sessionId)
@@ -139,7 +186,8 @@ public class HumanRefreshTokenService {
         // HUMAN session teardown must also hard-revoke delegated OAuth grants for that session.
         oauthTokens.revokeGrantsBoundToHumanSession(sessionId);
         emitAuth("HUMAN_SESSION_REVOKE", RuntimeEventRecorder.Outcome.SUCCEEDED,
-            "SESSION_FAMILY_REVOKED", null, "HUMAN session family revoked");
+            humanReason != null ? humanReason.code() : securityReason.code(),
+            null, "HUMAN session family revoked");
     }
 
     private void emitAuth(String operation, RuntimeEventRecorder.Outcome outcome,
