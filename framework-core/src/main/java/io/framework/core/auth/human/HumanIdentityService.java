@@ -7,6 +7,7 @@ import io.framework.core.node.NodeDtos;
 import io.framework.core.node.NodeService;
 import io.framework.core.node.PlatformBootstrap;
 import io.framework.core.node.NodeStatus;
+import io.framework.core.observability.context.CorrelationContext;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.springframework.dao.DuplicateKeyException;
@@ -31,13 +32,16 @@ public class HumanIdentityService {
     private final NodeService nodes;
     private final PasswordHashing passwords;
     private final Clock clock;
+    private final HumanCredentialAuditRepository credentialAudit;
 
     public HumanIdentityService(DSLContext dsl, NodeService nodes,
-                                PasswordHashing passwords, Clock clock) {
+                                PasswordHashing passwords, Clock clock,
+                                HumanCredentialAuditRepository credentialAudit) {
         this.dsl = dsl;
         this.nodes = nodes;
         this.passwords = passwords;
         this.clock = clock;
+        this.credentialAudit = credentialAudit;
     }
 
     @Transactional
@@ -73,6 +77,7 @@ public class HumanIdentityService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "A credential with this identifier already exists");
         }
+        credentialAudit.appendCreated(credentialId, identityId, CorrelationContext.current());
         return new HumanCredentialDtos.CreatedIdentity(
             identityId, credentialId, HumanCredentialType.PASSWORD.code(), identifier.trim());
     }
@@ -105,8 +110,9 @@ public class HumanIdentityService {
             throw unauthorized();
         }
 
+        int beforeFailedAttempts = row.get(c.FAILED_ATTEMPTS);
         if (!passwords.matches(password, row.get(c.PASSWORD_HASH))) {
-            int attempts = row.get(c.FAILED_ATTEMPTS) + 1;
+            int attempts = beforeFailedAttempts + 1;
             OffsetDateTime lock = attempts >= MAX_FAILED_ATTEMPTS
                 ? now.plusMinutes(LOCK_MINUTES) : null;
             dsl.update(FW_AUTH_HUMAN_CREDENTIAL)
@@ -115,6 +121,12 @@ public class HumanIdentityService {
                 .set(FW_AUTH_HUMAN_CREDENTIAL.UPDATED_AT, currentOffsetDateTime())
                 .where(FW_AUTH_HUMAN_CREDENTIAL.ID.eq(row.get(c.ID)))
                 .execute();
+            if (lock != null && (lockedUntil == null || !lockedUntil.isAfter(now))) {
+                credentialAudit.appendLocked(
+                    row.get(c.ID), row.get(c.HUMAN_IDENTITY_NODE_ID),
+                    row.get(c.STATUS), beforeFailedAttempts, lockedUntil,
+                    attempts, lock, CorrelationContext.current());
+            }
             throw unauthorized();
         }
 
@@ -125,59 +137,17 @@ public class HumanIdentityService {
             .set(FW_AUTH_HUMAN_CREDENTIAL.UPDATED_AT, currentOffsetDateTime())
             .where(FW_AUTH_HUMAN_CREDENTIAL.ID.eq(row.get(c.ID)))
             .execute();
+        if (lockedUntil != null) {
+            credentialAudit.appendUnlocked(
+                row.get(c.ID), row.get(c.HUMAN_IDENTITY_NODE_ID),
+                row.get(c.STATUS), beforeFailedAttempts, lockedUntil,
+                CorrelationContext.current());
+        }
         return new HumanCredentialDtos.HumanPrincipal(
             row.get(c.HUMAN_IDENTITY_NODE_ID),
             row.get(c.ID),
             row.get(c.REVISION),
             row.get("identity_revision", Long.class));
-    }
-
-    @Transactional
-    public HumanCredentialDtos.CredentialView suspend(UUID credentialId, long expectedRevision) {
-        return transition(credentialId, expectedRevision, HumanCredentialStatus.SUSPENDED);
-    }
-
-    @Transactional
-    public HumanCredentialDtos.CredentialView revoke(UUID credentialId, long expectedRevision) {
-        return transition(credentialId, expectedRevision, HumanCredentialStatus.REVOKED);
-    }
-
-    @Transactional(readOnly = true)
-    public HumanCredentialDtos.CredentialView get(UUID credentialId) {
-        Record row = dsl.select(
-                FW_AUTH_HUMAN_CREDENTIAL.ID, FW_AUTH_HUMAN_CREDENTIAL.HUMAN_IDENTITY_NODE_ID, FW_AUTH_HUMAN_CREDENTIAL.CREDENTIAL_TYPE, FW_AUTH_HUMAN_CREDENTIAL.IDENTIFIER,
-                FW_AUTH_HUMAN_CREDENTIAL.STATUS, FW_AUTH_HUMAN_CREDENTIAL.REVISION, FW_AUTH_HUMAN_CREDENTIAL.FAILED_ATTEMPTS, FW_AUTH_HUMAN_CREDENTIAL.LOCKED_UNTIL,
-                FW_AUTH_HUMAN_CREDENTIAL.LAST_AUTHENTICATED_AT, FW_AUTH_HUMAN_CREDENTIAL.CREATED_AT, FW_AUTH_HUMAN_CREDENTIAL.UPDATED_AT)
-            .from(FW_AUTH_HUMAN_CREDENTIAL)
-            .where(FW_AUTH_HUMAN_CREDENTIAL.ID.eq(credentialId))
-            .fetchOne();
-        if (row == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Human credential not found");
-        return view(row);
-    }
-
-    private HumanCredentialDtos.CredentialView transition(
-        UUID id, long expectedRevision, HumanCredentialStatus status) {
-        int changed = dsl.update(FW_AUTH_HUMAN_CREDENTIAL)
-            .set(FW_AUTH_HUMAN_CREDENTIAL.STATUS, status.code())
-            .set(FW_AUTH_HUMAN_CREDENTIAL.REVISION, FW_AUTH_HUMAN_CREDENTIAL.REVISION.plus(1))
-            .set(FW_AUTH_HUMAN_CREDENTIAL.UPDATED_AT, currentOffsetDateTime())
-            .where(FW_AUTH_HUMAN_CREDENTIAL.ID.eq(id)
-                .and(FW_AUTH_HUMAN_CREDENTIAL.REVISION.eq(expectedRevision))
-                .and(FW_AUTH_HUMAN_CREDENTIAL.STATUS.eq(HumanCredentialStatus.ACTIVE.code())))
-            .execute();
-        if (changed != 1) throw new ResponseStatusException(HttpStatus.CONFLICT,
-            "Human credential state or revision conflict");
-        return get(id);
-    }
-
-    private HumanCredentialDtos.CredentialView view(Record row) {
-        return new HumanCredentialDtos.CredentialView(
-            row.get(FW_AUTH_HUMAN_CREDENTIAL.ID), row.get(FW_AUTH_HUMAN_CREDENTIAL.HUMAN_IDENTITY_NODE_ID),
-            row.get(FW_AUTH_HUMAN_CREDENTIAL.CREDENTIAL_TYPE), row.get(FW_AUTH_HUMAN_CREDENTIAL.IDENTIFIER),
-            row.get(FW_AUTH_HUMAN_CREDENTIAL.STATUS), row.get(FW_AUTH_HUMAN_CREDENTIAL.REVISION),
-            row.get(FW_AUTH_HUMAN_CREDENTIAL.FAILED_ATTEMPTS), row.get(FW_AUTH_HUMAN_CREDENTIAL.LOCKED_UNTIL),
-            row.get(FW_AUTH_HUMAN_CREDENTIAL.LAST_AUTHENTICATED_AT),
-            row.get(FW_AUTH_HUMAN_CREDENTIAL.CREATED_AT), row.get(FW_AUTH_HUMAN_CREDENTIAL.UPDATED_AT));
     }
 
     private void validateInput(String name, String identifier, String password) {
