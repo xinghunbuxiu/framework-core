@@ -42,16 +42,16 @@ BEGIN
         FROM fw_node_relation r
         JOIN fw_node h ON h.id = r.source_node_id
         JOIN fw_node role ON role.id = r.target_node_id
-        WHERE r.source_node_type_id = '00000000-0000-4000-8000-000000000003'
+        WHERE r.source_node_type_id = '00000000-0000-4000-8000-000000000006'
           AND r.target_node_id = '00000000-0000-4000-8000-000000000008'
           AND r.declared_by_node_id = '00000000-0000-4000-8000-000000000002'
           AND r.relation_type = 'AUTH.MEMBER_OF'
           AND r.status = 'ACTIVE'
           AND r.valid_from <= CURRENT_TIMESTAMP
           AND r.valid_until IS NULL
-          AND h.type_id = '00000000-0000-4000-8000-000000000003'
+          AND h.type_id = '00000000-0000-4000-8000-000000000006'
           AND h.status = 'ACTIVE'
-          AND role.type_id = '00000000-0000-4000-8000-000000000004'
+          AND role.type_id = '00000000-0000-4000-8000-000000000007'
           AND role.status = 'ACTIVE'
     ) THEN
         RAISE EXCEPTION 'Platform Administrator continuity violation: no active permanent administrator exists';
