@@ -374,7 +374,7 @@ class OAuthTokenServicePostgresTest {
                     CLIENT_ID, issued.refreshToken(), "refresh_token"), null);
                 return null;
             }))
-                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+                .isInstanceOf(org.jooq.exception.IntegrityConstraintViolationException.class);
             assertThat(dsl.fetchOne("""
                 SELECT status FROM fw_auth_oauth_grant WHERE id=?
                 """, grantId).get("status", String.class)).isEqualTo("ACTIVE");
