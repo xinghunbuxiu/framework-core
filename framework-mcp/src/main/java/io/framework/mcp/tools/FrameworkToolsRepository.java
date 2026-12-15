@@ -55,6 +55,8 @@ public class FrameworkToolsRepository implements McpSyncToolRepository {
             String correlationId = value(transport, "correlationId");
             JsonNode input = mapper.valueToTree(request.arguments() == null ? Map.of() : request.arguments());
             try {
+                if (action.requiresHuman() && !action.requiresService())
+                    return toolError("Delegated HUMAN access requires a Gate action that requires both SERVICE and HUMAN authentication");
                 String delegatedHumanAuthorization = action.requiresHuman()
                     ? gate.delegateHuman(oauthAccessToken, value(transport, "resourceUri"), serviceAuthorization)
                     : null;

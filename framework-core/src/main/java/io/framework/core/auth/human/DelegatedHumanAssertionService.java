@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.auth.oauth.OAuthTokenService;
-import io.framework.core.observability.context.CorrelationContext;
 import org.jooq.DSLContext;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -109,6 +108,7 @@ public class DelegatedHumanAssertionService {
         String assertion = unsigned + "." + sign(unsigned);
 
         var t = FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION;
+        OffsetDateTime issuedAtTime = OffsetDateTime.now();
         dsl.insertInto(t)
             .columns(t.ID, t.JTI, t.ASSERTION_HASH, t.AUDIENCE_URI,
                 t.SERVICE_CLIENT_ID, t.SERVICE_NODE_ID, t.OAUTH_ACCESS_TOKEN_ID,
@@ -117,8 +117,8 @@ public class DelegatedHumanAssertionService {
             .values(UUID.randomUUID(), jti, hash(assertion), gateAudience,
                 service.clientId(), service.serviceNodeId(), accessTokenId,
                 grantId, source.clientId(), humanNodeId, sessionId,
-                principal.credentialId(), correlationId, OffsetDateTime.now(),
-                OffsetDateTime.now().plusSeconds(TTL_SECONDS))
+                principal.credentialId(), correlationId, issuedAtTime,
+                issuedAtTime.plusSeconds(TTL_SECONDS))
             .execute();
 
         return new IssuedAssertion("Bearer " + assertion, TTL_SECONDS);

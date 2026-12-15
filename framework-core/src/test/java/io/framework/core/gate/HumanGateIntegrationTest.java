@@ -82,6 +82,7 @@ class HumanGateIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        jdbc.update("DELETE FROM fw_auth_gate_delegated_human_assertion");
         jdbc.update("DELETE FROM fw_auth_oauth_grant_audit_event");
         jdbc.update("DELETE FROM fw_auth_human_session_audit_event");
         jdbc.update("DELETE FROM fw_auth_human_refresh_token_audit_event");

@@ -892,7 +892,7 @@ public class OAuthTokenService {
         long expiresAt
     ) {
         static TokenIntrospection inactive() {
-            return new TokenIntrospection(false, null, null, null, null, null, null, null, null, 0);
+            return new TokenIntrospection(false, null, null, null, null, null, null, null, 0);
         }
     }
 

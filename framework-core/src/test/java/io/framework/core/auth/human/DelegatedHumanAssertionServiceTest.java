@@ -45,8 +45,8 @@ class DelegatedHumanAssertionServiceTest {
             "iss", "framework-core",
             "aud", "https://attacker.example/gate",
             "token_use", "delegated_human",
-            "iat", 1_900_000_000L,
-            "exp", 1_900_000_030L,
+            "iat", java.time.Instant.now().getEpochSecond(),
+            "exp", java.time.Instant.now().getEpochSecond() + 30,
             "jti", UUID.randomUUID().toString(),
             "service_client_id", service.clientId(),
             "service_node_id", service.serviceNodeId().toString()));
