@@ -6,7 +6,6 @@ import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_REFRESH_TOKEN;
 import io.framework.core.auth.oauth.OAuthTokenService;
 import io.framework.core.observability.RuntimeEventRecorder;
 import io.framework.core.observability.context.CorrelationContext;
-import io.framework.core.observability.context.CorrelationContext;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.springframework.beans.factory.annotation.Autowired;
