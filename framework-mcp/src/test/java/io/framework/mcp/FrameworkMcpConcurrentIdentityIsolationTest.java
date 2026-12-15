@@ -71,22 +71,20 @@ class FrameworkMcpConcurrentIdentityIsolationTest {
 
         McpSyncClient clientA = client("oauth-human-A");
         McpSyncClient clientB = client("oauth-human-B");
-        try {
-            clientA.discover();
-            clientB.discover();
-            assertThat(clientA.listTools().list().tools()).extracting(tool -> tool.name())
-                .containsExactly("demo.identity");
-            assertThat(clientB.listTools().list().tools()).extracting(tool -> tool.name())
-                .containsExactly("demo.identity");
+        clientA.discover();
+        clientB.discover();
+        assertThat(clientA.listTools().list().tools()).extracting(tool -> tool.name())
+            .containsExactly("demo.identity");
+        assertThat(clientB.listTools().list().tools()).extracting(tool -> tool.name())
+            .containsExactly("demo.identity");
 
-            CompletableFuture<CallToolResult> callA = CompletableFuture.supplyAsync(() ->
-                clientA.tool("demo.identity").arguments(Map.of("marker", "A")).call());
-            CompletableFuture<CallToolResult> callB = CompletableFuture.supplyAsync(() ->
-                clientB.tool("demo.identity").arguments(Map.of("marker", "B")).call());
+        CompletableFuture<CallToolResult> callA = CompletableFuture.supplyAsync(() ->
+            clientA.tool("demo.identity").arguments(Map.of("marker", "A")).call());
+        CompletableFuture<CallToolResult> callB = CompletableFuture.supplyAsync(() ->
+            clientB.tool("demo.identity").arguments(Map.of("marker", "B")).call());
 
-            assertThat(callA.join().isError()).isFalse();
-            assertThat(callB.join().isError()).isFalse();
-        }
+        assertThat(callA.join().isError()).isFalse();
+        assertThat(callB.join().isError()).isFalse();
 
         assertThat(observed).containsExactlyInAnyOrder(
             "A|Bearer delegated-oauth-human-A",
