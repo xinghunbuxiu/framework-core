@@ -101,7 +101,7 @@ This section supersedes earlier baseline/HEAD, test counts, and statements that 
 - Gate revalidates the source OAuth authorization and HUMAN session state, then atomically consumes the assertion once. Session-first locking matches OAuth refresh/revocation. `REQUIRES_NEW` commits consumption before business dispatch.
 - `/oauth/introspect` and `/oauth/delegate-human` are no-store.
 - CI #1350 includes negative claim tests, direct-HUMAN regression, Gate dual-principal tests, sequential/concurrent replay tests, and outer-business-transaction rollback coverage. CI #1355 additionally verifies platform-owned action grant restrictions and MCP exclusion of HUMAN-only actions.
-- `FRAMEWORK_AUTH_GATE_AUDIENCE_URI` is optional
+- `FRAMEWORK_AUTH_GATE_AUDIENCE_URI` is optional at startup but must be configured to enable delegated HUMAN tool calls. Missing configuration fails closed without disabling ordinary HUMAN authentication.
 
 ### Platform Administrator continuity — merged to main
 
@@ -111,26 +111,24 @@ This section supersedes earlier baseline/HEAD, test counts, and statements that 
 - V51 adds persistent one-shot bootstrap state, records migration changes, and makes startup fail closed if a completed installation has no active permanent administrator.
 - PostgreSQL concurrency, archive/delete, one-shot bootstrap, rollback/retry and startup continuity tests passed in CI run `49486339724` (366 Core + 19 MCP tests).
 
-### HUMAN self-service password change — pending CI in PR
+### HUMAN self-service password change — CI passed; PR awaiting merge
 
 - PR `auth/human-password-change` adds HUMAN-only Gate action `auth.human.password.change`.
 - The signed-in HUMAN must provide the current password; new password length is 10–256 characters and uses the existing PBKDF2-HMAC-SHA256 implementation.
 - Successful change increments credential revision and transactionally revokes all active HUMAN sessions, refresh tokens and session-bound OAuth grants. The user must sign in again.
 - V52 expands credential/session/refresh-token audit constraints for HUMAN-attributed password change and credential-lifecycle revocations. No raw password is logged or audited.
 - Password changes do not mutate HUMAN Node or role membership. Administrator reset for another HUMAN and out-of-band password recovery remain out of scope.
-- The PR's latest CI run is still pending; do not treat the feature as merged until it passes.
+- PR #2 latest head `5a4e107ce86704eeee3a8f1ade8271344a3ff015` passed GitHub Actions run `49490459749`: 373 Core tests + 19 MCP tests = 392 total, zero failures, zero errors, zero skipped. Fresh PostgreSQL migration through V52 and jOOQ Codegen passed; generated schema baseline and diagnostic plugin artifact were produced. The PR is awaiting merge; do not describe this feature as merged until main contains it.
 
- at startup but must be configured to enable delegated HUMAN tool calls. Missing configuration fails closed without disabling ordinary HUMAN authentication.
 
 ### Remaining limitations
 
-1. Platform Administrator continuity is not yet protected: the last permanent administrator membership can be revoked, and an administrator HUMAN Node can be archived/deleted. Initial administrator provisioning also lacks a persisted one-shot marker. This must be resolved before deployment.
-2. Automatic cleanup/retention for expired delegated assertion rows is not implemented. V50 has an expiry index; an explicit bounded cleanup policy is still required before high-volume production use.
-3. Natural expiry without a persisted state transition is not always recorded as a lifecycle event. HUMAN Credential password-change/reset/suspend/revoke/admin-recovery use cases are not implemented.
-4. General audit retention/export/WORM is not implemented and is not implied by append-only application repositories.
-5. MCP client/host connection identity and token-cache partitioning remain an Agent Host responsibility (ADR-0017); first-party client acceptance is still required.
-6. The production App Manifest resolver adapter remains external to Framework.
-7. Live browser/MCP smoke, fixture startup, Gate echo, and MCP echo have not been performed against an isolated deployed Core/MCP environment.
+1. Automatic cleanup/retention for expired delegated assertion rows is not implemented. V50 has an expiry index; an explicit bounded cleanup policy is still required before high-volume production use.
+2. Natural expiry without a persisted state transition is not always recorded as a lifecycle event. HUMAN Credential administrator reset, suspend/revoke, and out-of-band recovery are not implemented; self-service password change is covered by V52.
+3. General audit retention/export/WORM is not implemented and is not implied by append-only application repositories.
+4. MCP client/host connection identity and token-cache partitioning remain an Agent Host responsibility (ADR-0017); first-party client acceptance is still required.
+5. The production App Manifest resolver adapter remains external to Framework.
+6. Live browser/MCP smoke, fixture startup, Gate echo, and MCP echo have not been performed against an isolated deployed Core/MCP environment.
 
 ### Deployment status
 
