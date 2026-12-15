@@ -101,7 +101,26 @@ This section supersedes earlier baseline/HEAD, test counts, and statements that 
 - Gate revalidates the source OAuth authorization and HUMAN session state, then atomically consumes the assertion once. Session-first locking matches OAuth refresh/revocation. `REQUIRES_NEW` commits consumption before business dispatch.
 - `/oauth/introspect` and `/oauth/delegate-human` are no-store.
 - CI #1350 includes negative claim tests, direct-HUMAN regression, Gate dual-principal tests, sequential/concurrent replay tests, and outer-business-transaction rollback coverage. CI #1355 additionally verifies platform-owned action grant restrictions and MCP exclusion of HUMAN-only actions.
-- `FRAMEWORK_AUTH_GATE_AUDIENCE_URI` is optional at startup but must be configured to enable delegated HUMAN tool calls. Missing configuration fails closed without disabling ordinary HUMAN authentication.
+- `FRAMEWORK_AUTH_GATE_AUDIENCE_URI` is optional
+
+### Platform Administrator continuity — merged to main
+
+- Main commit `572b882e19e5f07e5280d1391ada50f8b21d3aa4` enforces at least one active, permanent Platform Administrator membership.
+- Membership mutations serialize on the reserved role Node; last-admin revocation and finite admin memberships are rejected.
+- HUMAN identities with current or historical Platform Administrator membership cannot be archived or tombstoned.
+- V51 adds persistent one-shot bootstrap state, records migration changes, and makes startup fail closed if a completed installation has no active permanent administrator.
+- PostgreSQL concurrency, archive/delete, one-shot bootstrap, rollback/retry and startup continuity tests passed in CI run `49486339724` (366 Core + 19 MCP tests).
+
+### HUMAN self-service password change — pending CI in PR
+
+- PR `auth/human-password-change` adds HUMAN-only Gate action `auth.human.password.change`.
+- The signed-in HUMAN must provide the current password; new password length is 10–256 characters and uses the existing PBKDF2-HMAC-SHA256 implementation.
+- Successful change increments credential revision and transactionally revokes all active HUMAN sessions, refresh tokens and session-bound OAuth grants. The user must sign in again.
+- V52 expands credential/session/refresh-token audit constraints for HUMAN-attributed password change and credential-lifecycle revocations. No raw password is logged or audited.
+- Password changes do not mutate HUMAN Node or role membership. Administrator reset for another HUMAN and out-of-band password recovery remain out of scope.
+- The PR's latest CI run is still pending; do not treat the feature as merged until it passes.
+
+ at startup but must be configured to enable delegated HUMAN tool calls. Missing configuration fails closed without disabling ordinary HUMAN authentication.
 
 ### Remaining limitations
 
