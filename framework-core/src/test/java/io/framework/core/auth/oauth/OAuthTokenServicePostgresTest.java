@@ -221,8 +221,11 @@ class OAuthTokenServicePostgresTest {
             SELECT id FROM fw_auth_oauth_access_token WHERE token_hash=?
             """, hash(issued.accessToken())).get("id", UUID.class);
 
-        tokens.revoke(new OAuthTokenService.TokenRevocationRequest(
-            CLIENT_ID, issued.accessToken(), "access_token"), null);
+        transactions.execute(status -> {
+            tokens.revoke(new OAuthTokenService.TokenRevocationRequest(
+                CLIENT_ID, issued.accessToken(), "refresh_token"), null);
+            return null;
+        });
 
         assertThat(dsl.fetchOne("""
             SELECT status FROM fw_auth_oauth_grant WHERE id=?
@@ -256,8 +259,11 @@ class OAuthTokenServicePostgresTest {
             SELECT id FROM fw_auth_oauth_refresh_token WHERE token_hash=?
             """, hash(issued.refreshToken())).get("id", UUID.class);
 
-        tokens.revoke(new OAuthTokenService.TokenRevocationRequest(
-            CLIENT_ID, issued.refreshToken(), "refresh_token"), null);
+        transactions.execute(status -> {
+            tokens.revoke(new OAuthTokenService.TokenRevocationRequest(
+                CLIENT_ID, issued.refreshToken(), "refresh_token"), null);
+            return null;
+        });
 
         assertThat(dsl.fetchOne("""
             SELECT status FROM fw_auth_oauth_grant WHERE id=?
@@ -287,10 +293,13 @@ class OAuthTokenServicePostgresTest {
             SELECT grant_id FROM fw_auth_oauth_authorization_code WHERE code_hash=?
             """, hash(code)).get("grant_id", UUID.class);
 
-        tokens.revoke(new OAuthTokenService.TokenRevocationRequest(
-            "client-b", issued.accessToken(), "access_token"), null);
-        tokens.revoke(new OAuthTokenService.TokenRevocationRequest(
-            CLIENT_ID, "not-a-real-token", "access_token"), null);
+        transactions.execute(status -> {
+            tokens.revoke(new OAuthTokenService.TokenRevocationRequest(
+                "client-b", issued.accessToken(), "access_token"), null);
+            tokens.revoke(new OAuthTokenService.TokenRevocationRequest(
+                CLIENT_ID, "not-a-real-token", "access_token"), null);
+            return null;
+        });
 
         assertThat(dsl.fetchOne("""
             SELECT status FROM fw_auth_oauth_grant WHERE id=?
@@ -316,8 +325,11 @@ class OAuthTokenServicePostgresTest {
             CHECK (operation <> 'REVOKE_CLIENT') NOT VALID
             """);
         try {
-            assertThatThrownBy(() -> tokens.revoke(new OAuthTokenService.TokenRevocationRequest(
-                CLIENT_ID, issued.refreshToken(), "refresh_token"), null))
+            assertThatThrownBy(() -> transactions.execute(status -> {
+                tokens.revoke(new OAuthTokenService.TokenRevocationRequest(
+                    CLIENT_ID, issued.refreshToken(), "refresh_token"), null);
+                return null;
+            }))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
             assertThat(dsl.fetchOne("""
                 SELECT status FROM fw_auth_oauth_grant WHERE id=?
