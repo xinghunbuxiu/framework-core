@@ -94,8 +94,9 @@ public class HumanIdentityService {
     @Transactional(noRollbackFor = ResponseStatusException.class)
     public void changePassword(AuthenticatedContext context, String currentPassword, String newPassword) {
         if (context == null || context.humanNodeId() == null
-            || currentPassword == null || currentPassword.isBlank()
-            || newPassword == null || newPassword.length() < 10 || newPassword.length() > 256) {
+            || currentPassword == null || currentPassword.isBlank() || currentPassword.length() > 256
+            || newPassword == null || newPassword.isBlank()
+            || newPassword.length() < 10 || newPassword.length() > 256) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "Current password and a new password of 10 to 256 characters are required");
         }
@@ -112,7 +113,7 @@ public class HumanIdentityService {
         var n = FW_NODE.as("password_change_identity");
         Record credential = dsl.select(
                 c.ID, c.PASSWORD_HASH, c.STATUS, c.REVISION, c.FAILED_ATTEMPTS, c.LOCKED_UNTIL,
-                n.STATUS.as("identity_status"))
+                n.STATUS.as("identity_status"), n.REVISION.as("identity_revision"))
             .from(c)
             .join(n).on(n.ID.eq(c.HUMAN_IDENTITY_NODE_ID))
             .where(c.ID.eq(credentialId)
@@ -133,6 +134,8 @@ public class HumanIdentityService {
             .where(FW_AUTH_HUMAN_SESSION.ID.eq(sessionId)
                 .and(FW_AUTH_HUMAN_SESSION.HUMAN_IDENTITY_NODE_ID.eq(context.humanNodeId()))
                 .and(FW_AUTH_HUMAN_SESSION.HUMAN_CREDENTIAL_ID.eq(credentialId))
+                .and(FW_AUTH_HUMAN_SESSION.CREDENTIAL_REVISION.eq(credential.get(c.REVISION)))
+                .and(FW_AUTH_HUMAN_SESSION.IDENTITY_REVISION.eq(credential.get("identity_revision", Long.class)))
                 .and(FW_AUTH_HUMAN_SESSION.STATUS.eq(HumanSessionStatus.ACTIVE.code()))
                 .and(FW_AUTH_HUMAN_SESSION.EXPIRES_AT.gt(now)))
             .forUpdate()
