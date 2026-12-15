@@ -100,7 +100,7 @@ This section supersedes the earlier baseline/HEAD and the earlier statement that
 ### Remaining limitations — still open
 
 1. Delegated HUMAN assertion is still a short-lived `human_access` JWT. A dedicated Gate-audience-bound assertion type and its complete issuer/audience/session/grant/replay acceptance suite remain open.
-2. Auth lifecycle audit is not globally complete. Token-level OAuth refresh issuance/rotation and natural expiry without a persisted state transition still need explicit lifecycle evidence; trusted actor provenance across mutating SERVICE/OAuth Client operations requires further audit.
+2. Auth lifecycle audit is not globally complete. SERVICE credential create/rotate/suspend/resume/revoke/expiry and OAuth Client create/secret rotation/revoke have dedicated audit repositories with validated HUMAN administrator provenance; OAuth code exchange and grant revocation are also audited. Remaining gaps are OAuth Refresh Token issue/rotation and natural expiry without a persisted state transition, plus HUMAN Credential password-change/reset/suspend/revoke/admin-recovery use cases (which are not yet implemented).
 3. General audit retention/export/WORM is not implemented and is not implied by append-only application repositories.
 4. MCP client/host connection identity and token-cache partitioning are governed by ADR-0017. Framework cannot control a third-party host's private token store; first-party client acceptance is still required.
 5. Live browser smoke against an isolated Core + MCP deployment has not been performed because the user has not deployed the test environment. No deployment is implied by CI success.
