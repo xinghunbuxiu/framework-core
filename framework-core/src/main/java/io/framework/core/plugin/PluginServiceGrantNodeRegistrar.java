@@ -76,13 +76,13 @@ public final class PluginServiceGrantNodeRegistrar {
                  "required":["limit"],
                  "properties":{"limit":{"type":"integer","minimum":1,"maximum":100},
                    "afterPluginId":{"type":"string","minLength":3,"maxLength":200,
-                     "pattern":"^[a-z][a-z0-9]*(\\\\.[a-z][a-z0-9-]*)+$"}}}
+                     "pattern":"^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+$"}}}
                 """, installationPageSchema()),
             entry(NodeCodes.PLUGIN_INSTALLATION_GET, """
                 {"type":"object","additionalProperties":false,
                  "required":["pluginId"],
                  "properties":{"pluginId":{"type":"string","minLength":3,"maxLength":200,
-                   "pattern":"^[a-z][a-z0-9]*(\\\\.[a-z][a-z0-9-]*)+$"}}}
+                   "pattern":"^[a-z][a-z0-9]*(\\.[a-z][a-z0-9-]*)+$"}}}
                 """, installationSchema())
         );
 
