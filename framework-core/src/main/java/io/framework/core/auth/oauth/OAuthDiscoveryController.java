@@ -37,6 +37,8 @@ public class OAuthDiscoveryController {
                 List.of("code"),
                 List.of("authorization_code", "refresh_token"),
                 List.of("S256"),
+                List.of("none", "client_secret_basic"),
+                issuer + "/oauth/revoke",
                 List.of("none", "client_secret_basic")
             ));
     }
@@ -80,7 +82,10 @@ public class OAuthDiscoveryController {
         @JsonProperty("response_types_supported") List<String> responseTypesSupported,
         @JsonProperty("grant_types_supported") List<String> grantTypesSupported,
         @JsonProperty("code_challenge_methods_supported") List<String> codeChallengeMethodsSupported,
-        @JsonProperty("token_endpoint_auth_methods_supported") List<String> tokenEndpointAuthMethodsSupported
+        @JsonProperty("token_endpoint_auth_methods_supported") List<String> tokenEndpointAuthMethodsSupported,
+        @JsonProperty("revocation_endpoint") String revocationEndpoint,
+        @JsonProperty("revocation_endpoint_auth_methods_supported")
+            List<String> revocationEndpointAuthMethodsSupported
     ) {}
 
     public record ProtectedResourceMetadata(
