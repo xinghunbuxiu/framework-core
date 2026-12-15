@@ -6,6 +6,7 @@ package io.framework.core.jooq;
 
 import io.framework.core.jooq.tables.FwAppActionRequestReview;
 import io.framework.core.jooq.tables.FwAuthClientCredential;
+import io.framework.core.jooq.tables.FwAuthGateDelegatedHumanAssertion;
 import io.framework.core.jooq.tables.FwAuthHumanCredential;
 import io.framework.core.jooq.tables.FwAuthHumanCredentialAuditEvent;
 import io.framework.core.jooq.tables.FwAuthHumanRefreshToken;
@@ -51,6 +52,11 @@ public class Tables {
      * The table <code>fw_auth_client_credential</code>.
      */
     public static final FwAuthClientCredential FW_AUTH_CLIENT_CREDENTIAL = FwAuthClientCredential.FW_AUTH_CLIENT_CREDENTIAL;
+
+    /**
+     * The table <code>fw_auth_gate_delegated_human_assertion</code>.
+     */
+    public static final FwAuthGateDelegatedHumanAssertion FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION = FwAuthGateDelegatedHumanAssertion.FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION;
 
     /**
      * The table <code>fw_auth_human_credential</code>.

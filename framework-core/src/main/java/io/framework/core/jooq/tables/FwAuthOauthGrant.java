@@ -7,6 +7,7 @@ package io.framework.core.jooq.tables;
 import io.framework.core.jooq.DefaultSchema;
 import io.framework.core.jooq.Indexes;
 import io.framework.core.jooq.Keys;
+import io.framework.core.jooq.tables.FwAuthGateDelegatedHumanAssertion.FwAuthGateDelegatedHumanAssertionPath;
 import io.framework.core.jooq.tables.FwAuthOauthAccessToken.FwAuthOauthAccessTokenPath;
 import io.framework.core.jooq.tables.FwAuthOauthAuthorizationCode.FwAuthOauthAuthorizationCodePath;
 import io.framework.core.jooq.tables.FwAuthOauthClient.FwAuthOauthClientPath;
@@ -259,6 +260,19 @@ public class FwAuthOauthGrant extends TableImpl<FwAuthOauthGrantRecord> {
             _fkFwAuthOauthRefreshGrantBinding = new FwAuthOauthRefreshTokenPath(this, null, Keys.FW_AUTH_OAUTH_REFRESH_TOKEN__FK_FW_AUTH_OAUTH_REFRESH_GRANT_BINDING.getInverseKey());
 
         return _fkFwAuthOauthRefreshGrantBinding;
+    }
+
+    private transient FwAuthGateDelegatedHumanAssertionPath _fwAuthGateDelegatedHumanAssertion;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_gate_delegated_human_assertion</code> table
+     */
+    public FwAuthGateDelegatedHumanAssertionPath fwAuthGateDelegatedHumanAssertion() {
+        if (_fwAuthGateDelegatedHumanAssertion == null)
+            _fwAuthGateDelegatedHumanAssertion = new FwAuthGateDelegatedHumanAssertionPath(this, null, Keys.FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION__FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION_GRANT_ID_FKEY.getInverseKey());
+
+        return _fwAuthGateDelegatedHumanAssertion;
     }
 
     private transient FwAuthOauthAccessTokenPath _fwAuthOauthAccessTokenGrantIdFkey;

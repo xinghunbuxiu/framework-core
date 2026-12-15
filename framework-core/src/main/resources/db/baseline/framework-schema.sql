@@ -64,6 +64,33 @@ CREATE TABLE public.fw_auth_client_credential (
 
 
 --
+-- Name: fw_auth_gate_delegated_human_assertion; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_auth_gate_delegated_human_assertion (
+    id uuid NOT NULL,
+    jti character varying(64) NOT NULL,
+    assertion_hash character(64) NOT NULL,
+    audience_uri character varying(2048) NOT NULL,
+    service_client_id character varying(96) NOT NULL,
+    service_node_id uuid NOT NULL,
+    oauth_access_token_id uuid NOT NULL,
+    grant_id uuid NOT NULL,
+    oauth_client_id character varying(96) NOT NULL,
+    human_node_id uuid NOT NULL,
+    human_session_id uuid NOT NULL,
+    human_credential_id uuid NOT NULL,
+    correlation_id uuid,
+    issued_at timestamp with time zone NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    consumed_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_auth_gate_delegated_assertion_expiry CHECK ((expires_at > issued_at)),
+    CONSTRAINT ck_fw_auth_gate_delegated_assertion_ttl CHECK ((expires_at <= (issued_at + '00:01:00'::interval)))
+);
+
+
+--
 -- Name: fw_auth_human_credential; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -751,6 +778,30 @@ ALTER TABLE ONLY public.fw_auth_client_credential
 
 
 --
+-- Name: fw_auth_gate_delegated_human_assertion fw_auth_gate_delegated_human_assertion_assertion_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_gate_delegated_human_assertion
+    ADD CONSTRAINT fw_auth_gate_delegated_human_assertion_assertion_hash_key UNIQUE (assertion_hash);
+
+
+--
+-- Name: fw_auth_gate_delegated_human_assertion fw_auth_gate_delegated_human_assertion_jti_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_gate_delegated_human_assertion
+    ADD CONSTRAINT fw_auth_gate_delegated_human_assertion_jti_key UNIQUE (jti);
+
+
+--
+-- Name: fw_auth_gate_delegated_human_assertion fw_auth_gate_delegated_human_assertion_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_gate_delegated_human_assertion
+    ADD CONSTRAINT fw_auth_gate_delegated_human_assertion_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: fw_auth_human_credential_audit_event fw_auth_human_credential_audit_event_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1151,6 +1202,34 @@ CREATE INDEX ix_fw_auth_client_credential_expiry ON public.fw_auth_client_creden
 --
 
 CREATE INDEX ix_fw_auth_client_credential_identity_status ON public.fw_auth_client_credential USING btree (identity_node_id, status);
+
+
+--
+-- Name: ix_fw_auth_gate_delegated_assertion_expiry; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_gate_delegated_assertion_expiry ON public.fw_auth_gate_delegated_human_assertion USING btree (expires_at) WHERE (consumed_at IS NULL);
+
+
+--
+-- Name: ix_fw_auth_gate_delegated_assertion_human; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_gate_delegated_assertion_human ON public.fw_auth_gate_delegated_human_assertion USING btree (human_node_id, human_session_id, issued_at DESC);
+
+
+--
+-- Name: ix_fw_auth_gate_delegated_assertion_oauth; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_gate_delegated_assertion_oauth ON public.fw_auth_gate_delegated_human_assertion USING btree (oauth_access_token_id, grant_id);
+
+
+--
+-- Name: ix_fw_auth_gate_delegated_assertion_service; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_gate_delegated_assertion_service ON public.fw_auth_gate_delegated_human_assertion USING btree (service_client_id, service_node_id, issued_at DESC);
 
 
 --
@@ -1621,6 +1700,62 @@ ALTER TABLE ONLY public.fw_app_action_request_review
 
 ALTER TABLE ONLY public.fw_app_action_request_review
     ADD CONSTRAINT fw_app_action_request_review_reviewed_by_human_node_id_fkey FOREIGN KEY (reviewed_by_human_node_id) REFERENCES public.fw_node(id);
+
+
+--
+-- Name: fw_auth_gate_delegated_human_assertion fw_auth_gate_delegated_human_asserti_oauth_access_token_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_gate_delegated_human_assertion
+    ADD CONSTRAINT fw_auth_gate_delegated_human_asserti_oauth_access_token_id_fkey FOREIGN KEY (oauth_access_token_id) REFERENCES public.fw_auth_oauth_access_token(id);
+
+
+--
+-- Name: fw_auth_gate_delegated_human_assertion fw_auth_gate_delegated_human_assertion_grant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_gate_delegated_human_assertion
+    ADD CONSTRAINT fw_auth_gate_delegated_human_assertion_grant_id_fkey FOREIGN KEY (grant_id) REFERENCES public.fw_auth_oauth_grant(id);
+
+
+--
+-- Name: fw_auth_gate_delegated_human_assertion fw_auth_gate_delegated_human_assertion_human_credential_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_gate_delegated_human_assertion
+    ADD CONSTRAINT fw_auth_gate_delegated_human_assertion_human_credential_id_fkey FOREIGN KEY (human_credential_id) REFERENCES public.fw_auth_human_credential(id);
+
+
+--
+-- Name: fw_auth_gate_delegated_human_assertion fw_auth_gate_delegated_human_assertion_human_node_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_gate_delegated_human_assertion
+    ADD CONSTRAINT fw_auth_gate_delegated_human_assertion_human_node_id_fkey FOREIGN KEY (human_node_id) REFERENCES public.fw_node(id);
+
+
+--
+-- Name: fw_auth_gate_delegated_human_assertion fw_auth_gate_delegated_human_assertion_human_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_gate_delegated_human_assertion
+    ADD CONSTRAINT fw_auth_gate_delegated_human_assertion_human_session_id_fkey FOREIGN KEY (human_session_id) REFERENCES public.fw_auth_human_session(id);
+
+
+--
+-- Name: fw_auth_gate_delegated_human_assertion fw_auth_gate_delegated_human_assertion_oauth_client_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_gate_delegated_human_assertion
+    ADD CONSTRAINT fw_auth_gate_delegated_human_assertion_oauth_client_id_fkey FOREIGN KEY (oauth_client_id) REFERENCES public.fw_auth_oauth_client(client_id);
+
+
+--
+-- Name: fw_auth_gate_delegated_human_assertion fw_auth_gate_delegated_human_assertion_service_node_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_gate_delegated_human_assertion
+    ADD CONSTRAINT fw_auth_gate_delegated_human_assertion_service_node_id_fkey FOREIGN KEY (service_node_id) REFERENCES public.fw_node(id);
 
 
 --

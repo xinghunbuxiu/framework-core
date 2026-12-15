@@ -8,6 +8,7 @@ import io.framework.core.jooq.DefaultSchema;
 import io.framework.core.jooq.Indexes;
 import io.framework.core.jooq.Keys;
 import io.framework.core.jooq.tables.FwAppActionRequestReview.FwAppActionRequestReviewPath;
+import io.framework.core.jooq.tables.FwAuthGateDelegatedHumanAssertion.FwAuthGateDelegatedHumanAssertionPath;
 import io.framework.core.jooq.tables.FwAuthHumanCredentialAuditEvent.FwAuthHumanCredentialAuditEventPath;
 import io.framework.core.jooq.tables.FwAuthHumanRefreshTokenAuditEvent.FwAuthHumanRefreshTokenAuditEventPath;
 import io.framework.core.jooq.tables.FwAuthHumanSessionAuditEvent.FwAuthHumanSessionAuditEventPath;
@@ -239,6 +240,36 @@ public class FwNode extends TableImpl<FwNodeRecord> {
             _fwAppActionRequestReview = new FwAppActionRequestReviewPath(this, null, Keys.FW_APP_ACTION_REQUEST_REVIEW__FW_APP_ACTION_REQUEST_REVIEW_REVIEWED_BY_HUMAN_NODE_ID_FKEY.getInverseKey());
 
         return _fwAppActionRequestReview;
+    }
+
+    private transient FwAuthGateDelegatedHumanAssertionPath _fwAuthGateDelegatedHumanAssertionHumanNodeIdFkey;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_gate_delegated_human_assertion</code> table, via the
+     * <code>fw_auth_gate_delegated_human_assertion_human_node_id_fkey</code>
+     * key
+     */
+    public FwAuthGateDelegatedHumanAssertionPath fwAuthGateDelegatedHumanAssertionHumanNodeIdFkey() {
+        if (_fwAuthGateDelegatedHumanAssertionHumanNodeIdFkey == null)
+            _fwAuthGateDelegatedHumanAssertionHumanNodeIdFkey = new FwAuthGateDelegatedHumanAssertionPath(this, null, Keys.FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION__FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION_HUMAN_NODE_ID_FKEY.getInverseKey());
+
+        return _fwAuthGateDelegatedHumanAssertionHumanNodeIdFkey;
+    }
+
+    private transient FwAuthGateDelegatedHumanAssertionPath _fwAuthGateDelegatedHumanAssertionServiceNodeIdFkey;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_auth_gate_delegated_human_assertion</code> table, via the
+     * <code>fw_auth_gate_delegated_human_assertion_service_node_id_fkey</code>
+     * key
+     */
+    public FwAuthGateDelegatedHumanAssertionPath fwAuthGateDelegatedHumanAssertionServiceNodeIdFkey() {
+        if (_fwAuthGateDelegatedHumanAssertionServiceNodeIdFkey == null)
+            _fwAuthGateDelegatedHumanAssertionServiceNodeIdFkey = new FwAuthGateDelegatedHumanAssertionPath(this, null, Keys.FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION__FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION_SERVICE_NODE_ID_FKEY.getInverseKey());
+
+        return _fwAuthGateDelegatedHumanAssertionServiceNodeIdFkey;
     }
 
     private transient FwAuthHumanCredentialAuditEventPath _fwAuthHumanCredentialAuditEventActorNodeIdFkey;
