@@ -1,8 +1,10 @@
 package io.framework.core.auth.human;
 
 import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_CREDENTIAL;
+import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_SESSION;
 import static io.framework.core.jooq.Tables.FW_NODE;
 
+import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.node.NodeDtos;
 import io.framework.core.node.NodeService;
 import io.framework.core.node.PlatformBootstrap;
@@ -33,15 +35,18 @@ public class HumanIdentityService {
     private final PasswordHashing passwords;
     private final Clock clock;
     private final HumanCredentialAuditRepository credentialAudit;
+    private final HumanRefreshTokenService refreshTokens;
 
     public HumanIdentityService(DSLContext dsl, NodeService nodes,
                                 PasswordHashing passwords, Clock clock,
-                                HumanCredentialAuditRepository credentialAudit) {
+                                HumanCredentialAuditRepository credentialAudit,
+                                HumanRefreshTokenService refreshTokens) {
         this.dsl = dsl;
         this.nodes = nodes;
         this.passwords = passwords;
         this.clock = clock;
         this.credentialAudit = credentialAudit;
+        this.refreshTokens = refreshTokens;
     }
 
     @Transactional
@@ -80,6 +85,99 @@ public class HumanIdentityService {
         credentialAudit.appendCreated(credentialId, identityId, CorrelationContext.current());
         return new HumanCredentialDtos.CreatedIdentity(
             identityId, credentialId, HumanCredentialType.PASSWORD.code(), identifier.trim());
+    }
+
+    /**
+     * Changes the password of the authenticated HUMAN identity. The current password is
+     * required; all sessions, refresh tokens and session-bound OAuth grants are revoked.
+     */
+    @Transactional(noRollbackFor = ResponseStatusException.class)
+    public void changePassword(AuthenticatedContext context, String currentPassword, String newPassword) {
+        if (context == null || context.humanNodeId() == null
+            || currentPassword == null || currentPassword.isBlank()
+            || newPassword == null || newPassword.length() < 10 || newPassword.length() > 256) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Current password and a new password of 10 to 256 characters are required");
+        }
+        UUID credentialId;
+        UUID sessionId;
+        try {
+            credentialId = UUID.fromString(String.valueOf(context.attributes().get("credentialId")));
+            sessionId = UUID.fromString(String.valueOf(context.attributes().get("sessionId")));
+        } catch (IllegalArgumentException exception) {
+            throw unauthorized();
+        }
+
+        var c = FW_AUTH_HUMAN_CREDENTIAL.as("password_change_credential");
+        var n = FW_NODE.as("password_change_identity");
+        Record credential = dsl.select(
+                c.ID, c.PASSWORD_HASH, c.STATUS, c.REVISION, c.FAILED_ATTEMPTS, c.LOCKED_UNTIL,
+                n.STATUS.as("identity_status"))
+            .from(c)
+            .join(n).on(n.ID.eq(c.HUMAN_IDENTITY_NODE_ID))
+            .where(c.ID.eq(credentialId)
+                .and(c.HUMAN_IDENTITY_NODE_ID.eq(context.humanNodeId())))
+            .forUpdate().of(c, n)
+            .fetchOne();
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        OffsetDateTime lockedUntil = credential == null ? null : credential.get(c.LOCKED_UNTIL);
+        if (credential == null
+            || !HumanCredentialStatus.ACTIVE.matches(credential.get(c.STATUS))
+            || !NodeStatus.ACTIVE.code().equals(credential.get("identity_status", String.class))
+            || (lockedUntil != null && lockedUntil.isAfter(now))) {
+            throw unauthorized();
+        }
+
+        Record session = dsl.select(FW_AUTH_HUMAN_SESSION.ID)
+            .from(FW_AUTH_HUMAN_SESSION)
+            .where(FW_AUTH_HUMAN_SESSION.ID.eq(sessionId)
+                .and(FW_AUTH_HUMAN_SESSION.HUMAN_IDENTITY_NODE_ID.eq(context.humanNodeId()))
+                .and(FW_AUTH_HUMAN_SESSION.HUMAN_CREDENTIAL_ID.eq(credentialId))
+                .and(FW_AUTH_HUMAN_SESSION.STATUS.eq(HumanSessionStatus.ACTIVE.code()))
+                .and(FW_AUTH_HUMAN_SESSION.EXPIRES_AT.gt(now)))
+            .forUpdate()
+            .fetchOne();
+        if (session == null) throw unauthorized();
+
+        int failedAttempts = credential.get(c.FAILED_ATTEMPTS);
+        String storedHash = credential.get(c.PASSWORD_HASH);
+        if (!passwords.matches(currentPassword, storedHash)) {
+            int attempts = failedAttempts + 1;
+            OffsetDateTime newLock = attempts >= MAX_FAILED_ATTEMPTS
+                ? now.plusMinutes(LOCK_MINUTES) : null;
+            dsl.update(FW_AUTH_HUMAN_CREDENTIAL)
+                .set(FW_AUTH_HUMAN_CREDENTIAL.FAILED_ATTEMPTS, attempts)
+                .set(FW_AUTH_HUMAN_CREDENTIAL.LOCKED_UNTIL, newLock)
+                .set(FW_AUTH_HUMAN_CREDENTIAL.UPDATED_AT, currentOffsetDateTime())
+                .where(FW_AUTH_HUMAN_CREDENTIAL.ID.eq(credentialId))
+                .execute();
+            if (newLock != null && (lockedUntil == null || !lockedUntil.isAfter(now))) {
+                credentialAudit.appendLocked(credentialId, context.humanNodeId(),
+                    credential.get(c.STATUS), failedAttempts, lockedUntil,
+                    attempts, newLock, CorrelationContext.current());
+            }
+            throw unauthorized();
+        }
+        if (passwords.matches(newPassword, storedHash)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "The new password must differ from the current password");
+        }
+
+        int updated = dsl.update(FW_AUTH_HUMAN_CREDENTIAL)
+            .set(FW_AUTH_HUMAN_CREDENTIAL.PASSWORD_HASH, passwords.hash(newPassword))
+            .set(FW_AUTH_HUMAN_CREDENTIAL.REVISION, FW_AUTH_HUMAN_CREDENTIAL.REVISION.plus(1))
+            .set(FW_AUTH_HUMAN_CREDENTIAL.FAILED_ATTEMPTS, 0)
+            .setNull(FW_AUTH_HUMAN_CREDENTIAL.LOCKED_UNTIL)
+            .set(FW_AUTH_HUMAN_CREDENTIAL.UPDATED_AT, currentOffsetDateTime())
+            .where(FW_AUTH_HUMAN_CREDENTIAL.ID.eq(credentialId)
+                .and(FW_AUTH_HUMAN_CREDENTIAL.REVISION.eq(credential.get(c.REVISION))))
+            .execute();
+        if (updated != 1) throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "HUMAN credential changed concurrently; retry the operation");
+
+        credentialAudit.appendPasswordChanged(credentialId, context.humanNodeId(),
+            failedAttempts, CorrelationContext.current());
+        refreshTokens.revokeAllForCredentialPasswordChange(credentialId);
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
