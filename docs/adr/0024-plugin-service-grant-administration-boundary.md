@@ -43,3 +43,10 @@ ADR-0004 explicitly requires grant/revoke operations to be exposed only through 
 - Existing runtime grant evaluation remains unchanged and continues to fail closed.
 - Existing databases require no schema migration for this boundary.
 - The current single-active-Core deployment restriction remains unchanged.
+
+## Implementation notes
+
+- The reserved `SYS/PLUGIN` Node and its `SYS/PLUGIN` NodeType are provisioned by Framework bootstrap with stable IDs. Ordinary Node update, archive, and delete operations cannot mutate the reserved Node.
+- The four Gate action identifiers are centralized in `NodeCodes`; Platform Administrator exact-action grants are provisioned by bootstrap against the Plugin Node.
+- Regrant requires the plugin installation to still exist, the requested service contract version to be registered, and the expected revision to match the revoked grant.
+- The grant administration service receives the authenticated Gate context directly. It does not accept an actor Node ID from request input.
