@@ -16,6 +16,7 @@ framework:
   auth:
     service-token-signing-secret: ${FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET:}
     issuer-uri: ${FRAMEWORK_AUTH_ISSUER_URI:}
+    gate-audience-uri: ${FRAMEWORK_AUTH_GATE_AUDIENCE_URI:}
     browser:
       allowed-origins: ${FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS:}
       cookie-secure: ${FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE:true}
