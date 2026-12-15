@@ -388,8 +388,9 @@ class OAuthTokenServicePostgresTest {
             SELECT status FROM fw_auth_oauth_grant WHERE human_session_id=?
             """, SESSION_ID).get("status", String.class)).isEqualTo("ACTIVE");
 
-        assertThat(transactions.execute(status -> tokens.revokeGrantsBoundToHumanSession(SESSION_ID)))
-            .isEqualTo(1);
+        Integer revokedGrants = transactions.execute(
+            status -> tokens.revokeGrantsBoundToHumanSession(SESSION_ID));
+        assertThat(revokedGrants).isEqualTo(1);
         assertThat(dsl.fetchOne("""
             SELECT count(*) AS event_count FROM fw_auth_oauth_grant_audit_event
             WHERE human_session_id=? AND operation='REVOKE_SESSION'
