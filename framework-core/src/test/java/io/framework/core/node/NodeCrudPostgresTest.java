@@ -296,6 +296,23 @@ class NodeCrudPostgresTest {
     }
 
     @Test
+    void frameworkPluginAdministrationNodeIsReservedFromOrdinaryLifecycleMutation() {
+        var pluginNode = service.get(PlatformBootstrap.PLUGIN_NODE_ID);
+        assertThat(pluginNode.typeId()).isEqualTo(PlatformBootstrap.PLUGIN_TYPE_ID);
+        assertThat(pluginNode.status()).isEqualTo("ACTIVE");
+        assertThatThrownBy(() -> service.update(pluginNode.id(),
+            new NodeDtos.UpdateRequest("Changed Plugin Node", null, pluginNode.revision())))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Framework Plugin Administration Node cannot be updated");
+        assertThatThrownBy(() -> service.delete(pluginNode.id(), pluginNode.revision()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Framework Plugin Administration Node cannot be deleted");
+        assertThatThrownBy(() -> service.archive(pluginNode.id(), pluginNode.revision()))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+            .hasMessageContaining("Framework Plugin Administration Node cannot be archived");
+    }
+
+    @Test
     void reviewedPlatformRoleCatalogCreatesStableReservedNodesWithoutImplicitGrants() {
         UUID developerId = platformRoleCatalogRepository.findByKey("platform-developer")
             .orElseThrow().roleNodeId();
