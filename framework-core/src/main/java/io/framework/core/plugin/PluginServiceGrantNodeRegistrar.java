@@ -25,14 +25,17 @@ public final class PluginServiceGrantNodeRegistrar {
 
     private final GateRegistry gate;
     private final PluginServiceGrantService grants;
+    private final PluginInstallationService installations;
     private final PlatformAdministratorGuard administrators;
     private final ObjectMapper mapper;
 
     public PluginServiceGrantNodeRegistrar(GateRegistry gate, PluginServiceGrantService grants,
+                                           PluginInstallationService installations,
                                            PlatformAdministratorGuard administrators,
                                            ObjectMapper mapper) {
         this.gate = gate;
         this.grants = grants;
+        this.installations = installations;
         this.administrators = administrators;
         this.mapper = mapper;
     }
@@ -67,7 +70,20 @@ public final class PluginServiceGrantNodeRegistrar {
                  "required":["pluginId","serviceId"],
                  "properties":{"pluginId":{"type":"string","minLength":1,"maxLength":200},
                    "serviceId":{"type":"string","minLength":1,"maxLength":200}}}
-                """)
+                """),
+            entry(NodeCodes.PLUGIN_INSTALLATION_LIST, """
+                {"type":"object","additionalProperties":false,
+                 "required":["limit"],
+                 "properties":{"limit":{"type":"integer","minimum":1,"maximum":100},
+                   "afterPluginId":{"type":"string","minLength":3,"maxLength":200,
+                     "pattern":"^[a-z][a-z0-9]*(\\\\.[a-z][a-z0-9-]*)+$"}}}
+                """, installationPageSchema()),
+            entry(NodeCodes.PLUGIN_INSTALLATION_GET, """
+                {"type":"object","additionalProperties":false,
+                 "required":["pluginId"],
+                 "properties":{"pluginId":{"type":"string","minLength":3,"maxLength":200,
+                   "pattern":"^[a-z][a-z0-9]*(\\\\.[a-z][a-z0-9-]*)+$"}}}
+                """, installationSchema())
         );
 
         Map<String, NodeHandler> handlers = Map.of(
@@ -81,14 +97,26 @@ public final class PluginServiceGrantNodeRegistrar {
                 requiredText(input, "pluginId"), requiredText(input, "serviceId"),
                 requiredText(input, "contractVersion"), requiredLong(input, "expectedRevision"), context))),
             NodeCodes.PLUGIN_SERVICE_GRANT_GET, admin((input, context) -> mapper.valueToTree(grants.findRequired(
-                requiredText(input, "pluginId"), requiredText(input, "serviceId"), context)))
+                requiredText(input, "pluginId"), requiredText(input, "serviceId"), context))),
+            NodeCodes.PLUGIN_INSTALLATION_LIST, admin((input, context) -> {
+                int limit = requiredInt(input, "limit");
+                String after = optionalText(input, "afterPluginId");
+                List<PluginInstallationService.Installation> page = installations.findPage(after, limit);
+                boolean hasMore = page.size() > limit;
+                List<InstallationView> items = page.stream().limit(limit)
+                    .map(this::installationView).toList();
+                String next = hasMore ? items.get(items.size() - 1).pluginId() : null;
+                return mapper.valueToTree(new InstallationPage(items, next));
+            }),
+            NodeCodes.PLUGIN_INSTALLATION_GET, admin((input, context) -> mapper.valueToTree(
+                installationView(installations.findRequired(requiredText(input, "pluginId")))))
         );
 
         gate.register(new NodeManifest("1", PlatformBootstrap.PLUGIN_NODE_ID, "SYS/PLUGIN", entries), handlers);
     }
 
     public static List<String> administrativeActionIds() {
-        return NodeCodes.pluginServiceGrantActionIds();
+        return NodeCodes.pluginAdministrationActionIds();
     }
 
     private NodeHandler admin(NodeHandler operation) {
@@ -99,10 +127,53 @@ public final class PluginServiceGrantNodeRegistrar {
     }
 
     private NodeManifest.Entry entry(String action, String inputSchema) {
+        return entry(action, inputSchema, grantSchema());
+    }
+
+    private NodeManifest.Entry entry(String action, String inputSchema, JsonNode outputSchema) {
         return new NodeManifest.Entry(action, NodeManifest.Exposure.EXTERNAL,
             NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
-            NodeManifest.Requirement.REQUIRED, schema(inputSchema), grantSchema());
+            NodeManifest.Requirement.REQUIRED, schema(inputSchema), outputSchema);
     }
+
+    private JsonNode installationSchema() {
+        return schema("""
+            {"type":"object","additionalProperties":false,
+             "required":["pluginId","pluginVersion","artifactSha256","status","failureCode",
+                         "revision","installedAt","updatedAt"],
+             "properties":{
+               "pluginId":{"type":"string"},"pluginVersion":{"type":"string"},
+               "artifactSha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},
+               "status":{"type":"string","enum":["STAGED","PROVISIONED","STARTED","ACTIVE",
+                 "DISABLING","DISABLED","UNINSTALLING","FAILED"]},
+               "failureCode":{"type":["string","null"]},
+               "revision":{"type":"integer","minimum":1},
+               "installedAt":{"type":["string","null"],"format":"date-time"},
+               "updatedAt":{"type":"string","format":"date-time"}}}
+            """);
+    }
+
+    private JsonNode installationPageSchema() {
+        return schema("""
+            {"type":"object","additionalProperties":false,
+             "required":["items","nextAfterPluginId"],
+             "properties":{
+               "items":{"type":"array","items":""" + installationSchema().toString() + """},
+               "nextAfterPluginId":{"type":["string","null"]}}}
+            """);
+    }
+
+    private InstallationView installationView(PluginInstallationService.Installation installation) {
+        return new InstallationView(installation.pluginId(), installation.pluginVersion(),
+            installation.artifactSha256(), installation.status(), installation.failureCode(),
+            installation.revision(), installation.installedAt(), installation.updatedAt());
+    }
+
+    private record InstallationView(String pluginId, String pluginVersion, String artifactSha256,
+                                    String status, String failureCode, long revision,
+                                    java.time.OffsetDateTime installedAt,
+                                    java.time.OffsetDateTime updatedAt) {}
+    private record InstallationPage(List<InstallationView> items, String nextAfterPluginId) {}
 
     private JsonNode schema(String value) {
         try {
@@ -132,6 +203,21 @@ public final class PluginServiceGrantNodeRegistrar {
         if (value == null || !value.isTextual() || value.asText().isBlank())
             throw new IllegalArgumentException(field + " is required");
         return value.asText();
+    }
+
+    private String optionalText(JsonNode input, String field) {
+        JsonNode value = input.get(field);
+        if (value == null || value.isNull()) return null;
+        if (!value.isTextual() || value.asText().isBlank())
+            throw new IllegalArgumentException(field + " must be a non-blank string");
+        return value.asText();
+    }
+
+    private int requiredInt(JsonNode input, String field) {
+        JsonNode value = input.get(field);
+        if (value == null || !value.isIntegralNumber() || !value.canConvertToInt())
+            throw new IllegalArgumentException(field + " must be an integer");
+        return value.intValue();
     }
 
     private long requiredLong(JsonNode input, String field) {
