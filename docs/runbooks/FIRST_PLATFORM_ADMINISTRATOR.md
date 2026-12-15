@@ -37,11 +37,13 @@ Start the Framework normally. After PlatformBootstrap has initialized the reserv
 
 The provisioner is activated only when `framework.auth.initial-administrator.enabled=true`. A missing display name, identifier, or password fails provisioning; it does not create a partial identity.
 
+The persistent `fw_platform_bootstrap_state` row is locked and checked in the same transaction. On a fresh installation it begins as `PENDING`; successful identity, credential and membership creation changes it to `COMPLETED`. The alternate `framework.auth.bootstrap-administrator-human-node-id` enrollment path uses the same marker. On upgrade, V51 marks the bootstrap complete when an active permanent Platform Administrator already exists.
+
 ## Immediately after successful startup
 
 Remove all four `FRAMEWORK_INITIAL_ADMINISTRATOR_*` variables from the deployment environment and secret injection configuration. In particular, set `FRAMEWORK_INITIAL_ADMINISTRATOR_ENABLED=false` or omit it.
 
-Do not leave the initial password in the running service configuration. The provisioner is deliberately non-idempotent: if it is accidentally enabled again, the unique credential identifier causes startup provisioning to fail rather than silently creating or selecting another administrator.
+Do not leave the initial password in the running service configuration. The persistent bootstrap marker makes this operation one-shot. If the switch is accidentally enabled after completion, startup fails closed before creating another HUMAN identity. Do not clear or reset the marker to provision another administrator.
 
 ## Verify
 
@@ -82,10 +84,12 @@ Expected result: exactly one row, with the HUMAN Node, credential, and membershi
 
 - If provisioning fails, the transaction rolls back the newly created HUMAN Node, credential, and membership together. Correct the reported cause and retry with the same identifier only after confirming that no credential with that identifier exists.
 - If the identifier is already in use, choose the existing account's intended recovery process; do not create a second account with a modified identifier just to bypass the conflict.
-- If the HUMAN membership was later revoked, suspended, or expired, a restart does not restore it. The existing PlatformBootstrap enrollment path treats relation history as authoritative and will not recreate a historical membership.
+- If the HUMAN membership was later revoked or suspended, a restart does not restore it. The bootstrap marker remains completed and relation history is authoritative.
+- The Platform Administrator membership must be permanent; the Auth role-management path rejects a finite `validUntil`.
+- A HUMAN identity that has ever held the reserved Platform Administrator role cannot be archived or deleted, even after demotion. Password changes and credential recovery remain separate operations and do not remove the administrator membership.
 - If the reserved Platform Administrator role's own action grants are invalidated, startup fails closed. Do not edit the database to reactivate them. Restore platform authorization through a reviewed, explicit administrative recovery procedure.
 - If the initial account password is exposed, rotate/revoke its credential through the credential lifecycle service and issue a new credential under the normal secured administration workflow.
 
 ## Existing-identity enrollment
 
-For an already-created, active HUMAN identity, the separate property `framework.auth.bootstrap-administrator-human-node-id` can enroll that exact Node during PlatformBootstrap. Its value must be the existing HUMAN Node UUID. It does not create a HUMAN identity or password credential. Existing membership history is never reactivated automatically. The one-shot environment-variable flow above is the complete first-account path for a new installation.
+For an already-created, active HUMAN identity, the property `framework.auth.bootstrap-administrator-human-node-id` can enroll that exact Node during PlatformBootstrap. Its value must be the existing HUMAN Node UUID. It does not create a HUMAN identity or password credential. It shares the persistent one-shot marker with the environment-variable flow. Existing membership history is never reactivated automatically; if the marker is already completed or that identity has historical administrator membership, startup fails closed.
