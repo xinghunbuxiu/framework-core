@@ -678,3 +678,79 @@ HUMAN Credential 生命周期审计：**设计边界已识别，尚未实现**�
 - Refresh Token 到达 expires_at 后目前由在线校验拒绝；尚未发现后台把 Token 状态持久化改为 EXPIRED 的流程，因此 V45 不声称覆盖自然过期状态转换。
 - V45 审计表没有数据库级 UPDATE/DELETE 防篡改策略；应用 Repository 只暴露 INSERT，不声称抵御数据库所有者直接修改。
 - V45 的 ISSUE、ROTATE、HUMAN/SYSTEM REVOKE：**CI 验证通过**。HUMAN Credential 生命周期与 Refresh Token 自然过期状态转换：**尚未完成**。
+
+
+## 21. HUMAN Refresh Token 独立生命周期审计（V45，2026-12-15）
+
+### 审计模型
+
+V45 新增 `fw_auth_human_refresh_token_audit_event`，把 Session 生命周期事件与具体 Refresh Token 的状态转换分开记录：
+
+- `ISSUE`：Session 创建后首次签发 Token，HUMAN actor 为 Session 所属 HUMAN Node，reason `SESSION_CREATED`。
+- `ROTATE`：旧 Token 从 ACTIVE 转为 ROTATED；`token_id` 指向旧 Token，`related_token_id` 指向新 Token，HUMAN actor 为 Session 所属 HUMAN Node，reason `REFRESH_TOKEN_ROTATED`。
+- `REVOKE`：ACTIVE Token 转为 REVOKED。用户退出/Session 替换使用 HUMAN actor 和 `USER_LOGOUT` / `SESSION_REPLACED`；重放/轮换竞争安全撤销使用 SYSTEM actor `HUMAN_REFRESH_SECURITY` 和固定安全 reason。
+- UNIQUE(token_id, operation) 防止同一 Token 重复写入同类转换；相关 Token ID 通过 FK 关联。
+- 不记录 Token 原文、Token Hash、Access Token、密码或其他认证秘密。
+
+### 服务层与事务边界
+
+- `HumanRefreshTokenAuditRepository` 只暴露严格 INSERT；审计写入异常不吞掉，必须参与调用方业务事务。
+- 首次签发、旧 Token 消费、新 Token 插入、Session 状态变更、Token Family 撤销及相应审计记录按各自事务边界原子提交。
+- 审计写入失败时，签发事务回滚 Session 和 Token；轮换事务回滚旧 Token 消费和新 Token 插入；撤销事务回滚 Session、Token Family 及对应审计事件。
+- HUMAN Refresh Token 的 issue、rotate、revoke 路径统一先锁 HUMAN Session，再锁 Token 行。Family revoke 按 Token ID 稳定排序锁定 ACTIVE Token，逐条更新并写审计。
+- 移除了 Refresh Token 服务事务内部重复写入的 best-effort RuntimeEventRecorder 事件；V44 Session audit 与 V45 Token audit 是该生命周期的严格事实来源。Runtime Event 不再被当作事务审计的替代品。
+
+### 测试与 CI
+
+- PostgreSQL 测试覆盖 ISSUE、ROTATE 旧/新 Token 关联、USER_LOGOUT、SESSION_REPLACED、REFRESH_REUSE_DETECTED。
+- 故障注入覆盖 ISSUE、ROTATE、HUMAN REVOKE、SYSTEM security REVOKE 四种审计 INSERT 失败，验证对应业务状态完整回滚。
+- V45 Codegen / Maven Verify / Schema artifact / test fixture 构建通过 CI run `49457451393`；包含新增 V45 PostgreSQL 测试的 CI run `49457174430` 通过。
+- 随后移除事务内 best-effort RuntimeEventRecorder 的清理提交也通过完整 CI run `49457451393`。
+
+### 未覆盖范围
+
+- Token 自然过期仍由 expires_at 在线判定，没有 EXPIRE 状态转换事件。
+- HUMAN Credential 自身的 CREATE/SUSPEND/REVOKE/密码重置和 lockout 审计仍未完成。
+- V45 是 HUMAN Refresh Token 台账，不覆盖 OAuth Refresh Token 的独立 token-level ISSUE/ROTATE/REVOKE。
+- 审计表仍没有数据库所有者级 UPDATE/DELETE 防篡改保护和 retention/export。
+
+HUMAN Refresh Token ISSUE、ROTATE、REVOKE：**CI 验证通过**。
+
+## 22. OAuth Consent / Code Exchange / Refresh 与 Session teardown 串行化（2026-12-15）
+
+### 锁顺序
+
+统一把 HUMAN Session 作为 OAuth 授权生命周期操作的第一层串行化锁：
+
+1. `OAuthAuthorizationService.begin/decide`：先锁定并校验 HUMAN Session，再操作 pending authorization / 创建 Grant。
+2. `OAuthTokenService.exchangeAuthorizationCode`：先从 Code/Grant 读取 Session 引用，再锁 HUMAN Session，之后锁 Authorization Code 并执行兑换。
+3. `OAuthTokenService.refresh`：先从 Refresh Token 读取 Session 引用，再锁 HUMAN Session，之后锁 OAuth Refresh Token。
+4. `OAuthTokenService.revokeGrantsBoundToHumanSession`：先锁 HUMAN Session，再锁 Grant 并撤销相关 Token。
+5. `HumanRefreshTokenService` 的 Session teardown 同样先锁 HUMAN Session，再处理 HUMAN Refresh Token 和 OAuth Grant。
+
+这样，退出/安全撤销与 Consent、Code Exchange、Refresh 对同一 HUMAN Session 的操作会串行执行，避免并发时在 teardown 扫描之后又插入新授权 Token。
+
+### 授权有效性复核
+
+`OAuthTokenService.activeGrant` 不再只检查 Grant、Client 和 Session；每次 Code Exchange / Refresh 还重新检查：
+
+- Session 当前仍为 ACTIVE 且未过期；
+- HUMAN Credential 当前仍为 ACTIVE；
+- Session 记录的 Credential revision 与 Credential 当前 revision 一致；
+- HUMAN Node 当前仍为 ACTIVE；
+- Session 记录的 Identity revision 与 Node 当前 revision 一致。
+
+`OAuthAuthorizationService` 的 begin/decide 也在 Session 锁内检查 Credential / Identity 当前状态及 revision，防止凭证已暂停或身份已变更后继续完成授权同意。
+
+### 验证
+
+- OAuth Refresh 在 Credential 暂停或 Credential/Identity revision 不匹配时拒绝，且不消费原 Refresh Token。
+- Authorization Code 在 Credential 暂停后拒绝兑换，Code 保持未消费，不签发 Access Token。
+- OAuth Consent 在 Credential 暂停后拒绝批准，不创建 Grant 或 Authorization Code。
+- 完整 CI run `49459533083` 通过：Codegen、Maven Verify、Schema artifact 与 test fixture 构建成功。
+
+### 仍需保持的边界
+
+- HUMAN Credential 的 suspend/revoke 目前没有公开 Gate 管理 Action，也没有可信 actor 参数；不得把内部方法当作已发布管理能力。
+- 未来 Credential 管理操作若要正式发布，必须在 Service 内验证可信 HUMAN 管理员，并遵循 Session → Credential → Identity 的锁顺序；同时定义如何撤销该 HUMAN 的所有 Session、OAuth Grant 和 Token Family。
+- OAuth Grant 的用户主动撤销 Action / RFC 7009 `/oauth/revoke` 仍未实现。
