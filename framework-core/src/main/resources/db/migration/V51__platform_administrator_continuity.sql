@@ -1,0 +1,59 @@
+CREATE TABLE fw_platform_bootstrap_state (
+    state_key VARCHAR(64) PRIMARY KEY,
+    status VARCHAR(16) NOT NULL,
+    human_node_id UUID REFERENCES fw_node(id),
+    completed_at TIMESTAMPTZ,
+    CONSTRAINT ck_fw_platform_bootstrap_state_key
+        CHECK (state_key = 'INITIAL_ADMINISTRATOR'),
+    CONSTRAINT ck_fw_platform_bootstrap_state_status
+        CHECK (
+            (status = 'PENDING' AND human_node_id IS NULL AND completed_at IS NULL)
+            OR
+            (status = 'COMPLETED' AND human_node_id IS NOT NULL AND completed_at IS NOT NULL)
+        )
+);
+
+INSERT INTO fw_platform_bootstrap_state (state_key, status)
+VALUES ('INITIAL_ADMINISTRATOR', 'PENDING');
+
+-- Existing active administrator memberships become permanent under ADR-0021.
+UPDATE fw_node_relation
+SET valid_until = NULL,
+    revision = revision + 1,
+    updated_at = CURRENT_TIMESTAMP
+WHERE target_node_id = '00000000-0000-4000-8000-000000000008'
+  AND declared_by_node_id = '00000000-0000-4000-8000-000000000002'
+  AND relation_type = 'AUTH.MEMBER_OF'
+  AND status = 'ACTIVE'
+  AND valid_until IS NOT NULL;
+
+-- Do not silently accept a database that already has administrator history but no active
+-- permanent administrator. Fresh installations have no membership history and remain PENDING.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM fw_node_relation
+        WHERE target_node_id = '00000000-0000-4000-8000-000000000008'
+          AND declared_by_node_id = '00000000-0000-4000-8000-000000000002'
+          AND relation_type = 'AUTH.MEMBER_OF'
+    ) AND NOT EXISTS (
+        SELECT 1
+        FROM fw_node_relation r
+        JOIN fw_node h ON h.id = r.source_node_id
+        JOIN fw_node role ON role.id = r.target_node_id
+        WHERE r.source_node_type_id = '00000000-0000-4000-8000-000000000003'
+          AND r.target_node_id = '00000000-0000-4000-8000-000000000008'
+          AND r.declared_by_node_id = '00000000-0000-4000-8000-000000000002'
+          AND r.relation_type = 'AUTH.MEMBER_OF'
+          AND r.status = 'ACTIVE'
+          AND r.valid_from <= CURRENT_TIMESTAMP
+          AND r.valid_until IS NULL
+          AND h.type_id = '00000000-0000-4000-8000-000000000003'
+          AND h.status = 'ACTIVE'
+          AND role.type_id = '00000000-0000-4000-8000-000000000004'
+          AND role.status = 'ACTIVE'
+    ) THEN
+        RAISE EXCEPTION 'Platform Administrator continuity violation: no active permanent administrator exists';
+    END IF;
+END $$;
