@@ -70,6 +70,7 @@ public class InitialPlatformAdministratorProvisioner {
 
         HumanCredentialDtos.CreatedIdentity created =
             identities.create(displayName, identifier, password);
+        lockPlatformAdministratorRole();
         relations.createPlatformManaged(new NodeRelationDtos.CreateRequest(
             created.humanIdentityNodeId(), NodeCodes.AUTH_MEMBER_OF,
             PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
@@ -85,5 +86,17 @@ public class InitialPlatformAdministratorProvisioner {
             .execute();
         if (completed != 1)
             throw new IllegalStateException("Initial administrator bootstrap-state transition failed");
+    }
+
+    private void lockPlatformAdministratorRole() {
+        var role = dsl.select(Tables.FW_NODE.ID, Tables.FW_NODE.TYPE_ID, Tables.FW_NODE.STATUS)
+            .from(Tables.FW_NODE)
+            .where(Tables.FW_NODE.ID.eq(PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID))
+            .forUpdate()
+            .fetchOne();
+        if (role == null
+            || !PlatformBootstrap.AUTH_ROLE_TYPE_ID.equals(role.get(Tables.FW_NODE.TYPE_ID))
+            || !NodeStatus.ACTIVE.code().equals(role.get(Tables.FW_NODE.STATUS)))
+            throw new IllegalStateException("Reserved Platform Administrator role is missing or inactive");
     }
 }
