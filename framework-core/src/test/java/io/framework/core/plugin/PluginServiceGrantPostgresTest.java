@@ -6,6 +6,9 @@ import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.node.AuthRoleRelationStore;
 import io.framework.core.node.NodeDtos;
 import io.framework.core.node.NodeService;
+import io.framework.core.gate.GateRegistry;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.node.PlatformBootstrap;
@@ -57,6 +60,7 @@ class PluginServiceGrantPostgresTest {
     @Autowired PlatformBootstrap bootstrap;
     @Autowired NodeService nodes;
     @Autowired AuthRoleRelationStore roleRelations;
+    @Autowired GateRegistry gate;
     private AuthenticatedContext administratorContext;
 
     @BeforeEach
@@ -120,6 +124,34 @@ class PluginServiceGrantPostgresTest {
             PLUGIN_ID, manifest, SERVICE_ID, PluginContext.class))
             .isInstanceOf(PluginServiceAccessService.PluginServiceAccessDeniedException.class)
             .hasMessageContaining("has not granted");
+    }
+
+    @Test
+    void grantAdministrationActionsAreRegisteredOnTheReservedPluginNode() {
+        for (String action : PluginServiceGrantNodeRegistrar.administrativeActionIds()) {
+            var entry = gate.find(action);
+            assertThat(entry).isNotNull();
+            assertThat(entry.nodeId()).isEqualTo(PlatformBootstrap.PLUGIN_NODE_ID);
+            assertThat(entry.nodeType()).isEqualTo("SYS/PLUGIN");
+        }
+    }
+
+    @Test
+    void nonAdministratorHumanCannotMutatePluginServiceGrants() {
+        var pendingHuman = nodes.create(new NodeDtos.CreateRequest(
+            PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, PlatformBootstrap.PLATFORM_NODE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID, "Non-admin plugin grant test " + UUID.randomUUID(), null));
+        var human = nodes.activatePending(pendingHuman.id(), pendingHuman.revision());
+        var nonAdministrator = new AuthenticatedContext(null, null, human.id(), Map.of());
+
+        assertThatThrownBy(() -> grants.grant(PLUGIN_ID, SERVICE_ID, VERSION, nonAdministrator))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> grants.findRequired(PLUGIN_ID, SERVICE_ID, nonAdministrator))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     @Test
