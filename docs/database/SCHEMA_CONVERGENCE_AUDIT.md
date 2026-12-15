@@ -619,9 +619,9 @@ OAuthTokenController 的 Authorization Code 路径已改为调用 Coordinator；
 ### 当前代码事实
 
 - `HumanIdentityService.create` 同时创建 HUMAN Identity Node 与一个 PASSWORD Credential record。当前唯一生产调用点是 `InitialPlatformAdministratorProvisioner`；没有公开的 HUMAN 自助注册 API。该创建路径的真实操作者是受控的初始平台管理员 Provisioning 流程，不应伪造 HUMAN 操作者。
-- `HumanIdentityService.suspend/revoke` 目前没有生产调用点，也没有对应的 Gate Action 或 HTTP 管理端点。它们是尚未接入管理入口的内部服务方法；当前方法签名没有 `AuthenticatedContext`，也没有平台管理员 Guard。不得把它们描述成已经安全可用的凭证管理能力。
+- 原有 `HumanIdentityService.suspend/revoke/get` 内部方法已移除：它们没有生产调用点，也没有 Gate Action / HTTP 管理端点，且没有可信操作者边界。当前没有 HUMAN Credential 的管理查询、暂停或撤销 API。测试中通过 SQL 准备 SUSPENDED 状态仅用于验证认证拒绝行为，不代表生产管理能力。
 - 当前没有 HUMAN Password Reset / Password Rotation 服务操作。
-- `authenticatePassword` 在认证失败时递增 `failed_attempts`，达到阈值后写入 `locked_until`；成功认证时重置失败次数和锁定时间，并更新 `last_authenticated_at`。这些是 Credential record 的状态字段变化，目前没有专用持久化审计台账。
+- `authenticatePassword` 在认证失败时递增 `failed_attempts`，达到策略阈值后写入 `locked_until`；成功认证时重置失败次数和锁定时间，并更新 `last_authenticated_at`。V46 已为首次锁定和到期后成功解锁增加严格持久化审计；每一次未达到锁定阈值的失败尝试仍由登录观测事件处理，不逐次写入 Credential lifecycle 台账。
 - 浏览器登录 Controller 已记录 LOGIN_OK / LOGIN_FAILED 的 best-effort AUTH_LIFECYCLE 事件；JSON `/auth/human/login` 原先没有对应事件。本轮已在 `HumanTokenController` 补齐 JSON 登录成功/拒绝事件，使用通用原因码，不记录 identifier、password、Password Hash 或 Token。
 - 登录观测事件与 Credential 状态变更审计是不同事实。RuntimeEventRecorder 仍是 best-effort 观测，不能替代 Credential 状态变更的严格同事务审计。
 
@@ -629,14 +629,14 @@ OAuthTokenController 的 Authorization Code 路径已改为调用 Coordinator；
 
 1. Credential 是绑定到 HUMAN Identity Node 的安全凭证记录，不因“万物皆 Node”就自动将每个密码凭证拆成独立 Node；当前 `fw_auth_human_credential` 的独立记录边界是合理的。
 2. 在新增 Credential 管理 Action 前，先确定操作面与 actor 来源。CREATE 当前来自 SYSTEM 初始管理员 Provisioning；未来 SUSPEND/REVOKE/RESET_PASSWORD 等管理操作必须在 Service 内接收可信 `AuthenticatedContext` 并通过 `PlatformAdministratorGuard`，不能信任请求体 actor ID。
-3. 不应为当前尚未暴露的 suspend/revoke 方法写入一个虚构的默认 SYSTEM actor。应先确定这些方法是要作为正式管理能力发布，还是在发布前移除/收紧未使用入口。
-4. 对 `failed_attempts` 与 `locked_until`，应区分每次失败登录观测、首次进入锁定状态、成功登录后解除锁定。不要把每次失败请求都混成 Credential lifecycle transition；锁定/解除锁定如需合规审计，应定义固定事件和事务失败语义。
+3. 未发布的 suspend/revoke/get 方法已移除。未来若正式发布 Credential 管理 Action，必须由 Service 接收可信 `AuthenticatedContext` 并通过 `PlatformAdministratorGuard`；不得把请求体 actor ID 或固定 SYSTEM actor 伪装成真实操作者。
+4. 对 `failed_attempts` 与 `locked_until`，区分每次失败登录观测、首次进入锁定状态和锁定到期后的成功解锁。V46 只对 LOCK / UNLOCK 状态转换写入严格台账；每次失败请求不重复写入该表。锁定到期本身是时间条件，不会自动写 EXPIRED 事件。
 5. Password Reset / Rotation 尚不存在，本阶段不预先设计没有业务入口的迁移字段或事件。
-6. JSON 登录入口已补齐 AUTH_LIFECYCLE 事件；HUMAN Refresh Token 的 token-level ISSUE/ROTATE/REVOKE 严格事务台账已由 V45 实现。JSON Refresh 与 Browser Refresh 的成功轮换观测是否需要额外 best-effort 事件，仍应与严格凭证审计分开评估。
+6. JSON 登录入口已补齐 AUTH_LIFECYCLE 事件；HUMAN Refresh Token 的 token-level ISSUE/ROTATE/REVOKE 严格事务台账由 V45 实现；HUMAN Credential 的 CREATE/LOCK/UNLOCK 严格事务台账由 V46 实现。JSON Refresh 与 Browser Refresh 的成功轮换观测是否需要额外 best-effort 事件，仍应与严格凭证审计分开评估。
 
 ### 当前判定
 
-HUMAN Credential 生命周期审计：**设计边界已识别，尚未实现**。当前没有新增 Credential audit migration；待管理 Action、操作者信任边界和锁定事件语义确定后再实施。
+HUMAN Credential 的 CREATE/LOCK/UNLOCK：**V46 已实现并通过 CI**。SUSPEND/REVOKE、密码重置/轮换和完整管理员管理 API：**尚未实现**。
 
 
 ## 21. HUMAN Refresh Token 生命周期审计（2026-12-15）
@@ -669,13 +669,13 @@ HUMAN Credential 生命周期审计：**设计边界已识别，尚未实现**�
 - 覆盖 ISSUE、ROTATE、HUMAN Logout、Session replacement、Refresh Token reuse 对应的 token-level audit。
 - 通过数据库 CHECK 约束故障注入，分别验证 ISSUE、ROTATE、HUMAN REVOKE 与 SYSTEM reuse-revoke 的审计 INSERT 失败会回滚 Token/Session 状态。
 - 测试确认 Refresh Token 原文与 Hash 不进入审计表。
-- PostgreSQL 集成测试 `HumanIdentityPostgresTest`：16 项全部通过；Core 测试总数 329 项全部通过；MCP 测试 19 项全部通过。
+- V45 当时的 PostgreSQL 集成测试 `HumanIdentityPostgresTest` 为 16 项；后续 V46 扩展至 21 项。V46 当前完整验证为 Core 338 项、MCP 19 项全部通过。
 - V45 PostgreSQL 故障注入与生命周期断言在 CI run `49457174430` 完整通过；移除事务内 best-effort RuntimeEventRecorder 的清理提交在 CI run `49457451393` 完整通过。
 - CI run `49457049436`，commit `4945c095c81f0d6c04a023afa7e1bd22549cb6d0`，完整成功：jOOQ Codegen、Maven Verify、Schema artifact 与 test fixture 构建均通过。
 
 ### 明确未覆盖的范围
 
-- HUMAN Credential（密码凭证）CREATE/SUSPEND/REVOKE、密码重置/轮换、失败次数与锁定/解除锁定的持久化生命周期审计仍未完成；见第20节。
+- HUMAN Credential（密码凭证）的管理员 SUSPEND/REVOKE、密码重置/轮换仍未完成；CREATE/LOCK/UNLOCK 已由 V46 覆盖，见第20及23节。
 - Refresh Token 到达 expires_at 后目前由在线校验拒绝；尚未发现后台把 Token 状态持久化改为 EXPIRED 的流程，因此 V45 不声称覆盖自然过期状态转换。
 - V45 是 HUMAN Refresh Token 台账，不覆盖 OAuth Refresh Token 的独立 token-level ISSUE/ROTATE/REVOKE。
 - V45 审计表没有数据库级 UPDATE/DELETE 防篡改策略；应用 Repository 只暴露 INSERT，不声称抵御数据库所有者直接修改。
@@ -717,6 +717,54 @@ HUMAN Credential 生命周期审计：**设计边界已识别，尚未实现**�
 
 ### 仍需保持的边界
 
-- HUMAN Credential 的 suspend/revoke 目前没有公开 Gate 管理 Action，也没有可信 actor 参数；不得把内部方法当作已发布管理能力。
+- HUMAN Credential 的 suspend/revoke 内部服务方法已移除；当前没有公开 Gate 管理 Action。未来新增时必须通过可信 HUMAN 管理员上下文授权。
 - 未来 Credential 管理操作若要正式发布，必须在 Service 内验证可信 HUMAN 管理员，并遵循 Session → Credential → Identity 的锁顺序；同时定义如何撤销该 HUMAN 的所有 Session、OAuth Grant 和 Token Family。
 - OAuth Grant 的用户主动撤销 Action / RFC 7009 `/oauth/revoke` 仍未实现。
+
+
+## 23. HUMAN Credential 生命周期审计（2026-12-15）
+
+### V46 审计模型
+
+新增 `fw_auth_human_credential_audit_event`，覆盖当前真实存在的 Credential 生命周期转换：
+
+- `CREATE`：Provisioning 创建 HUMAN Identity Node 与 PASSWORD Credential 后，在同一事务写入事件。actor_type 为 SYSTEM，系统代码固定为 `HUMAN_IDENTITY_PROVISIONING`，原因码 `IDENTITY_PROVISIONED`。
+- `LOCK`：连续密码失败达到认证策略阈值时，Credential 的 `locked_until` 从未锁定/已过期变为新的未来时间。actor_type 为 SYSTEM，系统代码固定为 `HUMAN_AUTHENTICATION_POLICY`，原因码 `FAILED_ATTEMPTS_THRESHOLD_REACHED`。
+- `UNLOCK`：锁定时间到期后，用户再次成功通过密码认证，服务清除 `locked_until` 并重置失败次数。actor_type 为 SYSTEM，系统代码固定为 `HUMAN_AUTHENTICATION_POLICY`，原因码 `SUCCESSFUL_AUTHENTICATION_AFTER_LOCK_EXPIRY`。
+- 事件记录 Credential ID、HUMAN Node ID、actor、操作、前后 Credential status、前后 failed attempts、前后 locked_until、固定原因码、correlation ID 和发生时间。
+- 不保存 identifier、Password、Password Hash、Access Token、Refresh Token 或 Token Hash。
+- 不为每一次未达到锁定阈值的失败尝试重复写入 Credential lifecycle 表；登录结果仍由 AUTH_LIFECYCLE 观测事件记录。RuntimeEventRecorder 是 best-effort 观测，不替代 LOCK/UNLOCK 的严格事务审计。
+
+### V47 Schema 约束修正
+
+- 初始 V46 CHECK 曾把锁定阈值数值写入数据库约束，与 Java 认证策略重复定义。
+- V47 调整 CHECK：LOCK 只验证失败次数按一次递增、锁定时间被设置且晚于此前锁定时间；UNLOCK 验证失败次数归零、原锁定时间存在且新锁定时间为空。
+- 锁定阈值由认证策略代码决定，不再在数据库 CHECK 中复制数值常量。Schema 只约束事件形态和状态转换，不绑定策略阈值。
+
+### 服务层事务与边界
+
+- `HumanCredentialAuditRepository` 只提供严格 INSERT；审计写入异常不吞掉，必须使对应 Credential 事务回滚。
+- `HumanIdentityService.create` 在插入 Credential 后同事务写入 CREATE。该方法当前唯一生产调用点是 `InitialPlatformAdministratorProvisioner`；因此 actor 明确为 SYSTEM Provisioning，不伪造 HUMAN 管理员。
+- `authenticatePassword` 在失败次数达到阈值并写入 LOCK 时，同事务追加 LOCK 事件；审计失败使失败计数和锁定写入一并回滚。
+- 锁定到期后成功认证时，失败计数归零、清除 `locked_until` 与 UNLOCK 事件同事务提交；审计失败则认证状态更新回滚。
+- 原有无调用方、无 AuthenticatedContext、无管理员 Guard 的 `suspend/revoke/get` 服务方法已移除。当前不提供 HUMAN Credential 管理 API；未来若发布管理 Action，必须在 Service 内执行平台 HUMAN 管理员校验并记录真实 HUMAN actor。
+- `HumanSessionService.create` 在创建 Session 的事务中重新锁定并校验 Credential 与 HUMAN Node 的 status、revision、locked_until，防止密码认证完成后 Credential 被锁定或 Identity/Credential revision 变化，仍使用旧 principal 创建 Session。
+- 当前 LOCK/UNLOCK 不递增 Credential revision，也不主动撤销已存在的 Session / OAuth Grant；其语义是阻止新的密码认证。若未来决定锁定时同时终止已登录会话，必须定义 Session → Credential → Identity 锁顺序，并在同一事务撤销 Session、Refresh Token Family 与 OAuth Grant。
+
+### PostgreSQL 测试与 CI
+
+- 覆盖 Provisioning CREATE 事件与 actor、Credential、HUMAN Node 关联。
+- 覆盖失败次数达到策略阈值时 LOCK、锁定到期后成功认证时 UNLOCK。
+- 通过数据库 CHECK 故障注入验证 CREATE、LOCK、UNLOCK 审计失败时 Credential / Identity 状态回滚。
+- 覆盖认证成功后 Credential revision 变化、Identity revision 变化或 Credential 被锁定时，旧 principal 不能创建 Session。
+- 修复所有引用 Credential 的测试夹具清理顺序：先清理 Credential audit，再清理 Credential；涉及 Node reset 的测试也先清理相关审计。
+- `HumanIdentityPostgresTest`：21 项全部通过；Core：338 项全部通过；MCP：19 项全部通过。
+- CI run `49461689897` 完整成功：jOOQ Codegen、Maven Verify、Schema artifact 与 test fixture 构建通过。V46/V47 Schema 与最新 Credential / Session 实现均已通过空库迁移及 Codegen。
+
+### 尚未覆盖
+
+- HUMAN Credential 的管理员 SUSPEND/REVOKE、密码重置/轮换尚未提供 Gate Action 或服务层管理入口。
+- 锁定到期本身不产生自动 EXPIRE 事件；只有到期后成功认证才写 UNLOCK。
+- 每次失败尝试的逐次持久化审计未实现；当前只对登录结果写 best-effort AUTH_LIFECYCLE 观测，对 LOCK/UNLOCK 写严格事务台账。
+- Credential audit 表没有数据库级 UPDATE/DELETE 防篡改策略；应用 Repository 只暴露 INSERT，不声称抵御数据库所有者直接修改。
+- V46/V47 覆盖的 CREATE、LOCK、UNLOCK：**CI 验证通过**。Credential 管理 API、密码变更与会话因锁定而撤销：**尚未完成**。
