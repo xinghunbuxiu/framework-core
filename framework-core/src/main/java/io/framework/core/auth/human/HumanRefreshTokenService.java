@@ -22,8 +22,6 @@ import java.util.Base64;
 import java.util.UUID;
 
 import static org.jooq.impl.DSL.currentOffsetDateTime;
-import static org.jooq.impl.DSL.select;
-import static org.jooq.impl.DSL.val;
 
 @Service
 public class HumanRefreshTokenService {
@@ -87,7 +85,8 @@ public class HumanRefreshTokenService {
         UUID sessionId = tokenReference.get(FW_AUTH_HUMAN_REFRESH_TOKEN.SESSION_ID);
         Record session = dsl.select(
                 FW_AUTH_HUMAN_SESSION.ID,
-                FW_AUTH_HUMAN_SESSION.HUMAN_IDENTITY_NODE_ID)
+                FW_AUTH_HUMAN_SESSION.HUMAN_IDENTITY_NODE_ID,
+                FW_AUTH_HUMAN_SESSION.EXPIRES_AT)
             .from(FW_AUTH_HUMAN_SESSION)
             .where(FW_AUTH_HUMAN_SESSION.ID.eq(sessionId))
             .forUpdate()
@@ -138,10 +137,7 @@ public class HumanRefreshTokenService {
             .columns(FW_AUTH_HUMAN_REFRESH_TOKEN.ID, FW_AUTH_HUMAN_REFRESH_TOKEN.SESSION_ID,
                 FW_AUTH_HUMAN_REFRESH_TOKEN.TOKEN_HASH, FW_AUTH_HUMAN_REFRESH_TOKEN.EXPIRES_AT)
             .values(replacementId, sessionId, hash(replacement),
-                dsl.select(FW_AUTH_HUMAN_SESSION.EXPIRES_AT)
-                    .from(FW_AUTH_HUMAN_SESSION)
-                    .where(FW_AUTH_HUMAN_SESSION.ID.eq(sessionId))
-                    .fetchOne(FW_AUTH_HUMAN_SESSION.EXPIRES_AT))
+                session.get(FW_AUTH_HUMAN_SESSION.EXPIRES_AT))
             .execute();
         refreshAudit.appendRotated(tokenId, replacementId, sessionId,
             principal.humanIdentityNodeId(), CorrelationContext.current());
