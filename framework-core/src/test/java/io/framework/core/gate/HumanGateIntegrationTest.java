@@ -87,6 +87,7 @@ class HumanGateIntegrationTest {
         jdbc.update("DELETE FROM fw_auth_human_refresh_token_audit_event");
         jdbc.update("DELETE FROM fw_auth_human_refresh_token");
         jdbc.update("DELETE FROM fw_auth_human_session");
+        jdbc.update("DELETE FROM fw_auth_human_credential_audit_event");
         jdbc.update("DELETE FROM fw_auth_human_credential");
         jdbc.update("DELETE FROM fw_auth_service_credential_audit_event");
         jdbc.update("DELETE FROM fw_auth_client_credential");
