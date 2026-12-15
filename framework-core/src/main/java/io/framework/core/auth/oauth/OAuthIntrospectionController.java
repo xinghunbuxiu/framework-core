@@ -41,7 +41,7 @@ public class OAuthIntrospectionController {
     }
 
     @PostMapping("/introspect")
-    public OAuthTokenService.TokenIntrospection introspect(
+    public OAuthIntrospectionResponse introspect(
         @RequestHeader(value = "Authorization", required = false) String authorization,
         @Valid @RequestBody IntrospectionRequest request
     ) {
@@ -52,7 +52,8 @@ public class OAuthIntrospectionController {
                 null, service.serviceNodeId(), HttpStatus.OK.value(),
                 "Introspection returned inactive for requested resource");
         }
-        return result;
+        return new OAuthIntrospectionResponse(result.active(), result.clientId(), result.subject(),
+            result.sessionId(), result.resource(), result.scope(), result.expiresAt());
     }
 
     @PostMapping("/delegate-human")
@@ -95,6 +96,9 @@ public class OAuthIntrospectionController {
     }
 
     public record DelegatedHumanAssertion(String authorization, long expiresIn) {}
+
+    public record OAuthIntrospectionResponse(boolean active, String clientId, String subject,
+        String sessionId, String resource, String scope, long expiresAt) {}
 
     public record IntrospectionRequest(@NotBlank String token, @NotBlank String resource) {}
 }
