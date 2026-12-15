@@ -406,7 +406,9 @@ public class OAuthTokenService {
             .where(FW_AUTH_HUMAN_SESSION.ID.eq(target.humanSessionId()))
             .forUpdate()
             .fetchOne();
-        if (lockedSession == null) return;
+        if (lockedSession == null
+            || !lockActiveRevocationTarget(target, tokenHash, authentication.client().clientId()))
+            return;
 
         Record grant = dsl.select(
                 Tables.FW_AUTH_OAUTH_GRANT.ID,
@@ -450,6 +452,59 @@ public class OAuthTokenService {
             grant.get(Tables.FW_AUTH_OAUTH_GRANT.HUMAN_NODE_ID),
             grant.get(Tables.FW_AUTH_OAUTH_GRANT.HUMAN_SESSION_ID),
             target.accessTokenId(), target.refreshTokenId(), CorrelationContext.current());
+    }
+
+    private boolean lockActiveRevocationTarget(
+        RevocationTarget target, String tokenHash, String authenticatedClientId
+    ) {
+        OffsetDateTime now = OffsetDateTime.now();
+        if (target.accessTokenId() != null) {
+            Record token = dsl.select(
+                    Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID,
+                    Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.CLIENT_ID,
+                    Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_NODE_ID,
+                    Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_SESSION_ID,
+                    Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.EXPIRES_AT,
+                    Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT)
+                .from(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
+                .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.ID.eq(target.accessTokenId())
+                    .and(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.TOKEN_HASH.eq(tokenHash))
+                    .and(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.CLIENT_ID.eq(authenticatedClientId)))
+                .forUpdate()
+                .fetchOne();
+            return token != null
+                && token.get(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT) == null
+                && token.get(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.EXPIRES_AT).isAfter(now)
+                && target.grantId().equals(token.get(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID))
+                && target.humanNodeId().equals(token.get(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_NODE_ID))
+                && target.humanSessionId().equals(token.get(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_SESSION_ID));
+        }
+        if (target.refreshTokenId() != null) {
+            Record token = dsl.select(
+                    Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID,
+                    Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CLIENT_ID,
+                    Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_NODE_ID,
+                    Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_SESSION_ID,
+                    Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.EXPIRES_AT,
+                    Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CONSUMED_AT,
+                    Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT,
+                    Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REPLACED_BY_ID)
+                .from(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
+                .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.ID.eq(target.refreshTokenId())
+                    .and(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.TOKEN_HASH.eq(tokenHash))
+                    .and(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CLIENT_ID.eq(authenticatedClientId)))
+                .forUpdate()
+                .fetchOne();
+            return token != null
+                && token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CONSUMED_AT) == null
+                && token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT) == null
+                && token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REPLACED_BY_ID) == null
+                && token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.EXPIRES_AT).isAfter(now)
+                && target.grantId().equals(token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID))
+                && target.humanNodeId().equals(token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_NODE_ID))
+                && target.humanSessionId().equals(token.get(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_SESSION_ID));
+        }
+        return false;
     }
 
     private RevocationTarget findRevocationTarget(String tokenHash, String tokenTypeHint) {
