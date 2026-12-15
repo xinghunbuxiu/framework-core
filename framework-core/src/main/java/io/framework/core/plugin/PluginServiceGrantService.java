@@ -58,6 +58,9 @@ public class PluginServiceGrantService {
                          long expectedRevision, AuthenticatedContext actorContext) {
         administrators.requireHumanAdministrator(actorContext);
         validate(pluginId, serviceId, contractVersion);
+        if (!dsl.fetchExists(selectOne().from(Tables.FW_PLUGIN_INSTALLATION)
+            .where(Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID.eq(pluginId))))
+            throw new IllegalArgumentException("Plugin installation does not exist: " + pluginId);
         if (!registry.isRegistered(serviceId, contractVersion))
             throw new IllegalArgumentException("Framework service/version is not registered: " + serviceId);
         Grant current = findRequiredForUpdate(pluginId, serviceId);
