@@ -283,6 +283,40 @@ class ServiceCredentialPostgresTest {
     }
 
     @Test
+    void serviceCredentialCannotCrossBindAnotherAppsInstanceAndIdentity() {
+        UUID secondAppId = activeNode(PlatformBootstrap.APP_TYPE_ID, "Second APP");
+        UUID secondInstanceId = activeNode(PlatformBootstrap.APP_INSTANCE_TYPE_ID, "Second APP Instance");
+        UUID secondIdentityId = activeNode(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID, "Second SERVICE Identity");
+
+        relations.createSystem(new NodeRelationDtos.CreateRequest(
+            secondAppId, "SYS.APP_SERVICE_IDENTITY", secondIdentityId,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, objectMapper.createObjectNode()));
+        relations.createSystem(new NodeRelationDtos.CreateRequest(
+            secondInstanceId, "SYS.INSTANCE_OF_APP", secondAppId,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, objectMapper.createObjectNode()));
+        relations.createSystem(new NodeRelationDtos.CreateRequest(
+            secondInstanceId, "SYS.INSTANCE_USES_IDENTITY", secondIdentityId,
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, objectMapper.createObjectNode()));
+
+        assertThatThrownBy(() -> credentials.create(
+            adminContext(), secondInstanceId, identityId, null))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        assertThatThrownBy(() -> credentials.create(
+            adminContext(), instanceId, secondIdentityId, null))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        var firstCredential = credentials.create(adminContext(), instanceId, identityId, null);
+        var secondCredential = credentials.create(adminContext(), secondInstanceId, secondIdentityId, null);
+        assertThat(credentials.authenticate(firstCredential.clientId(), firstCredential.clientSecret()).appNodeId())
+            .isEqualTo(appId);
+        assertThat(credentials.authenticate(secondCredential.clientId(), secondCredential.clientSecret()).appNodeId())
+            .isEqualTo(secondAppId);
+        assertThat(credentials.authenticate(firstCredential.clientId(), firstCredential.clientSecret()).instanceNodeId())
+            .isNotEqualTo(secondInstanceId);
+    }
+
+    @Test
     void serviceCredentialLifecycleAuthenticatesRotatesAndRevokes() {
         var issued = credentials.create(adminContext(), instanceId, identityId, OffsetDateTime.now().plusHours(1));
         assertThat(jdbc.queryForObject("""
