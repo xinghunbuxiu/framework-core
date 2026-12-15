@@ -87,8 +87,16 @@ class FrameworkMcpConcurrentIdentityIsolationTest {
         CompletableFuture<CallToolResult> callB = CompletableFuture.supplyAsync(() ->
             clientB.tool("demo.identity").arguments(Map.of("marker", "B")).call());
 
-        assertThat(callA.join().isError()).isFalse();
-        assertThat(callB.join().isError()).isFalse();
+        CallToolResult resultA = callA.join();
+        CallToolResult resultB = callB.join();
+        assertThat(resultA).isNotNull();
+        assertThat(resultB).isNotNull();
+        assertThat(resultA.isError()).isNotEqualTo(Boolean.TRUE);
+        assertThat(resultB.isError()).isNotEqualTo(Boolean.TRUE);
+        assertThat(resultA.structuredContent()).isInstanceOf(Map.class);
+        assertThat(resultB.structuredContent()).isInstanceOf(Map.class);
+        assertThat(((Map<?, ?>) resultA.structuredContent()).get("ok")).isEqualTo(true);
+        assertThat(((Map<?, ?>) resultB.structuredContent()).get("ok")).isEqualTo(true);
 
         assertThat(observed).containsExactlyInAnyOrder(
             "A|Bearer delegated-oauth-human-A",
