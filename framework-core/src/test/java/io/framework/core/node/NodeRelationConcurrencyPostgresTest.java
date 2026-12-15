@@ -61,6 +61,7 @@ class NodeRelationConcurrencyPostgresTest {
         jdbc.update("DELETE FROM fw_auth_human_refresh_token_audit_event");
         jdbc.update("DELETE FROM fw_auth_human_refresh_token");
         jdbc.update("DELETE FROM fw_auth_human_session");
+        jdbc.update("DELETE FROM fw_auth_human_credential_audit_event");
         jdbc.update("DELETE FROM fw_auth_human_credential");
         jdbc.update("DELETE FROM fw_app_action_request_review");
         jdbc.update("DELETE FROM fw_authz_decision_event");
