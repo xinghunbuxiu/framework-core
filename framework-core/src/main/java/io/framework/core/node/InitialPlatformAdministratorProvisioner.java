@@ -59,29 +59,29 @@ public class InitialPlatformAdministratorProvisioner {
     public void provisionAfterPlatformBootstrap() {
         String state = dsl.select(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS)
             .from(Tables.FW_PLATFORM_BOOTSTRAP_STATE)
-            .where(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATE_KEY.eq("INITIAL_ADMINISTRATOR"))
+            .where(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATE_KEY.eq(PlatformBootstrapState.INITIAL_ADMINISTRATOR))
             .forUpdate()
             .fetchOne(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS);
         if (state == null)
             throw new IllegalStateException("Initial administrator bootstrap-state row is missing");
-        if (!"PENDING".equals(state))
+        if (!PlatformBootstrapState.PENDING.equals(state))
             throw new IllegalStateException(
                 "Initial administrator provisioning has already completed; use the secured credential lifecycle");
 
         HumanCredentialDtos.CreatedIdentity created =
             identities.create(displayName, identifier, password);
         relations.createHumanRoleMembership(new NodeRelationDtos.CreateRequest(
-            created.humanIdentityNodeId(), "AUTH.MEMBER_OF",
+            created.humanIdentityNodeId(), NodeCodes.AUTH_MEMBER_OF,
             PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
             PlatformBootstrap.PLATFORM_NODE_ID, null, null,
             objectMapper.createObjectNode()), created.humanIdentityNodeId());
 
         int completed = dsl.update(Tables.FW_PLATFORM_BOOTSTRAP_STATE)
-            .set(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS, "COMPLETED")
+            .set(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS, PlatformBootstrapState.COMPLETED)
             .set(Tables.FW_PLATFORM_BOOTSTRAP_STATE.HUMAN_NODE_ID, created.humanIdentityNodeId())
             .set(Tables.FW_PLATFORM_BOOTSTRAP_STATE.COMPLETED_AT, OffsetDateTime.now(clock))
-            .where(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATE_KEY.eq("INITIAL_ADMINISTRATOR")
-                .and(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS.eq("PENDING")))
+            .where(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATE_KEY.eq(PlatformBootstrapState.INITIAL_ADMINISTRATOR)
+                .and(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS.eq(PlatformBootstrapState.PENDING)))
             .execute();
         if (completed != 1)
             throw new IllegalStateException("Initial administrator bootstrap-state transition failed");
