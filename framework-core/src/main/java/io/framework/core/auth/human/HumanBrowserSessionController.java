@@ -245,7 +245,8 @@ public class HumanBrowserSessionController {
                 // An expired access cookie must not prevent logout through the refresh credential.
             }
         }
-        tokens.revokeRefreshSession(refreshToken);
+        tokens.revokeRefreshSession(refreshToken,
+            HumanSessionAuditRepository.RevocationReason.USER_LOGOUT);
         clearCookies(response);
         emitAuth("HUMAN_LOGOUT", RuntimeEventRecorder.Outcome.SUCCEEDED, "LOGOUT_OK",
             null, HttpStatus.OK.value(), "Browser logout completed");
