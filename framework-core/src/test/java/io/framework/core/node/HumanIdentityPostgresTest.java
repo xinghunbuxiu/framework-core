@@ -92,6 +92,14 @@ class HumanIdentityPostgresTest {
         var created = humans.create("Token Human", "token@example.com", "a-strong-password-123");
         var principal = humans.authenticatePassword("token@example.com", "a-strong-password-123");
         var issued = humanTokens.issue(principal);
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_auth_human_session_audit_event
+            WHERE session_id=? AND human_node_id=? AND credential_id=?
+              AND actor_type='HUMAN' AND actor_node_id=?
+              AND operation='CREATE' AND before_status IS NULL
+              AND after_status='ACTIVE' AND reason_code='LOGIN_SUCCEEDED'
+            """, Integer.class, issued.sessionId(), created.humanIdentityNodeId(),
+            created.credentialId(), created.humanIdentityNodeId())).isEqualTo(1);
         assertThat(issued.tokenType()).isEqualTo("Bearer");
         assertThat(issued.expiresIn()).isEqualTo(300);
         assertThat(issued.refreshToken()).isNotBlank();
@@ -120,9 +128,16 @@ class HumanIdentityPostgresTest {
 
         humans.create("Logout Human", "logout@example.com", "a-strong-password-123");
         var logoutToken = humanTokens.issue(humans.authenticatePassword("logout@example.com", "a-strong-password-123"));
-        humanTokens.revokeSession(logoutToken.sessionId().toString());
+        var logoutContext = humanTokens.validate(logoutToken.accessToken());
+        humanTokens.revokeSession(logoutContext);
         assertThatThrownBy(() -> humanTokens.validate(logoutToken.accessToken()))
             .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_auth_human_session_audit_event
+            WHERE session_id=? AND operation='REVOKE' AND actor_type='HUMAN'
+              AND actor_node_id=? AND reason_code='USER_LOGOUT'
+              AND before_status='ACTIVE' AND after_status='REVOKED'
+            """, Integer.class, logoutToken.sessionId(), logoutContext.humanNodeId())).isEqualTo(1);
     }
 
     @Test
@@ -136,6 +151,68 @@ class HumanIdentityPostgresTest {
         assertThatThrownBy(() -> humanTokens.refresh(initial.refreshToken())).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         assertThatThrownBy(() -> humanTokens.validate(rotated.accessToken())).isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
         assertThat(jdbc.queryForObject("SELECT status FROM fw_auth_human_session WHERE id=?", String.class, initial.sessionId())).isEqualTo("REVOKED");
+        assertThat(jdbc.queryForObject("""
+            SELECT COUNT(*) FROM fw_auth_human_session_audit_event
+            WHERE session_id=? AND operation='REVOKE' AND actor_type='SYSTEM'
+              AND actor_system_code='HUMAN_REFRESH_SECURITY'
+              AND reason_code='REFRESH_REUSE_DETECTED'
+              AND before_status='ACTIVE' AND after_status='REVOKED'
+            """, Integer.class, initial.sessionId())).isEqualTo(1);
+    }
+
+    @Test
+    void sessionCreationRollsBackWhenLifecycleAuditInsertFails() {
+        var created = humans.create("Session Audit Human", "session-audit@example.com",
+            "a-strong-password-123");
+        var principal = humans.authenticatePassword(
+            "session-audit@example.com", "a-strong-password-123");
+        jdbc.execute("""
+            ALTER TABLE fw_auth_human_session_audit_event
+            ADD CONSTRAINT ck_test_reject_human_session_create
+            CHECK (operation <> 'CREATE') NOT VALID
+            """);
+        try {
+            assertThatThrownBy(() -> humanTokens.issue(principal))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_auth_human_session
+                WHERE human_identity_node_id=? AND human_credential_id=?
+                """, Integer.class, created.humanIdentityNodeId(), principal.credentialId())).isZero();
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_auth_human_refresh_token r
+                JOIN fw_auth_human_session s ON s.id=r.session_id
+                WHERE s.human_identity_node_id=?
+                """, Integer.class, principal.humanIdentityNodeId())).isZero();
+        } finally {
+            jdbc.execute("ALTER TABLE fw_auth_human_session_audit_event DROP CONSTRAINT ck_test_reject_human_session_create");
+        }
+    }
+
+    @Test
+    void sessionRevocationRollsBackWhenLifecycleAuditInsertFails() {
+        humans.create("Session Revoke Human", "session-revoke-audit@example.com",
+            "a-strong-password-123");
+        var issued = humanTokens.issue(humans.authenticatePassword(
+            "session-revoke-audit@example.com", "a-strong-password-123"));
+        var context = humanTokens.validate(issued.accessToken());
+        jdbc.execute("""
+            ALTER TABLE fw_auth_human_session_audit_event
+            ADD CONSTRAINT ck_test_reject_human_session_revoke
+            CHECK (operation <> 'REVOKE') NOT VALID
+            """);
+        try {
+            assertThatThrownBy(() -> humanTokens.revokeSession(context))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThat(jdbc.queryForObject("""
+                SELECT status FROM fw_auth_human_session WHERE id=?
+                """, String.class, issued.sessionId())).isEqualTo("ACTIVE");
+            assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM fw_auth_human_refresh_token
+                WHERE session_id=? AND status='ACTIVE'
+                """, Integer.class, issued.sessionId())).isEqualTo(1);
+        } finally {
+            jdbc.execute("ALTER TABLE fw_auth_human_session_audit_event DROP CONSTRAINT ck_test_reject_human_session_revoke");
+        }
     }
 
     @Test
