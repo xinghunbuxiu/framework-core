@@ -55,10 +55,10 @@ public class FrameworkToolsRepository implements McpSyncToolRepository {
             String correlationId = value(transport, "correlationId");
             JsonNode input = mapper.valueToTree(request.arguments() == null ? Map.of() : request.arguments());
             try {
-                String humanAuthorization = action.requiresHuman()
+                String delegatedHumanAuthorization = action.requiresHuman()
                     ? gate.delegateHuman(oauthAccessToken, value(transport, "resourceUri"), serviceAuthorization)
                     : null;
-                JsonNode output = gate.invoke(action, input, serviceAuthorization, humanAuthorization, correlationId);
+                JsonNode output = gate.invoke(action, input, serviceAuthorization, delegatedHumanAuthorization, correlationId);
                 CallToolResult.Builder result = CallToolResult.builder();
                 if (output != null && output.isObject())
                     result.structuredContent(mapper.convertValue(output, JSON_OBJECT));
