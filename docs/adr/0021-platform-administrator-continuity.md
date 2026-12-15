@@ -28,7 +28,7 @@ Revoking an administrator membership is allowed only when another active HUMAN i
 
 A HUMAN Node that has ever been assigned the reserved Platform Administrator role cannot be archived or tombstoned, even after that administrator membership is revoked. This protects the administrator account itself from deletion; it is stronger than merely preventing deletion of the last active administrator.
 
-Password and credential changes are separate from HUMAN Node deletion and role membership mutation. Administrators may rotate or reset their password through the existing HUMAN credential lifecycle; doing so must not remove their administrator membership.
+Password and credential changes are separate from HUMAN Node deletion and role membership mutation. A password-change/reset capability is a required account-management behavior and, when implemented, must update credential state only; it must not remove administrator membership. The current HUMAN implementation supports credential creation and password authentication but does not yet expose a password-change/reset operation. That gap must not be represented as an already-supported feature.
 
 An administrator may be demoted only through the protected membership lifecycle, and only while another permanent administrator remains. Demotion does not make the HUMAN identity deletable.
 
@@ -51,7 +51,7 @@ This decision does not introduce an unauthenticated HTTP recovery endpoint, a pe
 - Finite validity for the reserved Platform Administrator membership is rejected.
 - Concurrent attempts to revoke two administrator memberships cannot remove the last permanent administrator.
 - A HUMAN Node with current or historical Platform Administrator membership cannot be archived or tombstoned.
-- Password rotation does not mutate administrator membership.
+- A delivered password-change/reset flow updates the password credential and leaves administrator membership unchanged; until that flow exists, documentation and UI must not claim password changes are supported.
 - First-administrator provisioning succeeds once, persists completion, and refuses a second execution after restart.
 - A failed initial provisioning transaction leaves no partial HUMAN identity, credential, membership, or completed marker.
 - Fresh PostgreSQL migration, jOOQ Codegen, baseline generation, and the full Core/MCP test suite pass.
