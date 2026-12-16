@@ -618,6 +618,44 @@ public class PluginRuntimeCoordinator {
                     reconciliationFailure);
             }
         }
+        for (var installation : installations.findByStatus(PluginInstallationStatus.PROVISIONED.code())) {
+            try {
+                var current = installations.findRequired(installation.pluginId());
+                if (PluginInstallationStatus.PROVISIONED.matches(current.status()))
+                    installations.fail(installation.pluginId(), "PLUGIN_START_INTERRUPTED", current.revision());
+            } catch (RuntimeException reconciliationFailure) {
+                LOGGER.log(System.Logger.Level.WARNING,
+                    "Plugin provisioned-install reconciliation remains pending for " + installation.pluginId(),
+                    reconciliationFailure);
+            }
+        }
+        for (var installation : installations.findByStatus(PluginInstallationStatus.STARTED.code())) {
+            try {
+                List<PluginNodeProvisioningService.BoundNode> bound =
+                    provisioning.findBoundNodes(installation.pluginId());
+                List<String> nodeStatuses = bound.stream()
+                    .map(PluginNodeProvisioningService.BoundNode::status).toList();
+                boolean allPending = !nodeStatuses.isEmpty()
+                    && nodeStatuses.stream().allMatch(NodeStatus.PENDING::matches);
+                boolean allRuntimeStates = nodeStatuses.stream().allMatch(status ->
+                    NodeStatus.ACTIVE.matches(status) || NodeStatus.DISABLED.matches(status));
+                if (!nodeStatuses.isEmpty() && allRuntimeStates
+                    && nodeStatuses.stream().anyMatch(NodeStatus.ACTIVE::matches)) {
+                    nodeLifecycle.ensureDisabled(installation.pluginId(),
+                        bound.stream().map(PluginNodeProvisioningService.BoundNode::nodeId).toList());
+                } else if (!nodeStatuses.isEmpty() && !allPending && !allRuntimeStates) {
+                    throw new PluginInstallationService.PluginInstallationConflictException(
+                        "Interrupted plugin start has an inconsistent bound Node state");
+                }
+                var current = installations.findRequired(installation.pluginId());
+                if (PluginInstallationStatus.STARTED.matches(current.status()))
+                    installations.fail(installation.pluginId(), "PLUGIN_START_INTERRUPTED", current.revision());
+            } catch (RuntimeException reconciliationFailure) {
+                LOGGER.log(System.Logger.Level.WARNING,
+                    "Plugin started-install reconciliation remains pending for " + installation.pluginId(),
+                    reconciliationFailure);
+            }
+        }
         for (var installation : installations.findByStatus(PluginInstallationStatus.UNINSTALLING.code())) {
             try {
                 nodeLifecycle.archiveBoundNodes(installation.pluginId());
