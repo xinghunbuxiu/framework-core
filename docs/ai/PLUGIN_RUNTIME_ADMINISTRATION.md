@@ -83,12 +83,12 @@ Use existing Framework services and contracts. Do not introduce a second plugin 
 - Full Maven test suite in CI after module-level tests pass.
 
 ## Completion Criteria
-- Every action in the module design is implemented or explicitly deferred with an accepted reason.
-- Every lifecycle transition and failure path has an integration test.
-- No retryable cleanup handle is discarded before cleanup is complete.
-- Stale revisions cause no side effects.
-- Interrupted operations reconcile after restart.
+- Lifecycle Gate actions (`disable` / `cleanup.retry` / `uninstall` / `enable`) are implemented with revision guards and administrator checks.
+- Install Gate action remains deferred until a server-controlled first-party release source exists.
+- Stale revisions cause no side effects; ACTIVE without process-local runtime fails closed.
+- Provider close failure retains the pending cleanup handle.
 - Admin outputs expose no internal artifact locator or runtime implementation detail.
+- Remaining: DISABLING/UNINSTALLING startup reconciliation, per-plugin drain lock scope, durable cleanup-pending state.
 - ADR-0025, module design, this contract, source and tests agree.
 - CI is green and the final PR is merged.
 

@@ -31,18 +31,24 @@ The current runtime is intentionally single-active-Core and supports trusted fir
 
 Implemented:
 - Reserved `SYS/PLUGIN` Node and NodeType.
-- Platform Administrator exact-action grants for service-grant administration and installation list/get.
+- Platform Administrator exact-action grants for service-grant, installation read, and runtime lifecycle actions.
 - Gate and service-level administrator checks for grant create/revoke/regrant/read.
-- HUMAN-only, authorization-required Gate actions `plugin.installation.list` and `plugin.installation.get`, with a repeated handler-level Platform Administrator check.
+- HUMAN-only, authorization-required Gate actions:
+  - `plugin.installation.list` / `plugin.installation.get`
+  - `plugin.runtime.disable` / `plugin.runtime.cleanup.retry`
+  - `plugin.installation.uninstall` / `plugin.runtime.enable`
 - Installation listing uses deterministic plugin-ID keyset pagination (1–100 records per page); responses omit the internal artifact-store key and expose only the digest and operational installation metadata.
-- Internal runtime install, disable, uninstall, cleanup retry, startup recovery, and graceful shutdown orchestration.
+- Lifecycle mutations accept `expectedRevision`, fail closed on stale revision, and return `COMPLETED` or `PENDING` outcomes.
+- Disable requires an in-process ACTIVE runtime handle. Uninstall requires DISABLED/FAILED/UNINSTALLING and checks external dependents before entering UNINSTALLING. ACTIVE without a process-local runtime fails closed.
+- Enable reconstructs a DISABLED installation from the verified durable artifact set with dependency-aware scan; it does not jump DISABLED → ACTIVE and does not weaken startup recovery checks.
+- Provider close failure retains the pending cleanup handle and does not claim DISABLED.
+- Internal runtime install, startup recovery, and graceful shutdown orchestration remain.
 
 Not yet implemented:
-- Gate actions for disable, cleanup retry, and uninstall.
-- Explicit dependency-aware re-enable orchestration.
 - A server-controlled first-party artifact release source and administrator-triggered installation action.
-
-Until those capabilities are implemented and tested, plugin lifecycle management remains an internal Framework capability and must not be described as complete in the management interface.
+- Per-plugin lock scope that never holds the coordinator monitor across a long drain wait.
+- Startup reconciliation for interrupted DISABLING / UNINSTALLING records beyond ACTIVE recovery.
+- Durable cleanup-pending state independent of the process-local pending handle map.
 
 ## Consequences
 

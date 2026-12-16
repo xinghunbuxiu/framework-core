@@ -36,6 +36,10 @@ public final class NodeCodes {
     public static final String PLUGIN_SERVICE_GRANT_GET = "plugin.service-grant.get";
     public static final String PLUGIN_INSTALLATION_LIST = "plugin.installation.list";
     public static final String PLUGIN_INSTALLATION_GET = "plugin.installation.get";
+    public static final String PLUGIN_RUNTIME_DISABLE = "plugin.runtime.disable";
+    public static final String PLUGIN_RUNTIME_CLEANUP_RETRY = "plugin.runtime.cleanup.retry";
+    public static final String PLUGIN_INSTALLATION_UNINSTALL = "plugin.installation.uninstall";
+    public static final String PLUGIN_RUNTIME_ENABLE = "plugin.runtime.enable";
 
     public static java.util.List<String> pluginServiceGrantActionIds() {
         return java.util.List.of(PLUGIN_SERVICE_GRANT_CREATE, PLUGIN_SERVICE_GRANT_REVOKE,
@@ -46,9 +50,18 @@ public final class NodeCodes {
         return java.util.List.of(PLUGIN_INSTALLATION_LIST, PLUGIN_INSTALLATION_GET);
     }
 
+    public static java.util.List<String> pluginRuntimeLifecycleActionIds() {
+        return java.util.List.of(PLUGIN_RUNTIME_DISABLE, PLUGIN_RUNTIME_CLEANUP_RETRY,
+            PLUGIN_INSTALLATION_UNINSTALL, PLUGIN_RUNTIME_ENABLE);
+    }
+
     public static java.util.List<String> pluginAdministrationActionIds() {
-        return java.util.stream.Stream.concat(pluginServiceGrantActionIds().stream(),
-            pluginInstallationReadActionIds().stream()).toList();
+        return java.util.stream.Stream.of(
+            pluginServiceGrantActionIds().stream(),
+            pluginInstallationReadActionIds().stream(),
+            pluginRuntimeLifecycleActionIds().stream())
+            .flatMap(java.util.function.Function.identity())
+            .toList();
     }
 
     public static final String ATTR_ACTION_ID = "actionId";

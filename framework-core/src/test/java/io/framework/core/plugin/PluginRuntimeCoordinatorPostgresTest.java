@@ -36,6 +36,7 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers
 @SpringBootTest(classes = FrameworkCoreApplication.class)
@@ -113,14 +114,35 @@ class PluginRuntimeCoordinatorPostgresTest {
             assertThat(authPolicies.find(ACTION)).isNotNull();
             assertThat(gate.find(ACTION).nodeId()).isEqualTo(result.nodeIds().get(0));
 
-            assertThat(coordinator.disable(PLUGIN_ID)).isTrue();
+            var active = installations.findRequired(PLUGIN_ID);
+            assertThatThrownBy(() -> coordinator.disable(PLUGIN_ID, active.revision() - 1))
+                .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class)
+                .hasMessageContaining("revision conflict");
+            assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("ACTIVE");
+            assertThat(gate.find(ACTION)).isNotNull();
+
+            var disabled = coordinator.disable(PLUGIN_ID, active.revision());
+            assertThat(disabled.completed()).isTrue();
+            assertThat(disabled.outcome()).isEqualTo(PluginLifecycleOutcome.COMPLETED);
             assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("DISABLED");
             assertThat(jdbc.queryForObject(
                 "SELECT status FROM fw_node WHERE id=?", String.class, result.nodeIds().get(0)))
                 .isEqualTo("DISABLED");
             assertThat(gate.find(ACTION)).isNull();
 
-            assertThat(coordinator.uninstall(PLUGIN_ID)).isTrue();
+            var enabled = coordinator.enable(PLUGIN_ID, installations.findRequired(PLUGIN_ID).revision(),
+                pipeline, "0.1.0-SNAPSHOT", (ignored, manifest) -> context());
+            assertThat(enabled.completed()).isTrue();
+            assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("ACTIVE");
+            assertThat(gate.find(ACTION)).isNotNull();
+            assertThat(jdbc.queryForObject(
+                "SELECT status FROM fw_node WHERE id=?", String.class, result.nodeIds().get(0)))
+                .isEqualTo("ACTIVE");
+
+            assertThat(coordinator.disable(PLUGIN_ID, installations.findRequired(PLUGIN_ID).revision()).completed())
+                .isTrue();
+            assertThat(coordinator.uninstall(PLUGIN_ID, installations.findRequired(PLUGIN_ID).revision()).completed())
+                .isTrue();
             assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("UNINSTALLING");
             assertThat(jdbc.queryForObject(
                 "SELECT status FROM fw_node WHERE id=?", String.class, result.nodeIds().get(0)))
@@ -128,6 +150,26 @@ class PluginRuntimeCoordinatorPostgresTest {
             assertThat(jdbc.queryForObject(
                 "SELECT status FROM fw_plugin_node_binding WHERE plugin_id=?",
                 String.class, PLUGIN_ID)).isEqualTo("RELEASED");
+        }
+    }
+
+    @Test
+    void activeInstallationWithoutRuntimeHandleFailsClosedOnUninstall() throws Exception {
+        Path source = Files.createDirectory(directory.resolve("fail-closed-source"));
+        Path jar = buildPluginJar(source);
+        Files.writeString(source.resolve("coordinator.jar.sha256"), sha256(jar), StandardCharsets.US_ASCII);
+
+        var pipeline = new PluginArtifactPipeline(directory.resolve("fail-closed-staging"),
+            directory.resolve("fail-closed-store"), mapper);
+        try (var scanned = pipeline.scan(source, "0.1.0-SNAPSHOT")) {
+            coordinator.install(scanned, scanned.plugins().get(0), context());
+            coordinator.shutdown();
+            assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("ACTIVE");
+            assertThatThrownBy(() -> coordinator.uninstall(PLUGIN_ID,
+                installations.findRequired(PLUGIN_ID).revision()))
+                .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class)
+                .hasMessageContaining("no process-local runtime");
+            assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("ACTIVE");
         }
     }
 

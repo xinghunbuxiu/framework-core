@@ -111,15 +111,13 @@ Do not add a new persisted status until existing statuses cannot express the lif
 
 ## 5. Gate action contract
 
-Existing actions:
+Implemented actions:
 - `plugin.installation.list`: HUMAN, Framework authorization, Platform Administrator; limit 1–100, pluginId keyset cursor.
 - `plugin.installation.get`: HUMAN, Framework authorization, Platform Administrator; exact pluginId.
-
-Add after implementation and tests:
-- `plugin.runtime.disable`: pluginId + expectedRevision. Returns whether cleanup completed, current status/revision, and a stable outcome code.
-- `plugin.runtime.cleanup.retry`: pluginId + expectedRevision. Only valid for DISABLING or a documented failed-install cleanup state. Returns completed/pending and current status/revision.
-- `plugin.installation.uninstall`: pluginId + expectedRevision. Returns whether archival completed and current status/revision. External dependents produce a conflict, not partial archival.
-- `plugin.runtime.enable`: pluginId + expectedRevision. Only for DISABLED installations; verifies the stored artifact and complete dependency closure, then rebuilds and atomically publishes the runtime.
+- `plugin.runtime.disable`: pluginId + expectedRevision. Returns `COMPLETED`/`PENDING`, current status/revision.
+- `plugin.runtime.cleanup.retry`: pluginId + expectedRevision. Retries retained cleanup; close failure keeps the handle.
+- `plugin.installation.uninstall`: pluginId + expectedRevision. Requires DISABLED/FAILED/UNINSTALLING; checks dependents before UNINSTALLING; ACTIVE without runtime fails closed.
+- `plugin.runtime.enable`: pluginId + expectedRevision. Only DISABLED; dependency-aware durable artifact scan; DISABLED → STARTED → ACTIVE with atomic Gate publication. Requires `framework.plugin.enabled` artifact pipeline configuration.
 
 All actions:
 - use strict JSON schemas with `additionalProperties:false`;
@@ -157,20 +155,19 @@ No install action is included until a server-controlled first-party release sour
 - Re-read durable state after each external side-effect boundary; reject unexpected status/revision.
 - Idempotent retries must distinguish “already completed” from “operation not found”; never treat absence of a process-local handle as proof that cleanup completed.
 
-## 8. Existing implementation findings that must be resolved
+## 8. Remaining follow-ups
 
-The current code is a strong foundation, but the administration module must not simply expose its methods unchanged:
+Resolved in the lifecycle administration surface:
+1. Administrator mutations accept `expectedRevision` and reject stale intent before side effects.
+2. Provider close failure retains the pending cleanup handle and does not claim DISABLED/FAILED.
+3. ACTIVE without a process-local runtime fails closed on uninstall; uninstall requires prior disable.
+4. External dependents are checked before transitioning to UNINSTALLING.
 
-1. `disable(pluginId)`, `retryPendingCleanup(pluginId)`, and `uninstall(pluginId)` do not accept expectedRevision from the caller. The DB transition itself is guarded, but the administrator request cannot reject stale intent before side effects.
-2. `retryPendingCleanup` removes a pending runtime handle after provider close failure. For DISABLE it also transitions the installation to FAILED. This loses the only in-process reference needed to retry closing the provider and misrepresents an incomplete disable.
-3. `uninstall` can proceed from durable ACTIVE when the process-local active runtime handle is absent, because the active branch is conditional on both ACTIVE and map membership. This can archive Nodes without proving Gate withdrawal/drain. It must fail closed.
-4. `uninstall` transitions to UNINSTALLING before checking external live dependents in `archiveBoundNodes`. Define and test the retry semantics so a blocked archive cannot strand an ambiguous state.
-5. Startup recovery currently focuses on ACTIVE installations. Interrupted DISABLING and UNINSTALLING records need explicit idempotent reconciliation.
-6. Coordinator lifecycle methods are synchronized at instance level. A long drain for one plugin blocks unrelated plugin operations. Replace with per-plugin serialization while preserving single-plugin ordering.
-7. Cleanup retry must be a durable state machine, not merely a lookup in `pendingCleanup`, because that map is process-local and disappears on restart.
-8. The current shutdown path may remove a pending handle after close failure. Ensure durable state remains recoverable and do not claim DISABLED.
-
-These are implementation blockers, not documentation-only observations.
+Still open:
+5. Startup recovery still focuses on ACTIVE installations. Interrupted DISABLING and UNINSTALLING need explicit idempotent reconciliation.
+6. Coordinator lifecycle methods remain instance-synchronized; long drains can block unrelated plugins.
+7. Cleanup-pending evidence is still process-local (`pendingCleanup`); restart loses that handle.
+8. First-party install Gate action remains deferred until a server-controlled release source exists.
 
 ## 9. Test matrix and acceptance criteria
 
