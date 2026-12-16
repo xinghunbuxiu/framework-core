@@ -147,7 +147,7 @@ class PluginServiceGrantPostgresTest {
             var entry = gate.find(action);
             assertThat(entry).isNotNull();
             assertThat(entry.nodeId()).isEqualTo(PlatformBootstrap.PLUGIN_NODE_ID);
-            assertThat(entry.nodeType()).isEqualTo("SYS/PLUGIN");
+            assertThat(entry.nodeType()).isEqualTo(io.framework.core.node.NodeCodes.PLUGIN_NODE_TYPE_PATH);
         }
         var statusEnum = gate.find(io.framework.core.node.NodeCodes.PLUGIN_SERVICE_GRANT_GET)
             .declaration().outputSchema().path("properties").path("status").path("enum");
@@ -171,8 +171,7 @@ class PluginServiceGrantPostgresTest {
             .path("items").path("properties").has("artifactKey")).isFalse();
         var getStatus = gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_GET)
             .declaration().outputSchema().path("properties").path("status").path("enum");
-        assertThat(getStatus).extracting(JsonNode::asText).containsExactly(
-            "STAGED", "PROVISIONED", "STARTED", "ACTIVE", "DISABLING", "DISABLED", "UNINSTALLING", "FAILED");
+        assertThat(getStatus).extracting(JsonNode::asText).containsExactlyElementsOf(PluginInstallationStatus.codes());
     }
 
     @Test
