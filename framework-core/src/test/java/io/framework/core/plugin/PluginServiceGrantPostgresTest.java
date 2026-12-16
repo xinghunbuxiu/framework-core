@@ -162,7 +162,7 @@ class PluginServiceGrantPostgresTest {
             var entry = gate.find(action);
             assertThat(entry).isNotNull();
             assertThat(entry.nodeId()).isEqualTo(PlatformBootstrap.PLUGIN_NODE_ID);
-            assertThat(entry.nodeType()).isEqualTo("SYS/PLUGIN");
+            assertThat(entry.nodeType()).isEqualTo(io.framework.core.node.NodeCodes.PLUGIN_NODE_TYPE_PATH);
         }
         var listEntry = gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_LIST);
         assertThat(listEntry.declaration().inputSchema().path("properties").path("limit").path("maximum").asInt())
