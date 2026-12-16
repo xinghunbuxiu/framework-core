@@ -535,7 +535,9 @@ public class PluginRuntimeCoordinator {
         RuntimeHandle handle = pendingCleanup.get(pluginId);
         if (handle == null) {
             var current = installations.findRequired(pluginId);
-            if (!PluginInstallationStatus.DISABLING.matches(current.status())) return false;
+            if (!PluginInstallationStatus.DISABLING.matches(current.status()))
+                throw new PluginInstallationService.PluginInstallationConflictException(
+                    "No retryable plugin cleanup exists for status " + current.status());
             // A previous process may have exited after persisting DISABLING. Its
             // process-local Gate and invocation leases no longer exist.
             List<UUID> nodeIds = provisioning.findBoundNodes(pluginId).stream()
