@@ -26,16 +26,19 @@ public final class PluginServiceGrantNodeRegistrar {
     private final GateRegistry gate;
     private final PluginServiceGrantService grants;
     private final PluginInstallationService installations;
+    private final PluginRuntimeAdministrationService runtimeAdministration;
     private final PlatformAdministratorGuard administrators;
     private final ObjectMapper mapper;
 
     public PluginServiceGrantNodeRegistrar(GateRegistry gate, PluginServiceGrantService grants,
                                            PluginInstallationService installations,
+                                           PluginRuntimeAdministrationService runtimeAdministration,
                                            PlatformAdministratorGuard administrators,
                                            ObjectMapper mapper) {
         this.gate = gate;
         this.grants = grants;
         this.installations = installations;
+        this.runtimeAdministration = runtimeAdministration;
         this.administrators = administrators;
         this.mapper = mapper;
     }
@@ -83,7 +86,10 @@ public final class PluginServiceGrantNodeRegistrar {
                  "required":["pluginId"],
                  "properties":{"pluginId":{"type":"string","minLength":3,"maxLength":200,
                    "pattern":"^[a-z][a-z0-9]*([.][a-z][a-z0-9-]*)+$"}}}
-                """, installationSchema())
+                """, installationSchema()),
+            entry(NodeCodes.PLUGIN_RUNTIME_DISABLE, lifecycleInputSchema(), lifecycleOperationSchema()),
+            entry(NodeCodes.PLUGIN_RUNTIME_CLEANUP_RETRY, lifecycleInputSchema(), lifecycleOperationSchema()),
+            entry(NodeCodes.PLUGIN_INSTALLATION_UNINSTALL, lifecycleInputSchema(), lifecycleOperationSchema())
         );
 
         Map<String, NodeHandler> handlers = Map.of(
@@ -109,7 +115,16 @@ public final class PluginServiceGrantNodeRegistrar {
                 return mapper.valueToTree(new InstallationPage(items, next));
             }),
             NodeCodes.PLUGIN_INSTALLATION_GET, admin((input, context) -> mapper.valueToTree(
-                installationView(installations.findRequired(requiredText(input, "pluginId")))))
+                installationView(installations.findRequired(requiredText(input, "pluginId"))))),
+            NodeCodes.PLUGIN_RUNTIME_DISABLE, admin((input, context) -> mapper.valueToTree(
+                runtimeAdministration.disable(requiredText(input, "pluginId"),
+                    requiredLong(input, "expectedRevision"), context))),
+            NodeCodes.PLUGIN_RUNTIME_CLEANUP_RETRY, admin((input, context) -> mapper.valueToTree(
+                runtimeAdministration.retryCleanup(requiredText(input, "pluginId"),
+                    requiredLong(input, "expectedRevision"), context))),
+            NodeCodes.PLUGIN_INSTALLATION_UNINSTALL, admin((input, context) -> mapper.valueToTree(
+                runtimeAdministration.uninstall(requiredText(input, "pluginId"),
+                    requiredLong(input, "expectedRevision"), context)))
         );
 
         gate.register(new NodeManifest("1", PlatformBootstrap.PLUGIN_NODE_ID, NodeCodes.PLUGIN_NODE_TYPE_PATH, entries), handlers);
@@ -134,6 +149,34 @@ public final class PluginServiceGrantNodeRegistrar {
         return new NodeManifest.Entry(action, NodeManifest.Exposure.EXTERNAL,
             NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
             NodeManifest.Requirement.REQUIRED, schema(inputSchema), outputSchema);
+    }
+
+    private String lifecycleInputSchema() {
+        return """
+            {"type":"object","additionalProperties":false,
+             "required":["pluginId","expectedRevision"],
+             "properties":{
+               "pluginId":{"type":"string","minLength":3,"maxLength":200,
+                 "pattern":"^[a-z][a-z0-9]*([.][a-z][a-z0-9-]*)+$"},
+               "expectedRevision":{"type":"integer","minimum":1}}}
+            """;
+    }
+
+    private JsonNode lifecycleOperationSchema() {
+        JsonNode operation = schema("""
+            {"type":"object","additionalProperties":false,
+             "required":["pluginId","status","revision","completed"],
+             "properties":{
+               "pluginId":{"type":"string"},
+               "status":{"type":"string"},
+               "revision":{"type":"integer","minimum":1},
+               "completed":{"type":"boolean"}}}
+            """);
+        com.fasterxml.jackson.databind.node.ArrayNode statusCodes = mapper.createArrayNode();
+        PluginInstallationStatus.codes().forEach(statusCodes::add);
+        ((com.fasterxml.jackson.databind.node.ObjectNode) operation.path("properties").path("status"))
+            .set("enum", statusCodes);
+        return operation;
     }
 
     private JsonNode installationSchema() {
