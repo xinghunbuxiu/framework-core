@@ -58,7 +58,17 @@ Owner is bound to Platform root by the action.
 CONNECTION list/get return fixture instances with opaque `secretRef` only; they never
 return secret material and do not perform external I/O.
 
-When replacing an already-ACTIVE install with a JAR that adds contributions, disable and
-uninstall first, then reinstall after NodeTypes exist.
+Lifecycle actions:
+
+- Disable: `plugin.runtime.disable` (pluginId + expectedRevision)
+- Cleanup retry: `plugin.runtime.cleanup.retry`
+- Uninstall: `plugin.installation.uninstall` (requires DISABLED/FAILED/UNINSTALLING)
+- Enable: `plugin.runtime.enable`
+
+`UNINSTALLING` is terminal for the installation audit row: the same `pluginId` cannot be
+installed again through Gate until a reviewed reinstall path exists. For isolated test
+iteration only, operators may clear that row and RELEASED bindings (keeping archived Node
+rows / audit FKs intact, resetting contributed Nodes to `PENDING`) before reinstalling.
+Do not do this on production.
 
 Disable/uninstall remain on `SYS/PLUGIN` lifecycle actions.
