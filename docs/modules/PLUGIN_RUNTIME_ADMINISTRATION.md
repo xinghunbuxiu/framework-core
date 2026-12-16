@@ -26,7 +26,7 @@ The module does **not** own:
 - multi-instance runtime coordination;
 - generic admin HTTP controllers or a second plugin-management Node.
 
-Installation remains internal until a server-controlled first-party release source exists. Do not expose an install Gate action by accepting artifact location or bytes from a caller.
+First-party install uses `framework.plugin.release-root` and Gate actions that select by pluginId/version only. Do not accept artifact location or bytes from a caller.
 
 ## 2. Capability tree
 
