@@ -45,11 +45,11 @@ class LoadedPluginTest {
         });
 
         assertThatThrownBy(loaded::close).isInstanceOf(PluginLoadException.class);
-        assertThat(classLoaderClosed).isFalse();
+        assertThat(classLoaderClosed).hasValue(false);
         loaded.close();
 
         assertThat(stopAttempts).hasValue(2);
-        assertThat(classLoaderClosed).isTrue();
+        assertThat(classLoaderClosed).hasValue(true);
         assertThatCodeCloseIsIdempotent(loaded, stopAttempts);
     }
 
