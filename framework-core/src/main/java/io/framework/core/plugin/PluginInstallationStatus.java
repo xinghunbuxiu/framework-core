@@ -32,6 +32,10 @@ public enum PluginInstallationStatus {
         return code().equals(raw);
     }
 
+    public static java.util.List<String> codes() {
+        return Arrays.stream(values()).map(PluginInstallationStatus::code).toList();
+    }
+
     public static boolean isKnown(String raw) {
         return raw != null && CODES.contains(raw);
     }
