@@ -112,7 +112,7 @@ public final class PluginServiceGrantNodeRegistrar {
                 installationView(installations.findRequired(requiredText(input, "pluginId")))))
         );
 
-        gate.register(new NodeManifest("1", PlatformBootstrap.PLUGIN_NODE_ID, "SYS/PLUGIN", entries), handlers);
+        gate.register(new NodeManifest("1", PlatformBootstrap.PLUGIN_NODE_ID, NodeCodes.PLUGIN_NODE_TYPE_PATH, entries), handlers);
     }
 
     public static List<String> administrativeActionIds() {
