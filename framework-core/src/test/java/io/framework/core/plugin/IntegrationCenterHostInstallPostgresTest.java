@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Verifies Integration Center installs from its packaged JAR (not the test classpath)
- * and contributes a Host Node whose Gate actions are callable after install.
+ * and contributes Host Nodes whose Gate actions are callable after install.
  */
 @Testcontainers
 @SpringBootTest(classes = FrameworkCoreApplication.class)
@@ -42,9 +42,12 @@ class IntegrationCenterHostInstallPostgresTest {
     private static final String PLUGIN_ID = "io.framework.integration";
     private static final String PLUGIN_VERSION = "0.1.0-SNAPSHOT";
     private static final String NAMESPACE = "APP." + PLUGIN_ID;
-    private static final String NODE_TYPE = NAMESPACE + "/CONNECTOR";
-    private static final String ACTION_LIST = "integration.connector.list";
-    private static final String ACTION_GET = "integration.connector.get";
+    private static final String CONNECTOR_NODE_TYPE = NAMESPACE + "/CONNECTOR";
+    private static final String CONNECTION_NODE_TYPE = NAMESPACE + "/CONNECTION";
+    private static final String CONNECTOR_LIST = "integration.connector.list";
+    private static final String CONNECTOR_GET = "integration.connector.get";
+    private static final String CONNECTION_LIST = "integration.connection.list";
+    private static final String CONNECTION_GET = "integration.connection.get";
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
@@ -82,17 +85,21 @@ class IntegrationCenterHostInstallPostgresTest {
         jdbc.update("DELETE FROM fw_plugin_node_binding WHERE plugin_id=?", PLUGIN_ID);
         jdbc.update("""
             DELETE FROM fw_node WHERE owner_node_id=? AND type_id IN (
-              SELECT id FROM fw_node_type WHERE namespace=? AND code='CONNECTOR'
+              SELECT id FROM fw_node_type WHERE namespace=? AND code IN ('CONNECTOR','CONNECTION')
             )
             """, PlatformBootstrap.PLATFORM_NODE_ID, NAMESPACE);
-        jdbc.update("DELETE FROM fw_node_type WHERE namespace=? AND code='CONNECTOR'", NAMESPACE);
+        jdbc.update("DELETE FROM fw_node_type WHERE namespace=? AND code IN ('CONNECTOR','CONNECTION')",
+            NAMESPACE);
         nodeTypes.create(new NodeTypeDtos.CreateRequest(
             NAMESPACE, "CONNECTOR", "Integration Connector Catalog",
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, null, null, null));
+        nodeTypes.create(new NodeTypeDtos.CreateRequest(
+            NAMESPACE, "CONNECTION", "Integration Connection Catalog",
             PlatformBootstrap.PLATFORM_NODE_ID, null, null, null, null, null));
     }
 
     @Test
-    void installPublishesConnectorNodeActionsOnTheHostGate() throws Exception {
+    void installPublishesConnectorAndConnectionNodeActionsOnTheHostGate() throws Exception {
         Path releaseRoot = Files.createDirectory(directory.resolve("releases"));
         Path pluginJar = resolvePackagedPluginJar();
         Path staged = releaseRoot.resolve("framework-plugin-integration.jar");
@@ -109,22 +116,30 @@ class IntegrationCenterHostInstallPostgresTest {
         assertThat(installed.status()).isEqualTo("ACTIVE");
         assertThat(installations.findRequired(PLUGIN_ID).pluginId()).isEqualTo(PLUGIN_ID);
 
-        var listEntry = gate.find(ACTION_LIST);
-        assertThat(listEntry).isNotNull();
-        assertThat(listEntry.nodeType()).isEqualTo(NODE_TYPE);
+        var connectorList = gate.find(CONNECTOR_LIST);
+        assertThat(connectorList).isNotNull();
+        assertThat(connectorList.nodeType()).isEqualTo(CONNECTOR_NODE_TYPE);
+        assertThat(connectorList.handler().handle(JsonNodeFactory.instance.objectNode(), auth())
+            .path("items").get(0).path("connectorId").asText()).isEqualTo("http.rest");
+        assertThat(gate.find(CONNECTOR_GET).handler()
+            .handle(JsonNodeFactory.instance.objectNode().put("connectorId", "http.rest"), auth())
+            .path("displayName").asText()).isEqualTo("HTTP REST");
 
-        var listed = listEntry.handler().handle(JsonNodeFactory.instance.objectNode(), auth());
+        var connectionList = gate.find(CONNECTION_LIST);
+        assertThat(connectionList).isNotNull();
+        assertThat(connectionList.nodeType()).isEqualTo(CONNECTION_NODE_TYPE);
+        var listed = connectionList.handler().handle(JsonNodeFactory.instance.objectNode(), auth());
         assertThat(listed.path("items")).hasSize(1);
-        assertThat(listed.path("items").get(0).path("connectorId").asText()).isEqualTo("http.rest");
-
-        var got = gate.find(ACTION_GET).handler()
-            .handle(JsonNodeFactory.instance.objectNode().put("connectorId", "http.rest"), auth());
-        assertThat(got.path("found").asBoolean()).isTrue();
-        assertThat(got.path("displayName").asText()).isEqualTo("HTTP REST");
+        assertThat(listed.path("items").get(0).path("connectionId").asText()).isEqualTo("demo.http.rest");
+        assertThat(listed.path("items").get(0).path("secretRef").asText()).isEqualTo("secret:demo-http-rest");
+        assertThat(gate.find(CONNECTION_GET).handler()
+            .handle(JsonNodeFactory.instance.objectNode().put("connectionId", "demo.http.rest"), auth())
+            .path("found").asBoolean()).isTrue();
 
         assertThat(coordinator.disable(PLUGIN_ID, installations.findRequired(PLUGIN_ID).revision()).completed())
             .isTrue();
-        assertThat(gate.find(ACTION_LIST)).isNull();
+        assertThat(gate.find(CONNECTOR_LIST)).isNull();
+        assertThat(gate.find(CONNECTION_LIST)).isNull();
         assertThat(coordinator.uninstall(PLUGIN_ID, installations.findRequired(PLUGIN_ID).revision()).completed())
             .isTrue();
     }
