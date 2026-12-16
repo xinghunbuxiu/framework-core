@@ -16,6 +16,7 @@ public final class NodeCodes {
     public static final String TYPE_HUMAN_IDENTITY = "HUMAN_IDENTITY";
     public static final String TYPE_AUTH = "AUTH";
     public static final String TYPE_PLUGIN = "PLUGIN";
+    public static final String PLUGIN_NODE_TYPE_PATH = NAMESPACE_SYS + "/" + TYPE_PLUGIN;
     public static final String TYPE_AUTH_ROLE = "AUTH_ROLE";
 
     public static final String SYS_APP_SERVICE_IDENTITY = "SYS.APP_SERVICE_IDENTITY";
@@ -33,10 +34,21 @@ public final class NodeCodes {
     public static final String PLUGIN_SERVICE_GRANT_REVOKE = "plugin.service-grant.revoke";
     public static final String PLUGIN_SERVICE_GRANT_REGRANT = "plugin.service-grant.regrant";
     public static final String PLUGIN_SERVICE_GRANT_GET = "plugin.service-grant.get";
+    public static final String PLUGIN_INSTALLATION_LIST = "plugin.installation.list";
+    public static final String PLUGIN_INSTALLATION_GET = "plugin.installation.get";
 
     public static java.util.List<String> pluginServiceGrantActionIds() {
         return java.util.List.of(PLUGIN_SERVICE_GRANT_CREATE, PLUGIN_SERVICE_GRANT_REVOKE,
             PLUGIN_SERVICE_GRANT_REGRANT, PLUGIN_SERVICE_GRANT_GET);
+    }
+
+    public static java.util.List<String> pluginInstallationReadActionIds() {
+        return java.util.List.of(PLUGIN_INSTALLATION_LIST, PLUGIN_INSTALLATION_GET);
+    }
+
+    public static java.util.List<String> pluginAdministrationActionIds() {
+        return java.util.stream.Stream.concat(pluginServiceGrantActionIds().stream(),
+            pluginInstallationReadActionIds().stream()).toList();
     }
 
     public static final String ATTR_ACTION_ID = "actionId";

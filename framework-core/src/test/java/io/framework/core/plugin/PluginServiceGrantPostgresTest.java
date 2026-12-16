@@ -1,6 +1,7 @@
 package io.framework.core.plugin;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.plugin.PluginManifest;
 import io.framework.api.security.AuthenticatedContext;
@@ -34,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest(classes = FrameworkCoreApplication.class)
 class PluginServiceGrantPostgresTest {
     private static final String PLUGIN_ID = "org.example.grant-test";
+    private static final String SECOND_PLUGIN_ID = "org.example.grant-test-two";
     private static final String SERVICE_ID = "framework.identity.read";
     private static final String VERSION = "1.0.0";
     private static final String SHA256 = "b".repeat(64);
@@ -74,7 +76,7 @@ class PluginServiceGrantPostgresTest {
         roleRelations.createMembership(admin.id(), PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID, admin.id(), null);
         administratorContext = new AuthenticatedContext(null, null, admin.id(), Map.of());
         jdbc.update("DELETE FROM fw_plugin_service_grant WHERE plugin_id=?", PLUGIN_ID);
-        jdbc.update("DELETE FROM fw_plugin_installation WHERE plugin_id=?", PLUGIN_ID);
+        jdbc.update("DELETE FROM fw_plugin_installation WHERE plugin_id IN (?, ?)", PLUGIN_ID, SECOND_PLUGIN_ID);
         if (!registry.isRegistered(SERVICE_ID, VERSION)) {
             registry.register(SERVICE_ID, VERSION, PluginContext.class, new PluginContext() {
                 @Override public <T> T service(String serviceId, Class<T> contract) { return null; }
@@ -145,12 +147,85 @@ class PluginServiceGrantPostgresTest {
             var entry = gate.find(action);
             assertThat(entry).isNotNull();
             assertThat(entry.nodeId()).isEqualTo(PlatformBootstrap.PLUGIN_NODE_ID);
-            assertThat(entry.nodeType()).isEqualTo("SYS/PLUGIN");
+            assertThat(entry.nodeType()).isEqualTo(io.framework.core.node.NodeCodes.PLUGIN_NODE_TYPE_PATH);
         }
         var statusEnum = gate.find(io.framework.core.node.NodeCodes.PLUGIN_SERVICE_GRANT_GET)
             .declaration().outputSchema().path("properties").path("status").path("enum");
         assertThat(statusEnum).extracting(JsonNode -> JsonNode.asText())
             .containsExactly("GRANTED", "REVOKED");
+    }
+
+    @Test
+    void installationReadActionsAreRegisteredWithBoundedAndNonSensitiveSchemas() {
+        for (String action : List.of(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_LIST,
+                                     io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_GET)) {
+            var entry = gate.find(action);
+            assertThat(entry).isNotNull();
+            assertThat(entry.nodeId()).isEqualTo(PlatformBootstrap.PLUGIN_NODE_ID);
+            assertThat(entry.nodeType()).isEqualTo(io.framework.core.node.NodeCodes.PLUGIN_NODE_TYPE_PATH);
+        }
+        var listEntry = gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_LIST);
+        assertThat(listEntry.declaration().inputSchema().path("properties").path("limit").path("maximum").asInt())
+            .isEqualTo(100);
+        assertThat(listEntry.declaration().outputSchema().path("properties").path("items")
+            .path("items").path("properties").has("artifactKey")).isFalse();
+        var getStatus = gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_GET)
+            .declaration().outputSchema().path("properties").path("status").path("enum");
+        assertThat(getStatus).extracting(JsonNode::asText).containsExactlyElementsOf(PluginInstallationStatus.codes());
+    }
+
+    @Test
+    void platformAdministratorCanListAndGetInstallationRecordsThroughGateHandlers() {
+        installations.registerStaged(SECOND_PLUGIN_ID, VERSION, "c".repeat(64), "c".repeat(64) + ".jar");
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode listed = gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_LIST).handler()
+            .handle(mapper.createObjectNode().put("limit", 1), administratorContext);
+        assertThat(listed.path("items").size()).isEqualTo(1);
+        assertThat(listed.path("items").get(0).path("pluginId").asText()).isEqualTo(PLUGIN_ID);
+        assertThat(listed.path("items").get(0).path("status").asText()).isEqualTo("STAGED");
+        assertThat(listed.path("items").get(0).has("artifactKey")).isFalse();
+        assertThat(listed.path("nextAfterPluginId").asText()).isEqualTo(PLUGIN_ID);
+        JsonNode secondPage = gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_LIST).handler()
+            .handle(mapper.createObjectNode().put("limit", 1).put("afterPluginId", PLUGIN_ID), administratorContext);
+        assertThat(secondPage.path("items").size()).isEqualTo(1);
+        assertThat(secondPage.path("items").get(0).path("pluginId").asText()).isEqualTo(SECOND_PLUGIN_ID);
+        assertThat(secondPage.path("nextAfterPluginId").isNull()).isTrue();
+
+        JsonNode fetched = gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_GET).handler()
+            .handle(mapper.createObjectNode().put("pluginId", PLUGIN_ID), administratorContext);
+        assertThat(fetched.path("pluginId").asText()).isEqualTo(PLUGIN_ID);
+        assertThat(fetched.path("artifactSha256").asText()).isEqualTo(SHA256);
+        assertThat(fetched.path("revision").asLong()).isEqualTo(1L);
+        assertThat(fetched.path("failureCode").isNull()).isTrue();
+        assertThat(fetched.path("installedAt").isNull()).isTrue();
+
+        assertThatThrownBy(() -> gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_LIST).handler()
+            .handle(mapper.createObjectNode().put("limit", 0), administratorContext))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_GET).handler()
+            .handle(mapper.createObjectNode().put("pluginId", "org.example.missing"), administratorContext))
+            .isInstanceOf(PluginInstallationService.PluginInstallationNotFoundException.class);
+    }
+
+    @Test
+    void nonAdministratorHumanCannotReadInstallationRecordsThroughGateHandlers() {
+        var pendingHuman = nodes.create(new NodeDtos.CreateRequest(
+            PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, PlatformBootstrap.PLATFORM_NODE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID, "Non-admin plugin installation test " + UUID.randomUUID(), null));
+        var human = nodes.activatePending(pendingHuman.id(), pendingHuman.revision());
+        var nonAdministrator = new AuthenticatedContext(null, null, human.id(), Map.of());
+        ObjectMapper mapper = new ObjectMapper();
+
+        assertThatThrownBy(() -> gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_LIST).handler()
+            .handle(mapper.createObjectNode().put("limit", 10), nonAdministrator))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_GET).handler()
+            .handle(mapper.createObjectNode().put("pluginId", PLUGIN_ID), nonAdministrator))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     @Test
