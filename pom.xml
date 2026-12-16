@@ -13,9 +13,10 @@
   <packaging>pom</packaging>
   <modules>
     <module>framework-api</module>
+    <module>framework-test-plugin</module>
+    <module>framework-plugin-integration</module>
     <module>framework-core</module>
     <module>framework-mcp</module>
-    <module>framework-test-plugin</module>
   </modules>
   <properties>
     <java.version>17</java.version>
