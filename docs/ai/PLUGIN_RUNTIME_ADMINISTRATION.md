@@ -84,7 +84,7 @@ Use existing Framework services and contracts. Do not introduce a second plugin 
 
 ## Completion Criteria
 - Lifecycle Gate actions (`disable` / `cleanup.retry` / `uninstall` / `enable`) are implemented with revision guards and administrator checks.
-- Install Gate action remains deferred until a server-controlled first-party release source exists.
+- First-party `plugin.installation.install` / `releases.list` select only by pluginId+version from `framework.plugin.release-root`.
 - Stale revisions cause no side effects; ACTIVE without process-local runtime fails closed.
 - Provider close failure retains the pending cleanup handle.
 - Admin outputs expose no internal artifact locator or runtime implementation detail.

@@ -40,6 +40,8 @@ public final class NodeCodes {
     public static final String PLUGIN_RUNTIME_CLEANUP_RETRY = "plugin.runtime.cleanup.retry";
     public static final String PLUGIN_INSTALLATION_UNINSTALL = "plugin.installation.uninstall";
     public static final String PLUGIN_RUNTIME_ENABLE = "plugin.runtime.enable";
+    public static final String PLUGIN_INSTALLATION_INSTALL = "plugin.installation.install";
+    public static final String PLUGIN_INSTALLATION_RELEASES_LIST = "plugin.installation.releases.list";
 
     public static java.util.List<String> pluginServiceGrantActionIds() {
         return java.util.List.of(PLUGIN_SERVICE_GRANT_CREATE, PLUGIN_SERVICE_GRANT_REVOKE,
@@ -55,11 +57,16 @@ public final class NodeCodes {
             PLUGIN_INSTALLATION_UNINSTALL, PLUGIN_RUNTIME_ENABLE);
     }
 
+    public static java.util.List<String> pluginInstallationWriteActionIds() {
+        return java.util.List.of(PLUGIN_INSTALLATION_INSTALL, PLUGIN_INSTALLATION_RELEASES_LIST);
+    }
+
     public static java.util.List<String> pluginAdministrationActionIds() {
         return java.util.stream.Stream.of(
             pluginServiceGrantActionIds().stream(),
             pluginInstallationReadActionIds().stream(),
-            pluginRuntimeLifecycleActionIds().stream())
+            pluginRuntimeLifecycleActionIds().stream(),
+            pluginInstallationWriteActionIds().stream())
             .flatMap(java.util.function.Function.identity())
             .toList();
     }

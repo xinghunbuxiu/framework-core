@@ -159,6 +159,45 @@ class PluginRuntimeCoordinatorPostgresTest {
     }
 
     @Test
+    void installsFromConfiguredFirstPartyReleaseRootByIdentityAndVersion() throws Exception {
+        Path releaseRoot = Files.createDirectory(directory.resolve("first-party-releases"));
+        Path jar = buildPluginJar(releaseRoot);
+        Files.writeString(releaseRoot.resolve(jar.getFileName().toString() + ".sha256"),
+            sha256(jar), StandardCharsets.US_ASCII);
+
+        var pipeline = new PluginArtifactPipeline(directory.resolve("release-staging"),
+            directory.resolve("release-store"), mapper);
+        var releases = new FirstPartyPluginReleaseSource(releaseRoot, pipeline, "0.1.0-SNAPSHOT");
+        assertThat(releases.listReleases()).hasSize(1);
+        assertThat(releases.listReleases().get(0).pluginId()).isEqualTo(PLUGIN_ID);
+
+        assertThatThrownBy(() -> coordinator.installFromRelease(PLUGIN_ID, "9.9.9", releases,
+            (ignored, manifest) -> context()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("No first-party release");
+
+        var installed = coordinator.installFromRelease(PLUGIN_ID, "1.0.0", releases,
+            (ignored, manifest) -> context());
+        assertThat(installed.completed()).isTrue();
+        assertThat(installed.status()).isEqualTo("ACTIVE");
+        assertThat(gate.find(ACTION)).isNotNull();
+        // Missing version still fails closed even while the same pluginId is ACTIVE.
+        assertThatThrownBy(() -> coordinator.installFromRelease(PLUGIN_ID, "9.9.9", releases,
+            (ignored, manifest) -> context()))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("No first-party release");
+        assertThatThrownBy(() -> coordinator.installFromRelease(PLUGIN_ID, "1.0.0", releases,
+            (ignored, manifest) -> context()))
+            .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class)
+            .hasMessageContaining("in-process runtime");
+
+        assertThat(coordinator.disable(PLUGIN_ID, installations.findRequired(PLUGIN_ID).revision()).completed())
+            .isTrue();
+        assertThat(coordinator.uninstall(PLUGIN_ID, installations.findRequired(PLUGIN_ID).revision()).completed())
+            .isTrue();
+    }
+
+    @Test
     void activeInstallationWithoutRuntimeHandleFailsClosedOnUninstall() throws Exception {
         Path source = Files.createDirectory(directory.resolve("fail-closed-source"));
         Path jar = buildPluginJar(source);

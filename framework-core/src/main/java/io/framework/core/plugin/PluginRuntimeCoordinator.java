@@ -415,6 +415,42 @@ public class PluginRuntimeCoordinator {
     }
 
     /**
+     * Installs one first-party release selected by plugin identity and version.
+     * The release root is deployment-owned; callers never supply a path or JAR bytes.
+     */
+    public synchronized LifecycleResult installFromRelease(
+        String pluginId, String pluginVersion, FirstPartyPluginReleaseSource releases,
+        PluginContextFactory contextFactory
+    ) {
+        if (pluginId == null || pluginId.isBlank() || pluginVersion == null || pluginVersion.isBlank())
+            throw new IllegalArgumentException("pluginId and pluginVersion are required");
+        if (releases == null || contextFactory == null)
+            throw new IllegalArgumentException("Release source and context factory are required");
+
+        try (PluginArtifactPipeline.ScannedPluginSet scanned = releases.openScan()) {
+            // Resolve the release identity first so a missing version is not masked by
+            // an already-loaded runtime for the same pluginId.
+            PluginArtifact artifact = releases.requireRelease(scanned, pluginId, pluginVersion);
+            if (activeRuntimes.containsKey(pluginId) || pendingCleanup.containsKey(pluginId))
+                throw new PluginInstallationService.PluginInstallationConflictException(
+                    "Plugin already has an in-process runtime: " + pluginId);
+            List<String> unavailableDependencies = artifact.manifest().dependencies().stream()
+                .map(PluginManifest.PluginDependency::pluginId)
+                .filter(dependencyId -> !activeRuntimes.containsKey(dependencyId))
+                .toList();
+            if (!unavailableDependencies.isEmpty())
+                throw new PluginInstallationService.PluginInstallationConflictException(
+                    "Plugin dependencies are not active in-process: " + unavailableDependencies);
+
+            PluginContext context = contextFactory.create(pluginId, artifact.manifest());
+            if (context == null)
+                throw new IllegalStateException("Plugin context factory returned null");
+            InstallationResult installed = install(scanned, artifact, context);
+            return LifecycleResult.completed(installations.findRequired(installed.pluginId()));
+        }
+    }
+
+    /**
      * Re-enables a DISABLED installation from its verified durable artifact.
      * Dependencies must already be ACTIVE in-process; publication is atomic.
      */

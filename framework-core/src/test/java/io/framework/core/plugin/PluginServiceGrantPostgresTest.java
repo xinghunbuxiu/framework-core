@@ -251,6 +251,33 @@ class PluginServiceGrantPostgresTest {
     }
 
     @Test
+    void firstPartyInstallActionsAreRegisteredWithoutCallerControlledArtifactLocators() {
+        var install = gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_INSTALL);
+        assertThat(install).isNotNull();
+        assertThat(install.declaration().inputSchema().path("required"))
+            .extracting(JsonNode::asText)
+            .containsExactlyInAnyOrder("pluginId", "pluginVersion");
+        assertThat(install.declaration().inputSchema().path("properties").has("path")).isFalse();
+        assertThat(install.declaration().inputSchema().path("properties").has("url")).isFalse();
+        assertThat(install.declaration().inputSchema().path("properties").has("artifactKey")).isFalse();
+        assertThat(install.declaration().inputSchema().path("properties").has("jar")).isFalse();
+
+        var releases = gate.find(io.framework.core.node.NodeCodes.PLUGIN_INSTALLATION_RELEASES_LIST);
+        assertThat(releases).isNotNull();
+        assertThat(releases.declaration().outputSchema().path("properties").path("items")
+            .path("items").path("properties").has("artifactKey")).isFalse();
+        assertThat(releases.declaration().outputSchema().path("properties").path("items")
+            .path("items").path("properties").has("path")).isFalse();
+
+        ObjectMapper mapper = new ObjectMapper();
+        assertThatThrownBy(() -> install.handler().handle(
+            mapper.createObjectNode().put("pluginId", PLUGIN_ID).put("pluginVersion", VERSION),
+            administratorContext))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("release-root");
+    }
+
+    @Test
     void nonAdministratorHumanCannotMutatePluginServiceGrants() {
         var pendingHuman = nodes.create(new NodeDtos.CreateRequest(
             PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, PlatformBootstrap.PLATFORM_NODE_ID,
