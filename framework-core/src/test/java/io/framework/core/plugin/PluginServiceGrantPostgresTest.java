@@ -56,6 +56,7 @@ class PluginServiceGrantPostgresTest {
     }
 
     @Autowired PluginServiceGrantService grants;
+    @Autowired PluginRuntimeAdministrationService runtimeAdministration;
     @Autowired PluginServiceRegistry registry;
     @Autowired PluginServiceAccessService serviceAccess;
     @Autowired PluginInstallationService installations;
@@ -249,6 +250,11 @@ class PluginServiceGrantPostgresTest {
             .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN));
         assertThatThrownBy(() -> grants.findRequired(PLUGIN_ID, SERVICE_ID, nonAdministrator))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN));
+
+        assertThatThrownBy(() -> runtimeAdministration.disable(PLUGIN_ID, 1L, nonAdministrator))
             .isInstanceOf(ResponseStatusException.class)
             .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN));
