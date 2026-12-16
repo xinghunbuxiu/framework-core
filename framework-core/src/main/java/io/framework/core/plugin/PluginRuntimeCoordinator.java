@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 /**
  * Coordinates durable installation state and in-process plugin runtime state.
@@ -31,6 +33,7 @@ public class PluginRuntimeCoordinator {
     private final PluginServiceAccessService serviceAccess;
     private final Map<String, RuntimeHandle> activeRuntimes = new ConcurrentHashMap<>();
     private final Map<String, RuntimeHandle> pendingCleanup = new ConcurrentHashMap<>();
+    private final Map<String, ReentrantLock> lifecycleLocks = new ConcurrentHashMap<>();
 
     public PluginRuntimeCoordinator(PluginInstallationService installations,
                                     PluginNodeProvisioningService provisioning,
@@ -224,6 +227,8 @@ public class PluginRuntimeCoordinator {
                 if (loaded != null) {
                     try { loaded.close(); } catch (RuntimeException closeFailure) {
                         failure.addSuppressed(closeFailure);
+                        pendingCleanup.put(pluginId, new RuntimeHandle(loaded, List.copyOf(nodeIds),
+                            CleanupOperation.FAILED_INSTALL));
                     }
                 }
             } else if (loaded != null) {
@@ -246,6 +251,7 @@ public class PluginRuntimeCoordinator {
         if (pipeline == null || frameworkApiVersion == null || frameworkApiVersion.isBlank()
             || contextFactory == null)
             throw new IllegalArgumentException("Pipeline, API version and context factory are required");
+        reconcileInterruptedOperations();
         List<PluginInstallationService.Installation> active = installations.findByStatus(PluginInstallationStatus.ACTIVE.code());
         if (active.isEmpty()) return new RecoveryReport(List.of(), List.of());
 
@@ -304,11 +310,24 @@ public class PluginRuntimeCoordinator {
      * Disables an active plugin. A false result means calls are still draining;
      * the runtime handle remains retained and retryPendingCleanup must be called.
      */
-    public synchronized boolean disable(String pluginId) {
+    public boolean disable(String pluginId) {
+        return withPluginLock(pluginId, () -> disableLocked(pluginId));
+    }
+
+    public boolean disable(String pluginId, long expectedRevision) {
+        return withPluginLock(pluginId, () -> {
+            requireExpectedRevision(pluginId, expectedRevision);
+            return disableLocked(pluginId);
+        });
+    }
+
+    private boolean disableLocked(String pluginId) {
         var current = installations.findRequired(pluginId);
         if (!PluginInstallationStatus.ACTIVE.matches(current.status()))
             throw new PluginInstallationService.PluginInstallationConflictException(
                 "Only an ACTIVE plugin can be disabled: " + current.status());
+        if (current.revision() < 1)
+            throw new PluginInstallationService.PluginInstallationConflictException("Invalid installation revision");
         RuntimeHandle handle = activeRuntimes.get(pluginId);
         if (handle == null)
             throw new PluginInstallationService.PluginInstallationConflictException(
@@ -324,7 +343,18 @@ public class PluginRuntimeCoordinator {
      * Retries cleanup retained after a failed install, disable, or uninstall.
      * The provider is never stopped or unloaded before every admitted call drains.
      */
-    public synchronized boolean retryPendingCleanup(String pluginId) {
+    public boolean retryPendingCleanup(String pluginId) {
+        return withPluginLock(pluginId, () -> retryPendingCleanupLocked(pluginId));
+    }
+
+    public boolean retryPendingCleanup(String pluginId, long expectedRevision) {
+        return withPluginLock(pluginId, () -> {
+            requireExpectedRevision(pluginId, expectedRevision);
+            return retryPendingCleanupLocked(pluginId);
+        });
+    }
+
+    private boolean retryPendingCleanupLocked(String pluginId) {
         RuntimeHandle handle = pendingCleanup.get(pluginId);
         if (handle == null) return false;
         gate.unregisterBatch(handle.nodeIds());
@@ -332,15 +362,9 @@ public class PluginRuntimeCoordinator {
 
         nodeLifecycle.ensureDisabled(pluginId, handle.nodeIds());
 
-        try {
-            handle.loaded().close();
-        } catch (RuntimeException closeFailure) {
-            if (handle.operation() == CleanupOperation.DISABLE) {
-                failCurrentInstallation(pluginId, "PLUGIN_STOP_FAILED", closeFailure);
-            }
-            pendingCleanup.remove(pluginId, handle);
-            throw closeFailure;
-        }
+        // Keep the handle and DISABLING state if close fails: it is the only
+        // in-process reference capable of retrying provider/classloader cleanup.
+        handle.loaded().close();
 
         if (handle.operation() == CleanupOperation.DISABLE) {
             var current = installations.findRequired(pluginId);
@@ -354,13 +378,31 @@ public class PluginRuntimeCoordinator {
      * Uninstalls a plugin without deleting its Nodes. Bound Nodes are archived
      * and bindings released; the installation record remains as an audit record.
      */
-    public synchronized boolean uninstall(String pluginId) {
+    public boolean uninstall(String pluginId) {
+        return withPluginLock(pluginId, () -> uninstallLocked(pluginId));
+    }
+
+    public boolean uninstall(String pluginId, long expectedRevision) {
+        return withPluginLock(pluginId, () -> {
+            requireExpectedRevision(pluginId, expectedRevision);
+            return uninstallLocked(pluginId);
+        });
+    }
+
+    private boolean uninstallLocked(String pluginId) {
         var current = installations.findRequired(pluginId);
-        if (PluginInstallationStatus.ACTIVE.matches(current.status()) && activeRuntimes.containsKey(pluginId)) {
-            if (!disable(pluginId)) return false;
+        if (PluginInstallationStatus.ACTIVE.matches(current.status())) {
+            if (!activeRuntimes.containsKey(pluginId))
+                throw new PluginInstallationService.PluginInstallationConflictException(
+                    "ACTIVE installation has no local runtime handle; refusing unsafe uninstall");
+            if (!disableLocked(pluginId)) return false;
             current = installations.findRequired(pluginId);
+        } else if (PluginInstallationStatus.DISABLING.matches(current.status())
+            && !pendingCleanup.containsKey(pluginId)) {
+            throw new PluginInstallationService.PluginInstallationConflictException(
+                "Disable cleanup is pending reconciliation; refusing unsafe uninstall");
         } else if (pendingCleanup.containsKey(pluginId)) {
-            if (!retryPendingCleanup(pluginId)) return false;
+            if (!retryPendingCleanupLocked(pluginId)) return false;
             current = installations.findRequired(pluginId);
         }
 
@@ -369,6 +411,43 @@ public class PluginRuntimeCoordinator {
         }
         nodeLifecycle.archiveBoundNodes(pluginId);
         return true;
+    }
+
+    private void reconcileInterruptedOperations() {
+        // The supported v1 topology is one active Core process. During startup,
+        // no invocation or provider from the previous process can remain live.
+        for (var installation : installations.findByStatus(PluginInstallationStatus.DISABLING.code())) {
+            List<UUID> nodeIds = provisioning.findBoundNodes(installation.pluginId()).stream()
+                .map(PluginNodeProvisioningService.BoundNode::nodeId).toList();
+            if (!nodeIds.isEmpty()) nodeLifecycle.ensureDisabled(installation.pluginId(), nodeIds);
+            var current = installations.findRequired(installation.pluginId());
+            if (PluginInstallationStatus.DISABLING.matches(current.status()))
+                installations.transition(installation.pluginId(), PluginInstallationStatus.DISABLED.code(),
+                    current.revision());
+        }
+        for (var installation : installations.findByStatus(PluginInstallationStatus.UNINSTALLING.code()))
+            nodeLifecycle.archiveBoundNodes(installation.pluginId());
+    }
+
+    private void requireExpectedRevision(String pluginId, long expectedRevision) {
+        if (pluginId == null || pluginId.isBlank() || expectedRevision < 1)
+            throw new IllegalArgumentException("Plugin ID and positive expected revision are required");
+        var current = installations.findRequired(pluginId);
+        if (current.revision() != expectedRevision)
+            throw new PluginInstallationService.PluginInstallationConflictException(
+                "Plugin installation revision conflict");
+    }
+
+    private <T> T withPluginLock(String pluginId, Supplier<T> operation) {
+        if (pluginId == null || pluginId.isBlank())
+            throw new IllegalArgumentException("pluginId is required");
+        ReentrantLock lock = lifecycleLocks.computeIfAbsent(pluginId, ignored -> new ReentrantLock());
+        lock.lock();
+        try {
+            return operation.get();
+        } finally {
+            lock.unlock();
+        }
     }
 
     private boolean awaitAllDrained(List<UUID> nodeIds) {
@@ -438,6 +517,8 @@ public class PluginRuntimeCoordinator {
                     loaded.close();
                 } catch (RuntimeException closeFailure) {
                     originalFailure.addSuppressed(closeFailure);
+                    pendingCleanup.put(pluginId, new RuntimeHandle(loaded, List.copyOf(nodeIds),
+                        CleanupOperation.FAILED_INSTALL));
                 }
             }
         }
@@ -513,9 +594,8 @@ public class PluginRuntimeCoordinator {
             } catch (RuntimeException closeFailure) {
                 failure = appendFailure(failure, "Cannot close pending plugin runtime: " + pluginId,
                     closeFailure);
-                if (handle.operation() == CleanupOperation.DISABLE)
-                    failCurrentInstallation(pluginId, "PLUGIN_STOP_FAILED", closeFailure);
-                pendingCleanup.remove(pluginId, handle);
+                // Process shutdown will release process-local resources. Keep durable
+                // DISABLING/FAILED state for deterministic reconciliation on next startup.
                 continue;
             }
 
