@@ -32,14 +32,20 @@ As Platform Administrator, invoke `core.node-type.create` with:
 
 - namespace: `APP.io.framework.integration`
 - code: `CONNECTOR`
-- displayName: `Integration Connector Catalog`
-- owner: Platform root
+- name: `Integration Connector Catalog`
+- attributesSchema / relationRules / lifecycleRules / parentRules: required Gate objects
+  (owner is bound to Platform root by the action)
 
 ## 4. Install through SYS/PLUGIN
 
 1. `plugin.installation.releases.list` — confirm `io.framework.integration` / `0.1.0-SNAPSHOT`
 2. `plugin.installation.install` with `pluginId` + `pluginVersion`
 3. `GET /gate/catalog` (SERVICE) — confirm `integration.connector.list` and `integration.connector.get`
-4. Invoke list/get through Gate
+4. Grant those actions to the calling App (`auth.app-action-request.submit` + admin
+   `auth.app-action-request.review` APPROVED), then invoke list/get through Gate
+
+App invocations require a configured `AppManifestResolver`. Isolated test hosts may set
+`FRAMEWORK_AUTH_TEST_APP_MANIFEST_RESOLVER_ENABLED=true` (never on production). Without a
+resolver, App requests fail closed with `APP_MANIFEST_RESOLVER_UNAVAILABLE`.
 
 Disable/uninstall remain on `SYS/PLUGIN` lifecycle actions.
