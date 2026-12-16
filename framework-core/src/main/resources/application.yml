@@ -29,6 +29,8 @@ framework:
       display-name: ${FRAMEWORK_INITIAL_ADMINISTRATOR_DISPLAY_NAME:}
       identifier: ${FRAMEWORK_INITIAL_ADMINISTRATOR_IDENTIFIER:}
       password: ${FRAMEWORK_INITIAL_ADMINISTRATOR_PASSWORD:}
+    test-app-manifest-resolver:
+      enabled: ${FRAMEWORK_AUTH_TEST_APP_MANIFEST_RESOLVER_ENABLED:false}
   plugin:
     enabled: ${FRAMEWORK_PLUGIN_ENABLED:false}
 server:
