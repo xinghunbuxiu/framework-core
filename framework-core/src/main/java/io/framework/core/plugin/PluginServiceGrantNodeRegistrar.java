@@ -87,6 +87,7 @@ public final class PluginServiceGrantNodeRegistrar {
                  "properties":{"pluginId":{"type":"string","minLength":3,"maxLength":200,
                    "pattern":"^[a-z][a-z0-9]*([.][a-z][a-z0-9-]*)+$"}}}
                 """, installationSchema()),
+            entry(NodeCodes.PLUGIN_RUNTIME_ENABLE, lifecycleInputSchema(), lifecycleOperationSchema()),
             entry(NodeCodes.PLUGIN_RUNTIME_DISABLE, lifecycleInputSchema(), lifecycleOperationSchema()),
             entry(NodeCodes.PLUGIN_RUNTIME_CLEANUP_RETRY, lifecycleInputSchema(), lifecycleOperationSchema()),
             entry(NodeCodes.PLUGIN_INSTALLATION_UNINSTALL, lifecycleInputSchema(), lifecycleOperationSchema())
@@ -116,6 +117,9 @@ public final class PluginServiceGrantNodeRegistrar {
             }),
             NodeCodes.PLUGIN_INSTALLATION_GET, admin((input, context) -> mapper.valueToTree(
                 installationView(installations.findRequired(requiredText(input, "pluginId"))))),
+            NodeCodes.PLUGIN_RUNTIME_ENABLE, admin((input, context) -> mapper.valueToTree(
+                runtimeAdministration.enable(requiredText(input, "pluginId"),
+                    requiredLong(input, "expectedRevision"), context))),
             NodeCodes.PLUGIN_RUNTIME_DISABLE, admin((input, context) -> mapper.valueToTree(
                 runtimeAdministration.disable(requiredText(input, "pluginId"),
                     requiredLong(input, "expectedRevision"), context))),
