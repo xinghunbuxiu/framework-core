@@ -48,15 +48,16 @@ public final class LoadedPlugin implements AutoCloseable {
     @Override
     public synchronized void close() {
         if (closed) return;
-        RuntimeException failure = null;
         if (startAttempted && !providerStopped) {
             try {
                 provider.stop();
                 providerStopped = true;
             } catch (RuntimeException e) {
-                failure = new PluginLoadException("Plugin stop failed: " + provider.pluginId(), e);
+                // Keep the classloader and staged-artifact lease alive so stop can
+                // be retried without losing access to provider classes/resources.
+                throw new PluginLoadException("Plugin stop failed: " + provider.pluginId(), e);
             } catch (LinkageError e) {
-                failure = new PluginLoadException("Plugin stop linkage failed: " + provider.pluginId(), e);
+                throw new PluginLoadException("Plugin stop linkage failed: " + provider.pluginId(), e);
             }
         }
         if (!classLoaderClosed) {
@@ -64,21 +65,13 @@ public final class LoadedPlugin implements AutoCloseable {
                 classLoader.close();
                 classLoaderClosed = true;
             } catch (java.io.IOException e) {
-                RuntimeException closeFailure = new PluginLoadException("Cannot close plugin classloader", e);
-                if (failure == null) failure = closeFailure;
-                else failure.addSuppressed(closeFailure);
+                throw new PluginLoadException("Cannot close plugin classloader", e);
             }
         }
         if (artifactLease != null && !artifactLeaseReleased) {
-            try {
-                artifactLease.close();
-                artifactLeaseReleased = true;
-            } catch (RuntimeException releaseFailure) {
-                if (failure == null) failure = releaseFailure;
-                else failure.addSuppressed(releaseFailure);
-            }
+            artifactLease.close();
+            artifactLeaseReleased = true;
         }
-        closed = (!startAttempted || providerStopped) && classLoaderClosed && (artifactLease == null || artifactLeaseReleased);
-        if (failure != null) throw failure;
+        closed = true;
     }
 }
