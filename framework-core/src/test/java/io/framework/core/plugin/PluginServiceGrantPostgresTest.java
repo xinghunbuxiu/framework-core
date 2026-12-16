@@ -226,6 +226,28 @@ class PluginServiceGrantPostgresTest {
             .isInstanceOf(ResponseStatusException.class)
             .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> gate.find(io.framework.core.node.NodeCodes.PLUGIN_RUNTIME_DISABLE).handler()
+            .handle(mapper.createObjectNode().put("pluginId", PLUGIN_ID).put("expectedRevision", 1),
+                nonAdministrator))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    @Test
+    void runtimeLifecycleActionsAreRegisteredWithRevisionGuardedSchemas() {
+        for (String action : io.framework.core.node.NodeCodes.pluginRuntimeLifecycleActionIds()) {
+            var entry = gate.find(action);
+            assertThat(entry).isNotNull();
+            assertThat(entry.nodeId()).isEqualTo(PlatformBootstrap.PLUGIN_NODE_ID);
+            assertThat(entry.declaration().inputSchema().path("required"))
+                .extracting(JsonNode::asText)
+                .contains("pluginId", "expectedRevision");
+            assertThat(entry.declaration().outputSchema().path("properties").path("outcome").path("enum"))
+                .extracting(JsonNode::asText)
+                .containsExactlyElementsOf(PluginLifecycleOutcome.codes());
+            assertThat(entry.declaration().outputSchema().path("properties").has("artifactKey")).isFalse();
+        }
     }
 
     @Test

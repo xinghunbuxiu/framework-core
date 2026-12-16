@@ -117,6 +117,30 @@ public class PluginNodeLifecycleService {
                 "Requested Node set does not match the plugin's complete bound Node set");
     }
 
+    /**
+     * Fails closed when live Nodes outside the plugin still depend on its bound Nodes.
+     * Call this before transitioning an installation to UNINSTALLING.
+     */
+    @Transactional(readOnly = true)
+    public void assertNoExternalDependents(String pluginId) {
+        if (pluginId == null || pluginId.isBlank())
+            throw new IllegalArgumentException("pluginId is required");
+        var boundNodeIds = select(Tables.FW_PLUGIN_NODE_BINDING.NODE_ID)
+            .from(Tables.FW_PLUGIN_NODE_BINDING)
+            .where(Tables.FW_PLUGIN_NODE_BINDING.PLUGIN_ID.eq(pluginId)
+                .and(Tables.FW_PLUGIN_NODE_BINDING.STATUS.eq(PluginBindingStatus.BOUND.code())));
+        var dependent = Tables.FW_NODE.as("dependent");
+        boolean hasExternalDependents = dsl.fetchExists(selectOne()
+            .from(dependent)
+            .where(dependent.STATUS.in(Arrays.asList(NodeStatus.archivableDependentCodes()))
+                .and(dependent.ID.notIn(boundNodeIds))
+                .and(dependent.PARENT_NODE_ID.in(boundNodeIds)
+                    .or(dependent.OWNER_NODE_ID.in(boundNodeIds)))));
+        if (hasExternalDependents)
+            throw new PluginNodeLifecycleConflictException(
+                "Plugin Nodes have live dependents; archive dependent Nodes first");
+    }
+
     @Transactional
     public void archiveBoundNodes(String pluginId) {
         if (pluginId == null || pluginId.isBlank())
@@ -135,21 +159,7 @@ public class PluginNodeLifecycleService {
             .map(r -> (Record) r);
         if (nodes.isEmpty()) return;
 
-        var boundNodeIds = select(Tables.FW_PLUGIN_NODE_BINDING.NODE_ID)
-            .from(Tables.FW_PLUGIN_NODE_BINDING)
-            .where(Tables.FW_PLUGIN_NODE_BINDING.PLUGIN_ID.eq(pluginId)
-                .and(Tables.FW_PLUGIN_NODE_BINDING.STATUS.eq(PluginBindingStatus.BOUND.code())));
-
-        var dependent = Tables.FW_NODE.as("dependent");
-        boolean hasExternalDependents = dsl.fetchExists(selectOne()
-            .from(dependent)
-            .where(dependent.STATUS.in(Arrays.asList(NodeStatus.archivableDependentCodes()))
-                .and(dependent.ID.notIn(boundNodeIds))
-                .and(dependent.PARENT_NODE_ID.in(boundNodeIds)
-                    .or(dependent.OWNER_NODE_ID.in(boundNodeIds)))));
-        if (hasExternalDependents)
-            throw new PluginNodeLifecycleConflictException(
-                "Plugin Nodes have live dependents; archive dependent Nodes first");
+        assertNoExternalDependents(pluginId);
 
         Set<String> archivable = Set.copyOf(Arrays.asList(NodeStatus.archivableSourceCodes()));
         for (Record node : nodes) {

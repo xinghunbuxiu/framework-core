@@ -4,20 +4,22 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.node.NodeHandler;
 import io.framework.api.node.NodeManifest;
-import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.auth.authorization.PlatformAdministratorGuard;
 import io.framework.core.gate.GateRegistry;
 import io.framework.core.node.PlatformBootstrap;
 import io.framework.core.node.NodeCodes;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Exposes the narrow platform-owned plugin service grant lifecycle through Gate.
+ * Exposes platform-owned plugin service-grant and runtime-lifecycle administration through Gate.
  * Every handler repeats the Platform Administrator check after Gate authorization.
  */
 @Component
@@ -26,16 +28,29 @@ public final class PluginServiceGrantNodeRegistrar {
     private final GateRegistry gate;
     private final PluginServiceGrantService grants;
     private final PluginInstallationService installations;
+    private final PluginRuntimeCoordinator coordinator;
+    private final ObjectProvider<PluginArtifactPipeline> pipelines;
+    private final ObjectProvider<PluginContextFactory> contextFactories;
+    private final String frameworkApiVersion;
     private final PlatformAdministratorGuard administrators;
     private final ObjectMapper mapper;
 
     public PluginServiceGrantNodeRegistrar(GateRegistry gate, PluginServiceGrantService grants,
                                            PluginInstallationService installations,
+                                           PluginRuntimeCoordinator coordinator,
+                                           ObjectProvider<PluginArtifactPipeline> pipelines,
+                                           ObjectProvider<PluginContextFactory> contextFactories,
+                                           @Value("${framework.plugin.framework-api-version:}")
+                                           String frameworkApiVersion,
                                            PlatformAdministratorGuard administrators,
                                            ObjectMapper mapper) {
         this.gate = gate;
         this.grants = grants;
         this.installations = installations;
+        this.coordinator = coordinator;
+        this.pipelines = pipelines;
+        this.contextFactories = contextFactories;
+        this.frameworkApiVersion = frameworkApiVersion == null ? "" : frameworkApiVersion;
         this.administrators = administrators;
         this.mapper = mapper;
     }
@@ -83,40 +98,78 @@ public final class PluginServiceGrantNodeRegistrar {
                  "required":["pluginId"],
                  "properties":{"pluginId":{"type":"string","minLength":3,"maxLength":200,
                    "pattern":"^[a-z][a-z0-9]*([.][a-z][a-z0-9-]*)+$"}}}
-                """, installationSchema())
+                """, installationSchema()),
+            entry(NodeCodes.PLUGIN_RUNTIME_DISABLE, revisionInputSchema(), lifecycleResultSchema()),
+            entry(NodeCodes.PLUGIN_RUNTIME_CLEANUP_RETRY, revisionInputSchema(), lifecycleResultSchema()),
+            entry(NodeCodes.PLUGIN_INSTALLATION_UNINSTALL, revisionInputSchema(), lifecycleResultSchema()),
+            entry(NodeCodes.PLUGIN_RUNTIME_ENABLE, revisionInputSchema(), lifecycleResultSchema())
         );
 
-        Map<String, NodeHandler> handlers = Map.of(
-            NodeCodes.PLUGIN_SERVICE_GRANT_CREATE, admin((input, context) -> mapper.valueToTree(grants.grant(
-                requiredText(input, "pluginId"), requiredText(input, "serviceId"),
-                requiredText(input, "contractVersion"), context))),
-            NodeCodes.PLUGIN_SERVICE_GRANT_REVOKE, admin((input, context) -> mapper.valueToTree(grants.revoke(
-                requiredText(input, "pluginId"), requiredText(input, "serviceId"),
-                requiredLong(input, "expectedRevision"), context))),
-            NodeCodes.PLUGIN_SERVICE_GRANT_REGRANT, admin((input, context) -> mapper.valueToTree(grants.regrant(
-                requiredText(input, "pluginId"), requiredText(input, "serviceId"),
-                requiredText(input, "contractVersion"), requiredLong(input, "expectedRevision"), context))),
-            NodeCodes.PLUGIN_SERVICE_GRANT_GET, admin((input, context) -> mapper.valueToTree(grants.findRequired(
-                requiredText(input, "pluginId"), requiredText(input, "serviceId"), context))),
-            NodeCodes.PLUGIN_INSTALLATION_LIST, admin((input, context) -> {
-                int limit = requiredInt(input, "limit");
-                String after = optionalText(input, "afterPluginId");
-                List<PluginInstallationService.Installation> page = installations.findPage(after, limit);
-                boolean hasMore = page.size() > limit;
-                List<InstallationView> items = page.stream().limit(limit)
-                    .map(this::installationView).toList();
-                String next = hasMore ? items.get(items.size() - 1).pluginId() : null;
-                return mapper.valueToTree(new InstallationPage(items, next));
-            }),
-            NodeCodes.PLUGIN_INSTALLATION_GET, admin((input, context) -> mapper.valueToTree(
-                installationView(installations.findRequired(requiredText(input, "pluginId")))))
-        );
+        Map<String, NodeHandler> handlers = new HashMap<>();
+        handlers.put(NodeCodes.PLUGIN_SERVICE_GRANT_CREATE, admin((input, context) -> mapper.valueToTree(grants.grant(
+            requiredText(input, "pluginId"), requiredText(input, "serviceId"),
+            requiredText(input, "contractVersion"), context))));
+        handlers.put(NodeCodes.PLUGIN_SERVICE_GRANT_REVOKE, admin((input, context) -> mapper.valueToTree(grants.revoke(
+            requiredText(input, "pluginId"), requiredText(input, "serviceId"),
+            requiredLong(input, "expectedRevision"), context))));
+        handlers.put(NodeCodes.PLUGIN_SERVICE_GRANT_REGRANT, admin((input, context) -> mapper.valueToTree(grants.regrant(
+            requiredText(input, "pluginId"), requiredText(input, "serviceId"),
+            requiredText(input, "contractVersion"), requiredLong(input, "expectedRevision"), context))));
+        handlers.put(NodeCodes.PLUGIN_SERVICE_GRANT_GET, admin((input, context) -> mapper.valueToTree(grants.findRequired(
+            requiredText(input, "pluginId"), requiredText(input, "serviceId"), context))));
+        handlers.put(NodeCodes.PLUGIN_INSTALLATION_LIST, admin((input, context) -> {
+            int limit = requiredInt(input, "limit");
+            String after = optionalText(input, "afterPluginId");
+            List<PluginInstallationService.Installation> page = installations.findPage(after, limit);
+            boolean hasMore = page.size() > limit;
+            List<InstallationView> items = page.stream().limit(limit)
+                .map(this::installationView).toList();
+            String next = hasMore ? items.get(items.size() - 1).pluginId() : null;
+            return mapper.valueToTree(new InstallationPage(items, next));
+        }));
+        handlers.put(NodeCodes.PLUGIN_INSTALLATION_GET, admin((input, context) -> mapper.valueToTree(
+            installationView(installations.findRequired(requiredText(input, "pluginId"))))));
+        handlers.put(NodeCodes.PLUGIN_RUNTIME_DISABLE, admin((input, context) -> mapper.valueToTree(
+            coordinator.disable(requiredText(input, "pluginId"), requiredLong(input, "expectedRevision")))));
+        handlers.put(NodeCodes.PLUGIN_RUNTIME_CLEANUP_RETRY, admin((input, context) -> mapper.valueToTree(
+            coordinator.retryPendingCleanup(requiredText(input, "pluginId"),
+                requiredLong(input, "expectedRevision")))));
+        handlers.put(NodeCodes.PLUGIN_INSTALLATION_UNINSTALL, admin((input, context) -> mapper.valueToTree(
+            coordinator.uninstall(requiredText(input, "pluginId"),
+                requiredLong(input, "expectedRevision")))));
+        handlers.put(NodeCodes.PLUGIN_RUNTIME_ENABLE, admin((input, context) -> mapper.valueToTree(
+            coordinator.enable(requiredText(input, "pluginId"),
+                requiredLong(input, "expectedRevision"),
+                requirePipeline(), requireFrameworkApiVersion(), requireContextFactory()))));
 
         gate.register(new NodeManifest("1", PlatformBootstrap.PLUGIN_NODE_ID, NodeCodes.PLUGIN_NODE_TYPE_PATH, entries), handlers);
     }
 
     public static List<String> administrativeActionIds() {
         return NodeCodes.pluginAdministrationActionIds();
+    }
+
+    private PluginArtifactPipeline requirePipeline() {
+        PluginArtifactPipeline pipeline = pipelines.getIfAvailable();
+        if (pipeline == null)
+            throw new IllegalStateException(
+                "Plugin runtime artifact pipeline is not configured; set framework.plugin.enabled=true");
+        return pipeline;
+    }
+
+    private PluginContextFactory requireContextFactory() {
+        PluginContextFactory factory = contextFactories.getIfAvailable();
+        if (factory == null)
+            throw new IllegalStateException(
+                "Plugin context factory is not configured; set framework.plugin.enabled=true");
+        return factory;
+    }
+
+    private String requireFrameworkApiVersion() {
+        if (frameworkApiVersion.isBlank())
+            throw new IllegalStateException(
+                "framework.plugin.framework-api-version is required to enable plugins");
+        return frameworkApiVersion;
     }
 
     private NodeHandler admin(NodeHandler operation) {
@@ -134,6 +187,38 @@ public final class PluginServiceGrantNodeRegistrar {
         return new NodeManifest.Entry(action, NodeManifest.Exposure.EXTERNAL,
             NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
             NodeManifest.Requirement.REQUIRED, schema(inputSchema), outputSchema);
+    }
+
+    private String revisionInputSchema() {
+        return """
+            {"type":"object","additionalProperties":false,
+             "required":["pluginId","expectedRevision"],
+             "properties":{"pluginId":{"type":"string","minLength":3,"maxLength":200,
+               "pattern":"^[a-z][a-z0-9]*([.][a-z][a-z0-9-]*)+$"},
+               "expectedRevision":{"type":"integer","minimum":1}}}
+            """;
+    }
+
+    private JsonNode lifecycleResultSchema() {
+        JsonNode result = schema("""
+            {"type":"object","additionalProperties":false,
+             "required":["pluginId","status","revision","outcome","completed"],
+             "properties":{
+               "pluginId":{"type":"string"},
+               "status":{"type":"string"},
+               "revision":{"type":"integer","minimum":1},
+               "outcome":{"type":"string"},
+               "completed":{"type":"boolean"}}}
+            """);
+        com.fasterxml.jackson.databind.node.ArrayNode statuses = mapper.createArrayNode();
+        PluginInstallationStatus.codes().forEach(statuses::add);
+        ((com.fasterxml.jackson.databind.node.ObjectNode) result.path("properties").path("status"))
+            .set("enum", statuses);
+        com.fasterxml.jackson.databind.node.ArrayNode outcomes = mapper.createArrayNode();
+        PluginLifecycleOutcome.codes().forEach(outcomes::add);
+        ((com.fasterxml.jackson.databind.node.ObjectNode) result.path("properties").path("outcome"))
+            .set("enum", outcomes);
+        return result;
     }
 
     private JsonNode installationSchema() {
@@ -185,7 +270,7 @@ public final class PluginServiceGrantNodeRegistrar {
         try {
             return mapper.readTree(value);
         } catch (Exception exception) {
-            throw new IllegalStateException("Invalid Plugin service grant Manifest schema", exception);
+            throw new IllegalStateException("Invalid Plugin administration Manifest schema", exception);
         }
     }
 
