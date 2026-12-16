@@ -7,10 +7,12 @@ import org.junit.jupiter.api.Test;
 
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.io.IOException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -28,8 +30,14 @@ class LoadedPluginTest {
                     throw new IllegalStateException("transient stop failure");
             }
         };
-        LoadedPlugin loaded = new LoadedPlugin(
-            new URLClassLoader(new URL[0], getClass().getClassLoader()), provider, Map.of());
+        AtomicBoolean classLoaderClosed = new AtomicBoolean();
+        URLClassLoader classLoader = new URLClassLoader(new URL[0], getClass().getClassLoader()) {
+            @Override public void close() throws IOException {
+                super.close();
+                classLoaderClosed.set(true);
+            }
+        };
+        LoadedPlugin loaded = new LoadedPlugin(classLoader, provider, Map.of());
 
         loaded.start(new PluginContext() {
             @Override public <T> T service(String serviceId, Class<T> contract) { return null; }
@@ -37,9 +45,11 @@ class LoadedPluginTest {
         });
 
         assertThatThrownBy(loaded::close).isInstanceOf(PluginLoadException.class);
+        assertThat(classLoaderClosed).isFalse();
         loaded.close();
 
         assertThat(stopAttempts).hasValue(2);
+        assertThat(classLoaderClosed).isTrue();
         assertThatCodeCloseIsIdempotent(loaded, stopAttempts);
     }
 
