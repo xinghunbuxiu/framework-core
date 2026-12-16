@@ -85,7 +85,8 @@ fi
 JDBC_URL="jdbc:postgresql://${PG_HOST}:${PG_PORT}/${PG_DB}"
 
 echo "Ensuring reactor artifacts are installed..."
-mvn -pl framework-api -am -q install -DskipTests
+# framework-core test scope depends on first-party plugins; install them before Flyway/jOOQ.
+mvn -pl framework-api,framework-test-plugin,framework-plugin-integration -am -q install -DskipTests
 
 echo "Running Flyway migrate..."
 mvn -pl framework-core -q \
