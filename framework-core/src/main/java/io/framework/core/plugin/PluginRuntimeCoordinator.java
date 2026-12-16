@@ -426,12 +426,14 @@ public class PluginRuntimeCoordinator {
             throw new IllegalArgumentException("pluginId and pluginVersion are required");
         if (releases == null || contextFactory == null)
             throw new IllegalArgumentException("Release source and context factory are required");
-        if (activeRuntimes.containsKey(pluginId) || pendingCleanup.containsKey(pluginId))
-            throw new PluginInstallationService.PluginInstallationConflictException(
-                "Plugin already has an in-process runtime: " + pluginId);
 
         try (PluginArtifactPipeline.ScannedPluginSet scanned = releases.openScan()) {
+            // Resolve the release identity first so a missing version is not masked by
+            // an already-loaded runtime for the same pluginId.
             PluginArtifact artifact = releases.requireRelease(scanned, pluginId, pluginVersion);
+            if (activeRuntimes.containsKey(pluginId) || pendingCleanup.containsKey(pluginId))
+                throw new PluginInstallationService.PluginInstallationConflictException(
+                    "Plugin already has an in-process runtime: " + pluginId);
             List<String> unavailableDependencies = artifact.manifest().dependencies().stream()
                 .map(PluginManifest.PluginDependency::pluginId)
                 .filter(dependencyId -> !activeRuntimes.containsKey(dependencyId))
