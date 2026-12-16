@@ -57,7 +57,18 @@ public class PluginRuntimeCoordinator {
      * Installs one scanned plugin. The caller owns and must close the scanned set.
      * The stored content-addressed artifact, not the temporary staged JAR, is loaded.
      */
-    public synchronized InstallationResult install(
+    public InstallationResult install(
+        PluginArtifactPipeline.ScannedPluginSet scannedSet,
+        PluginArtifact scannedArtifact,
+        PluginContext context
+    ) {
+        if (scannedSet == null || scannedArtifact == null || context == null)
+            throw new IllegalArgumentException("Scanned plugin set, artifact and context are required");
+        String pluginId = scannedArtifact.manifest().pluginId();
+        return withPluginLock(pluginId, () -> installLocked(scannedSet, scannedArtifact, context));
+    }
+
+    private InstallationResult installLocked(
         PluginArtifactPipeline.ScannedPluginSet scannedSet,
         PluginArtifact scannedArtifact,
         PluginContext context
