@@ -41,7 +41,7 @@ Framework 只保留一个插件管理 Node：`SYS/PLUGIN`。插件管理能力�
 
 | 候选 Plugin | 主要使用场景 | 典型贡献能力 / Node |
 |---|---|---|
-| **Integration Center**（集成中心） | 对接第三方系统、API 和 SaaS | 首片：`APP.io.framework.integration/CONNECTOR`（安装时注册到 Host）；后续可选 Connection/Webhook/Sync 等 Node |
+| **Integration Center**（集成中心） | 对接第三方系统、API 和 SaaS | 已交付：`CONNECTOR` + `CONNECTION` 只读目录 stub（ADR-0026/0027）；后续可选 Webhook/Sync 等 Node |
 | **Event Center**（事件中心） | 业务事件发布、订阅、路由和消费 | Event Type、Subscription、Route、Delivery、Consumer |
 | **Scheduler**（任务调度 / 时间分发） | 定时、周期、延迟和一次性任务 | Schedule、Trigger、Job、Execution、Retry |
 | **Messaging**（消息与通知） | 邮件、短信、站内信、推送及通知规则 | Channel、Template、Message、Notification Rule、Delivery |

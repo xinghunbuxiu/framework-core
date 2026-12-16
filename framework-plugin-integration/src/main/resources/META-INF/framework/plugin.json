@@ -70,6 +70,72 @@
           }
         }
       ]
+    },
+    {
+      "contributionKey": "connection",
+      "nodeType": "APP.io.framework.integration/CONNECTION",
+      "entries": [
+        {
+          "action": "integration.connection.list",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["connectionId", "connectorId", "displayName", "secretRef"],
+                  "properties": {
+                    "connectionId": { "type": "string" },
+                    "connectorId": { "type": "string" },
+                    "displayName": { "type": "string" },
+                    "secretRef": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["connectionId"],
+            "properties": {
+              "connectionId": { "type": "string", "minLength": 1, "maxLength": 128 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found", "connectionId", "connectorId", "displayName", "secretRef"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "connectionId": { "type": ["string", "null"] },
+              "connectorId": { "type": ["string", "null"] },
+              "displayName": { "type": ["string", "null"] },
+              "secretRef": { "type": ["string", "null"] }
+            }
+          }
+        }
+      ]
     }
   ]
 }
