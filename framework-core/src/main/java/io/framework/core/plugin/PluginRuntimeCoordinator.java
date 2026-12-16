@@ -509,8 +509,10 @@ public class PluginRuntimeCoordinator {
                 "Plugin runtime is not loaded; runtime recovery is required before disable");
 
         installations.transition(pluginId, PluginInstallationStatus.DISABLING.code(), current.revision());
-        activeRuntimes.remove(pluginId, handle);
+        // Publish pending cleanup before removing the active handle so dependent
+        // lifecycle checks never observe a gap between the two runtime states.
         pendingCleanup.put(pluginId, handle.withOperation(CleanupOperation.DISABLE));
+        activeRuntimes.remove(pluginId, handle);
         return retryPendingCleanup(pluginId);
     }
 
