@@ -42,13 +42,14 @@ Implemented:
 - Disable requires an in-process ACTIVE runtime handle. Uninstall requires DISABLED/FAILED/UNINSTALLING and checks external dependents before entering UNINSTALLING. ACTIVE without a process-local runtime fails closed.
 - Enable reconstructs a DISABLED installation from the verified durable artifact set with dependency-aware scan; it does not jump DISABLED → ACTIVE and does not weaken startup recovery checks.
 - Provider close failure retains the pending cleanup handle and does not claim DISABLED.
+- First-party release source: deployment configures `framework.plugin.release-root`; Gate actions `plugin.installation.releases.list` and `plugin.installation.install` select by `pluginId` + `pluginVersion` only.
 - Internal runtime install, startup recovery, and graceful shutdown orchestration remain.
 
 Not yet implemented:
-- A server-controlled first-party artifact release source and administrator-triggered installation action.
 - Per-plugin lock scope that never holds the coordinator monitor across a long drain wait.
 - Startup reconciliation for interrupted DISABLING / UNINSTALLING records beyond ACTIVE recovery.
 - Durable cleanup-pending state independent of the process-local pending handle map.
+- Reinstall of a pluginId whose durable installation record remains after uninstall.
 
 ## Consequences
 

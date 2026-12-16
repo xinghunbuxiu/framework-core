@@ -31,6 +31,7 @@ public final class PluginServiceGrantNodeRegistrar {
     private final PluginRuntimeCoordinator coordinator;
     private final ObjectProvider<PluginArtifactPipeline> pipelines;
     private final ObjectProvider<PluginContextFactory> contextFactories;
+    private final ObjectProvider<FirstPartyPluginReleaseSource> releaseSources;
     private final String frameworkApiVersion;
     private final PlatformAdministratorGuard administrators;
     private final ObjectMapper mapper;
@@ -40,6 +41,7 @@ public final class PluginServiceGrantNodeRegistrar {
                                            PluginRuntimeCoordinator coordinator,
                                            ObjectProvider<PluginArtifactPipeline> pipelines,
                                            ObjectProvider<PluginContextFactory> contextFactories,
+                                           ObjectProvider<FirstPartyPluginReleaseSource> releaseSources,
                                            @Value("${framework.plugin.framework-api-version:}")
                                            String frameworkApiVersion,
                                            PlatformAdministratorGuard administrators,
@@ -50,6 +52,7 @@ public final class PluginServiceGrantNodeRegistrar {
         this.coordinator = coordinator;
         this.pipelines = pipelines;
         this.contextFactories = contextFactories;
+        this.releaseSources = releaseSources;
         this.frameworkApiVersion = frameworkApiVersion == null ? "" : frameworkApiVersion;
         this.administrators = administrators;
         this.mapper = mapper;
@@ -102,7 +105,17 @@ public final class PluginServiceGrantNodeRegistrar {
             entry(NodeCodes.PLUGIN_RUNTIME_DISABLE, revisionInputSchema(), lifecycleResultSchema()),
             entry(NodeCodes.PLUGIN_RUNTIME_CLEANUP_RETRY, revisionInputSchema(), lifecycleResultSchema()),
             entry(NodeCodes.PLUGIN_INSTALLATION_UNINSTALL, revisionInputSchema(), lifecycleResultSchema()),
-            entry(NodeCodes.PLUGIN_RUNTIME_ENABLE, revisionInputSchema(), lifecycleResultSchema())
+            entry(NodeCodes.PLUGIN_RUNTIME_ENABLE, revisionInputSchema(), lifecycleResultSchema()),
+            entry(NodeCodes.PLUGIN_INSTALLATION_INSTALL, """
+                {"type":"object","additionalProperties":false,
+                 "required":["pluginId","pluginVersion"],
+                 "properties":{"pluginId":{"type":"string","minLength":3,"maxLength":200,
+                   "pattern":"^[a-z][a-z0-9]*([.][a-z][a-z0-9-]*)+$"},
+                   "pluginVersion":{"type":"string","minLength":1,"maxLength":64}}}
+                """, lifecycleResultSchema()),
+            entry(NodeCodes.PLUGIN_INSTALLATION_RELEASES_LIST, """
+                {"type":"object","additionalProperties":false,"properties":{}}
+                """, releasePageSchema())
         );
 
         Map<String, NodeHandler> handlers = new HashMap<>();
@@ -141,6 +154,12 @@ public final class PluginServiceGrantNodeRegistrar {
             coordinator.enable(requiredText(input, "pluginId"),
                 requiredLong(input, "expectedRevision"),
                 requirePipeline(), requireFrameworkApiVersion(), requireContextFactory()))));
+        handlers.put(NodeCodes.PLUGIN_INSTALLATION_INSTALL, admin((input, context) -> mapper.valueToTree(
+            coordinator.installFromRelease(requiredText(input, "pluginId"),
+                requiredText(input, "pluginVersion"),
+                requireReleaseSource(), requireContextFactory()))));
+        handlers.put(NodeCodes.PLUGIN_INSTALLATION_RELEASES_LIST, admin((input, context) -> mapper.valueToTree(
+            new ReleasePage(requireReleaseSource().listReleases()))));
 
         gate.register(new NodeManifest("1", PlatformBootstrap.PLUGIN_NODE_ID, NodeCodes.PLUGIN_NODE_TYPE_PATH, entries), handlers);
     }
@@ -155,6 +174,14 @@ public final class PluginServiceGrantNodeRegistrar {
             throw new IllegalStateException(
                 "Plugin runtime artifact pipeline is not configured; set framework.plugin.enabled=true");
         return pipeline;
+    }
+
+    private FirstPartyPluginReleaseSource requireReleaseSource() {
+        FirstPartyPluginReleaseSource releases = releaseSources.getIfAvailable();
+        if (releases == null)
+            throw new IllegalStateException(
+                "First-party plugin release root is not configured; set framework.plugin.release-root");
+        return releases;
     }
 
     private PluginContextFactory requireContextFactory() {
@@ -254,6 +281,25 @@ public final class PluginServiceGrantNodeRegistrar {
         return page;
     }
 
+    private JsonNode releasePageSchema() {
+        JsonNode page = schema("""
+            {"type":"object","additionalProperties":false,
+             "required":["items"],
+             "properties":{"items":{"type":"array"}}}
+            """);
+        JsonNode item = schema("""
+            {"type":"object","additionalProperties":false,
+             "required":["pluginId","pluginVersion","artifactSha256"],
+             "properties":{
+               "pluginId":{"type":"string"},
+               "pluginVersion":{"type":"string"},
+               "artifactSha256":{"type":"string","pattern":"^[0-9a-f]{64}$"}}}
+            """);
+        ((com.fasterxml.jackson.databind.node.ObjectNode) page.path("properties").path("items"))
+            .set("items", item);
+        return page;
+    }
+
     private InstallationView installationView(PluginInstallationService.Installation installation) {
         return new InstallationView(installation.pluginId(), installation.pluginVersion(),
             installation.artifactSha256(), installation.status(), installation.failureCode(),
@@ -265,6 +311,7 @@ public final class PluginServiceGrantNodeRegistrar {
                                     java.time.OffsetDateTime installedAt,
                                     java.time.OffsetDateTime updatedAt) {}
     private record InstallationPage(List<InstallationView> items, String nextAfterPluginId) {}
+    private record ReleasePage(List<FirstPartyPluginReleaseSource.ReleaseDescriptor> items) {}
 
     private JsonNode schema(String value) {
         try {

@@ -118,14 +118,14 @@ Implemented actions:
 - `plugin.runtime.cleanup.retry`: pluginId + expectedRevision. Retries retained cleanup; close failure keeps the handle.
 - `plugin.installation.uninstall`: pluginId + expectedRevision. Requires DISABLED/FAILED/UNINSTALLING; checks dependents before UNINSTALLING; ACTIVE without runtime fails closed.
 - `plugin.runtime.enable`: pluginId + expectedRevision. Only DISABLED; dependency-aware durable artifact scan; DISABLED → STARTED → ACTIVE with atomic Gate publication. Requires `framework.plugin.enabled` artifact pipeline configuration.
+- `plugin.installation.releases.list`: lists verified first-party releases from `framework.plugin.release-root` (pluginId, pluginVersion, artifactSha256 only).
+- `plugin.installation.install`: pluginId + pluginVersion. Installs from the configured release root; never accepts path/URL/JAR/artifactKey from the caller. Dependencies must already be ACTIVE in-process.
 
 All actions:
 - use strict JSON schemas with `additionalProperties:false`;
 - derive output schemas from centralized status/outcome codes, not duplicated literals;
 - do not accept caller identity or artifact location;
 - expose no internal artifact key, filesystem path, provider class, classloader, or process-local map content.
-
-No install action is included until a server-controlled first-party release source and its authorization policy are implemented.
 
 ## 6. Failure and compensation matrix
 
@@ -167,7 +167,7 @@ Still open:
 5. Startup recovery still focuses on ACTIVE installations. Interrupted DISABLING and UNINSTALLING need explicit idempotent reconciliation.
 6. Coordinator lifecycle methods remain instance-synchronized; long drains can block unrelated plugins.
 7. Cleanup-pending evidence is still process-local (`pendingCleanup`); restart loses that handle.
-8. First-party install Gate action remains deferred until a server-controlled release source exists.
+8. Reinstall after uninstall remains blocked while the durable installation audit row still exists for that pluginId.
 
 ## 9. Test matrix and acceptance criteria
 

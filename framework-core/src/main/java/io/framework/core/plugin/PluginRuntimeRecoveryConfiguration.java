@@ -26,6 +26,16 @@ public class PluginRuntimeRecoveryConfiguration {
     }
 
     @Bean
+    @ConditionalOnProperty(prefix = "framework.plugin", name = "release-root")
+    FirstPartyPluginReleaseSource firstPartyPluginReleaseSource(
+        PluginArtifactPipeline pipeline,
+        @Value("${framework.plugin.release-root}") java.nio.file.Path releaseRoot,
+        @Value("${framework.plugin.framework-api-version}") String frameworkApiVersion
+    ) {
+        return new FirstPartyPluginReleaseSource(releaseRoot, pipeline, frameworkApiVersion);
+    }
+
+    @Bean
     @Order(0)
     ApplicationRunner pluginRuntimeRecoveryRunner(
         PluginRuntimeCoordinator coordinator,
