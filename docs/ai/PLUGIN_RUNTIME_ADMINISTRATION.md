@@ -37,6 +37,7 @@ Use existing Framework services and contracts. Do not introduce a second plugin 
 - DISABLING is incomplete until Gate withdrawal, invocation drain, Node disable and provider close have succeeded.
 - DISABLED means cleanup is complete.
 - UNINSTALLING is retryable until Node archival and binding release are complete.
+- After UNINSTALLING, the same pluginId may be restaged to STAGED for reinstall; stable Node IDs are reused.
 - A timeout is pending, never success.
 - Missing process-local runtime state is not proof that an operation completed.
 

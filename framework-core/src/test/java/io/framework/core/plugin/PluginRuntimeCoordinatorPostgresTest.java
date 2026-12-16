@@ -155,6 +155,18 @@ class PluginRuntimeCoordinatorPostgresTest {
             assertThat(jdbc.queryForObject(
                 "SELECT status FROM fw_plugin_node_binding WHERE plugin_id=?",
                 String.class, PLUGIN_ID)).isEqualTo("RELEASED");
+
+            var reinstalled = coordinator.install(scanned, scanned.plugins().get(0), context());
+            assertThat(reinstalled.nodeIds()).containsExactly(result.nodeIds().get(0));
+            assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("ACTIVE");
+            assertThat(jdbc.queryForObject(
+                "SELECT status FROM fw_node WHERE id=?", String.class, result.nodeIds().get(0)))
+                .isEqualTo("ACTIVE");
+            assertThat(jdbc.queryForObject(
+                "SELECT status FROM fw_plugin_node_binding WHERE plugin_id=?",
+                String.class, PLUGIN_ID)).isEqualTo("BOUND");
+            assertThat(gate.find(ACTION)).isNotNull();
+            assertThat(gate.find(ACTION).nodeId()).isEqualTo(result.nodeIds().get(0));
         }
     }
 

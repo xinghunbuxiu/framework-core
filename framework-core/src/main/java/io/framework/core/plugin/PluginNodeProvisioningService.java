@@ -125,16 +125,28 @@ public class PluginNodeProvisioningService {
         UUID boundNodeId = binding.get(Tables.FW_PLUGIN_NODE_BINDING.NODE_ID);
         UUID boundTypeId = binding.get(Tables.FW_PLUGIN_NODE_BINDING.NODE_TYPE_ID);
         String bindingStatus = binding.get(Tables.FW_PLUGIN_NODE_BINDING.STATUS);
-        if (!PluginBindingStatus.BOUND.matches(bindingStatus))
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Released plugin Node binding cannot be provisioned again");
         if (!nodeId.equals(boundNodeId) || !typeId.equals(boundTypeId))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Plugin Node identity or NodeType changed; an explicit migration is required");
+        if (PluginBindingStatus.RELEASED.matches(bindingStatus)) {
+            int rebound = dsl.update(Tables.FW_PLUGIN_NODE_BINDING)
+                .set(Tables.FW_PLUGIN_NODE_BINDING.STATUS, PluginBindingStatus.BOUND.code())
+                .where(Tables.FW_PLUGIN_NODE_BINDING.PLUGIN_ID.eq(pluginId)
+                    .and(Tables.FW_PLUGIN_NODE_BINDING.CONTRIBUTION_KEY.eq(contribution.contributionKey()))
+                    .and(Tables.FW_PLUGIN_NODE_BINDING.STATUS.eq(PluginBindingStatus.RELEASED.code())))
+                .execute();
+            if (rebound != 1)
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Released plugin Node binding changed concurrently");
+        } else if (!PluginBindingStatus.BOUND.matches(bindingStatus)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Plugin Node binding cannot be provisioned from status " + bindingStatus);
+        }
 
         var node = dsl.select(Tables.FW_NODE.ID, Tables.FW_NODE.TYPE_ID, Tables.FW_NODE.STATUS, Tables.FW_NODE.OWNER_NODE_ID, Tables.FW_NODE.PARENT_NODE_ID)
             .from(Tables.FW_NODE)
             .where(Tables.FW_NODE.ID.eq(nodeId))
+            .forUpdate()
             .fetchOne();
         if (node == null) {
             dsl.insertInto(Tables.FW_NODE)
@@ -159,9 +171,25 @@ public class PluginNodeProvisioningService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Stable plugin Node ID is occupied by a different Node");
         }
-        if (NodeStatus.ARCHIVED.matches(nodeStatus) || NodeStatus.TOMBSTONED.matches(nodeStatus))
+        if (NodeStatus.TOMBSTONED.matches(nodeStatus))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Archived or tombstoned plugin Node cannot be provisioned again");
+                "Tombstoned plugin Node cannot be provisioned again");
+        if (NodeStatus.ARCHIVED.matches(nodeStatus)) {
+            int restored = dsl.update(Tables.FW_NODE)
+                .set(Tables.FW_NODE.STATUS, NodeStatus.PENDING.code())
+                .set(Tables.FW_NODE.ARCHIVED_FROM_STATUS, (String) null)
+                .set(Tables.FW_NODE.ARCHIVED_AT, (java.time.OffsetDateTime) null)
+                .set(Tables.FW_NODE.REVISION, Tables.FW_NODE.REVISION.plus(1))
+                .set(Tables.FW_NODE.UPDATED_AT, org.jooq.impl.DSL.currentOffsetDateTime())
+                .where(Tables.FW_NODE.ID.eq(nodeId)
+                    .and(Tables.FW_NODE.STATUS.eq(NodeStatus.ARCHIVED.code())))
+                .execute();
+            if (restored != 1)
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Archived plugin Node changed concurrently");
+            return new ProvisionedNode(pluginId, contribution.contributionKey(),
+                nodeId, typeId, NodeStatus.PENDING.code());
+        }
         return new ProvisionedNode(pluginId, contribution.contributionKey(),
             nodeId, typeId, nodeStatus);
     }

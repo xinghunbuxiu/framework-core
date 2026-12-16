@@ -35,11 +35,54 @@ public class PluginInstallationService {
             .onConflict(Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID)
             .doNothing()
             .execute();
-        if (inserted != 1) {
+        if (inserted == 1) {
+            return findRequired(pluginId);
+        }
+        Installation current = findRequiredForUpdate(pluginId);
+        if (!PluginInstallationStatus.UNINSTALLING.matches(current.status())) {
             throw new PluginInstallationConflictException(
                 "Plugin already has an installation record: " + pluginId);
         }
-        return findRequired(pluginId);
+        return restageFromUninstalling(current, pluginVersion, artifactSha256, artifactKey);
+    }
+
+    /**
+     * Reuses the terminal uninstall audit row for a new first-party install of the same pluginId.
+     * Stable contributed Node identities are reused by provisioning; the previous artifact remains
+     * immutable in the artifact store.
+     */
+    @Transactional
+    public Installation restageFromUninstalling(String pluginId, String pluginVersion,
+                                                String artifactSha256, String artifactKey) {
+        validateIdentity(pluginId, pluginVersion, artifactSha256, artifactKey);
+        Installation current = findRequiredForUpdate(pluginId);
+        if (!PluginInstallationStatus.UNINSTALLING.matches(current.status())) {
+            throw new PluginInstallationConflictException(
+                "Only UNINSTALLING installations can be restaged: " + current.status());
+        }
+        return restageFromUninstalling(current, pluginVersion, artifactSha256, artifactKey);
+    }
+
+    private Installation restageFromUninstalling(Installation current, String pluginVersion,
+                                                 String artifactSha256, String artifactKey) {
+        int updated = dsl.update(Tables.FW_PLUGIN_INSTALLATION)
+            .set(Tables.FW_PLUGIN_INSTALLATION.PLUGIN_VERSION, pluginVersion)
+            .set(Tables.FW_PLUGIN_INSTALLATION.ARTIFACT_SHA256, artifactSha256)
+            .set(Tables.FW_PLUGIN_INSTALLATION.ARTIFACT_KEY, artifactKey)
+            .set(Tables.FW_PLUGIN_INSTALLATION.STATUS, PluginInstallationStatus.STAGED.code())
+            .set(Tables.FW_PLUGIN_INSTALLATION.FAILURE_CODE, (String) null)
+            .set(Tables.FW_PLUGIN_INSTALLATION.INSTALLED_AT, (java.time.OffsetDateTime) null)
+            .set(Tables.FW_PLUGIN_INSTALLATION.REVISION, Tables.FW_PLUGIN_INSTALLATION.REVISION.plus(1))
+            .set(Tables.FW_PLUGIN_INSTALLATION.UPDATED_AT, currentOffsetDateTime())
+            .where(Tables.FW_PLUGIN_INSTALLATION.PLUGIN_ID.eq(current.pluginId())
+                .and(Tables.FW_PLUGIN_INSTALLATION.REVISION.eq(current.revision()))
+                .and(Tables.FW_PLUGIN_INSTALLATION.STATUS.eq(PluginInstallationStatus.UNINSTALLING.code())))
+            .execute();
+        if (updated != 1) {
+            throw new PluginInstallationConflictException(
+                "Plugin installation changed concurrently during restage");
+        }
+        return findRequired(current.pluginId());
     }
 
     @Transactional
