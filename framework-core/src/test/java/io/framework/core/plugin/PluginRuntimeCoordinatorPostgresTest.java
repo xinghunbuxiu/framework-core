@@ -77,6 +77,11 @@ class PluginRuntimeCoordinatorPostgresTest {
     @BeforeEach
     void setUp() {
         bootstrap.initialize();
+        try {
+            coordinator.shutdown();
+        } catch (RuntimeException ignored) {
+            // Previous tests may leave incomplete cleanup; durable rows are reset below.
+        }
         jdbc.update("DELETE FROM fw_plugin_installation WHERE plugin_id=?", PLUGIN_ID);
         jdbc.update("DELETE FROM fw_plugin_node_binding WHERE plugin_id=?", PLUGIN_ID);
         jdbc.update("""
