@@ -310,6 +310,163 @@ public class PluginRuntimeCoordinator {
      * Disables an active plugin. A false result means calls are still draining;
      * the runtime handle remains retained and retryPendingCleanup must be called.
      */
+    /**
+     * Re-enables a disabled installation from its verified content-addressed artifact.
+     * The complete active dependency set is scanned before the target provider is loaded.
+     */
+    public InstallationResult enable(String pluginId, long expectedRevision,
+                                     PluginArtifactPipeline pipeline, String frameworkApiVersion,
+                                     PluginContextFactory contextFactory) {
+        return withPluginLock(pluginId, () -> {
+            requireExpectedRevision(pluginId, expectedRevision);
+            var current = installations.findRequired(pluginId);
+            if (!PluginInstallationStatus.DISABLED.matches(current.status()))
+                throw new PluginInstallationService.PluginInstallationConflictException(
+                    "Only a DISABLED plugin can be enabled: " + current.status());
+            if (pipeline == null || frameworkApiVersion == null || frameworkApiVersion.isBlank()
+                || contextFactory == null)
+                throw new IllegalStateException("Verified plugin artifact pipeline and context factory are unavailable");
+
+            List<PluginInstallationService.Installation> active =
+                installations.findByStatus(PluginInstallationStatus.ACTIVE.code());
+            List<PluginArtifactPipeline.StoredPluginReference> references = new ArrayList<>();
+            for (var installation : active) {
+                references.add(new PluginArtifactPipeline.StoredPluginReference(
+                    installation.pluginId(), installation.pluginVersion(),
+                    installation.artifactSha256(), installation.artifactKey()));
+            }
+            references.add(new PluginArtifactPipeline.StoredPluginReference(
+                current.pluginId(), current.pluginVersion(), current.artifactSha256(), current.artifactKey()));
+
+            try (var scanned = pipeline.scanStoredArtifacts(references, frameworkApiVersion)) {
+                PluginArtifact artifact = scanned.plugins().stream()
+                    .filter(candidate -> candidate.manifest().pluginId().equals(pluginId))
+                    .findFirst().orElseThrow(() -> new PluginLoadException(
+                        "Disabled plugin is missing from its verified artifact scan"));
+                for (var dependency : artifact.manifest().dependencies()) {
+                    RuntimeHandle dependencyRuntime = activeRuntimes.get(dependency.pluginId());
+                    if (dependencyRuntime == null
+                        || !PluginInstallationStatus.ACTIVE.matches(
+                            installations.findRequired(dependency.pluginId()).status()))
+                        throw new PluginInstallationService.PluginInstallationConflictException(
+                            "Plugin dependency is not active in this runtime: " + dependency.pluginId());
+                }
+                PluginContext context = contextFactory.create(pluginId, artifact.manifest());
+                if (context == null) throw new IllegalStateException("Plugin context factory returned null");
+                return enableStoredLocked(pluginId, expectedRevision, scanned, artifact, context);
+            }
+        });
+    }
+
+    private InstallationResult enableStoredLocked(
+        String pluginId, long expectedRevision,
+        PluginArtifactPipeline.StoredScannedPluginSet scanned,
+        PluginArtifact artifact, PluginContext context
+    ) {
+        var installation = installations.findRequired(pluginId);
+        if (installation.revision() != expectedRevision
+            || !PluginInstallationStatus.DISABLED.matches(installation.status()))
+            throw new PluginInstallationService.PluginInstallationConflictException(
+                "Plugin installation changed before enablement");
+        if (activeRuntimes.containsKey(pluginId) || pendingCleanup.containsKey(pluginId))
+            throw new PluginInstallationService.PluginInstallationConflictException(
+                "Plugin already has an in-process runtime or pending cleanup");
+
+        List<PluginNodeProvisioningService.BoundNode> boundNodes = provisioning.findBoundNodes(pluginId);
+        Map<String, PluginNodeProvisioningService.BoundNode> boundByKey = new java.util.LinkedHashMap<>();
+        for (var node : boundNodes) {
+            if (boundByKey.putIfAbsent(node.contributionKey(), node) != null
+                || !NodeStatus.DISABLED.matches(node.status()))
+                throw new PluginInstallationService.PluginInstallationConflictException(
+                    "Every bound plugin Node must be uniquely bound and DISABLED before enablement");
+        }
+        Map<String, UUID> nodeIdsByKey = new java.util.LinkedHashMap<>();
+        for (var descriptor : artifact.manifest().nodeContributions()) {
+            var bound = boundByKey.get(descriptor.contributionKey());
+            if (bound == null || !bound.nodeType().equals(descriptor.nodeType()))
+                throw new PluginInstallationService.PluginInstallationConflictException(
+                    "Stored plugin manifest does not match the complete bound Node set");
+            nodeIdsByKey.put(descriptor.contributionKey(), bound.nodeId());
+        }
+        if (nodeIdsByKey.size() != boundByKey.size() || nodeIdsByKey.isEmpty())
+            throw new PluginInstallationService.PluginInstallationConflictException(
+                "Stored plugin manifest does not match the complete bound Node set");
+
+        List<UUID> nodeIds = List.copyOf(nodeIdsByKey.values());
+        LoadedPlugin loaded = null;
+        boolean nodesActivated = false;
+        boolean gatePublished = false;
+        try {
+            if (!installation.artifactSha256().equals(artifact.sha256()))
+                throw new PluginLoadException("Stored artifact digest does not match installation metadata");
+            PluginContext boundContext = new ManifestBoundPluginContext(
+                pluginId, context, artifact.manifest(), serviceAccess);
+            loaded = scanned.load(pluginId, boundContext);
+            loaded.start(boundContext);
+
+            installation = installations.transition(
+                pluginId, PluginInstallationStatus.STARTED.code(), installation.revision());
+            nodeLifecycle.enableDisabled(pluginId, nodeIds);
+            nodesActivated = true;
+            installation = installations.transition(
+                pluginId, PluginInstallationStatus.ACTIVE.code(), installation.revision());
+
+            List<GateRegistry.NodeRegistration> registrations = new ArrayList<>();
+            for (var descriptor : artifact.manifest().nodeContributions()) {
+                NodeContribution contribution = loaded.contributions().get(descriptor.contributionKey());
+                if (contribution == null)
+                    throw new PluginLoadException(
+                        "Enabled provider is missing contribution " + descriptor.contributionKey());
+                registrations.add(new GateRegistry.NodeRegistration(
+                    new NodeManifest("1", nodeIdsByKey.get(descriptor.contributionKey()),
+                        descriptor.nodeType(), descriptor.entries()),
+                    contribution.handlers()));
+            }
+            gate.registerBatch(registrations);
+            gatePublished = true;
+            RuntimeHandle previous = activeRuntimes.putIfAbsent(pluginId,
+                new RuntimeHandle(loaded, List.copyOf(nodeIds), null));
+            if (previous != null)
+                throw new PluginInstallationService.PluginInstallationConflictException(
+                    "Plugin runtime was concurrently enabled: " + pluginId);
+            return new InstallationResult(pluginId, artifact.manifest().pluginVersion(),
+                artifact.sha256(), nodeIds, installation.revision());
+        } catch (RuntimeException | LinkageError failure) {
+            boolean drained = true;
+            if (gatePublished) {
+                try {
+                    gate.unregisterBatch(nodeIds);
+                    drained = awaitAllDrained(nodeIds);
+                } catch (RuntimeException revokeFailure) {
+                    failure.addSuppressed(revokeFailure);
+                    drained = false;
+                }
+            }
+            if (drained && nodesActivated) {
+                try { nodeLifecycle.ensureDisabled(pluginId, nodeIds); }
+                catch (RuntimeException lifecycleFailure) {
+                    failure.addSuppressed(lifecycleFailure);
+                    drained = false;
+                }
+            }
+            if (loaded != null) {
+                if (!drained) {
+                    pendingCleanup.put(pluginId, new RuntimeHandle(
+                        loaded, List.copyOf(nodeIds), CleanupOperation.FAILED_INSTALL));
+                } else {
+                    try { loaded.close(); }
+                    catch (RuntimeException closeFailure) {
+                        failure.addSuppressed(closeFailure);
+                        pendingCleanup.put(pluginId, new RuntimeHandle(
+                            loaded, List.copyOf(nodeIds), CleanupOperation.FAILED_INSTALL));
+                    }
+                }
+            }
+            failCurrentInstallation(pluginId, "PLUGIN_ENABLE_FAILED", failure);
+            throw failure;
+        }
+    }
+
     public boolean disable(String pluginId) {
         return withPluginLock(pluginId, () -> disableLocked(pluginId));
     }
