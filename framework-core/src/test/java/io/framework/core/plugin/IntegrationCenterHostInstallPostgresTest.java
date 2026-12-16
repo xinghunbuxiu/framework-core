@@ -10,7 +10,6 @@ import io.framework.core.gate.GateRegistry;
 import io.framework.core.node.NodeTypeDtos;
 import io.framework.core.node.NodeTypeService;
 import io.framework.core.node.PlatformBootstrap;
-import io.framework.integration.IntegrationCenterPluginProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -34,14 +33,18 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Verifies Integration Center installs as a first-party plugin and contributes a Host Node
- * whose Gate actions are callable after install — not via the plugin JAR directly.
+ * Verifies Integration Center installs from its packaged JAR (not the test classpath)
+ * and contributes a Host Node whose Gate actions are callable after install.
  */
 @Testcontainers
 @SpringBootTest(classes = FrameworkCoreApplication.class)
 class IntegrationCenterHostInstallPostgresTest {
-    private static final String PLUGIN_ID = IntegrationCenterPluginProvider.PLUGIN_ID;
+    private static final String PLUGIN_ID = "io.framework.integration";
+    private static final String PLUGIN_VERSION = "0.1.0-SNAPSHOT";
     private static final String NAMESPACE = "APP." + PLUGIN_ID;
+    private static final String NODE_TYPE = NAMESPACE + "/CONNECTOR";
+    private static final String ACTION_LIST = "integration.connector.list";
+    private static final String ACTION_GET = "integration.connector.get";
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
@@ -101,27 +104,27 @@ class IntegrationCenterHostInstallPostgresTest {
             directory.resolve("artifact-store"), mapper);
         var releases = new FirstPartyPluginReleaseSource(releaseRoot, pipeline, "0.1.0-SNAPSHOT");
 
-        var installed = coordinator.installFromRelease(PLUGIN_ID, "0.1.0-SNAPSHOT", releases, this::context);
+        var installed = coordinator.installFromRelease(PLUGIN_ID, PLUGIN_VERSION, releases, this::context);
         assertThat(installed.completed()).isTrue();
         assertThat(installed.status()).isEqualTo("ACTIVE");
         assertThat(installations.findRequired(PLUGIN_ID).pluginId()).isEqualTo(PLUGIN_ID);
 
-        var listEntry = gate.find(IntegrationCenterPluginProvider.ACTION_LIST);
+        var listEntry = gate.find(ACTION_LIST);
         assertThat(listEntry).isNotNull();
-        assertThat(listEntry.nodeType()).isEqualTo(IntegrationCenterPluginProvider.NODE_TYPE);
+        assertThat(listEntry.nodeType()).isEqualTo(NODE_TYPE);
 
         var listed = listEntry.handler().handle(JsonNodeFactory.instance.objectNode(), auth());
         assertThat(listed.path("items")).hasSize(1);
         assertThat(listed.path("items").get(0).path("connectorId").asText()).isEqualTo("http.rest");
 
-        var got = gate.find(IntegrationCenterPluginProvider.ACTION_GET).handler()
+        var got = gate.find(ACTION_GET).handler()
             .handle(JsonNodeFactory.instance.objectNode().put("connectorId", "http.rest"), auth());
         assertThat(got.path("found").asBoolean()).isTrue();
         assertThat(got.path("displayName").asText()).isEqualTo("HTTP REST");
 
         assertThat(coordinator.disable(PLUGIN_ID, installations.findRequired(PLUGIN_ID).revision()).completed())
             .isTrue();
-        assertThat(gate.find(IntegrationCenterPluginProvider.ACTION_LIST)).isNull();
+        assertThat(gate.find(ACTION_LIST)).isNull();
         assertThat(coordinator.uninstall(PLUGIN_ID, installations.findRequired(PLUGIN_ID).revision()).completed())
             .isTrue();
     }
@@ -137,11 +140,7 @@ class IntegrationCenterHostInstallPostgresTest {
         return new AuthenticatedContext(null, null, null, Map.of());
     }
 
-    private Path resolvePackagedPluginJar() throws Exception {
-        Path location = Path.of(IntegrationCenterPluginProvider.class.getProtectionDomain()
-            .getCodeSource().getLocation().toURI());
-        if (Files.isRegularFile(location) && location.getFileName().toString().endsWith(".jar"))
-            return location;
+    private Path resolvePackagedPluginJar() {
         Path reactorJar = Path.of("..", "framework-plugin-integration", "target",
             "framework-plugin-integration-0.1.0-SNAPSHOT.jar").toAbsolutePath().normalize();
         assertThat(reactorJar)
