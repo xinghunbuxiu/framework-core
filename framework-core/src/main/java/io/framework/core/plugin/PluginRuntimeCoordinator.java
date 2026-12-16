@@ -607,12 +607,21 @@ public class PluginRuntimeCoordinator {
     private void requireNoActiveDependents(String pluginId) {
         for (var entry : activeRuntimes.entrySet()) {
             if (entry.getKey().equals(pluginId)) continue;
-            boolean dependsOnTarget = entry.getValue().manifest().dependencies().stream()
-                .anyMatch(dependency -> dependency.pluginId().equals(pluginId));
-            if (dependsOnTarget)
+            if (dependsOn(entry.getValue(), pluginId))
                 throw new PluginInstallationService.PluginInstallationConflictException(
                     "Plugin has an active dependent: " + entry.getKey());
         }
+        for (var entry : pendingCleanup.entrySet()) {
+            if (entry.getKey().equals(pluginId)) continue;
+            if (dependsOn(entry.getValue(), pluginId))
+                throw new PluginInstallationService.PluginInstallationConflictException(
+                    "Plugin has a dependent runtime awaiting cleanup: " + entry.getKey());
+        }
+    }
+
+    private boolean dependsOn(RuntimeHandle runtime, String pluginId) {
+        return runtime.manifest().dependencies().stream()
+            .anyMatch(dependency -> dependency.pluginId().equals(pluginId));
     }
 
     private void reconcileInterruptedOperations() {
