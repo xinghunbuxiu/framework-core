@@ -113,6 +113,11 @@ class PluginRuntimeCoordinatorPostgresTest {
             assertThat(authPolicies.find(ACTION)).isNotNull();
             assertThat(gate.find(ACTION).nodeId()).isEqualTo(result.nodeIds().get(0));
 
+            assertThatThrownBy(() -> coordinator.disable(PLUGIN_ID, result.installationRevision() - 1))
+                .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class);
+            assertThat(gate.find(ACTION)).isNotNull();
+            assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("ACTIVE");
+
             assertThat(coordinator.disable(PLUGIN_ID)).isTrue();
             assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("DISABLED");
             assertThat(jdbc.queryForObject(
@@ -193,6 +198,39 @@ class PluginRuntimeCoordinatorPostgresTest {
         assertThat(coordinator.disable(PLUGIN_ID)).isTrue();
         assertThat(coordinator.uninstall(PLUGIN_ID)).isTrue();
         assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("UNINSTALLING");
+    }
+
+    @Test
+    void interruptedDisableIsReconciledAfterProcessRestartAndActiveWithoutHandleCannotUninstall() throws Exception {
+        Path source = Files.createDirectory(directory.resolve("interrupted-source"));
+        Path jar = buildPluginJar(source);
+        Files.writeString(source.resolve("coordinator.jar.sha256"), sha256(jar), StandardCharsets.US_ASCII);
+        var pipeline = new PluginArtifactPipeline(directory.resolve("interrupted-staging"),
+            directory.resolve("interrupted-store"), mapper);
+
+        try (var scanned = pipeline.scan(source, "0.1.0-SNAPSHOT")) {
+            var installed = coordinator.install(scanned, scanned.plugins().get(0), context());
+            coordinator.shutdown();
+
+            assertThatThrownBy(() -> coordinator.uninstall(PLUGIN_ID))
+                .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class)
+                .hasMessageContaining("no local runtime handle");
+            assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("ACTIVE");
+
+            var current = installations.findRequired(PLUGIN_ID);
+            installations.transition(PLUGIN_ID, PluginInstallationStatus.DISABLING.code(), current.revision());
+
+            var report = coordinator.recoverActiveInstallations(
+                pipeline, "0.1.0-SNAPSHOT", (ignored, manifest) -> context());
+
+            assertThat(report.recovered()).isEmpty();
+            assertThat(report.failures()).isEmpty();
+            assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("DISABLED");
+            assertThat(gate.find(ACTION)).isNull();
+            assertThat(jdbc.queryForObject(
+                "SELECT status FROM fw_node WHERE id=?", String.class, installed.nodeIds().get(0)))
+                .isEqualTo("DISABLED");
+        }
     }
 
     private PluginContext context() {
