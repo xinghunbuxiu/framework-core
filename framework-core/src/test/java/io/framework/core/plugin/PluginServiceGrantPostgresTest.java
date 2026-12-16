@@ -149,6 +149,14 @@ class PluginServiceGrantPostgresTest {
             assertThat(entry.nodeId()).isEqualTo(PlatformBootstrap.PLUGIN_NODE_ID);
             assertThat(entry.nodeType()).isEqualTo(io.framework.core.node.NodeCodes.PLUGIN_NODE_TYPE_PATH);
         }
+        for (String action : io.framework.core.node.NodeCodes.pluginRuntimeLifecycleActionIds()) {
+            var entry = gate.find(action);
+            assertThat(entry).isNotNull();
+            assertThat(entry.declaration().inputSchema().path("required"))
+                .extracting(JsonNode::asText).contains("pluginId", "expectedRevision");
+            assertThat(entry.declaration().outputSchema().path("properties").path("status").path("enum"))
+                .extracting(JsonNode::asText).containsExactlyElementsOf(PluginInstallationStatus.codes());
+        }
         var statusEnum = gate.find(io.framework.core.node.NodeCodes.PLUGIN_SERVICE_GRANT_GET)
             .declaration().outputSchema().path("properties").path("status").path("enum");
         assertThat(statusEnum).extracting(JsonNode -> JsonNode.asText())
