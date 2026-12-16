@@ -458,7 +458,7 @@ public class PluginRuntimeCoordinator {
                     catch (RuntimeException closeFailure) {
                         failure.addSuppressed(closeFailure);
                         pendingCleanup.put(pluginId, new RuntimeHandle(
-                            loaded, List.copyOf(nodeIds), CleanupOperation.FAILED_INSTALL));
+                            loaded, List.copyOf(nodeIds), artifact.manifest(), CleanupOperation.FAILED_INSTALL));
                     }
                 }
             }
@@ -688,7 +688,7 @@ public class PluginRuntimeCoordinator {
                     loaded.close();
                 } catch (RuntimeException closeFailure) {
                     originalFailure.addSuppressed(closeFailure);
-                    pendingCleanup.put(pluginId, new RuntimeHandle(loaded, List.copyOf(nodeIds),
+                    pendingCleanup.put(pluginId, new RuntimeHandle(loaded, List.copyOf(nodeIds), manifest,
                         CleanupOperation.FAILED_INSTALL));
                 }
             }
