@@ -356,17 +356,21 @@ public class PluginRuntimeCoordinator {
                     .filter(candidate -> candidate.manifest().pluginId().equals(pluginId))
                     .findFirst().orElseThrow(() -> new PluginLoadException(
                         "Disabled plugin is missing from its verified artifact scan"));
-                for (var dependency : artifact.manifest().dependencies()) {
-                    RuntimeHandle dependencyRuntime = activeRuntimes.get(dependency.pluginId());
-                    if (dependencyRuntime == null
-                        || !PluginInstallationStatus.ACTIVE.matches(
-                            installations.findRequired(dependency.pluginId()).status()))
-                        throw new PluginInstallationService.PluginInstallationConflictException(
-                            "Plugin dependency is not active in this runtime: " + dependency.pluginId());
-                }
-                PluginContext context = contextFactory.create(pluginId, artifact.manifest());
-                if (context == null) throw new IllegalStateException("Plugin context factory returned null");
-                return enableStoredLocked(pluginId, expectedRevision, scanned, artifact, context);
+                List<String> dependencyIds = artifact.manifest().dependencies().stream()
+                    .map(PluginManifest.PluginDependency::pluginId).sorted().toList();
+                return withPluginLocks(dependencyIds, () -> {
+                    for (String dependencyId : dependencyIds) {
+                        RuntimeHandle dependencyRuntime = activeRuntimes.get(dependencyId);
+                        if (dependencyRuntime == null
+                            || !PluginInstallationStatus.ACTIVE.matches(
+                                installations.findRequired(dependencyId).status()))
+                            throw new PluginInstallationService.PluginInstallationConflictException(
+                                "Plugin dependency is not active in this runtime: " + dependencyId);
+                    }
+                    PluginContext context = contextFactory.create(pluginId, artifact.manifest());
+                    if (context == null) throw new IllegalStateException("Plugin context factory returned null");
+                    return enableStoredLocked(pluginId, expectedRevision, scanned, artifact, context);
+                });
             }
         });
     }
@@ -685,6 +689,19 @@ public class PluginRuntimeCoordinator {
         if (current.revision() != expectedRevision)
             throw new PluginInstallationService.PluginInstallationConflictException(
                 "Plugin installation revision conflict");
+    }
+
+    private <T> T withPluginLocks(List<String> pluginIds, Supplier<T> operation) {
+        List<ReentrantLock> locks = pluginIds.stream().distinct().sorted()
+            .map(pluginId -> lifecycleLocks.computeIfAbsent(pluginId, ignored -> new ReentrantLock()))
+            .toList();
+        locks.forEach(ReentrantLock::lock);
+        try {
+            return operation.get();
+        } finally {
+            for (int index = locks.size() - 1; index >= 0; index--)
+                locks.get(index).unlock();
+        }
     }
 
     private <T> T withPluginLock(String pluginId, Supplier<T> operation) {
