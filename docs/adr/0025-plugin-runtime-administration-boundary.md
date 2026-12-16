@@ -6,7 +6,7 @@
 
 ## Context
 
-The Plugin Runtime already has durable installation records, revision-guarded state transitions, a runtime coordinator, atomic Gate/Auth publication, invocation draining, startup recovery, and compensation. The reserved `SYS/PLUGIN` Node exposes service-grant administration; installation-record read actions are being added as the first lifecycle-management surface.
+The Plugin Runtime already has durable installation records, revision-guarded state transitions, a runtime coordinator, atomic Gate/Auth publication, invocation draining, startup recovery, and compensation. The reserved `SYS/PLUGIN` Node exposes service-grant administration, installation-record reads, and the v1 runtime lifecycle actions.
 
 The existence of public Spring service methods is not an administrator-facing management interface. Lifecycle operations must enter through Gate and use the same Platform Administrator boundary as service-grant administration.
 
@@ -31,18 +31,24 @@ The current runtime is intentionally single-active-Core and supports trusted fir
 
 Implemented:
 - Reserved `SYS/PLUGIN` Node and NodeType.
-- Platform Administrator exact-action grants for service-grant administration and installation list/get.
-- Gate and service-level administrator checks for grant create/revoke/regrant/read.
-- HUMAN-only, authorization-required Gate actions `plugin.installation.list` and `plugin.installation.get`, with a repeated handler-level Platform Administrator check.
+- Platform Administrator exact-action grants for service-grant administration, installation list/get, and runtime enable/disable/cleanup-retry/uninstall.
+- HUMAN-only, Framework-authorized Gate actions with repeated Platform Administrator checks in both the handler and privileged lifecycle facade.
 - Installation listing uses deterministic plugin-ID keyset pagination (1–100 records per page); responses omit the internal artifact-store key and expose only the digest and operational installation metadata.
-- Internal runtime install, disable, uninstall, cleanup retry, startup recovery, and graceful shutdown orchestration.
+- Enablement verifies the immutable stored artifact and scans the complete active dependency set before loading; every declared dependency must also be active in the current process.
+- Disable and uninstall refuse to proceed while another active runtime depends on the target plugin.
+- Mutating lifecycle actions require the expected installation revision and serialize operations per plugin.
+- Disable withdraws Gate entries, drains admitted invocations, disables the complete bound Node set, and closes the provider before persisting DISABLED.
+- Cleanup failures retain retryable runtime handles; provider stop can be retried after a failed stop attempt.
+- An ACTIVE installation without a local runtime handle fails closed during uninstall.
+- Startup reconciliation completes interrupted DISABLING and UNINSTALLING operations under the documented single-active-Core topology.
+- PostgreSQL/runtime tests cover lifecycle action schemas, administrator denial, stale revisions, re-enable, interrupted disable recovery, and close retry.
 
 Not yet implemented:
-- Gate actions for disable, cleanup retry, and uninstall.
-- Explicit dependency-aware re-enable orchestration.
 - A server-controlled first-party artifact release source and administrator-triggered installation action.
+- Publisher authentication/signatures and signing-key lifecycle.
+- Upgrade/rollback, artifact garbage collection, third-party plugin isolation, and multi-instance lifecycle coordination.
 
-Until those capabilities are implemented and tested, plugin lifecycle management remains an internal Framework capability and must not be described as complete in the management interface.
+The administrator-facing v1 lifecycle surface is implemented for already-installed trusted first-party artifacts. Installation remains an internal capability until the approved server-controlled release source is defined.
 
 ## Consequences
 
