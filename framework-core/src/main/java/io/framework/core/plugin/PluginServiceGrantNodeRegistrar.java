@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Exposes the narrow platform-owned plugin service grant lifecycle through Gate.
+ * Registers the platform-owned SYS/PLUGIN administration actions with Gate.
  * Every handler repeats the Platform Administrator check after Gate authorization.
  */
 @Component
