@@ -137,22 +137,25 @@ public final class PluginServiceGrantNodeRegistrar {
     }
 
     private JsonNode installationSchema() {
-        return schema("""
+        JsonNode installation = schema("""
             {"type":"object","additionalProperties":false,
              "required":["pluginId","pluginVersion","artifactSha256","status","failureCode",
                          "revision","installedAt","updatedAt"],
              "properties":{
                "pluginId":{"type":"string"},"pluginVersion":{"type":"string"},
                "artifactSha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},
-               "status":{"type":"string","enum":["STAGED","PROVISIONED","STARTED","ACTIVE",
-                 "DISABLING","DISABLED","UNINSTALLING","FAILED"]},
+               "status":{"type":"string"},
                "failureCode":{"type":["string","null"]},
                "revision":{"type":"integer","minimum":1},
                "installedAt":{"type":["string","null"],"format":"date-time"},
                "updatedAt":{"type":"string","format":"date-time"}}}
             """);
+        com.fasterxml.jackson.databind.node.ArrayNode statusCodes = mapper.createArrayNode();
+        PluginInstallationStatus.codes().forEach(statusCodes::add);
+        ((com.fasterxml.jackson.databind.node.ObjectNode) installation.path("properties").path("status"))
+            .set("enum", statusCodes);
+        return installation;
     }
-
     private JsonNode installationPageSchema() {
         JsonNode page = schema("""
             {"type":"object","additionalProperties":false,
