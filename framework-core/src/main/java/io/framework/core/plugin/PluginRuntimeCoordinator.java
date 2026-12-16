@@ -484,7 +484,7 @@ public class PluginRuntimeCoordinator {
         }
     }
 
-    public boolean disable(String pluginId) {
+    boolean disable(String pluginId) {
         return withPluginLock(pluginId, () -> disableLocked(pluginId));
     }
 
@@ -513,14 +513,14 @@ public class PluginRuntimeCoordinator {
         // lifecycle checks never observe a gap between the two runtime states.
         pendingCleanup.put(pluginId, handle.withOperation(CleanupOperation.DISABLE));
         activeRuntimes.remove(pluginId, handle);
-        return retryPendingCleanup(pluginId);
+        return retryPendingCleanupLocked(pluginId);
     }
 
     /**
      * Retries cleanup retained after a failed install, disable, or uninstall.
      * The provider is never stopped or unloaded before every admitted call drains.
      */
-    public boolean retryPendingCleanup(String pluginId) {
+    boolean retryPendingCleanup(String pluginId) {
         return withPluginLock(pluginId, () -> retryPendingCleanupLocked(pluginId));
     }
 
@@ -570,7 +570,7 @@ public class PluginRuntimeCoordinator {
      * Uninstalls a plugin without deleting its Nodes. Bound Nodes are archived
      * and bindings released; the installation record remains as an audit record.
      */
-    public boolean uninstall(String pluginId) {
+    boolean uninstall(String pluginId) {
         return withPluginLock(pluginId, () -> uninstallLocked(pluginId));
     }
 
