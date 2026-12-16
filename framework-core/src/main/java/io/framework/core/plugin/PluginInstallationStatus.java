@@ -68,7 +68,8 @@ public enum PluginInstallationStatus {
         map.put(DISABLING, EnumSet.of(DISABLED, FAILED, UNINSTALLING));
         map.put(DISABLED, EnumSet.of(STARTED, FAILED, UNINSTALLING));
         map.put(FAILED, EnumSet.of(UNINSTALLING));
-        map.put(UNINSTALLING, EnumSet.noneOf(PluginInstallationStatus.class));
+        // First-party reinstall reuses the audit row: UNINSTALLING -> STAGED with a new artifact.
+        map.put(UNINSTALLING, EnumSet.of(STAGED));
         return Map.copyOf(map);
     }
 }

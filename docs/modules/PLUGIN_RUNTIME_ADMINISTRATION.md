@@ -52,6 +52,7 @@ These are design/ownership Nodes, not mandatory Maven modules.
 - Disable: transition ACTIVE → DISABLING before withdrawing Gate, drain all admitted invocations, disable the complete bound Node set, close provider/classloader, then transition DISABLING → DISABLED.
 - Cleanup retry: resume only a known pending operation; never report completion on timeout or missing runtime evidence.
 - Uninstall: ensure runtime is disabled and cleanup complete, transition to UNINSTALLING, archive all bound Nodes and release bindings atomically, retain installation audit record and immutable artifact.
+- Reinstall after UNINSTALLING: `plugin.installation.install` / `installFromRelease` restages the same pluginId (`UNINSTALLING` → `STAGED`), rebinds RELEASED contributions, restores ARCHIVED Nodes to PENDING, then runs the normal install pipeline. Previous artifacts remain content-addressed and immutable.
 - Startup reconciliation: recover ACTIVE installations in dependency order; finish interrupted DISABLING and UNINSTALLING operations without exposing a partial runtime.
 - Shutdown: withdraw local Gate entries and drain/close process-local providers, but preserve durable ACTIVE state for next-process recovery.
 
@@ -83,7 +84,7 @@ with failure and uninstall branches:
 - STAGED / PROVISIONED / STARTED / ACTIVE / DISABLING / DISABLED → FAILED where explicitly permitted by the failure policy;
 - STAGED / PROVISIONED / STARTED / ACTIVE / DISABLING / DISABLED / FAILED → UNINSTALLING;
 - DISABLED → STARTED is reserved for explicit enable orchestration and must not be used as a shortcut;
-- UNINSTALLING is terminal for the installation record.
+- UNINSTALLING → STAGED for first-party reinstall of the same pluginId.
 
 Required semantics:
 - ACTIVE means the durable installation is eligible for recovery; process-local runtime availability is not persisted.

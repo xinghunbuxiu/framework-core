@@ -143,4 +143,25 @@ class PluginInstallationPostgresTest {
             PLUGIN_ID, VERSION, SHA256, ARTIFACT_KEY))
             .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class);
     }
+
+    @Test
+    void uninstallingInstallationCanBeRestagedForReinstall() {
+        var staged = installations.registerStaged(PLUGIN_ID, VERSION, SHA256, ARTIFACT_KEY);
+        var uninstalling = installations.transition(PLUGIN_ID, "UNINSTALLING", staged.revision());
+        assertThat(uninstalling.status()).isEqualTo("UNINSTALLING");
+
+        String nextSha = "b".repeat(64);
+        var restaged = installations.registerStaged(PLUGIN_ID, "1.2.4", nextSha, nextSha + ".jar");
+        assertThat(restaged.status()).isEqualTo("STAGED");
+        assertThat(restaged.pluginVersion()).isEqualTo("1.2.4");
+        assertThat(restaged.artifactSha256()).isEqualTo(nextSha);
+        assertThat(restaged.revision()).isEqualTo(uninstalling.revision() + 1);
+        assertThat(restaged.failureCode()).isNull();
+        assertThat(restaged.installedAt()).isNull();
+
+        assertThatThrownBy(() -> installations.restageFromUninstalling(
+            PLUGIN_ID, VERSION, SHA256, ARTIFACT_KEY))
+            .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class)
+            .hasMessageContaining("Only UNINSTALLING");
+    }
 }
