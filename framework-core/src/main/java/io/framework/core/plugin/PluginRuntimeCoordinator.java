@@ -25,6 +25,7 @@ import java.util.function.Supplier;
  */
 @Service
 public class PluginRuntimeCoordinator {
+    private static final System.Logger LOGGER = System.getLogger(PluginRuntimeCoordinator.class.getName());
     private final Duration failureDrainTimeout;
     private final PluginInstallationService installations;
     private final PluginNodeProvisioningService provisioning;
@@ -223,6 +224,7 @@ public class PluginRuntimeCoordinator {
                     nodeLifecycle.ensureDisabled(pluginId, nodeIds);
                 } catch (RuntimeException lifecycleFailure) {
                     failure.addSuppressed(lifecycleFailure);
+                    drained = false;
                 }
                 if (loaded != null) {
                     try { loaded.close(); } catch (RuntimeException closeFailure) {
@@ -587,16 +589,29 @@ public class PluginRuntimeCoordinator {
         // The supported v1 topology is one active Core process. During startup,
         // no invocation or provider from the previous process can remain live.
         for (var installation : installations.findByStatus(PluginInstallationStatus.DISABLING.code())) {
-            List<UUID> nodeIds = provisioning.findBoundNodes(installation.pluginId()).stream()
-                .map(PluginNodeProvisioningService.BoundNode::nodeId).toList();
-            if (!nodeIds.isEmpty()) nodeLifecycle.ensureDisabled(installation.pluginId(), nodeIds);
-            var current = installations.findRequired(installation.pluginId());
-            if (PluginInstallationStatus.DISABLING.matches(current.status()))
-                installations.transition(installation.pluginId(), PluginInstallationStatus.DISABLED.code(),
-                    current.revision());
+            try {
+                List<UUID> nodeIds = provisioning.findBoundNodes(installation.pluginId()).stream()
+                    .map(PluginNodeProvisioningService.BoundNode::nodeId).toList();
+                if (!nodeIds.isEmpty()) nodeLifecycle.ensureDisabled(installation.pluginId(), nodeIds);
+                var current = installations.findRequired(installation.pluginId());
+                if (PluginInstallationStatus.DISABLING.matches(current.status()))
+                    installations.transition(installation.pluginId(), PluginInstallationStatus.DISABLED.code(),
+                        current.revision());
+            } catch (RuntimeException reconciliationFailure) {
+                LOGGER.log(System.Logger.Level.WARNING,
+                    "Plugin disable reconciliation remains pending for " + installation.pluginId(),
+                    reconciliationFailure);
+            }
         }
-        for (var installation : installations.findByStatus(PluginInstallationStatus.UNINSTALLING.code()))
-            nodeLifecycle.archiveBoundNodes(installation.pluginId());
+        for (var installation : installations.findByStatus(PluginInstallationStatus.UNINSTALLING.code())) {
+            try {
+                nodeLifecycle.archiveBoundNodes(installation.pluginId());
+            } catch (RuntimeException reconciliationFailure) {
+                LOGGER.log(System.Logger.Level.WARNING,
+                    "Plugin uninstall reconciliation remains pending for " + installation.pluginId(),
+                    reconciliationFailure);
+            }
+        }
     }
 
     private void requireExpectedRevision(String pluginId, long expectedRevision) {
@@ -677,6 +692,7 @@ public class PluginRuntimeCoordinator {
                 nodeLifecycle.disableActive(pluginId, nodeIds);
             } catch (RuntimeException lifecycleFailure) {
                 originalFailure.addSuppressed(lifecycleFailure);
+                drained = false;
             }
         }
 
