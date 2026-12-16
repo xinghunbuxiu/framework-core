@@ -126,6 +126,13 @@ class PluginRuntimeCoordinatorPostgresTest {
                 .isEqualTo("DISABLED");
             assertThat(gate.find(ACTION)).isNull();
 
+            var disabled = installations.findRequired(PLUGIN_ID);
+            var enabled = coordinator.enable(PLUGIN_ID, disabled.revision(), pipeline,
+                "0.1.0-SNAPSHOT", (ignored, manifest) -> context());
+            assertThat(enabled.pluginId()).isEqualTo(PLUGIN_ID);
+            assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("ACTIVE");
+            assertThat(gate.find(ACTION)).isNotNull();
+
             assertThat(coordinator.uninstall(PLUGIN_ID)).isTrue();
             assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("UNINSTALLING");
             assertThat(jdbc.queryForObject(
