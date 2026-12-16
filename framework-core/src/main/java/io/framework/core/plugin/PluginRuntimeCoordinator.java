@@ -320,10 +320,6 @@ public class PluginRuntimeCoordinator {
     }
 
     /**
-     * Disables an active plugin. A false result means calls are still draining;
-     * the runtime handle remains retained and retryPendingCleanup must be called.
-     */
-    /**
      * Re-enables a disabled installation from its verified content-addressed artifact.
      * The complete active dependency set is scanned before the target provider is loaded.
      */
@@ -484,6 +480,10 @@ public class PluginRuntimeCoordinator {
         }
     }
 
+    /**
+     * Disables an active plugin. A false result means calls are still draining;
+     * the runtime handle remains retained and cleanup must be retried.
+     */
     boolean disable(String pluginId) {
         return withPluginLock(pluginId, () -> disableLocked(pluginId));
     }
