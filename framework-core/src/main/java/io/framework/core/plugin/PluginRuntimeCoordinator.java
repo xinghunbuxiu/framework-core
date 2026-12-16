@@ -121,7 +121,7 @@ public class PluginRuntimeCoordinator {
 
             gate.registerBatch(registrations);
             gatePublished = true;
-            RuntimeHandle handle = new RuntimeHandle(loaded, List.copyOf(nodeIds), null);
+            RuntimeHandle handle = new RuntimeHandle(loaded, List.copyOf(nodeIds), manifest, null);
             RuntimeHandle previous = activeRuntimes.putIfAbsent(pluginId, handle);
             if (previous != null)
                 throw new PluginInstallationService.PluginInstallationConflictException(
@@ -129,7 +129,7 @@ public class PluginRuntimeCoordinator {
             return new InstallationResult(pluginId, manifest.pluginVersion(),
                 storedArtifact.sha256(), List.copyOf(nodeIds), installation.revision());
         } catch (RuntimeException | LinkageError failure) {
-            compensate(pluginId, installation, loaded, nodeIds, nodesActivated, gatePublished, failure);
+            compensate(pluginId, installation, loaded, nodeIds, nodesActivated, gatePublished, manifest, failure);
             throw failure;
         }
     }
@@ -201,7 +201,7 @@ public class PluginRuntimeCoordinator {
             gate.registerBatch(registrations);
             gatePublished = true;
             RuntimeHandle previous = activeRuntimes.putIfAbsent(pluginId,
-                new RuntimeHandle(loaded, List.copyOf(nodeIds), null));
+                new RuntimeHandle(loaded, List.copyOf(nodeIds), artifact.manifest(), null));
             if (previous != null)
                 throw new PluginInstallationService.PluginInstallationConflictException(
                     "Plugin runtime was concurrently recovered: " + pluginId);
@@ -227,13 +227,13 @@ public class PluginRuntimeCoordinator {
                 if (loaded != null) {
                     try { loaded.close(); } catch (RuntimeException closeFailure) {
                         failure.addSuppressed(closeFailure);
-                        pendingCleanup.put(pluginId, new RuntimeHandle(loaded, List.copyOf(nodeIds),
+                        pendingCleanup.put(pluginId, new RuntimeHandle(loaded, List.copyOf(nodeIds), artifact.manifest(),
                             CleanupOperation.FAILED_INSTALL));
                     }
                 }
             } else if (loaded != null) {
                 pendingCleanup.put(pluginId,
-                    new RuntimeHandle(loaded, List.copyOf(nodeIds), CleanupOperation.FAILED_INSTALL));
+                    new RuntimeHandle(loaded, List.copyOf(nodeIds), artifact.manifest(), CleanupOperation.FAILED_INSTALL));
             }
             failCurrentInstallation(pluginId, "PLUGIN_RECOVERY_FAILED", failure);
             throw failure;
@@ -425,7 +425,7 @@ public class PluginRuntimeCoordinator {
             gate.registerBatch(registrations);
             gatePublished = true;
             RuntimeHandle previous = activeRuntimes.putIfAbsent(pluginId,
-                new RuntimeHandle(loaded, List.copyOf(nodeIds), null));
+                new RuntimeHandle(loaded, List.copyOf(nodeIds), artifact.manifest(), null));
             if (previous != null)
                 throw new PluginInstallationService.PluginInstallationConflictException(
                     "Plugin runtime was concurrently enabled: " + pluginId);
@@ -452,7 +452,7 @@ public class PluginRuntimeCoordinator {
             if (loaded != null) {
                 if (!drained) {
                     pendingCleanup.put(pluginId, new RuntimeHandle(
-                        loaded, List.copyOf(nodeIds), CleanupOperation.FAILED_INSTALL));
+                        loaded, List.copyOf(nodeIds), artifact.manifest(), CleanupOperation.FAILED_INSTALL));
                 } else {
                     try { loaded.close(); }
                     catch (RuntimeException closeFailure) {
@@ -485,6 +485,7 @@ public class PluginRuntimeCoordinator {
                 "Only an ACTIVE plugin can be disabled: " + current.status());
         if (current.revision() < 1)
             throw new PluginInstallationService.PluginInstallationConflictException("Invalid installation revision");
+        requireNoActiveDependents(pluginId);
         RuntimeHandle handle = activeRuntimes.get(pluginId);
         if (handle == null)
             throw new PluginInstallationService.PluginInstallationConflictException(
@@ -547,6 +548,7 @@ public class PluginRuntimeCoordinator {
     }
 
     private boolean uninstallLocked(String pluginId) {
+        requireNoActiveDependents(pluginId);
         var current = installations.findRequired(pluginId);
         if (PluginInstallationStatus.ACTIVE.matches(current.status())) {
             if (!activeRuntimes.containsKey(pluginId))
@@ -568,6 +570,17 @@ public class PluginRuntimeCoordinator {
         }
         nodeLifecycle.archiveBoundNodes(pluginId);
         return true;
+    }
+
+    private void requireNoActiveDependents(String pluginId) {
+        for (var entry : activeRuntimes.entrySet()) {
+            if (entry.getKey().equals(pluginId)) continue;
+            boolean dependsOnTarget = entry.getValue().manifest().dependencies().stream()
+                .anyMatch(dependency -> dependency.pluginId().equals(pluginId));
+            if (dependsOnTarget)
+                throw new PluginInstallationService.PluginInstallationConflictException(
+                    "Plugin has an active dependent: " + entry.getKey());
+        }
     }
 
     private void reconcileInterruptedOperations() {
@@ -639,6 +652,7 @@ public class PluginRuntimeCoordinator {
                             List<UUID> nodeIds,
                             boolean nodesActivated,
                             boolean gatePublished,
+                            PluginManifest manifest,
                             Throwable originalFailure) {
         boolean drained = true;
         if (gatePublished) {
@@ -668,7 +682,7 @@ public class PluginRuntimeCoordinator {
 
         if (loaded != null) {
             if (!drained) {
-                pendingCleanup.put(pluginId, new RuntimeHandle(loaded, List.copyOf(nodeIds), CleanupOperation.FAILED_INSTALL));
+                pendingCleanup.put(pluginId, new RuntimeHandle(loaded, List.copyOf(nodeIds), manifest, CleanupOperation.FAILED_INSTALL));
             } else {
                 try {
                     loaded.close();
@@ -790,9 +804,9 @@ public class PluginRuntimeCoordinator {
     private enum CleanupOperation { FAILED_INSTALL, DISABLE }
 
     private record RuntimeHandle(LoadedPlugin loaded, List<UUID> nodeIds,
-                                 CleanupOperation operation) {
+                                 PluginManifest manifest, CleanupOperation operation) {
         RuntimeHandle withOperation(CleanupOperation nextOperation) {
-            return new RuntimeHandle(loaded, nodeIds, nextOperation);
+            return new RuntimeHandle(loaded, nodeIds, manifest, nextOperation);
         }
     }
 }
