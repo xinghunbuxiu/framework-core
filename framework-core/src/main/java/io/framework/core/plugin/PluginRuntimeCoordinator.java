@@ -516,7 +516,22 @@ public class PluginRuntimeCoordinator {
 
     private boolean retryPendingCleanupLocked(String pluginId) {
         RuntimeHandle handle = pendingCleanup.get(pluginId);
-        if (handle == null) return false;
+        if (handle == null) {
+            var current = installations.findRequired(pluginId);
+            if (!PluginInstallationStatus.DISABLING.matches(current.status())) return false;
+            // A previous process may have exited after persisting DISABLING. Its
+            // process-local Gate and invocation leases no longer exist.
+            List<UUID> nodeIds = provisioning.findBoundNodes(pluginId).stream()
+                .map(PluginNodeProvisioningService.BoundNode::nodeId).toList();
+            if (!nodeIds.isEmpty()) {
+                gate.unregisterBatch(nodeIds);
+                if (!awaitAllDrained(nodeIds)) return false;
+                nodeLifecycle.ensureDisabled(pluginId, nodeIds);
+            }
+            current = installations.findRequired(pluginId);
+            installations.transition(pluginId, PluginInstallationStatus.DISABLED.code(), current.revision());
+            return true;
+        }
         gate.unregisterBatch(handle.nodeIds());
         if (!awaitAllDrained(handle.nodeIds())) return false;
 
