@@ -38,5 +38,7 @@ child Nodes exist.
 
 ## Consequences
 
-- Apps can opt into Core graph visibility for org hierarchy after Node bind.
+- Apps get Core graph visibility for org hierarchy after both sides bind Nodes
+  (ADR-0106 amends trigger: bind-node auto-materializes when ready; explicit Gate
+  remains for repair).
 - Install docs must declare UNIT `CONTAINS` → UNIT (`PLATFORM_ONLY`).

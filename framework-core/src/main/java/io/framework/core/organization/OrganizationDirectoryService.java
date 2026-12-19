@@ -165,7 +165,8 @@ public class OrganizationDirectoryService implements OrganizationDirectoryAccess
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Unit revision conflict");
-        return findActive(id).orElseThrow();
+        Unit bound = findActive(id).orElseThrow();
+        return autoMaterializeAfterBind(bound);
     }
 
     @Override
@@ -252,6 +253,33 @@ public class OrganizationDirectoryService implements OrganizationDirectoryAccess
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Unit revision conflict");
         return findActive(id).orElseThrow();
+    }
+
+    /**
+     * ADR-0106: when both parent and child Framework Nodes exist, mirror CONTAINS.
+     */
+    private Unit autoMaterializeAfterBind(Unit bound) {
+        Unit result = bound;
+        if (isReadyForParentMaterialize(bound))
+            result = materializeParentRelation(bound.unitId(), bound.revision());
+        if (bound.frameworkNodeId() == null || bound.frameworkNodeId().isBlank())
+            return result;
+        for (Unit child : listActive(bound.unitId(), null)) {
+            if (child.frameworkNodeId() == null || child.frameworkNodeId().isBlank())
+                continue;
+            materializeParentRelation(child.unitId(), child.revision());
+        }
+        return findActive(result.unitId()).orElse(result);
+    }
+
+    private boolean isReadyForParentMaterialize(Unit unit) {
+        if (unit.parentUnitId() == null || unit.parentUnitId().isBlank())
+            return false;
+        if (unit.frameworkNodeId() == null || unit.frameworkNodeId().isBlank())
+            return false;
+        return findActive(unit.parentUnitId())
+            .map(parent -> parent.frameworkNodeId() != null && !parent.frameworkNodeId().isBlank())
+            .orElse(false);
     }
 
     @Override

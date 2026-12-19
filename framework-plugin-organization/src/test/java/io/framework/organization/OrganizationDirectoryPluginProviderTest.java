@@ -189,7 +189,7 @@ class OrganizationDirectoryPluginProviderTest {
     }
 
     @Test
-    void materializesParentContainsRelation() {
+    void bindNodeAutoMaterializesParentContainsRelation() {
         var handlers = contribution().handlers();
         handlers.get(OrganizationDirectoryPluginProvider.ACTION_UNIT_CREATE)
             .handle(JsonNodeFactory.instance.objectNode()
@@ -207,19 +207,23 @@ class OrganizationDirectoryPluginProviderTest {
                 .put("unitId", "merchant.root")
                 .put("frameworkNodeId", "11111111-1111-1111-1111-111111111111")
                 .put("expectedRevision", 1), auth);
-        handlers.get(OrganizationDirectoryPluginProvider.ACTION_UNIT_BIND_NODE)
+        // ADR-0106: child bind with parent Node ready → auto-materialize
+        var boundChild = handlers.get(OrganizationDirectoryPluginProvider.ACTION_UNIT_BIND_NODE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("unitId", "store.a")
                 .put("frameworkNodeId", "22222222-2222-2222-2222-222222222222")
                 .put("expectedRevision", 1), auth);
+        assertNotNull(boundChild.path("parentRelationId").asText(null));
+        assertFalse(boundChild.path("parentRelationId").asText().isBlank());
+        assertEquals(3, boundChild.path("revision").asLong());
 
-        var materialized = handlers.get(OrganizationDirectoryPluginProvider.ACTION_UNIT_MATERIALIZE_PARENT)
+        // Explicit Gate remains idempotent repair
+        var rematerialized = handlers.get(OrganizationDirectoryPluginProvider.ACTION_UNIT_MATERIALIZE_PARENT)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("unitId", "store.a")
-                .put("expectedRevision", 2), auth);
-        assertNotNull(materialized.path("parentRelationId").asText(null));
-        assertFalse(materialized.path("parentRelationId").asText().isBlank());
-        assertEquals(3, materialized.path("revision").asLong());
+                .put("expectedRevision", 3), auth);
+        assertEquals(boundChild.path("parentRelationId").asText(),
+            rematerialized.path("parentRelationId").asText());
 
         assertThrows(RuntimeException.class, () ->
             handlers.get(OrganizationDirectoryPluginProvider.ACTION_UNIT_MATERIALIZE_PARENT)
@@ -304,7 +308,20 @@ class OrganizationDirectoryPluginProviderTest {
                 current.parentUnitId(), frameworkNodeId, current.parentRelationId(), "ACTIVE",
                 expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
             rows.put(unitId, next);
-            return next;
+            Unit result = next;
+            if (next.parentUnitId() != null && !next.parentUnitId().isBlank()) {
+                Unit parent = rows.get(next.parentUnitId());
+                if (parent != null && parent.frameworkNodeId() != null && !parent.frameworkNodeId().isBlank())
+                    result = materializeParentRelation(unitId, next.revision());
+            }
+            if (frameworkNodeId != null && !frameworkNodeId.isBlank()) {
+                for (Unit child : listActive(unitId, null)) {
+                    if (child.frameworkNodeId() == null || child.frameworkNodeId().isBlank())
+                        continue;
+                    materializeParentRelation(child.unitId(), child.revision());
+                }
+            }
+            return rows.getOrDefault(result.unitId(), result);
         }
 
         @Override

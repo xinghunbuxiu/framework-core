@@ -126,7 +126,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Scheduler → Event fire publish | DONE (unit) | ADR-0043; optional `fireEventTypeId`; Host ACTIVE-gated outbox append; no plugin JAR dep |
 | Organization Directory | DONE (unit + local PG install smoke) | ADR-0032/0044/0045/0073/0074; units (+ central facilities) + member/DataScope + optional Node bind + parent CONTAINS materialize |
 | Organization central facility kinds | DONE (unit) | ADR-0073; `CENTRAL_WAREHOUSE`/`CENTRAL_KITCHEN`; hierarchy + CHECK + Gate enum |
-| Organization parent CONTAINS materialize | DONE (unit) | ADR-0074; `parent_relation_id`; Gate `materialize-parent-relation`; clear/disable revoke mirror |
+| Organization parent CONTAINS materialize | DONE (unit) | ADR-0074/0106; bind-node auto-materialize when both Nodes ready; explicit Gate for repair; clear/disable revoke mirror |
 | Payment Account + scope USES | DONE (unit + local PG install smoke) | ADR-0038; payment-only account; opaque scopeRefs resolve; exclusive SPI |
 | File & Storage upload | DONE (unit + local PG install smoke) | ADR-0039/0041; OBJECT + PROVIDER; local default + S3/RustFS; presign |
 | Event bus Kafka/Redpanda produce | DONE (unit; broker optional) | ADR-0040; `framework.event.bus.mode=noop\|kafka`; produce-only; no consumers |

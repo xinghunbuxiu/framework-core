@@ -52,12 +52,15 @@ public interface OrganizationDirectoryAccess {
     /** 软禁用；受 revision 守卫。 */
     Unit disable(String unitId, long expectedRevision);
 
+    /**
+     * 绑定 Framework Node；若父子两端均已就绪则按 ADR-0106 自动物化 {@code CONTAINS}。
+     */
     Unit bindFrameworkNode(String unitId, String frameworkNodeId, long expectedRevision);
 
     Unit clearFrameworkNode(String unitId, long expectedRevision);
 
     /**
-     * 将目录父边镜像为 Core {@code CONTAINS}（ADR-0074）。
+     * 将目录父边镜像为 Core {@code CONTAINS}（ADR-0074/0106；修复/重物化）。
      * 要求父子均已 bind-node；SoT 仍是 {@code parent_unit_id}。
      */
     Unit materializeParentRelation(String unitId, long expectedRevision);

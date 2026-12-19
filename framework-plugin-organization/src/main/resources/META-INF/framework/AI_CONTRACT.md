@@ -50,7 +50,7 @@ Gate/Auth 引擎、Secret 明文产品 API、其他插件领域、App 业务流�
 - `organization.unit.disable`
 - `organization.unit.get`
 - `organization.unit.list`
-- `organization.unit.materialize-parent-relation`
+- `organization.unit.materialize-parent-relation`（修复/重物化；bind-node 两端就绪时已自动物化，ADR-0106）
 - `organization.unit.update`
 
 ## 测试策略

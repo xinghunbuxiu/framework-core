@@ -61,7 +61,7 @@ Schema：本包 `plugin.json`。运行时目录：`GET /gate/catalog`。
 `CENTRAL_WAREHOUSE` / `CENTRAL_KITCHEN`（ADR-0073）。
 
 可选父级 CONTAINS 物化（ADR-0074）：在父、子 UNIT Node 上绑定 `frameworkNodeId`，
-然后调用 `organization.unit.materialize-parent-relation`。要求
+`bind-node` 在两端 Node 就绪时自动物化；显式 `materialize-parent-relation` 仅修复。要求
 UNIT 出向 `CONTAINS` → UNIT（`PLATFORM_ONLY`）。`clear-node` / `disable` 会撤销镜像。
 
 ## 验收

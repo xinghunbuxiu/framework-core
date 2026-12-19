@@ -54,8 +54,9 @@ CONTAINS 物化（ADR-0074），另建 `APP.io.framework.organization/UNIT`，ou
 }
 ```
 
-父子均绑定 `frameworkNodeId` 后，可选调用
-`organization.unit.materialize-parent-relation`（child 行记 `parentRelationId`）。
+父子均绑定 `frameworkNodeId` 后，`bind-node` 按 ADR-0106 **自动**物化
+`CONTAINS`（child 行记 `parentRelationId`）。显式
+`organization.unit.materialize-parent-relation` 仅作修复/重物化。
 `clear-node` / `disable` 会幂等 revoke 该镜像。
 
 ## 4. 安装与授权
