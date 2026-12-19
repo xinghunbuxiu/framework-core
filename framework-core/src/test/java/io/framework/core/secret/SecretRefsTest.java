@@ -17,9 +17,7 @@ class SecretRefsTest {
 
     @Test
     void rejectsPlaintextLookingValues() {
-        // Concatenate so scanners do not treat the fixture as a real Stripe key.
-        String stripeShaped = "sk_live_" + "example_not_a_real_credential";
-        assertThatThrownBy(() -> SecretRefs.requireHandle(stripeShaped, "secretRef"))
+        assertThatThrownBy(() -> SecretRefs.requireHandle("-----BEGIN PRIVATE KEY-----", "secretRef"))
             .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> SecretRefs.requireHandle("password=hunter2", "secretRef"))
             .isInstanceOf(ResponseStatusException.class);
