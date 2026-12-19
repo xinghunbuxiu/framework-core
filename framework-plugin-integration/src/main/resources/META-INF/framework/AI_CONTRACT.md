@@ -43,6 +43,7 @@ Gate/Auth 引擎、Secret 明文产品 API、其他插件领域、App 业务流�
 - `integration.connection.invoke`
 - `integration.connection.list`
 - `integration.connection.update`
+- `integration.connection.webhook.accept|get|list-accepted`（ADR-0107；不验签/不投递）
 - `integration.connector.get`
 - `integration.connector.list`
 

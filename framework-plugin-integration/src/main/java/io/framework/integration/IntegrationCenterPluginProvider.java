@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 
 /**
  * 集成中心：通过 Framework SPI 提供 CONNECTOR 目录与 CONNECTION 生命周期。
@@ -35,6 +36,9 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
     public static final String ACTION_CONNECTION_UPDATE = "integration.connection.update";
     public static final String ACTION_CONNECTION_DELETE = "integration.connection.delete";
     public static final String ACTION_CONNECTION_INVOKE = "integration.connection.invoke";
+    public static final String ACTION_WEBHOOK_ACCEPT = "integration.connection.webhook.accept";
+    public static final String ACTION_WEBHOOK_GET = "integration.connection.webhook.get";
+    public static final String ACTION_WEBHOOK_LIST_ACCEPTED = "integration.connection.webhook.list-accepted";
 
     public static final String SERVICE_SECRET_MATERIAL = "framework.secret.material";
     public static final String SERVICE_CONNECTION_STORE = "framework.integration.connection";
@@ -78,7 +82,10 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
                 ACTION_CONNECTION_CREATE, this::createConnection,
                 ACTION_CONNECTION_UPDATE, this::updateConnection,
                 ACTION_CONNECTION_DELETE, this::deleteConnection,
-                ACTION_CONNECTION_INVOKE, this::invokeConnection))
+                ACTION_CONNECTION_INVOKE, this::invokeConnection,
+                ACTION_WEBHOOK_ACCEPT, this::acceptWebhook,
+                ACTION_WEBHOOK_GET, this::getWebhook,
+                ACTION_WEBHOOK_LIST_ACCEPTED, this::listAcceptedWebhooks))
         );
     }
 
@@ -167,6 +174,37 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             result.body(),
             result.truncated(),
             result.elapsedMillis()));
+    }
+
+    private JsonNode acceptWebhook(JsonNode input, AuthenticatedContext context) {
+        WebhookAcceptRequest request = read(input, WebhookAcceptRequest.class);
+        String eventId = request.eventId() == null || request.eventId().isBlank()
+            ? "wh_" + UUID.randomUUID()
+            : request.eventId().trim();
+        String payloadJson = request.payload() == null || request.payload().isNull()
+            ? "{}"
+            : request.payload().toString();
+        IntegrationConnectionAccess.WebhookEvent stored = connections().appendAcceptedWebhook(
+            eventId, request.connectionId(), payloadJson);
+        return mapper.valueToTree(new WebhookAcceptResponse(
+            true, stored.eventId(), stored.connectionId(), stored.status()));
+    }
+
+    private JsonNode getWebhook(JsonNode input, AuthenticatedContext context) {
+        WebhookGetRequest request = read(input, WebhookGetRequest.class);
+        return connections().findWebhook(request.eventId())
+            .<JsonNode>map(event -> mapper.valueToTree(WebhookGetResponse.found(event)))
+            .orElseGet(() -> mapper.valueToTree(WebhookGetResponse.missing()));
+    }
+
+    private JsonNode listAcceptedWebhooks(JsonNode input, AuthenticatedContext context) {
+        WebhookListAcceptedRequest request = read(input, WebhookListAcceptedRequest.class);
+        int limit = request.limit() == null || request.limit() < 1 ? 50 : request.limit();
+        List<WebhookEventView> items = connections()
+            .listAcceptedWebhooks(request.connectionId(), limit).stream()
+            .map(WebhookEventView::from)
+            .toList();
+        return mapper.valueToTree(new WebhookListResponse(items));
     }
 
     private void requireKnownConnector(String connectorId) {
@@ -276,4 +314,52 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         boolean truncated,
         long elapsedMillis
     ) {}
+
+    private record WebhookAcceptRequest(String eventId, String connectionId, JsonNode payload) {}
+
+    private record WebhookAcceptResponse(
+        boolean accepted,
+        String eventId,
+        String connectionId,
+        String status
+    ) {}
+
+    private record WebhookGetRequest(String eventId) {}
+
+    private record WebhookGetResponse(
+        boolean found,
+        String eventId,
+        String connectionId,
+        String payloadJson,
+        String status,
+        Long revision
+    ) {
+        static WebhookGetResponse found(IntegrationConnectionAccess.WebhookEvent event) {
+            return new WebhookGetResponse(
+                true, event.eventId(), event.connectionId(), event.payloadJson(),
+                event.status(), event.revision());
+        }
+
+        static WebhookGetResponse missing() {
+            return new WebhookGetResponse(false, null, null, null, null, null);
+        }
+    }
+
+    private record WebhookListAcceptedRequest(String connectionId, Integer limit) {}
+
+    private record WebhookEventView(
+        String eventId,
+        String connectionId,
+        String payloadJson,
+        String status,
+        long revision
+    ) {
+        static WebhookEventView from(IntegrationConnectionAccess.WebhookEvent event) {
+            return new WebhookEventView(
+                event.eventId(), event.connectionId(), event.payloadJson(),
+                event.status(), event.revision());
+        }
+    }
+
+    private record WebhookListResponse(List<WebhookEventView> items) {}
 }

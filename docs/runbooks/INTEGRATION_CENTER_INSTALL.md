@@ -40,6 +40,9 @@ mutate/invoke 才会可用。
 `{"baseUrl":"https://...","authorizationHeader":"...optional"}`。
 Gate 响应从不回显凭证材料。
 
+`integration.connection.webhook.accept|get|list-accepted`（ADR-0107）将入站回调
+写入 ACCEPTED 账本（绑定 ACTIVE CONNECTION）；本切片不验签、不投递。
+
 需要 SERVICE App 调用的隔离测试宿主可设置
 `FRAMEWORK_AUTH_TEST_APP_MANIFEST_RESOLVER_ENABLED=true`（切勿用于生产）。无
 `AppManifestResolver` 时，App 请求 fail closed，返回 `APP_MANIFEST_RESOLVER_UNAVAILABLE`。

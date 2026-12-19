@@ -64,6 +64,31 @@ class IntegrationCenterPluginProviderTest {
         assertEquals(2, byKey.size());
         assertTrue(byKey.get(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers()
             .containsKey(IntegrationCenterPluginProvider.ACTION_CONNECTION_CREATE));
+        assertTrue(byKey.get(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers()
+            .containsKey(IntegrationCenterPluginProvider.ACTION_WEBHOOK_ACCEPT));
+    }
+
+    @Test
+    void acceptsWebhookEventsAgainstActiveConnection() {
+        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+        var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
+        var accepted = handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_ACCEPT)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("eventId", "wh_1")
+                .put("connectionId", "demo.http.rest")
+                .set("payload", JsonNodeFactory.instance.objectNode().put("ok", true)), auth);
+        assertTrue(accepted.path("accepted").asBoolean());
+        assertEquals("ACCEPTED", accepted.path("status").asText());
+
+        var listed = handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_LIST_ACCEPTED)
+            .handle(JsonNodeFactory.instance.objectNode().put("connectionId", "demo.http.rest"), auth);
+        assertEquals(1, listed.path("items").size());
+        assertEquals("wh_1", listed.path("items").get(0).path("eventId").asText());
+
+        var got = handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("eventId", "wh_1"), auth);
+        assertTrue(got.path("found").asBoolean());
+        assertEquals("ACCEPTED", got.path("status").asText());
     }
 
     @Test
@@ -144,6 +169,7 @@ class IntegrationCenterPluginProviderTest {
 
     private static final class InMemoryConnections implements IntegrationConnectionAccess {
         private final ConcurrentHashMap<String, Connection> rows = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<String, WebhookEvent> webhooks = new ConcurrentHashMap<>();
 
         @Override
         public Connection create(String connectionId, String connectorId, String displayName,
@@ -182,6 +208,35 @@ class IntegrationCenterPluginProviderTest {
         @Override
         public Optional<Connection> findActive(String connectionId) {
             return Optional.ofNullable(rows.get(connectionId));
+        }
+
+        @Override
+        public WebhookEvent appendAcceptedWebhook(String eventId, String connectionId, String payloadJson) {
+            if (findActive(connectionId).isEmpty())
+                throw new IllegalArgumentException("connectionId not found or inactive");
+            if (webhooks.containsKey(eventId))
+                throw new IllegalStateException("Webhook event already exists");
+            OffsetDateTime now = OffsetDateTime.now();
+            WebhookEvent event = new WebhookEvent(
+                eventId, connectionId, payloadJson == null ? "{}" : payloadJson,
+                WEBHOOK_ACCEPTED, 1L, now, now);
+            webhooks.put(eventId, event);
+            return event;
+        }
+
+        @Override
+        public Optional<WebhookEvent> findWebhook(String eventId) {
+            return Optional.ofNullable(webhooks.get(eventId));
+        }
+
+        @Override
+        public List<WebhookEvent> listAcceptedWebhooks(String connectionId, int limit) {
+            int capped = limit < 1 ? 50 : Math.min(limit, 200);
+            return webhooks.values().stream()
+                .filter(event -> connectionId.equals(event.connectionId()))
+                .filter(event -> WEBHOOK_ACCEPTED.equals(event.status()))
+                .limit(capped)
+                .toList();
         }
     }
 }

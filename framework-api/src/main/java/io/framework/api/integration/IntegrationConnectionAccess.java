@@ -5,12 +5,14 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 集成中心一等插件的持久 CONNECTION 目录。
+ * 集成中心一等插件的持久 CONNECTION 目录 + inbound webhook 受理账本（ADR-0029/0107）。
  * 记录仅存不透明 {@code secretRef} 句柄，永不存密钥材料。
  *
  * <p>服务标识：{@code framework.integration.connection} / {@code 1.0.0}。
  */
 public interface IntegrationConnectionAccess {
+
+    String WEBHOOK_ACCEPTED = "ACCEPTED";
 
     record Connection(
         String connectionId,
@@ -18,6 +20,16 @@ public interface IntegrationConnectionAccess {
         String displayName,
         String secretRef,
         String ownerAppCode,
+        String status,
+        long revision,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt
+    ) {}
+
+    record WebhookEvent(
+        String eventId,
+        String connectionId,
+        String payloadJson,
         String status,
         long revision,
         OffsetDateTime createdAt,
@@ -36,4 +48,11 @@ public interface IntegrationConnectionAccess {
     List<Connection> listActive();
 
     Optional<Connection> findActive(String connectionId);
+
+    /** 连接须 ACTIVE；写入 ACCEPTED，本切片不验签、不投递（ADR-0107）。 */
+    WebhookEvent appendAcceptedWebhook(String eventId, String connectionId, String payloadJson);
+
+    Optional<WebhookEvent> findWebhook(String eventId);
+
+    List<WebhookEvent> listAcceptedWebhooks(String connectionId, int limit);
 }

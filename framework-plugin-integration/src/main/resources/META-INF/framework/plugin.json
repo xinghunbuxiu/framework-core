@@ -283,6 +283,100 @@
               "elapsedMillis": { "type": "integer", "minimum": 0 }
             }
           }
+        },
+        {
+          "action": "integration.connection.webhook.accept",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["connectionId"],
+            "properties": {
+              "eventId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "payload": { "type": "object" }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted", "eventId", "connectionId", "status"],
+            "properties": {
+              "accepted": { "type": "boolean" },
+              "eventId": { "type": "string" },
+              "connectionId": { "type": "string" },
+              "status": { "type": "string" }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.webhook.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["eventId"],
+            "properties": {
+              "eventId": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "eventId": { "type": ["string", "null"] },
+              "connectionId": { "type": ["string", "null"] },
+              "payloadJson": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"], "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.webhook.list-accepted",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["connectionId"],
+            "properties": {
+              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["eventId", "connectionId", "status", "revision"],
+                  "properties": {
+                    "eventId": { "type": "string" },
+                    "connectionId": { "type": "string" },
+                    "payloadJson": { "type": "string" },
+                    "status": { "type": "string" },
+                    "revision": { "type": "integer", "minimum": 1 }
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     }

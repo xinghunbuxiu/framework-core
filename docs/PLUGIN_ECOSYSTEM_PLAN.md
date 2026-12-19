@@ -41,7 +41,7 @@ Framework 只保留一个插件管理 Node：`SYS/PLUGIN`。插件管理能力�
 
 | 候选 Plugin | 主要使用场景 | 典型贡献能力 / Node |
 |---|---|---|
-| **Integration Center**（集成中心） | 对接第三方系统、API 和 SaaS | `CONNECTOR` 目录 + `CONNECTION` 动态 CRUD（ADR-0026/0027/0029）；`secretRef` 绑定 Core `SYS/SECRET`（ADR-0028）；不迁入旧单体 Integration 表结构 |
+| **Integration Center**（集成中心） | 对接第三方系统、API 和 SaaS | `CONNECTOR` + `CONNECTION` CRUD/invoke（ADR-0026/0027/0029/0034）+ inbound webhook 受理（ADR-0107）；`secretRef`→Secret；Sync 仍后续；不迁入旧单体表 |
 | **Event Center**（事件中心） | 业务事件发布、订阅、路由和消费 | 已交付 stub：`CATALOG` + accept-only `event.publish`（ADR-0030）；订阅/投递后续立项 |
 | **Scheduler**（任务调度 / 时间分发） | 定时、周期、延迟和一次性任务 | 已交付 stub：`JOB` 只读目录（ADR-0031）；执行引擎后续立项 |
 | **Messaging**（消息与通知） | 邮件、短信、站内信、推送及通知规则 | Channel、Template、Message、Notification Rule、Delivery |
