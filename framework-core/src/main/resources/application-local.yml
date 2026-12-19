@@ -1,0 +1,7 @@
+# 本地开发专用：`--spring.profiles.active=local`
+# 生产/预发不得启用本 profile；主 application.yml 无数据库凭据默认值。
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/framework
+    username: framework
+    password: framework

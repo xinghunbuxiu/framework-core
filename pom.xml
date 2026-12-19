@@ -15,6 +15,17 @@
     <module>framework-api</module>
     <module>framework-test-plugin</module>
     <module>framework-plugin-integration</module>
+    <module>framework-plugin-organization</module>
+    <module>framework-plugin-payment</module>
+    <module>framework-plugin-storage</module>
+    <module>framework-plugin-event</module>
+    <module>framework-plugin-scheduler</module>
+    <module>framework-plugin-messaging</module>
+    <module>framework-plugin-workflow</module>
+    <module>framework-plugin-search</module>
+    <module>framework-plugin-reporting</module>
+    <module>framework-plugin-ai</module>
+    <module>framework-plugin-device</module>
     <module>framework-core</module>
     <module>framework-mcp</module>
   </modules>

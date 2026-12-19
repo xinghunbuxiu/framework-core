@@ -1,0 +1,241 @@
+{
+  "schemaVersion": 2,
+  "pluginId": "io.framework.messaging",
+  "pluginVersion": "0.1.0-SNAPSHOT",
+  "frameworkApi": {
+    "minimumInclusive": "0.1.0-SNAPSHOT",
+    "maximumExclusive": "1.0.0"
+  },
+  "dependencies": [],
+  "requiredServices": [
+    {
+      "serviceId": "framework.messaging.channel",
+      "contractVersion": "1.0.0"
+    }
+  ],
+  "nodeContributions": [
+    {
+      "contributionKey": "channel",
+      "nodeType": "APP.io.framework.messaging/CHANNEL",
+      "entries": [
+        {
+          "action": "messaging.channel.list",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["channelId", "channelKind", "displayName", "status", "revision"],
+                  "properties": {
+                    "channelId": { "type": "string" },
+                    "channelKind": { "type": "string" },
+                    "displayName": { "type": "string" },
+                    "status": { "type": "string" },
+                    "revision": { "type": "integer", "minimum": 1 }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "messaging.channel.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["channelId"],
+            "properties": {
+              "channelId": { "type": "string", "minLength": 1, "maxLength": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found", "channelId", "channelKind", "displayName", "status", "revision"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "channelId": { "type": ["string", "null"] },
+              "channelKind": { "type": ["string", "null"] },
+              "displayName": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "messaging.channel.create",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["channelId", "channelKind", "displayName"],
+            "properties": {
+              "channelId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "channelKind": { "type": "string", "enum": ["EMAIL", "SMS", "IN_APP", "PUSH"] },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["channelId", "channelKind", "displayName", "status", "revision"],
+            "properties": {
+              "channelId": { "type": "string" },
+              "channelKind": { "type": "string" },
+              "displayName": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "messaging.channel.update",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["channelId", "displayName", "expectedRevision"],
+            "properties": {
+              "channelId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["channelId", "channelKind", "displayName", "status", "revision"],
+            "properties": {
+              "channelId": { "type": "string" },
+              "channelKind": { "type": "string" },
+              "displayName": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "messaging.channel.disable",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["channelId", "expectedRevision"],
+            "properties": {
+              "channelId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["channelId", "channelKind", "displayName", "status", "revision"],
+            "properties": {
+              "channelId": { "type": "string" },
+              "channelKind": { "type": "string" },
+              "displayName": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "messaging.message.send",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["channelId", "recipientRef"],
+            "properties": {
+              "messageId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "channelId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "recipientRef": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "subject": { "type": "string", "maxLength": 500 },
+              "body": { "type": "object" }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted", "messageId", "channelId", "status"],
+            "properties": {
+              "accepted": { "type": "boolean" },
+              "messageId": { "type": "string" },
+              "channelId": { "type": "string" },
+              "status": { "type": "string" }
+            }
+          }
+        },
+        {
+          "action": "messaging.message.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["messageId"],
+            "properties": {
+              "messageId": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "found",
+              "messageId",
+              "channelId",
+              "recipientRef",
+              "subject",
+              "bodyJson",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "found": { "type": "boolean" },
+              "messageId": { "type": ["string", "null"] },
+              "channelId": { "type": ["string", "null"] },
+              "recipientRef": { "type": ["string", "null"] },
+              "subject": { "type": ["string", "null"] },
+              "bodyJson": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

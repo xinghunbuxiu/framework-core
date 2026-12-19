@@ -673,6 +673,23 @@ CREATE TABLE public.fw_platform_role_catalog_entry (
 
 
 --
+-- Name: fw_plugin_event_outbox; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_plugin_event_outbox (
+    event_id character varying(64) NOT NULL,
+    event_type_id character varying(200) NOT NULL,
+    payload_json jsonb NOT NULL,
+    status character varying(16) NOT NULL,
+    revision bigint DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_plugin_event_outbox_revision CHECK ((revision > 0)),
+    CONSTRAINT ck_fw_plugin_event_outbox_status CHECK (((status)::text = ANY ((ARRAY['PENDING'::character varying, 'DELIVERED'::character varying, 'FAILED'::character varying])::text[])))
+);
+
+
+--
 -- Name: fw_plugin_installation; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -690,6 +707,25 @@ CREATE TABLE public.fw_plugin_installation (
     CONSTRAINT ck_fw_plugin_installation_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_installation_sha256 CHECK ((artifact_sha256 ~ '^[0-9a-f]{64}$'::text)),
     CONSTRAINT ck_fw_plugin_installation_status CHECK (((status)::text = ANY ((ARRAY['STAGED'::character varying, 'PROVISIONED'::character varying, 'STARTED'::character varying, 'ACTIVE'::character varying, 'DISABLING'::character varying, 'DISABLED'::character varying, 'UNINSTALLING'::character varying, 'FAILED'::character varying])::text[])))
+);
+
+
+--
+-- Name: fw_plugin_integration_connection; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_plugin_integration_connection (
+    connection_id character varying(128) NOT NULL,
+    connector_id character varying(128) NOT NULL,
+    display_name character varying(200) NOT NULL,
+    secret_ref character varying(200) NOT NULL,
+    owner_app_code character varying(200) NOT NULL,
+    status character varying(16) DEFAULT 'ACTIVE'::character varying NOT NULL,
+    revision bigint DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_plugin_integration_connection_revision CHECK ((revision > 0)),
+    CONSTRAINT ck_fw_plugin_integration_connection_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))
 );
 
 
@@ -712,6 +748,85 @@ CREATE TABLE public.fw_plugin_node_binding (
 
 
 --
+-- Name: fw_plugin_organization_unit; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_plugin_organization_unit (
+    unit_id character varying(128) NOT NULL,
+    unit_kind character varying(32) NOT NULL,
+    display_name character varying(200) NOT NULL,
+    parent_unit_id character varying(128),
+    status character varying(16) DEFAULT 'ACTIVE'::character varying NOT NULL,
+    revision bigint DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_plugin_organization_unit_kind CHECK (((unit_kind)::text = ANY ((ARRAY['MERCHANT'::character varying, 'ORGANIZATION'::character varying, 'STORE'::character varying])::text[]))),
+    CONSTRAINT ck_fw_plugin_organization_unit_revision CHECK ((revision > 0)),
+    CONSTRAINT ck_fw_plugin_organization_unit_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))
+);
+
+
+--
+-- Name: fw_plugin_payment_account; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_plugin_payment_account (
+    account_id character varying(128) NOT NULL,
+    display_name character varying(200) NOT NULL,
+    channel character varying(32) NOT NULL,
+    merchant_no character varying(128) NOT NULL,
+    channel_app_id character varying(128),
+    notify_url character varying(500),
+    api_secret_ref character varying(200) NOT NULL,
+    certificate_secret_ref character varying(200),
+    owner_app_code character varying(200) NOT NULL,
+    status character varying(16) DEFAULT 'ACTIVE'::character varying NOT NULL,
+    revision bigint DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_plugin_payment_account_channel CHECK (((channel)::text = ANY ((ARRAY['WECHAT'::character varying, 'ALIPAY'::character varying])::text[]))),
+    CONSTRAINT ck_fw_plugin_payment_account_revision CHECK ((revision > 0)),
+    CONSTRAINT ck_fw_plugin_payment_account_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))
+);
+
+
+--
+-- Name: fw_plugin_payment_account_use; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_plugin_payment_account_use (
+    scope_ref character varying(128) NOT NULL,
+    account_id character varying(128) NOT NULL,
+    status character varying(16) NOT NULL,
+    revision bigint DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_plugin_payment_account_use_revision CHECK ((revision > 0)),
+    CONSTRAINT ck_fw_plugin_payment_account_use_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))
+);
+
+
+--
+-- Name: fw_plugin_scheduler_job; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_plugin_scheduler_job (
+    job_id character varying(128) NOT NULL,
+    display_name character varying(200) NOT NULL,
+    cron_expression character varying(120) NOT NULL,
+    status character varying(16) NOT NULL,
+    last_run_at timestamp with time zone,
+    last_run_status character varying(16),
+    revision bigint DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_plugin_scheduler_job_last_run_status CHECK (((last_run_status IS NULL) OR ((last_run_status)::text = ANY ((ARRAY['OK'::character varying, 'FAILED'::character varying])::text[])))),
+    CONSTRAINT ck_fw_plugin_scheduler_job_revision CHECK ((revision > 0)),
+    CONSTRAINT ck_fw_plugin_scheduler_job_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))
+);
+
+
+--
 -- Name: fw_plugin_service_grant; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -728,6 +843,54 @@ CREATE TABLE public.fw_plugin_service_grant (
     CONSTRAINT ck_fw_plugin_service_grant_service_id CHECK (((service_id)::text ~ '^[a-z][a-z0-9]*(\.[a-z][a-z0-9_-]*)+$'::text)),
     CONSTRAINT ck_fw_plugin_service_grant_status CHECK (((status)::text = ANY ((ARRAY['GRANTED'::character varying, 'REVOKED'::character varying])::text[]))),
     CONSTRAINT ck_fw_plugin_service_grant_timestamps CHECK (((((status)::text = 'GRANTED'::text) AND (granted_at IS NOT NULL) AND (revoked_at IS NULL)) OR (((status)::text = 'REVOKED'::text) AND (granted_at IS NOT NULL) AND (revoked_at IS NOT NULL))))
+);
+
+
+--
+-- Name: fw_plugin_storage_object; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_plugin_storage_object (
+    object_id character varying(128) NOT NULL,
+    display_name character varying(200) NOT NULL,
+    content_type character varying(200) NOT NULL,
+    size_bytes bigint NOT NULL,
+    content_sha256 character varying(64) NOT NULL,
+    storage_key character varying(200) NOT NULL,
+    owner_app_code character varying(200) NOT NULL,
+    status character varying(16) DEFAULT 'ACTIVE'::character varying NOT NULL,
+    revision bigint DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    provider_id character varying(128) NOT NULL,
+    CONSTRAINT ck_fw_plugin_storage_object_revision CHECK ((revision > 0)),
+    CONSTRAINT ck_fw_plugin_storage_object_size CHECK ((size_bytes >= 0)),
+    CONSTRAINT ck_fw_plugin_storage_object_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))
+);
+
+
+--
+-- Name: fw_plugin_storage_provider; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_plugin_storage_provider (
+    provider_id character varying(128) NOT NULL,
+    display_name character varying(200) NOT NULL,
+    provider_type character varying(32) NOT NULL,
+    endpoint character varying(500),
+    region character varying(128),
+    bucket_name character varying(200),
+    prefix character varying(200),
+    domain character varying(500),
+    credential_secret_ref character varying(200),
+    is_default boolean DEFAULT false NOT NULL,
+    status character varying(16) DEFAULT 'ACTIVE'::character varying NOT NULL,
+    revision bigint DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_plugin_storage_provider_revision CHECK ((revision > 0)),
+    CONSTRAINT ck_fw_plugin_storage_provider_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[]))),
+    CONSTRAINT ck_fw_plugin_storage_provider_type CHECK (((provider_type)::text = ANY ((ARRAY['LOCAL'::character varying, 'S3'::character varying])::text[])))
 );
 
 
@@ -756,6 +919,47 @@ CREATE TABLE public.fw_runtime_event (
     CONSTRAINT ck_fw_runtime_event_http_status CHECK (((http_status IS NULL) OR ((http_status >= 100) AND (http_status <= 599)))),
     CONSTRAINT ck_fw_runtime_event_outcome CHECK (((outcome)::text = ANY ((ARRAY['STARTED'::character varying, 'SUCCEEDED'::character varying, 'REJECTED'::character varying, 'FAILED'::character varying, 'OBSERVED'::character varying])::text[]))),
     CONSTRAINT ck_fw_runtime_event_severity CHECK (((severity)::text = ANY ((ARRAY['TRACE'::character varying, 'DEBUG'::character varying, 'INFO'::character varying, 'WARN'::character varying, 'ERROR'::character varying])::text[])))
+);
+
+
+--
+-- Name: fw_secret_material; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_secret_material (
+    ref_id character varying(200) NOT NULL,
+    cipher_b64 text NOT NULL,
+    nonce_b64 character varying(64) NOT NULL,
+    key_version character varying(32) DEFAULT 'v1'::character varying NOT NULL,
+    content_sha256 character varying(64) NOT NULL,
+    byte_length integer NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_secret_material_byte_length CHECK ((byte_length > 0))
+);
+
+
+--
+-- Name: fw_secret_ref; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_secret_ref (
+    ref_id character varying(200) NOT NULL,
+    ref_kind character varying(16) NOT NULL,
+    usage_type character varying(32) NOT NULL,
+    provider character varying(32) DEFAULT 'MANAGED'::character varying NOT NULL,
+    provider_ref character varying(500),
+    owner_app_code character varying(200),
+    status character varying(16) DEFAULT 'ACTIVE'::character varying NOT NULL,
+    remark character varying(1000),
+    revision bigint DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_secret_ref_kind CHECK (((ref_kind)::text = ANY ((ARRAY['SECRET'::character varying, 'CERTIFICATE'::character varying])::text[]))),
+    CONSTRAINT ck_fw_secret_ref_provider CHECK (((provider)::text = ANY ((ARRAY['MANAGED'::character varying, 'ENV'::character varying])::text[]))),
+    CONSTRAINT ck_fw_secret_ref_revision CHECK ((revision > 0)),
+    CONSTRAINT ck_fw_secret_ref_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[]))),
+    CONSTRAINT ck_fw_secret_ref_usage CHECK (((usage_type)::text = ANY ((ARRAY['INTEGRATION'::character varying, 'WEBHOOK'::character varying, 'JWT'::character varying, 'PAYMENT'::character varying, 'DEVICE'::character varying, 'OTHER'::character varying])::text[])))
 );
 
 
@@ -1088,11 +1292,91 @@ ALTER TABLE ONLY public.fw_runtime_event
 
 
 --
+-- Name: fw_plugin_event_outbox pk_fw_plugin_event_outbox; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_event_outbox
+    ADD CONSTRAINT pk_fw_plugin_event_outbox PRIMARY KEY (event_id);
+
+
+--
+-- Name: fw_plugin_integration_connection pk_fw_plugin_integration_connection; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_integration_connection
+    ADD CONSTRAINT pk_fw_plugin_integration_connection PRIMARY KEY (connection_id);
+
+
+--
 -- Name: fw_plugin_node_binding pk_fw_plugin_node_binding; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.fw_plugin_node_binding
     ADD CONSTRAINT pk_fw_plugin_node_binding PRIMARY KEY (plugin_id, contribution_key);
+
+
+--
+-- Name: fw_plugin_organization_unit pk_fw_plugin_organization_unit; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_organization_unit
+    ADD CONSTRAINT pk_fw_plugin_organization_unit PRIMARY KEY (unit_id);
+
+
+--
+-- Name: fw_plugin_payment_account pk_fw_plugin_payment_account; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_payment_account
+    ADD CONSTRAINT pk_fw_plugin_payment_account PRIMARY KEY (account_id);
+
+
+--
+-- Name: fw_plugin_payment_account_use pk_fw_plugin_payment_account_use; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_payment_account_use
+    ADD CONSTRAINT pk_fw_plugin_payment_account_use PRIMARY KEY (scope_ref, account_id);
+
+
+--
+-- Name: fw_plugin_scheduler_job pk_fw_plugin_scheduler_job; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_scheduler_job
+    ADD CONSTRAINT pk_fw_plugin_scheduler_job PRIMARY KEY (job_id);
+
+
+--
+-- Name: fw_plugin_storage_object pk_fw_plugin_storage_object; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_storage_object
+    ADD CONSTRAINT pk_fw_plugin_storage_object PRIMARY KEY (object_id);
+
+
+--
+-- Name: fw_plugin_storage_provider pk_fw_plugin_storage_provider; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_storage_provider
+    ADD CONSTRAINT pk_fw_plugin_storage_provider PRIMARY KEY (provider_id);
+
+
+--
+-- Name: fw_secret_material pk_fw_secret_material; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_secret_material
+    ADD CONSTRAINT pk_fw_secret_material PRIMARY KEY (ref_id);
+
+
+--
+-- Name: fw_secret_ref pk_fw_secret_ref; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_secret_ref
+    ADD CONSTRAINT pk_fw_secret_ref PRIMARY KEY (ref_id);
 
 
 --
@@ -1605,10 +1889,31 @@ CREATE INDEX ix_fw_node_type_status ON public.fw_node USING btree (type_id, stat
 
 
 --
+-- Name: ix_fw_plugin_event_outbox_pending; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_event_outbox_pending ON public.fw_plugin_event_outbox USING btree (status, created_at) WHERE ((status)::text = 'PENDING'::text);
+
+
+--
 -- Name: ix_fw_plugin_installation_status; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_fw_plugin_installation_status ON public.fw_plugin_installation USING btree (status, plugin_id);
+
+
+--
+-- Name: ix_fw_plugin_integration_connection_connector; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_integration_connection_connector ON public.fw_plugin_integration_connection USING btree (connector_id, status);
+
+
+--
+-- Name: ix_fw_plugin_integration_connection_owner; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_integration_connection_owner ON public.fw_plugin_integration_connection USING btree (owner_app_code, status);
 
 
 --
@@ -1619,10 +1924,94 @@ CREATE INDEX ix_fw_plugin_node_binding_status ON public.fw_plugin_node_binding U
 
 
 --
+-- Name: ix_fw_plugin_organization_unit_kind; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_organization_unit_kind ON public.fw_plugin_organization_unit USING btree (unit_kind, status);
+
+
+--
+-- Name: ix_fw_plugin_organization_unit_parent; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_organization_unit_parent ON public.fw_plugin_organization_unit USING btree (parent_unit_id, status);
+
+
+--
+-- Name: ix_fw_plugin_payment_account_channel; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_payment_account_channel ON public.fw_plugin_payment_account USING btree (channel, status);
+
+
+--
+-- Name: ix_fw_plugin_payment_account_use_scope; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_payment_account_use_scope ON public.fw_plugin_payment_account_use USING btree (scope_ref, status);
+
+
+--
+-- Name: ix_fw_plugin_scheduler_job_active; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_scheduler_job_active ON public.fw_plugin_scheduler_job USING btree (status) WHERE ((status)::text = 'ACTIVE'::text);
+
+
+--
 -- Name: ix_fw_plugin_service_grant_status; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_fw_plugin_service_grant_status ON public.fw_plugin_service_grant USING btree (plugin_id, status, service_id);
+
+
+--
+-- Name: ix_fw_plugin_storage_object_owner; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_storage_object_owner ON public.fw_plugin_storage_object USING btree (owner_app_code, status);
+
+
+--
+-- Name: ix_fw_plugin_storage_object_provider; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_storage_object_provider ON public.fw_plugin_storage_object USING btree (provider_id, status);
+
+
+--
+-- Name: ix_fw_plugin_storage_object_sha; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_storage_object_sha ON public.fw_plugin_storage_object USING btree (content_sha256);
+
+
+--
+-- Name: ix_fw_plugin_storage_provider_status; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_storage_provider_status ON public.fw_plugin_storage_provider USING btree (status, provider_type);
+
+
+--
+-- Name: ix_fw_secret_material_updated; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_secret_material_updated ON public.fw_secret_material USING btree (updated_at DESC);
+
+
+--
+-- Name: ix_fw_secret_ref_owner; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_secret_ref_owner ON public.fw_secret_ref USING btree (owner_app_code, status);
+
+
+--
+-- Name: ix_fw_secret_ref_usage; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_secret_ref_usage ON public.fw_secret_ref USING btree (usage_type, status);
 
 
 --
@@ -1658,6 +2047,13 @@ CREATE UNIQUE INDEX uq_fw_node_relation_live_key ON public.fw_node_relation USIN
 --
 
 CREATE UNIQUE INDEX uq_fw_node_single_platform ON public.fw_node USING btree (type_id) WHERE (type_id = '00000000-0000-4000-8000-000000000001'::uuid);
+
+
+--
+-- Name: ux_fw_plugin_storage_provider_default; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_fw_plugin_storage_provider_default ON public.fw_plugin_storage_provider USING btree (is_default) WHERE ((is_default = true) AND ((status)::text = 'ACTIVE'::text));
 
 
 --
@@ -1698,6 +2094,22 @@ ALTER TABLE ONLY public.fw_node_relation
 
 ALTER TABLE ONLY public.fw_platform_role_catalog_entry
     ADD CONSTRAINT fk_fw_platform_role_catalog_node FOREIGN KEY (role_node_id) REFERENCES public.fw_node(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: fw_plugin_organization_unit fk_fw_plugin_organization_unit_parent; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_organization_unit
+    ADD CONSTRAINT fk_fw_plugin_organization_unit_parent FOREIGN KEY (parent_unit_id) REFERENCES public.fw_plugin_organization_unit(unit_id);
+
+
+--
+-- Name: fw_secret_material fk_fw_secret_material_ref; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_secret_material
+    ADD CONSTRAINT fk_fw_secret_material_ref FOREIGN KEY (ref_id) REFERENCES public.fw_secret_ref(ref_id) ON DELETE CASCADE;
 
 
 --

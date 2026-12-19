@@ -12,8 +12,14 @@ A plugin is a single shaded Maven JAR with an adjacent checksum file:
 
 The JAR contains:
 - `META-INF/framework/plugin.json`;
+- `META-INF/framework/README.md` (human install/use; required, ADR-0069);
+- `META-INF/framework/AI_CONTRACT.md` (AI/engineer contract; required, ADR-0069);
 - exactly one `META-INF/services/io.framework.api.plugin.FrameworkPluginProvider` declaration;
 - provider implementation and its packaged dependencies.
+
+Canonical plugin documentation is **inside the artifact**. Central Framework docs
+describe discovery and authoring rules (`docs/PLUGIN_AUTHORING.md`); they do not
+maintain a living inventory of every plugin.
 
 The checksum sidecar contains the lowercase SHA-256 digest of the JAR. The scanner rejects missing or mismatched checksums. The runtime stores the verified JAR under its SHA-256 content address and verifies the stored bytes before recovery/loading.
 
@@ -84,7 +90,7 @@ Plugin service access is enforced by Core against the plugin Manifest, active pl
 
 - The production artifact-store implementation currently uses a local filesystem root. It is immutable and SHA-256 verified, but it is not a shared multi-instance store.
 - Gate handlers, classloaders, providers, and invocation leases are process-local. Cross-instance lifecycle propagation and distributed drain are not implemented. Do not run multiple active Framework instances with dynamic plugin lifecycle until ADR-0011 acceptance tests pass.
-- Independent plugin build/release pipelines and reproducible selective Core + Plugin deployment are not implemented.
+- Selective Core + Plugin release-root assembly is available (ADR-0071 / `scripts/assemble-selective-release.sh`). Assembled roots write `release-manifest.json` (ADR-0075); verify-if-present fails closed when the file exists but drifts. Optional `release-manifest.sig` Ed25519 publisher signature verifies when present (ADR-0085; config CSV and/or durable Gate keys ADR-0090). Filesystem registry publish/sync is available (ADR-0091). CI runs `scripts/ci-assemble-first-party-smoke.sh` (ADR-0077/0091). HTTP/OCI remote registry protocols remain out of v1.
 - v1 accepts trusted first-party plugins only. SHA-256 proves content integrity against a trusted digest; it does not authenticate the publisher. In-process classloaders are not a security sandbox.
 - No public arbitrary-JAR upload surface is implied by the scanner or coordinator.
 

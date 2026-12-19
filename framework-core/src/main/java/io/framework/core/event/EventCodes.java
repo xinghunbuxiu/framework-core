@@ -1,0 +1,12 @@
+package io.framework.core.event;
+
+public final class EventCodes {
+    public static final String STATUS_PENDING = "PENDING";
+    public static final String STATUS_DELIVERED = "DELIVERED";
+    public static final String STATUS_FAILED = "FAILED";
+
+    public static final String SUBSCRIPTION_ACTIVE = "ACTIVE";
+    public static final String SUBSCRIPTION_DISABLED = "DISABLED";
+
+    private EventCodes() {}
+}

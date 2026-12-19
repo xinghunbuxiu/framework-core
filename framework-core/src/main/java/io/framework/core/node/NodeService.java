@@ -147,6 +147,9 @@ public class NodeService {
         if (PlatformBootstrap.PLUGIN_NODE_ID.equals(id))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Framework Plugin Administration Node cannot be archived");
+        if (PlatformBootstrap.SECRET_NODE_ID.equals(id))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Framework Secret Center Node cannot be archived");
         if (platformRoleCatalog.containsNode(id))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Catalog-managed platform role Node cannot be archived");
@@ -187,6 +190,9 @@ public class NodeService {
         if (PlatformBootstrap.PLUGIN_NODE_ID.equals(id))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "Framework Plugin Administration Node cannot be " + operation);
+        if (PlatformBootstrap.SECRET_NODE_ID.equals(id))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Framework Secret Center Node cannot be " + operation);
     }
 
     @Transactional(readOnly = true)

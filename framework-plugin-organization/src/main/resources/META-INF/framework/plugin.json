@@ -1,0 +1,1112 @@
+{
+  "schemaVersion": 2,
+  "pluginId": "io.framework.organization",
+  "pluginVersion": "0.1.0-SNAPSHOT",
+  "frameworkApi": {
+    "minimumInclusive": "0.1.0-SNAPSHOT",
+    "maximumExclusive": "1.0.0"
+  },
+  "dependencies": [],
+  "requiredServices": [
+    {
+      "serviceId": "framework.organization.directory",
+      "contractVersion": "1.0.0"
+    }
+  ],
+  "nodeContributions": [
+    {
+      "contributionKey": "directory",
+      "nodeType": "APP.io.framework.organization/DIRECTORY",
+      "entries": [
+        {
+          "action": "organization.unit.list",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "parentUnitId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "unitKind": {
+                "type": "string",
+                "enum": [
+                  "MERCHANT",
+                  "ORGANIZATION",
+                  "STORE",
+                  "CENTRAL_WAREHOUSE",
+                  "CENTRAL_KITCHEN"
+                ]
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "items"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "unitId",
+                    "unitKind",
+                    "displayName",
+                    "parentUnitId",
+                    "status",
+                    "revision"
+                  ],
+                  "properties": {
+                    "unitId": {
+                      "type": "string"
+                    },
+                    "unitKind": {
+                      "type": "string"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "parentUnitId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "frameworkNodeId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "parentRelationId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "organization.unit.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unitId"
+            ],
+            "properties": {
+              "unitId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "found",
+              "unitId",
+              "unitKind",
+              "displayName",
+              "parentUnitId",
+              "frameworkNodeId",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "found": {
+                "type": "boolean"
+              },
+              "unitId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "unitKind": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "displayName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "parentUnitId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "frameworkNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "parentRelationId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "action": "organization.unit.create",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unitId",
+              "unitKind",
+              "displayName"
+            ],
+            "properties": {
+              "unitId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "unitKind": {
+                "type": "string",
+                "enum": [
+                  "MERCHANT",
+                  "ORGANIZATION",
+                  "STORE",
+                  "CENTRAL_WAREHOUSE",
+                  "CENTRAL_KITCHEN"
+                ]
+              },
+              "displayName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "parentUnitId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unitId",
+              "unitKind",
+              "displayName",
+              "parentUnitId",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "unitId": {
+                "type": "string"
+              },
+              "unitKind": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "parentUnitId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "frameworkNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "parentRelationId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "organization.unit.update",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unitId",
+              "displayName",
+              "expectedRevision"
+            ],
+            "properties": {
+              "unitId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "displayName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unitId",
+              "unitKind",
+              "displayName",
+              "parentUnitId",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "unitId": {
+                "type": "string"
+              },
+              "unitKind": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "parentUnitId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "frameworkNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "parentRelationId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "organization.unit.disable",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unitId",
+              "expectedRevision"
+            ],
+            "properties": {
+              "unitId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unitId",
+              "unitKind",
+              "displayName",
+              "parentUnitId",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "unitId": {
+                "type": "string"
+              },
+              "unitKind": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "parentUnitId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "frameworkNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "parentRelationId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "organization.unit.bind-node",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unitId",
+              "frameworkNodeId",
+              "expectedRevision"
+            ],
+            "properties": {
+              "unitId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "frameworkNodeId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unitId",
+              "unitKind",
+              "displayName",
+              "parentUnitId",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "unitId": {
+                "type": "string"
+              },
+              "unitKind": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "parentUnitId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "frameworkNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "parentRelationId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "organization.unit.clear-node",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unitId",
+              "expectedRevision"
+            ],
+            "properties": {
+              "unitId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unitId",
+              "unitKind",
+              "displayName",
+              "parentUnitId",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "unitId": {
+                "type": "string"
+              },
+              "unitKind": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "parentUnitId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "frameworkNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "parentRelationId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+
+        {
+          "action": "organization.unit.materialize-parent-relation",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unitId",
+              "expectedRevision"
+            ],
+            "properties": {
+              "unitId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "unitId",
+              "unitKind",
+              "displayName",
+              "parentUnitId",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "unitId": {
+                "type": "string"
+              },
+              "unitKind": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "parentUnitId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "frameworkNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "parentRelationId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "organization.member.bind",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "humanRef",
+              "unitId"
+            ],
+            "properties": {
+              "memberId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "humanRef": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "unitId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "memberId",
+              "humanRef",
+              "unitId",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "memberId": {
+                "type": "string"
+              },
+              "humanRef": {
+                "type": "string"
+              },
+              "unitId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "organization.member.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "memberId"
+            ],
+            "properties": {
+              "memberId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "found",
+              "memberId",
+              "humanRef",
+              "unitId",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "found": {
+                "type": "boolean"
+              },
+              "memberId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "humanRef": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "unitId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "action": "organization.member.list",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "humanRef": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "unitId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "items"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "memberId",
+                    "humanRef",
+                    "unitId",
+                    "status",
+                    "revision"
+                  ],
+                  "properties": {
+                    "memberId": {
+                      "type": "string"
+                    },
+                    "humanRef": {
+                      "type": "string"
+                    },
+                    "unitId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "organization.member.disable",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "memberId",
+              "expectedRevision"
+            ],
+            "properties": {
+              "memberId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "memberId",
+              "humanRef",
+              "unitId",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "memberId": {
+                "type": "string"
+              },
+              "humanRef": {
+                "type": "string"
+              },
+              "unitId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "organization.datascope.set",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "memberId",
+              "scopeKind"
+            ],
+            "properties": {
+              "scopeId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "memberId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "scopeKind": {
+                "type": "string",
+                "enum": [
+                  "SELF_UNIT",
+                  "UNIT_SUBTREE",
+                  "UNIT_LIST"
+                ]
+              },
+              "unitIds": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 128
+                }
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scopeId",
+              "memberId",
+              "scopeKind",
+              "unitIdsJson",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "scopeId": {
+                "type": "string"
+              },
+              "memberId": {
+                "type": "string"
+              },
+              "scopeKind": {
+                "type": "string"
+              },
+              "unitIdsJson": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "organization.datascope.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "memberId"
+            ],
+            "properties": {
+              "memberId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "found",
+              "scopeId",
+              "memberId",
+              "scopeKind",
+              "unitIdsJson",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "found": {
+                "type": "boolean"
+              },
+              "scopeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "memberId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "scopeKind": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "unitIdsJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "action": "organization.datascope.resolve",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "humanRef",
+              "unitId"
+            ],
+            "properties": {
+              "humanRef": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "unitId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "allowed"
+            ],
+            "properties": {
+              "allowed": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

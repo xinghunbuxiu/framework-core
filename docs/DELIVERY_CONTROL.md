@@ -53,7 +53,7 @@ Completion means implementation + acceptance tests + CI on `main`, not an ADR, D
 | Gate | Action registration, schema validation, invocation, authenticated action catalog and external/internal boundary | Protected Core administration actions and active EXTERNAL action catalog implemented; distributed consistency remains partial |
 | Audit | Authorization decision and relation mutation evidence | Current scoped ALLOW/DENY reads and relation mutation audit implemented; general retention/export policy not implemented |
 | Plugin runtime | Package scan, provider loading, install/recovery/disable/uninstall | Single-process lifecycle implemented; distributed lifecycle remains incomplete |
-| Plugin release | Independent plugin artifact build/release and selective deployment | Not started |
+| Plugin release | Independent plugin artifact build/release and selective deployment | Selective assembly DONE (ADR-0071); release-manifest DONE (ADR-0075); CI assemble smoke DONE (ADR-0077); Ed25519 publisher signature DONE (ADR-0085); publisher key lifecycle DONE (ADR-0090); filesystem registry publish/sync DONE (ADR-0091); HTTP/OCI registry protocol remains out of v1 |
 | MCP adapter | Agent protocol transport mapping to Gate | Separate `framework-mcp` module implemented with MCP Java SDK 2.2.1; stateless Streamable HTTP, Gate-only invocation, independent SERVICE/HUMAN forwarding and origin/host validation tested |
 | Test console | Separate static REST/MCP integration client | Cloudflare Pages production deployment successful; HUMAN login/refresh/logout, SERVICE credential provisioning/token issuance, REST/MCP calls and memory-only credential handling implemented; live browser smoke against deployed Core/MCP remains |
 
@@ -91,8 +91,8 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 | ID | Work item | Status | Acceptance |
 |---|---|---|---|
 | PLUG-01 | Complete multi-instance plugin lifecycle consistent with ADR-0011 | OUT OF V1 SCOPE | v1 is explicitly single-instance; shared artifact storage, per-instance participation, distributed leases, liveness/fencing and two-instance tests are required before horizontal scale-out |
-| PLUG-02 | Establish general independently versioned plugin release automation | PARTIAL | The test fixture is a separate versioned Maven artifact depending only on framework-api; production plugin release provenance and automated release pipeline remain |
-| REL-01 | Reproducible selective deployment of Core + chosen plugins | NOT STARTED | Minimal deployment resolves declared plugin dependencies and starts/recoveries deterministically; missing/incompatible artifacts fail closed |
+| PLUG-02 | Establish general independently versioned plugin release automation | PARTIAL | Fixture API-only; ADR-0075/0077/0085/0090/0091 filesystem registry; HTTP/OCI remote protocol remain out of v1 |
+| REL-01 | Reproducible selective deployment of Core + chosen plugins | DONE (unit) | ADR-0071; planner expands JAR deps; assembler copies + re-scans fail-closed; `scripts/assemble-selective-release.sh`; runtime install/enable still requires ACTIVE deps in-process |
 
 ### P4 — Final acceptance and v1 freeze
 

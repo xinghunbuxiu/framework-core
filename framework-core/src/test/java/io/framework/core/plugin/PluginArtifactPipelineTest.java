@@ -145,6 +145,10 @@ class PluginArtifactPipelineTest {
             dependencies, List.of(), List.of(contribution));
         try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(path))) {
             add(jar, PluginScanner.MANIFEST_ENTRY, mapper.writeValueAsBytes(manifest));
+            add(jar, PluginScanner.README_ENTRY,
+                "# Test plugin\n\nHuman install notes.\n".getBytes(StandardCharsets.UTF_8));
+            add(jar, PluginScanner.AI_CONTRACT_ENTRY,
+                "# AI contract\n\nBoundary for tests.\n".getBytes(StandardCharsets.UTF_8));
             add(jar, PluginScanner.PROVIDER_ENTRY,
                 (providerClass + "\n").getBytes(StandardCharsets.UTF_8));
         }

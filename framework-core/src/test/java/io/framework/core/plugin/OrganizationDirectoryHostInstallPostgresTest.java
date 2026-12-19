@@ -1,0 +1,166 @@
+package io.framework.core.plugin;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.plugin.PluginContext;
+import io.framework.api.plugin.PluginManifest;
+import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.FrameworkCoreApplication;
+import io.framework.core.gate.GateRegistry;
+import io.framework.core.node.AuthRoleRelationStore;
+import io.framework.core.node.NodeDtos;
+import io.framework.core.node.NodeService;
+import io.framework.core.node.NodeTypeDtos;
+import io.framework.core.node.NodeTypeService;
+import io.framework.core.node.PlatformBootstrap;
+import io.framework.core.organization.OrganizationDirectoryAccessConfiguration;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.util.HexFormat;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * 组织目录插件从已打包 JAR 安装到 Host（本机 PostgreSQL；无 Docker 时启用）。
+ */
+@SpringBootTest(classes = FrameworkCoreApplication.class)
+@EnabledIf("io.framework.core.plugin.LocalPostgresSupport#available")
+class OrganizationDirectoryHostInstallPostgresTest {
+    private static final String PLUGIN_ID = "io.framework.organization";
+    private static final String PLUGIN_VERSION = "0.1.0-SNAPSHOT";
+    private static final String NAMESPACE = "APP." + PLUGIN_ID;
+    private static final String DB = "framework_org_host";
+
+    @BeforeAll
+    static void prepareDatabase() {
+        LocalPostgresSupport.recreateDatabase(DB);
+    }
+
+    @DynamicPropertySource
+    static void database(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", () -> LocalPostgresSupport.jdbcUrl(DB));
+        registry.add("spring.datasource.username", () -> LocalPostgresSupport.USER);
+        registry.add("spring.datasource.password", () -> LocalPostgresSupport.PASSWORD);
+        registry.add("framework.auth.service-token-signing-secret",
+            () -> "test-only-signing-secret-at-least-32-bytes-long");
+        registry.add("framework.auth.gate-audience-uri", () -> "https://framework.example.test/gate");
+    }
+
+    @TempDir Path directory;
+
+    @Autowired PluginRuntimeCoordinator coordinator;
+    @Autowired PluginInstallationService installations;
+    @Autowired NodeTypeService nodeTypes;
+    @Autowired NodeService nodes;
+    @Autowired AuthRoleRelationStore roleRelations;
+    @Autowired PluginServiceGrantService grants;
+    @Autowired GateRegistry gate;
+    @Autowired JdbcTemplate jdbc;
+    @Autowired PlatformBootstrap bootstrap;
+    @Autowired ObjectMapper mapper;
+
+    private AuthenticatedContext administrator;
+
+    @BeforeEach
+    void setUp() {
+        bootstrap.initialize();
+        try {
+            coordinator.shutdown();
+        } catch (RuntimeException ignored) {
+        }
+        jdbc.update("DELETE FROM fw_plugin_organization_data_scope");
+        jdbc.update("DELETE FROM fw_plugin_organization_member");
+        jdbc.update("DELETE FROM fw_plugin_organization_unit");
+        jdbc.update("DELETE FROM fw_plugin_service_grant WHERE plugin_id=?", PLUGIN_ID);
+        jdbc.update("DELETE FROM fw_plugin_installation WHERE plugin_id=?", PLUGIN_ID);
+        jdbc.update("DELETE FROM fw_plugin_node_binding WHERE plugin_id=?", PLUGIN_ID);
+        jdbc.update("""
+            DELETE FROM fw_node WHERE owner_node_id=? AND type_id IN (
+              SELECT id FROM fw_node_type WHERE namespace=? AND code='DIRECTORY'
+            )
+            """, PlatformBootstrap.PLATFORM_NODE_ID, NAMESPACE);
+        jdbc.update("DELETE FROM fw_node_type WHERE namespace=? AND code='DIRECTORY'", NAMESPACE);
+        nodeTypes.create(new NodeTypeDtos.CreateRequest(
+            NAMESPACE, "DIRECTORY", "Organization Directory",
+            PlatformBootstrap.PLATFORM_NODE_ID, null, null, null, null, null));
+        var pendingAdmin = nodes.create(new NodeDtos.CreateRequest(
+            PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, PlatformBootstrap.PLATFORM_NODE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID, "Org host admin", null));
+        var admin = nodes.activatePending(pendingAdmin.id(), pendingAdmin.revision());
+        roleRelations.createMembership(admin.id(), PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
+            admin.id(), null);
+        administrator = new AuthenticatedContext(null, null, admin.id(), Map.of());
+    }
+
+    @Test
+    void installPublishesDirectoryActionsAndCreatesMerchant() throws Exception {
+        Path releaseRoot = Files.createDirectory(directory.resolve("releases"));
+        Path pluginJar = resolvePackagedPluginJar();
+        Path staged = releaseRoot.resolve("framework-plugin-organization.jar");
+        Files.copy(pluginJar, staged, StandardCopyOption.REPLACE_EXISTING);
+        Files.writeString(releaseRoot.resolve(staged.getFileName() + ".sha256"),
+            sha256(staged), StandardCharsets.US_ASCII);
+
+        var pipeline = new PluginArtifactPipeline(directory.resolve("staging"),
+            directory.resolve("artifact-store"), mapper);
+        var releases = new FirstPartyPluginReleaseSource(releaseRoot, pipeline, "0.1.0-SNAPSHOT");
+        var installed = coordinator.installFromRelease(PLUGIN_ID, PLUGIN_VERSION, releases, this::context);
+        assertThat(installed.completed()).isTrue();
+        assertThat(installed.status()).isEqualTo("ACTIVE");
+
+        grants.grant(PLUGIN_ID, OrganizationDirectoryAccessConfiguration.SERVICE_ID,
+            OrganizationDirectoryAccessConfiguration.CONTRACT_VERSION, administrator);
+
+        assertThat(gate.find("organization.unit.create")).isNotNull();
+        var created = gate.find("organization.unit.create").handler().handle(
+            JsonNodeFactory.instance.objectNode()
+                .put("unitId", "merchant.root")
+                .put("unitKind", "MERCHANT")
+                .put("displayName", "Root Merchant"),
+            auth());
+        assertThat(created.path("unitId").asText()).isEqualTo("merchant.root");
+        assertThat(gate.find("organization.unit.list").handler()
+            .handle(JsonNodeFactory.instance.objectNode(), auth())
+            .path("items")).isNotEmpty();
+    }
+
+    private PluginContext context(String pluginId, PluginManifest manifest) {
+        return new PluginContext() {
+            @Override public <T> T service(String serviceId, Class<T> serviceContract) { return null; }
+            @Override public Map<String, String> configuration() { return Map.of(); }
+        };
+    }
+
+    private AuthenticatedContext auth() {
+        return new AuthenticatedContext(null, null, null, Map.of());
+    }
+
+    private Path resolvePackagedPluginJar() {
+        Path reactorJar = Path.of("..", "framework-plugin-organization", "target",
+            "framework-plugin-organization-0.1.0-SNAPSHOT.jar").toAbsolutePath().normalize();
+        assertThat(reactorJar)
+            .as("Organization plugin JAR must be packaged before Host install acceptance")
+            .exists();
+        return reactorJar;
+    }
+
+    private String sha256(Path path) throws Exception {
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+            .digest(Files.readAllBytes(path)));
+    }
+}

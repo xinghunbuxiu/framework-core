@@ -1,22 +1,23 @@
 package io.framework.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.integration.IntegrationConnectionAccess;
 import io.framework.api.plugin.FrameworkPluginProvider;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
+import io.framework.api.secret.SecretMaterialAccess;
 import io.framework.api.security.AuthenticatedContext;
 
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
- * Integration Center: contributes Host CONNECTOR and CONNECTION Nodes at install time.
- * Catalog actions are stubs with no external I/O and no secret materialization.
+ * 集成中心：通过 Framework SPI 提供 CONNECTOR 目录与 CONNECTION 生命周期。
+ * Gate DTO 由 record 映射生成，禁止手写 JSON 字段名字面量。
  */
 public final class IntegrationCenterPluginProvider implements FrameworkPluginProvider {
     public static final String PLUGIN_ID = "io.framework.integration";
@@ -30,18 +31,34 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
     public static final String CONNECTION_NODE_TYPE = "APP.io.framework.integration/CONNECTION";
     public static final String ACTION_CONNECTION_LIST = "integration.connection.list";
     public static final String ACTION_CONNECTION_GET = "integration.connection.get";
+    public static final String ACTION_CONNECTION_CREATE = "integration.connection.create";
+    public static final String ACTION_CONNECTION_UPDATE = "integration.connection.update";
+    public static final String ACTION_CONNECTION_DELETE = "integration.connection.delete";
+    public static final String ACTION_CONNECTION_INVOKE = "integration.connection.invoke";
 
-    private static final List<ConnectorDescriptor> BUILTIN_CONNECTORS = List.of(
-        new ConnectorDescriptor("http.rest", "HTTP REST")
+    public static final String SERVICE_SECRET_MATERIAL = "framework.secret.material";
+    public static final String SERVICE_CONNECTION_STORE = "framework.integration.connection";
+    public static final String CONNECTOR_HTTP_REST = "http.rest";
+
+    /**
+     * 本插件包版本持有的协议稳定连接器编码。
+     * 不属于 Host/Core 知识，也不是旧单体连接器枚举。
+     */
+    private static final List<ConnectorView> CONNECTOR_CATALOG = List.of(
+        new ConnectorView(CONNECTOR_HTTP_REST, "HTTP REST")
     );
 
-    private static final List<ConnectionDescriptor> BUILTIN_CONNECTIONS = List.of(
-        new ConnectionDescriptor(
-            "demo.http.rest",
-            "http.rest",
-            "Demo HTTP REST",
-            "secret:demo-http-rest")
-    );
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final HttpRestInvoker httpRestInvoker;
+    private PluginContext pluginContext;
+
+    public IntegrationCenterPluginProvider() {
+        this(new HttpRestInvoker());
+    }
+
+    IntegrationCenterPluginProvider(HttpRestInvoker httpRestInvoker) {
+        this.httpRestInvoker = Objects.requireNonNull(httpRestInvoker, "httpRestInvoker");
+    }
 
     @Override
     public String pluginId() {
@@ -50,83 +67,213 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
 
     @Override
     public Collection<NodeContribution> contribute(PluginContext context) {
-        Objects.requireNonNull(context, "context");
+        this.pluginContext = Objects.requireNonNull(context, "context");
         return List.of(
             new NodeContribution(CONNECTOR_CONTRIBUTION_KEY, Map.of(
                 ACTION_CONNECTOR_LIST, this::listConnectors,
                 ACTION_CONNECTOR_GET, this::getConnector)),
             new NodeContribution(CONNECTION_CONTRIBUTION_KEY, Map.of(
                 ACTION_CONNECTION_LIST, this::listConnections,
-                ACTION_CONNECTION_GET, this::getConnection))
+                ACTION_CONNECTION_GET, this::getConnection,
+                ACTION_CONNECTION_CREATE, this::createConnection,
+                ACTION_CONNECTION_UPDATE, this::updateConnection,
+                ACTION_CONNECTION_DELETE, this::deleteConnection,
+                ACTION_CONNECTION_INVOKE, this::invokeConnection))
         );
     }
 
     private JsonNode listConnectors(JsonNode input, AuthenticatedContext context) {
-        ArrayNode items = JsonNodeFactory.instance.arrayNode();
-        for (ConnectorDescriptor descriptor : BUILTIN_CONNECTORS) {
-            items.add(JsonNodeFactory.instance.objectNode()
-                .put("connectorId", descriptor.connectorId())
-                .put("displayName", descriptor.displayName()));
-        }
-        return JsonNodeFactory.instance.objectNode().set("items", items);
+        return mapper.valueToTree(new ConnectorListResponse(CONNECTOR_CATALOG));
     }
 
     private JsonNode getConnector(JsonNode input, AuthenticatedContext context) {
-        String connectorId = input.path("connectorId").asText();
-        ObjectNode output = JsonNodeFactory.instance.objectNode();
-        for (ConnectorDescriptor descriptor : BUILTIN_CONNECTORS) {
-            if (descriptor.connectorId().equals(connectorId)) {
-                return output.put("found", true)
-                    .put("connectorId", descriptor.connectorId())
-                    .put("displayName", descriptor.displayName());
-            }
-        }
-        return output.put("found", false)
-            .putNull("connectorId")
-            .putNull("displayName");
+        ConnectorGetRequest request = read(input, ConnectorGetRequest.class);
+        Optional<ConnectorView> match = CONNECTOR_CATALOG.stream()
+            .filter(connector -> connector.connectorId().equals(request.connectorId()))
+            .findFirst();
+        return match
+            .<JsonNode>map(connector -> mapper.valueToTree(
+                new ConnectorGetResponse(true, connector.connectorId(), connector.displayName())))
+            .orElseGet(() -> mapper.valueToTree(new ConnectorGetResponse(false, null, null)));
     }
 
     private JsonNode listConnections(JsonNode input, AuthenticatedContext context) {
-        ArrayNode items = JsonNodeFactory.instance.arrayNode();
-        for (ConnectionDescriptor descriptor : BUILTIN_CONNECTIONS) {
-            items.add(connectionObject(descriptor));
-        }
-        return JsonNodeFactory.instance.objectNode().set("items", items);
+        List<ConnectionView> items = connections().listActive().stream()
+            .map(ConnectionView::from)
+            .toList();
+        return mapper.valueToTree(new ConnectionListResponse(items));
     }
 
     private JsonNode getConnection(JsonNode input, AuthenticatedContext context) {
-        String connectionId = input.path("connectionId").asText();
-        ObjectNode output = JsonNodeFactory.instance.objectNode();
-        for (ConnectionDescriptor descriptor : BUILTIN_CONNECTIONS) {
-            if (descriptor.connectionId().equals(connectionId)) {
-                return output.put("found", true)
-                    .put("connectionId", descriptor.connectionId())
-                    .put("connectorId", descriptor.connectorId())
-                    .put("displayName", descriptor.displayName())
-                    .put("secretRef", descriptor.secretRef());
-            }
+        ConnectionGetRequest request = read(input, ConnectionGetRequest.class);
+        return connections().findActive(request.connectionId())
+            .<JsonNode>map(connection -> mapper.valueToTree(ConnectionGetResponse.found(connection)))
+            .orElseGet(() -> mapper.valueToTree(ConnectionGetResponse.missing()));
+    }
+
+    private JsonNode createConnection(JsonNode input, AuthenticatedContext context) {
+        ConnectionCreateRequest request = read(input, ConnectionCreateRequest.class);
+        requireKnownConnector(request.connectorId());
+        secrets().assertUsableByOwnerApp(request.secretRef(), request.ownerAppCode());
+        return mapper.valueToTree(ConnectionView.from(connections().create(
+            request.connectionId(),
+            request.connectorId(),
+            request.displayName(),
+            request.secretRef(),
+            request.ownerAppCode())));
+    }
+
+    private JsonNode updateConnection(JsonNode input, AuthenticatedContext context) {
+        ConnectionUpdateRequest request = read(input, ConnectionUpdateRequest.class);
+        IntegrationConnectionAccess.Connection current = connections()
+            .findActive(request.connectionId())
+            .orElseThrow(() -> new IllegalArgumentException("Connection not found"));
+        secrets().assertUsableByOwnerApp(request.secretRef(), current.ownerAppCode());
+        return mapper.valueToTree(ConnectionView.from(connections().update(
+            request.connectionId(),
+            request.displayName(),
+            request.secretRef(),
+            request.expectedRevision())));
+    }
+
+    private JsonNode deleteConnection(JsonNode input, AuthenticatedContext context) {
+        ConnectionDeleteRequest request = read(input, ConnectionDeleteRequest.class);
+        return mapper.valueToTree(ConnectionView.from(connections().delete(
+            request.connectionId(),
+            request.expectedRevision())));
+    }
+
+    private JsonNode invokeConnection(JsonNode input, AuthenticatedContext context) {
+        ConnectionInvokeRequest request = read(input, ConnectionInvokeRequest.class);
+        IntegrationConnectionAccess.Connection connection = connections()
+            .findActive(request.connectionId())
+            .orElseThrow(() -> new IllegalArgumentException("Connection not found"));
+        if (!CONNECTOR_HTTP_REST.equals(connection.connectorId()))
+            throw new IllegalArgumentException("Invoke is only supported for connector http.rest");
+        SecretMaterialAccess secrets = secrets();
+        secrets.assertUsableByOwnerApp(connection.secretRef(), connection.ownerAppCode());
+        HttpRestCredential credential = HttpRestCredential.parse(secrets.resolvePlaintext(connection.secretRef()));
+        HttpRestInvoker.Result result = httpRestInvoker.invoke(
+            credential,
+            request.method(),
+            request.path(),
+            request.query(),
+            request.headers(),
+            request.body(),
+            request.contentType());
+        return mapper.valueToTree(new ConnectionInvokeResponse(
+            result.statusCode(),
+            result.contentType(),
+            result.body(),
+            result.truncated(),
+            result.elapsedMillis()));
+    }
+
+    private void requireKnownConnector(String connectorId) {
+        boolean known = CONNECTOR_CATALOG.stream()
+            .anyMatch(connector -> connector.connectorId().equals(connectorId));
+        if (!known)
+            throw new IllegalArgumentException("Unknown connectorId");
+    }
+
+    private IntegrationConnectionAccess connections() {
+        return pluginContext.service(SERVICE_CONNECTION_STORE, IntegrationConnectionAccess.class);
+    }
+
+    private SecretMaterialAccess secrets() {
+        return pluginContext.service(SERVICE_SECRET_MATERIAL, SecretMaterialAccess.class);
+    }
+
+    private <T> T read(JsonNode input, Class<T> type) {
+        try {
+            return mapper.treeToValue(input, type);
+        } catch (Exception exception) {
+            throw new IllegalArgumentException("Invalid input for " + type.getSimpleName(), exception);
         }
-        return output.put("found", false)
-            .putNull("connectionId")
-            .putNull("connectorId")
-            .putNull("displayName")
-            .putNull("secretRef");
     }
 
-    private static ObjectNode connectionObject(ConnectionDescriptor descriptor) {
-        return JsonNodeFactory.instance.objectNode()
-            .put("connectionId", descriptor.connectionId())
-            .put("connectorId", descriptor.connectorId())
-            .put("displayName", descriptor.displayName())
-            .put("secretRef", descriptor.secretRef());
-    }
+    private record ConnectorView(String connectorId, String displayName) {}
+    private record ConnectorListResponse(List<ConnectorView> items) {}
+    private record ConnectorGetRequest(String connectorId) {}
+    private record ConnectorGetResponse(boolean found, String connectorId, String displayName) {}
 
-    private record ConnectorDescriptor(String connectorId, String displayName) {}
-
-    private record ConnectionDescriptor(
+    private record ConnectionView(
         String connectionId,
         String connectorId,
         String displayName,
-        String secretRef
+        String secretRef,
+        String ownerAppCode,
+        String status,
+        long revision
+    ) {
+        static ConnectionView from(IntegrationConnectionAccess.Connection connection) {
+            return new ConnectionView(
+                connection.connectionId(),
+                connection.connectorId(),
+                connection.displayName(),
+                connection.secretRef(),
+                connection.ownerAppCode(),
+                connection.status(),
+                connection.revision());
+        }
+    }
+
+    private record ConnectionListResponse(List<ConnectionView> items) {}
+    private record ConnectionGetRequest(String connectionId) {}
+    private record ConnectionGetResponse(
+        boolean found,
+        String connectionId,
+        String connectorId,
+        String displayName,
+        String secretRef,
+        String ownerAppCode,
+        String status,
+        Long revision
+    ) {
+        static ConnectionGetResponse found(IntegrationConnectionAccess.Connection connection) {
+            return new ConnectionGetResponse(true,
+                connection.connectionId(), connection.connectorId(), connection.displayName(),
+                connection.secretRef(), connection.ownerAppCode(), connection.status(),
+                connection.revision());
+        }
+
+        static ConnectionGetResponse missing() {
+            return new ConnectionGetResponse(false, null, null, null, null, null, null, null);
+        }
+    }
+
+    private record ConnectionCreateRequest(
+        String connectionId,
+        String connectorId,
+        String displayName,
+        String secretRef,
+        String ownerAppCode
+    ) {}
+
+    private record ConnectionUpdateRequest(
+        String connectionId,
+        String displayName,
+        String secretRef,
+        long expectedRevision
+    ) {}
+
+    private record ConnectionDeleteRequest(String connectionId, long expectedRevision) {}
+
+    private record ConnectionInvokeRequest(
+        String connectionId,
+        String method,
+        String path,
+        Map<String, String> query,
+        Map<String, String> headers,
+        String body,
+        String contentType
+    ) {}
+
+    private record ConnectionInvokeResponse(
+        int statusCode,
+        String contentType,
+        String body,
+        boolean truncated,
+        long elapsedMillis
     ) {}
 }

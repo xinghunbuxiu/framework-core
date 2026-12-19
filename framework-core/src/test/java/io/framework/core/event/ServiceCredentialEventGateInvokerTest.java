@@ -1,0 +1,55 @@
+package io.framework.core.event;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.framework.core.auth.service.ServiceTokenService;
+import io.framework.core.gate.GateDispatcher;
+import io.framework.core.gate.InvocationRequest;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class ServiceCredentialEventGateInvokerTest {
+    @Test
+    void mintsServiceTokenAndDispatches() {
+        GateDispatcher dispatcher = mock(GateDispatcher.class);
+        ServiceTokenService tokens = mock(ServiceTokenService.class);
+        when(tokens.issue("delivery-client", "delivery-secret"))
+            .thenReturn(new ServiceTokenService.TokenIssue("jwt-token", "Bearer", 300));
+        ServiceCredentialEventGateInvoker invoker = new ServiceCredentialEventGateInvoker(
+            dispatcher, tokens, "delivery-client", "delivery-secret");
+        ObjectNode input = new ObjectMapper().createObjectNode().put("channelId", "ch_1");
+        UUID correlationId = UUID.randomUUID();
+
+        invoker.invoke("messaging.message.send", input, correlationId);
+
+        ArgumentCaptor<InvocationRequest> captor = ArgumentCaptor.forClass(InvocationRequest.class);
+        verify(dispatcher).dispatch(captor.capture());
+        InvocationRequest request = captor.getValue();
+        assertThat(request.action()).isEqualTo("messaging.message.send");
+        assertThat(request.input()).isEqualTo(input);
+        assertThat(request.serviceAccessToken()).isEqualTo("Bearer jwt-token");
+        assertThat(request.humanAccessToken()).isNull();
+        assertThat(request.delegatedHumanAssertion()).isNull();
+        assertThat(request.correlationId()).isEqualTo(correlationId);
+        verify(tokens).issue(eq("delivery-client"), eq("delivery-secret"));
+    }
+
+    @Test
+    void failsClosedWhenCredentialsMissing() {
+        ServiceCredentialEventGateInvoker invoker = new ServiceCredentialEventGateInvoker(
+            mock(GateDispatcher.class), mock(ServiceTokenService.class), "", "");
+        assertThatThrownBy(() -> invoker.invoke(
+            "messaging.message.send", new ObjectMapper().createObjectNode(), UUID.randomUUID()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("not configured");
+    }
+}

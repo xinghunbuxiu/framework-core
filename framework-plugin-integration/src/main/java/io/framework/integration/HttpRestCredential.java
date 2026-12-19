@@ -1,0 +1,100 @@
+package io.framework.integration;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.net.URI;
+import java.util.Locale;
+import java.util.Objects;
+
+/**
+ * http.rest 连接凭证：由 Secret 明文 JSON 解析，不得经 Gate 回传。
+ */
+final class HttpRestCredential {
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    private final URI baseUrl;
+    private final String authorizationHeader;
+
+    private HttpRestCredential(URI baseUrl, String authorizationHeader) {
+        this.baseUrl = baseUrl;
+        this.authorizationHeader = authorizationHeader;
+    }
+
+    static HttpRestCredential parse(String plaintext) {
+        if (plaintext == null || plaintext.isBlank())
+            throw new IllegalArgumentException("http.rest credential plaintext is required");
+        CredentialJson json;
+        try {
+            json = MAPPER.readValue(plaintext, CredentialJson.class);
+        } catch (Exception exception) {
+            throw new IllegalArgumentException("http.rest credential must be JSON object", exception);
+        }
+        if (json.baseUrl() == null || json.baseUrl().isBlank())
+            throw new IllegalArgumentException("http.rest credential.baseUrl is required");
+        URI base;
+        try {
+            base = URI.create(json.baseUrl().trim());
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("http.rest credential.baseUrl is not a valid URI", exception);
+        }
+        if (base.getScheme() == null || base.getHost() == null || base.getHost().isBlank())
+            throw new IllegalArgumentException("http.rest credential.baseUrl must be absolute with host");
+        String scheme = base.getScheme().toLowerCase(Locale.ROOT);
+        if (!scheme.equals("http") && !scheme.equals("https"))
+            throw new IllegalArgumentException("http.rest credential.baseUrl scheme must be http or https");
+        if (base.getRawUserInfo() != null)
+            throw new IllegalArgumentException("http.rest credential.baseUrl must not include userinfo");
+        String auth = json.authorizationHeader();
+        if (auth != null && auth.isBlank())
+            auth = null;
+        return new HttpRestCredential(base.normalize(), auth);
+    }
+
+    URI baseUrl() {
+        return baseUrl;
+    }
+
+    String authorizationHeader() {
+        return authorizationHeader;
+    }
+
+    URI resolve(String path, java.util.Map<String, String> query) {
+        Objects.requireNonNull(path, "path");
+        if (!path.startsWith("/"))
+            throw new IllegalArgumentException("path must start with /");
+        if (path.contains("://") || path.startsWith("//"))
+            throw new IllegalArgumentException("path must not include a scheme or authority");
+        for (String segment : path.split("/")) {
+            if ("..".equals(segment))
+                throw new IllegalArgumentException("path must not contain .. segments");
+        }
+        String basePath = baseUrl.getRawPath();
+        if (basePath == null || basePath.isEmpty() || "/".equals(basePath))
+            basePath = "";
+        else if (basePath.endsWith("/"))
+            basePath = basePath.substring(0, basePath.length() - 1);
+        String combinedPath = basePath + path;
+        StringBuilder target = new StringBuilder()
+            .append(baseUrl.getScheme()).append("://").append(baseUrl.getRawAuthority())
+            .append(combinedPath);
+        if (query != null && !query.isEmpty()) {
+            boolean first = true;
+            for (var entry : query.entrySet()) {
+                if (entry.getKey() == null || entry.getKey().isBlank())
+                    throw new IllegalArgumentException("query key is required");
+                if (entry.getValue() == null)
+                    throw new IllegalArgumentException("query value is required");
+                target.append(first ? '?' : '&');
+                first = false;
+                target.append(encode(entry.getKey())).append('=').append(encode(entry.getValue()));
+            }
+        }
+        return URI.create(target.toString());
+    }
+
+    private static String encode(String value) {
+        return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    private record CredentialJson(String baseUrl, String authorizationHeader) {}
+}

@@ -329,6 +329,10 @@ class PluginRuntimeCoordinatorPostgresTest {
         Path jar = sourceDirectory.resolve("coordinator.jar");
         try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar))) {
             add(output, PluginScanner.MANIFEST_ENTRY, mapper.writeValueAsBytes(manifest));
+            add(output, PluginScanner.README_ENTRY,
+                "# Test plugin\n\nHuman install notes.\n".getBytes(StandardCharsets.UTF_8));
+            add(output, PluginScanner.AI_CONTRACT_ENTRY,
+                "# AI contract\n\nBoundary for tests.\n".getBytes(StandardCharsets.UTF_8));
             add(output, PluginScanner.PROVIDER_ENTRY,
                 (PROVIDER_CLASS + "\n").getBytes(StandardCharsets.UTF_8));
             add(output, "io/test/coordinator/TestProvider.class",

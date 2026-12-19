@@ -1,0 +1,629 @@
+package io.framework.core.storage;
+
+import io.framework.api.storage.StorageObjectAccess;
+import org.jooq.Condition;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.Record;
+import org.jooq.Table;
+import org.jooq.impl.DSL;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.regex.Pattern;
+
+import static org.jooq.impl.DSL.currentOffsetDateTime;
+
+/**
+ * 存储 Host 薄层：provider/object 元数据 + LOCAL/S3 blob I/O（凭证由插件传入）。
+ */
+@Service
+public class StorageObjectService implements StorageObjectAccess {
+    private static final Pattern ID =
+        Pattern.compile("^[a-z][a-z0-9]*([.][a-z0-9][a-z0-9_-]*)*$");
+
+    private static final Table<?> PROVIDER = DSL.table(DSL.name("fw_plugin_storage_provider"));
+    private static final Table<?> OBJECT = DSL.table(DSL.name("fw_plugin_storage_object"));
+
+    private static final Field<String> P_ID = DSL.field(DSL.name("provider_id"), String.class);
+    private static final Field<String> P_DISPLAY = DSL.field(DSL.name("display_name"), String.class);
+    private static final Field<String> P_TYPE = DSL.field(DSL.name("provider_type"), String.class);
+    private static final Field<String> P_ENDPOINT = DSL.field(DSL.name("endpoint"), String.class);
+    private static final Field<String> P_REGION = DSL.field(DSL.name("region"), String.class);
+    private static final Field<String> P_BUCKET = DSL.field(DSL.name("bucket_name"), String.class);
+    private static final Field<String> P_PREFIX = DSL.field(DSL.name("prefix"), String.class);
+    private static final Field<String> P_DOMAIN = DSL.field(DSL.name("domain"), String.class);
+    private static final Field<String> P_SECRET = DSL.field(DSL.name("credential_secret_ref"), String.class);
+    private static final Field<Boolean> P_DEFAULT = DSL.field(DSL.name("is_default"), Boolean.class);
+    private static final Field<String> P_STATUS = DSL.field(DSL.name("status"), String.class);
+    private static final Field<Long> P_REVISION = DSL.field(DSL.name("revision"), Long.class);
+    private static final Field<OffsetDateTime> P_CREATED =
+        DSL.field(DSL.name("created_at"), OffsetDateTime.class);
+    private static final Field<OffsetDateTime> P_UPDATED =
+        DSL.field(DSL.name("updated_at"), OffsetDateTime.class);
+
+    private static final Field<String> O_ID = DSL.field(DSL.name("object_id"), String.class);
+    private static final Field<String> O_PROVIDER = DSL.field(DSL.name("provider_id"), String.class);
+    private static final Field<String> O_DISPLAY = DSL.field(DSL.name("display_name"), String.class);
+    private static final Field<String> O_CTYPE = DSL.field(DSL.name("content_type"), String.class);
+    private static final Field<Long> O_SIZE = DSL.field(DSL.name("size_bytes"), Long.class);
+    private static final Field<String> O_SHA = DSL.field(DSL.name("content_sha256"), String.class);
+    private static final Field<String> O_KEY = DSL.field(DSL.name("storage_key"), String.class);
+    private static final Field<String> O_OWNER = DSL.field(DSL.name("owner_app_code"), String.class);
+    private static final Field<String> O_STATUS = DSL.field(DSL.name("status"), String.class);
+    private static final Field<Long> O_REVISION = DSL.field(DSL.name("revision"), Long.class);
+    private static final Field<OffsetDateTime> O_CREATED =
+        DSL.field(DSL.name("created_at"), OffsetDateTime.class);
+    private static final Field<OffsetDateTime> O_UPDATED =
+        DSL.field(DSL.name("updated_at"), OffsetDateTime.class);
+
+    private final DSLContext dsl;
+    private final Path blobRoot;
+
+    public StorageObjectService(
+        DSLContext dsl,
+        @Value("${framework.storage.blob-root:${java.io.tmpdir}/framework-storage-blobs}") String blobRoot
+    ) {
+        this.dsl = dsl;
+        this.blobRoot = Path.of(blobRoot).toAbsolutePath().normalize();
+    }
+
+    @Override
+    @Transactional
+    public Provider createProvider(
+        String providerId,
+        String displayName,
+        String providerType,
+        String endpoint,
+        String region,
+        String bucketName,
+        String prefix,
+        String domain,
+        String credentialSecretRef,
+        boolean makeDefault
+    ) {
+        String id = requireId(providerId, "providerId");
+        String name = requireDisplayName(displayName);
+        String type = requireProviderType(providerType);
+        String secret = optionalText(credentialSecretRef, 200, "credentialSecretRef");
+        if (TYPE_LOCAL.equals(type) && secret != null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "LOCAL provider must not set credentialSecretRef");
+        if (TYPE_S3.equals(type) && secret == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "S3 provider requires credentialSecretRef");
+        if (TYPE_S3.equals(type) && (endpoint == null || endpoint.isBlank()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "S3 provider requires endpoint");
+        if (TYPE_S3.equals(type) && (bucketName == null || bucketName.isBlank()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "S3 provider requires bucketName");
+
+        if (dsl.fetchExists(dsl.selectOne().from(PROVIDER).where(P_ID.eq(id))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider already exists");
+
+        if (makeDefault)
+            clearDefaultFlags();
+
+        OffsetDateTime now = OffsetDateTime.now();
+        dsl.insertInto(PROVIDER)
+            .set(P_ID, id)
+            .set(P_DISPLAY, name)
+            .set(P_TYPE, type)
+            .set(P_ENDPOINT, optionalText(endpoint, 500, "endpoint"))
+            .set(P_REGION, optionalText(region, 128, "region"))
+            .set(P_BUCKET, optionalText(bucketName, 200, "bucketName"))
+            .set(P_PREFIX, optionalText(prefix, 200, "prefix"))
+            .set(P_DOMAIN, optionalText(domain, 500, "domain"))
+            .set(P_SECRET, secret)
+            .set(P_DEFAULT, makeDefault)
+            .set(P_STATUS, StorageCodes.STATUS_ACTIVE)
+            .set(P_REVISION, 1L)
+            .set(P_CREATED, now)
+            .set(P_UPDATED, now)
+            .execute();
+        return findActiveProvider(id).orElseThrow();
+    }
+
+    @Override
+    @Transactional
+    public Provider updateProvider(
+        String providerId,
+        String displayName,
+        String endpoint,
+        String region,
+        String bucketName,
+        String prefix,
+        String domain,
+        String credentialSecretRef,
+        long expectedRevision
+    ) {
+        String id = requireId(providerId, "providerId");
+        Provider current = requireActiveProviderForUpdate(id, expectedRevision);
+        String name = requireDisplayName(displayName);
+        String secret = optionalText(credentialSecretRef, 200, "credentialSecretRef");
+        if (TYPE_LOCAL.equals(current.providerType()) && secret != null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "LOCAL provider must not set credentialSecretRef");
+        if (TYPE_S3.equals(current.providerType()) && secret == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "S3 provider requires credentialSecretRef");
+
+        int updated = dsl.update(PROVIDER)
+            .set(P_DISPLAY, name)
+            .set(P_ENDPOINT, optionalText(endpoint, 500, "endpoint"))
+            .set(P_REGION, optionalText(region, 128, "region"))
+            .set(P_BUCKET, optionalText(bucketName, 200, "bucketName"))
+            .set(P_PREFIX, optionalText(prefix, 200, "prefix"))
+            .set(P_DOMAIN, optionalText(domain, 500, "domain"))
+            .set(P_SECRET, secret)
+            .set(P_REVISION, expectedRevision + 1)
+            .set(P_UPDATED, currentOffsetDateTime())
+            .where(P_ID.eq(id)
+                .and(P_STATUS.eq(StorageCodes.STATUS_ACTIVE))
+                .and(P_REVISION.eq(expectedRevision)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider revision conflict");
+        return findActiveProvider(id).orElseThrow();
+    }
+
+    @Override
+    @Transactional
+    public Provider disableProvider(String providerId, long expectedRevision) {
+        String id = requireId(providerId, "providerId");
+        if (StorageCodes.DEFAULT_LOCAL_PROVIDER_ID.equals(id))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Default local provider cannot be disabled");
+        requireActiveProviderForUpdate(id, expectedRevision);
+        int updated = dsl.update(PROVIDER)
+            .set(P_STATUS, StorageCodes.STATUS_DISABLED)
+            .set(P_DEFAULT, false)
+            .set(P_REVISION, expectedRevision + 1)
+            .set(P_UPDATED, currentOffsetDateTime())
+            .where(P_ID.eq(id)
+                .and(P_STATUS.eq(StorageCodes.STATUS_ACTIVE))
+                .and(P_REVISION.eq(expectedRevision)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider revision conflict");
+        Record row = dsl.selectFrom(PROVIDER).where(P_ID.eq(id)).fetchOne();
+        if (row == null)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Provider not found");
+        return toProvider(row);
+    }
+
+    @Override
+    @Transactional
+    public Provider setDefaultProvider(String providerId, long expectedRevision) {
+        String id = requireId(providerId, "providerId");
+        requireActiveProviderForUpdate(id, expectedRevision);
+        clearDefaultFlags();
+        int updated = dsl.update(PROVIDER)
+            .set(P_DEFAULT, true)
+            .set(P_REVISION, expectedRevision + 1)
+            .set(P_UPDATED, currentOffsetDateTime())
+            .where(P_ID.eq(id)
+                .and(P_STATUS.eq(StorageCodes.STATUS_ACTIVE))
+                .and(P_REVISION.eq(expectedRevision)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider revision conflict");
+        return findActiveProvider(id).orElseThrow();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Provider> findActiveProvider(String providerId) {
+        String id = requireId(providerId, "providerId");
+        Record row = dsl.selectFrom(PROVIDER)
+            .where(P_ID.eq(id).and(P_STATUS.eq(StorageCodes.STATUS_ACTIVE)))
+            .fetchOne();
+        return Optional.ofNullable(row).map(this::toProvider);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Provider> findDefaultProvider() {
+        Record row = dsl.selectFrom(PROVIDER)
+            .where(P_DEFAULT.eq(true).and(P_STATUS.eq(StorageCodes.STATUS_ACTIVE)))
+            .fetchOne();
+        return Optional.ofNullable(row).map(this::toProvider);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Provider> listActiveProviders() {
+        return dsl.selectFrom(PROVIDER)
+            .where(P_STATUS.eq(StorageCodes.STATUS_ACTIVE))
+            .orderBy(P_ID.asc())
+            .fetch(this::toProvider);
+    }
+
+    @Override
+    @Transactional
+    public ObjectMeta put(
+        String objectId,
+        String displayName,
+        String contentType,
+        String ownerAppCode,
+        String providerId,
+        S3Credentials credentials,
+        byte[] content
+    ) {
+        String id = requireId(objectId, "objectId");
+        if (content == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "content is required");
+        if (content.length > StorageCodes.MAX_PUT_BYTES)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "content exceeds max put size");
+        Provider provider = resolveProvider(providerId);
+        String name = requireDisplayName(displayName);
+        String type = requireContentType(contentType);
+        String owner = requireOwnerAppCode(ownerAppCode);
+        String sha = sha256(content);
+        String key = storageKey(provider, sha);
+
+        if (dsl.fetchExists(dsl.selectOne().from(OBJECT).where(O_ID.eq(id))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Object already exists");
+
+        if (TYPE_LOCAL.equals(provider.providerType()))
+            writeLocalBlob(key, content);
+        else
+            S3CompatibleBlobStore.put(provider, credentials, key, type, content);
+
+        return insertObjectMeta(id, provider.providerId(), name, type, content.length, sha, key, owner);
+    }
+
+    @Override
+    @Transactional
+    public Presign presignPut(
+        String objectId,
+        String displayName,
+        String contentType,
+        String ownerAppCode,
+        String providerId,
+        S3Credentials credentials,
+        int expireSeconds
+    ) {
+        String id = requireId(objectId, "objectId");
+        requireDisplayName(displayName);
+        String type = requireContentType(contentType);
+        requireOwnerAppCode(ownerAppCode);
+        Provider provider = resolveProvider(providerId);
+        if (!TYPE_S3.equals(provider.providerType()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "presign requires S3 provider");
+        if (dsl.fetchExists(dsl.selectOne().from(OBJECT).where(O_ID.eq(id))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Object already exists");
+        int expire = normalizeExpire(expireSeconds);
+        String key = storageKey(provider, id + "-" + Instant.now().toEpochMilli());
+        String url = S3CompatibleBlobStore.presignPut(provider, credentials, key, type, expire);
+        return new Presign(url, "PUT", id, provider.providerId(), key,
+            Instant.now().getEpochSecond() + expire);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Presign presignGet(String objectId, S3Credentials credentials, int expireSeconds) {
+        String id = requireId(objectId, "objectId");
+        Record row = requireActiveObjectRow(id);
+        Provider provider = findActiveProvider(row.get(O_PROVIDER))
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "provider inactive"));
+        if (!TYPE_S3.equals(provider.providerType()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "presign requires S3 provider");
+        int expire = normalizeExpire(expireSeconds);
+        String url = S3CompatibleBlobStore.presignGet(provider, credentials, row.get(O_KEY), expire);
+        return new Presign(url, "GET", id, provider.providerId(), row.get(O_KEY),
+            Instant.now().getEpochSecond() + expire);
+    }
+
+    @Override
+    @Transactional
+    public ObjectMeta confirmPresignedPut(
+        String objectId,
+        String providerId,
+        String displayName,
+        String contentType,
+        String ownerAppCode,
+        String storageKey,
+        long sizeBytes,
+        String contentSha256
+    ) {
+        String id = requireId(objectId, "objectId");
+        Provider provider = resolveProvider(providerId);
+        if (!TYPE_S3.equals(provider.providerType()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "confirmPresignedPut requires S3");
+        if (storageKey == null || storageKey.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "storageKey is required");
+        if (sizeBytes < 0)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sizeBytes is invalid");
+        if (contentSha256 == null || !contentSha256.matches("^[a-f0-9]{64}$"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "contentSha256 is invalid");
+        if (dsl.fetchExists(dsl.selectOne().from(OBJECT).where(O_ID.eq(id))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Object already exists");
+        return insertObjectMeta(
+            id,
+            provider.providerId(),
+            requireDisplayName(displayName),
+            requireContentType(contentType),
+            sizeBytes,
+            contentSha256,
+            storageKey.trim(),
+            requireOwnerAppCode(ownerAppCode));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ObjectMeta> findActive(String objectId) {
+        String id = requireId(objectId, "objectId");
+        Record row = dsl.selectFrom(OBJECT)
+            .where(O_ID.eq(id).and(O_STATUS.eq(StorageCodes.STATUS_ACTIVE)))
+            .fetchOne();
+        return Optional.ofNullable(row).map(this::toMeta);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ObjectMeta> listActive(String ownerAppCode) {
+        Condition condition = O_STATUS.eq(StorageCodes.STATUS_ACTIVE);
+        if (ownerAppCode != null && !ownerAppCode.isBlank())
+            condition = condition.and(O_OWNER.eq(ownerAppCode.trim()));
+        return dsl.selectFrom(OBJECT)
+            .where(condition)
+            .orderBy(O_ID.asc())
+            .fetch(this::toMeta);
+    }
+
+    @Override
+    @Transactional
+    public ObjectMeta disable(String objectId, long expectedRevision) {
+        String id = requireId(objectId, "objectId");
+        if (expectedRevision < 1)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expectedRevision must be positive");
+        Record row = dsl.selectFrom(OBJECT).where(O_ID.eq(id)).forUpdate().fetchOne();
+        if (row == null)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found");
+        if (!StorageCodes.STATUS_ACTIVE.equals(row.get(O_STATUS)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Object is not active");
+        if (row.get(O_REVISION) == null || row.get(O_REVISION) != expectedRevision)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Object revision conflict");
+        int updated = dsl.update(OBJECT)
+            .set(O_STATUS, StorageCodes.STATUS_DISABLED)
+            .set(O_REVISION, expectedRevision + 1)
+            .set(O_UPDATED, currentOffsetDateTime())
+            .where(O_ID.eq(id)
+                .and(O_STATUS.eq(StorageCodes.STATUS_ACTIVE))
+                .and(O_REVISION.eq(expectedRevision)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Object revision conflict");
+        Record next = dsl.selectFrom(OBJECT).where(O_ID.eq(id)).fetchOne();
+        if (next == null)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found");
+        return toMeta(next);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public byte[] openMaterial(String objectId, S3Credentials credentials) {
+        String id = requireId(objectId, "objectId");
+        Record row = requireActiveObjectRow(id);
+        Provider provider = findActiveProvider(row.get(O_PROVIDER))
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "provider inactive"));
+        String key = row.get(O_KEY);
+        if (TYPE_LOCAL.equals(provider.providerType()))
+            return readLocalBlob(key);
+        return S3CompatibleBlobStore.get(provider, credentials, key);
+    }
+
+    private ObjectMeta insertObjectMeta(
+        String id,
+        String providerId,
+        String name,
+        String type,
+        long size,
+        String sha,
+        String key,
+        String owner
+    ) {
+        OffsetDateTime now = OffsetDateTime.now();
+        dsl.insertInto(OBJECT)
+            .set(O_ID, id)
+            .set(O_PROVIDER, providerId)
+            .set(O_DISPLAY, name)
+            .set(O_CTYPE, type)
+            .set(O_SIZE, size)
+            .set(O_SHA, sha)
+            .set(O_KEY, key)
+            .set(O_OWNER, owner)
+            .set(O_STATUS, StorageCodes.STATUS_ACTIVE)
+            .set(O_REVISION, 1L)
+            .set(O_CREATED, now)
+            .set(O_UPDATED, now)
+            .execute();
+        return findActive(id).orElseThrow();
+    }
+
+    private Provider resolveProvider(String providerId) {
+        if (providerId == null || providerId.isBlank())
+            return findDefaultProvider().orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.BAD_REQUEST, "No default storage provider"));
+        return findActiveProvider(providerId).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.BAD_REQUEST, "providerId not found or inactive"));
+    }
+
+    private void clearDefaultFlags() {
+        dsl.update(PROVIDER)
+            .set(P_DEFAULT, false)
+            .set(P_UPDATED, currentOffsetDateTime())
+            .where(P_DEFAULT.eq(true))
+            .execute();
+    }
+
+    private Provider requireActiveProviderForUpdate(String id, long expectedRevision) {
+        if (expectedRevision < 1)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expectedRevision must be positive");
+        Record row = dsl.selectFrom(PROVIDER).where(P_ID.eq(id)).forUpdate().fetchOne();
+        if (row == null)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Provider not found");
+        if (!StorageCodes.STATUS_ACTIVE.equals(row.get(P_STATUS)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider is not active");
+        if (row.get(P_REVISION) == null || row.get(P_REVISION) != expectedRevision)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider revision conflict");
+        return toProvider(row);
+    }
+
+    private Record requireActiveObjectRow(String id) {
+        Record row = dsl.selectFrom(OBJECT)
+            .where(O_ID.eq(id).and(O_STATUS.eq(StorageCodes.STATUS_ACTIVE)))
+            .fetchOne();
+        if (row == null)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found");
+        return row;
+    }
+
+    private void writeLocalBlob(String key, byte[] content) {
+        Path path = blobRoot.resolve(key).normalize();
+        if (!path.startsWith(blobRoot))
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Invalid storage key");
+        try {
+            Files.createDirectories(path.getParent());
+            if (!Files.exists(path))
+                Files.write(path, content);
+        } catch (IOException exception) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                "Failed to write object material", exception);
+        }
+    }
+
+    private byte[] readLocalBlob(String key) {
+        Path path = blobRoot.resolve(key).normalize();
+        if (!path.startsWith(blobRoot))
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Invalid storage key");
+        try {
+            return Files.readAllBytes(path);
+        } catch (IOException exception) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                "Failed to read object material", exception);
+        }
+    }
+
+    private String storageKey(Provider provider, String shaOrToken) {
+        String prefix = provider.prefix() == null || provider.prefix().isBlank()
+            ? ""
+            : provider.prefix().trim().replaceAll("^/+|/+$", "") + "/";
+        if (TYPE_LOCAL.equals(provider.providerType()))
+            return prefix + shaOrToken.substring(0, Math.min(2, shaOrToken.length())) + "/" + shaOrToken;
+        return prefix + shaOrToken;
+    }
+
+    private Provider toProvider(Record row) {
+        Boolean def = row.get(P_DEFAULT);
+        return new Provider(
+            row.get(P_ID),
+            row.get(P_DISPLAY),
+            row.get(P_TYPE),
+            row.get(P_ENDPOINT),
+            row.get(P_REGION),
+            row.get(P_BUCKET),
+            row.get(P_PREFIX),
+            row.get(P_DOMAIN),
+            row.get(P_SECRET),
+            def != null && def,
+            row.get(P_STATUS),
+            row.get(P_REVISION),
+            row.get(P_CREATED),
+            row.get(P_UPDATED));
+    }
+
+    private ObjectMeta toMeta(Record row) {
+        return new ObjectMeta(
+            row.get(O_ID),
+            row.get(O_PROVIDER),
+            row.get(O_DISPLAY),
+            row.get(O_CTYPE),
+            row.get(O_SIZE),
+            row.get(O_SHA),
+            row.get(O_OWNER),
+            row.get(O_STATUS),
+            row.get(O_REVISION),
+            row.get(O_CREATED),
+            row.get(O_UPDATED));
+    }
+
+    private static int normalizeExpire(int expireSeconds) {
+        if (expireSeconds <= 0)
+            return StorageCodes.DEFAULT_PRESIGN_SECONDS;
+        if (expireSeconds > StorageCodes.MAX_PRESIGN_SECONDS)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expireSeconds too large");
+        return expireSeconds;
+    }
+
+    private static String requireProviderType(String providerType) {
+        if (providerType == null || providerType.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "providerType is required");
+        String type = providerType.trim().toUpperCase(Locale.ROOT);
+        if (!TYPE_LOCAL.equals(type) && !TYPE_S3.equals(type))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "providerType is invalid");
+        return type;
+    }
+
+    private static String requireId(String value, String field) {
+        if (value == null || value.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " is required");
+        String id = value.trim();
+        if (!ID.matcher(id).matches())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " is invalid");
+        return id;
+    }
+
+    private static String requireDisplayName(String displayName) {
+        if (displayName == null || displayName.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "displayName is required");
+        String name = displayName.trim();
+        if (name.length() > 200)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "displayName is too long");
+        return name;
+    }
+
+    private static String requireContentType(String contentType) {
+        if (contentType == null || contentType.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "contentType is required");
+        String type = contentType.trim().toLowerCase(Locale.ROOT);
+        if (type.length() > 200)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "contentType is too long");
+        return type;
+    }
+
+    private static String requireOwnerAppCode(String ownerAppCode) {
+        if (ownerAppCode == null || ownerAppCode.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ownerAppCode is required");
+        return ownerAppCode.trim();
+    }
+
+    private static String optionalText(String value, int max, String field) {
+        if (value == null || value.isBlank()) return null;
+        String text = value.trim();
+        if (text.length() > max)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " is too long");
+        return text;
+    }
+
+    private static String sha256(byte[] content) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
+        } catch (Exception exception) {
+            throw new IllegalStateException("SHA-256 unavailable", exception);
+        }
+    }
+}

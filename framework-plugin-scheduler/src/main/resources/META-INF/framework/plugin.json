@@ -1,0 +1,197 @@
+{
+  "schemaVersion": 2,
+  "pluginId": "io.framework.scheduler",
+  "pluginVersion": "0.1.0-SNAPSHOT",
+  "frameworkApi": {
+    "minimumInclusive": "0.1.0-SNAPSHOT",
+    "maximumExclusive": "1.0.0"
+  },
+  "dependencies": [],
+  "requiredServices": [
+    {
+      "serviceId": "framework.scheduler.job",
+      "contractVersion": "1.0.0"
+    }
+  ],
+  "nodeContributions": [
+    {
+      "contributionKey": "job",
+      "nodeType": "APP.io.framework.scheduler/JOB",
+      "entries": [
+        {
+          "action": "scheduler.job.list",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["jobId", "displayName", "cronExpression", "status", "revision"],
+                  "properties": {
+                    "jobId": { "type": "string" },
+                    "displayName": { "type": "string" },
+                    "cronExpression": { "type": "string" },
+                    "status": { "type": "string" },
+                    "fireEventTypeId": { "type": ["string", "null"] },
+                    "firePayloadJson": { "type": ["string", "null"] },
+                    "lastRunAt": { "type": ["string", "null"] },
+                    "lastRunStatus": { "type": ["string", "null"] },
+                    "revision": { "type": "integer", "minimum": 1 }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "scheduler.job.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["jobId"],
+            "properties": {
+              "jobId": { "type": "string", "minLength": 1, "maxLength": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found", "jobId", "displayName", "cronExpression", "status", "fireEventTypeId", "firePayloadJson", "lastRunAt", "lastRunStatus", "revision"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "jobId": { "type": ["string", "null"] },
+              "displayName": { "type": ["string", "null"] },
+              "cronExpression": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "fireEventTypeId": { "type": ["string", "null"] },
+              "firePayloadJson": { "type": ["string", "null"] },
+              "lastRunAt": { "type": ["string", "null"] },
+              "lastRunStatus": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "scheduler.job.create",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["jobId", "displayName", "cronExpression"],
+            "properties": {
+              "jobId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "cronExpression": { "type": "string", "minLength": 1, "maxLength": 120 },
+              "fireEventTypeId": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "firePayload": {}
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["jobId", "displayName", "cronExpression", "status", "revision"],
+            "properties": {
+              "jobId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "cronExpression": { "type": "string" },
+              "status": { "type": "string" },
+              "fireEventTypeId": { "type": ["string", "null"] },
+              "firePayloadJson": { "type": ["string", "null"] },
+              "lastRunAt": { "type": ["string", "null"] },
+              "lastRunStatus": { "type": ["string", "null"] },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "scheduler.job.update",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["jobId", "displayName", "cronExpression", "expectedRevision"],
+            "properties": {
+              "jobId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "cronExpression": { "type": "string", "minLength": 1, "maxLength": 120 },
+              "fireEventTypeId": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "firePayload": {},
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["jobId", "displayName", "cronExpression", "status", "revision"],
+            "properties": {
+              "jobId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "cronExpression": { "type": "string" },
+              "status": { "type": "string" },
+              "fireEventTypeId": { "type": ["string", "null"] },
+              "firePayloadJson": { "type": ["string", "null"] },
+              "lastRunAt": { "type": ["string", "null"] },
+              "lastRunStatus": { "type": ["string", "null"] },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "scheduler.job.disable",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["jobId", "expectedRevision"],
+            "properties": {
+              "jobId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["jobId", "displayName", "cronExpression", "status", "revision"],
+            "properties": {
+              "jobId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "cronExpression": { "type": "string" },
+              "status": { "type": "string" },
+              "fireEventTypeId": { "type": ["string", "null"] },
+              "firePayloadJson": { "type": ["string", "null"] },
+              "lastRunAt": { "type": ["string", "null"] },
+              "lastRunStatus": { "type": ["string", "null"] },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

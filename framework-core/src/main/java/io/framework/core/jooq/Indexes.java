@@ -29,10 +29,20 @@ import io.framework.core.jooq.tables.FwNode;
 import io.framework.core.jooq.tables.FwNodeRelation;
 import io.framework.core.jooq.tables.FwNodeRelationAuditEvent;
 import io.framework.core.jooq.tables.FwNodeType;
+import io.framework.core.jooq.tables.FwPluginEventOutbox;
 import io.framework.core.jooq.tables.FwPluginInstallation;
+import io.framework.core.jooq.tables.FwPluginIntegrationConnection;
 import io.framework.core.jooq.tables.FwPluginNodeBinding;
+import io.framework.core.jooq.tables.FwPluginOrganizationUnit;
+import io.framework.core.jooq.tables.FwPluginPaymentAccount;
+import io.framework.core.jooq.tables.FwPluginPaymentAccountUse;
+import io.framework.core.jooq.tables.FwPluginSchedulerJob;
 import io.framework.core.jooq.tables.FwPluginServiceGrant;
+import io.framework.core.jooq.tables.FwPluginStorageObject;
+import io.framework.core.jooq.tables.FwPluginStorageProvider;
 import io.framework.core.jooq.tables.FwRuntimeEvent;
+import io.framework.core.jooq.tables.FwSecretMaterial;
+import io.framework.core.jooq.tables.FwSecretRef;
 
 import org.jooq.Index;
 import org.jooq.OrderField;
@@ -43,7 +53,7 @@ import org.jooq.impl.Internal;
 /**
  * A class modelling indexes of tables in the default schema.
  */
-@SuppressWarnings({ "all", "unchecked", "rawtypes" })
+@SuppressWarnings({ "all", "unchecked", "rawtypes", "this-escape" })
 public class Indexes {
 
     // -------------------------------------------------------------------------
@@ -117,12 +127,28 @@ public class Indexes {
     public static final Index IX_FW_NODE_RELATION_TARGET_TYPE_RELATION_STATUS = Internal.createIndex(DSL.name("ix_fw_node_relation_target_type_relation_status"), FwNodeRelation.FW_NODE_RELATION, new OrderField[] { FwNodeRelation.FW_NODE_RELATION.SOURCE_NODE_TYPE_ID, FwNodeRelation.FW_NODE_RELATION.RELATION_TYPE, FwNodeRelation.FW_NODE_RELATION.STATUS, FwNodeRelation.FW_NODE_RELATION.TARGET_NODE_ID }, false);
     public static final Index IX_FW_NODE_TYPE_REGISTRAR_STATUS = Internal.createIndex(DSL.name("ix_fw_node_type_registrar_status"), FwNodeType.FW_NODE_TYPE, new OrderField[] { FwNodeType.FW_NODE_TYPE.REGISTERED_BY_NODE_ID, FwNodeType.FW_NODE_TYPE.STATUS }, false);
     public static final Index IX_FW_NODE_TYPE_STATUS = Internal.createIndex(DSL.name("ix_fw_node_type_status"), FwNode.FW_NODE, new OrderField[] { FwNode.FW_NODE.TYPE_ID, FwNode.FW_NODE.STATUS }, false);
+    public static final Index IX_FW_PLUGIN_EVENT_OUTBOX_PENDING = Internal.createIndex(DSL.name("ix_fw_plugin_event_outbox_pending"), FwPluginEventOutbox.FW_PLUGIN_EVENT_OUTBOX, new OrderField[] { FwPluginEventOutbox.FW_PLUGIN_EVENT_OUTBOX.STATUS, FwPluginEventOutbox.FW_PLUGIN_EVENT_OUTBOX.CREATED_AT }, false);
     public static final Index IX_FW_PLUGIN_INSTALLATION_STATUS = Internal.createIndex(DSL.name("ix_fw_plugin_installation_status"), FwPluginInstallation.FW_PLUGIN_INSTALLATION, new OrderField[] { FwPluginInstallation.FW_PLUGIN_INSTALLATION.STATUS, FwPluginInstallation.FW_PLUGIN_INSTALLATION.PLUGIN_ID }, false);
+    public static final Index IX_FW_PLUGIN_INTEGRATION_CONNECTION_CONNECTOR = Internal.createIndex(DSL.name("ix_fw_plugin_integration_connection_connector"), FwPluginIntegrationConnection.FW_PLUGIN_INTEGRATION_CONNECTION, new OrderField[] { FwPluginIntegrationConnection.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTOR_ID, FwPluginIntegrationConnection.FW_PLUGIN_INTEGRATION_CONNECTION.STATUS }, false);
+    public static final Index IX_FW_PLUGIN_INTEGRATION_CONNECTION_OWNER = Internal.createIndex(DSL.name("ix_fw_plugin_integration_connection_owner"), FwPluginIntegrationConnection.FW_PLUGIN_INTEGRATION_CONNECTION, new OrderField[] { FwPluginIntegrationConnection.FW_PLUGIN_INTEGRATION_CONNECTION.OWNER_APP_CODE, FwPluginIntegrationConnection.FW_PLUGIN_INTEGRATION_CONNECTION.STATUS }, false);
     public static final Index IX_FW_PLUGIN_NODE_BINDING_STATUS = Internal.createIndex(DSL.name("ix_fw_plugin_node_binding_status"), FwPluginNodeBinding.FW_PLUGIN_NODE_BINDING, new OrderField[] { FwPluginNodeBinding.FW_PLUGIN_NODE_BINDING.STATUS, FwPluginNodeBinding.FW_PLUGIN_NODE_BINDING.PLUGIN_ID }, false);
+    public static final Index IX_FW_PLUGIN_ORGANIZATION_UNIT_KIND = Internal.createIndex(DSL.name("ix_fw_plugin_organization_unit_kind"), FwPluginOrganizationUnit.FW_PLUGIN_ORGANIZATION_UNIT, new OrderField[] { FwPluginOrganizationUnit.FW_PLUGIN_ORGANIZATION_UNIT.UNIT_KIND, FwPluginOrganizationUnit.FW_PLUGIN_ORGANIZATION_UNIT.STATUS }, false);
+    public static final Index IX_FW_PLUGIN_ORGANIZATION_UNIT_PARENT = Internal.createIndex(DSL.name("ix_fw_plugin_organization_unit_parent"), FwPluginOrganizationUnit.FW_PLUGIN_ORGANIZATION_UNIT, new OrderField[] { FwPluginOrganizationUnit.FW_PLUGIN_ORGANIZATION_UNIT.PARENT_UNIT_ID, FwPluginOrganizationUnit.FW_PLUGIN_ORGANIZATION_UNIT.STATUS }, false);
+    public static final Index IX_FW_PLUGIN_PAYMENT_ACCOUNT_CHANNEL = Internal.createIndex(DSL.name("ix_fw_plugin_payment_account_channel"), FwPluginPaymentAccount.FW_PLUGIN_PAYMENT_ACCOUNT, new OrderField[] { FwPluginPaymentAccount.FW_PLUGIN_PAYMENT_ACCOUNT.CHANNEL, FwPluginPaymentAccount.FW_PLUGIN_PAYMENT_ACCOUNT.STATUS }, false);
+    public static final Index IX_FW_PLUGIN_PAYMENT_ACCOUNT_USE_SCOPE = Internal.createIndex(DSL.name("ix_fw_plugin_payment_account_use_scope"), FwPluginPaymentAccountUse.FW_PLUGIN_PAYMENT_ACCOUNT_USE, new OrderField[] { FwPluginPaymentAccountUse.FW_PLUGIN_PAYMENT_ACCOUNT_USE.SCOPE_REF, FwPluginPaymentAccountUse.FW_PLUGIN_PAYMENT_ACCOUNT_USE.STATUS }, false);
+    public static final Index IX_FW_PLUGIN_SCHEDULER_JOB_ACTIVE = Internal.createIndex(DSL.name("ix_fw_plugin_scheduler_job_active"), FwPluginSchedulerJob.FW_PLUGIN_SCHEDULER_JOB, new OrderField[] { FwPluginSchedulerJob.FW_PLUGIN_SCHEDULER_JOB.STATUS }, false);
     public static final Index IX_FW_PLUGIN_SERVICE_GRANT_STATUS = Internal.createIndex(DSL.name("ix_fw_plugin_service_grant_status"), FwPluginServiceGrant.FW_PLUGIN_SERVICE_GRANT, new OrderField[] { FwPluginServiceGrant.FW_PLUGIN_SERVICE_GRANT.PLUGIN_ID, FwPluginServiceGrant.FW_PLUGIN_SERVICE_GRANT.STATUS, FwPluginServiceGrant.FW_PLUGIN_SERVICE_GRANT.SERVICE_ID }, false);
+    public static final Index IX_FW_PLUGIN_STORAGE_OBJECT_OWNER = Internal.createIndex(DSL.name("ix_fw_plugin_storage_object_owner"), FwPluginStorageObject.FW_PLUGIN_STORAGE_OBJECT, new OrderField[] { FwPluginStorageObject.FW_PLUGIN_STORAGE_OBJECT.OWNER_APP_CODE, FwPluginStorageObject.FW_PLUGIN_STORAGE_OBJECT.STATUS }, false);
+    public static final Index IX_FW_PLUGIN_STORAGE_OBJECT_PROVIDER = Internal.createIndex(DSL.name("ix_fw_plugin_storage_object_provider"), FwPluginStorageObject.FW_PLUGIN_STORAGE_OBJECT, new OrderField[] { FwPluginStorageObject.FW_PLUGIN_STORAGE_OBJECT.PROVIDER_ID, FwPluginStorageObject.FW_PLUGIN_STORAGE_OBJECT.STATUS }, false);
+    public static final Index IX_FW_PLUGIN_STORAGE_OBJECT_SHA = Internal.createIndex(DSL.name("ix_fw_plugin_storage_object_sha"), FwPluginStorageObject.FW_PLUGIN_STORAGE_OBJECT, new OrderField[] { FwPluginStorageObject.FW_PLUGIN_STORAGE_OBJECT.CONTENT_SHA256 }, false);
+    public static final Index IX_FW_PLUGIN_STORAGE_PROVIDER_STATUS = Internal.createIndex(DSL.name("ix_fw_plugin_storage_provider_status"), FwPluginStorageProvider.FW_PLUGIN_STORAGE_PROVIDER, new OrderField[] { FwPluginStorageProvider.FW_PLUGIN_STORAGE_PROVIDER.STATUS, FwPluginStorageProvider.FW_PLUGIN_STORAGE_PROVIDER.PROVIDER_TYPE }, false);
+    public static final Index IX_FW_SECRET_MATERIAL_UPDATED = Internal.createIndex(DSL.name("ix_fw_secret_material_updated"), FwSecretMaterial.FW_SECRET_MATERIAL, new OrderField[] { FwSecretMaterial.FW_SECRET_MATERIAL.UPDATED_AT.desc() }, false);
+    public static final Index IX_FW_SECRET_REF_OWNER = Internal.createIndex(DSL.name("ix_fw_secret_ref_owner"), FwSecretRef.FW_SECRET_REF, new OrderField[] { FwSecretRef.FW_SECRET_REF.OWNER_APP_CODE, FwSecretRef.FW_SECRET_REF.STATUS }, false);
+    public static final Index IX_FW_SECRET_REF_USAGE = Internal.createIndex(DSL.name("ix_fw_secret_ref_usage"), FwSecretRef.FW_SECRET_REF, new OrderField[] { FwSecretRef.FW_SECRET_REF.USAGE_TYPE, FwSecretRef.FW_SECRET_REF.STATUS }, false);
     public static final Index UQ_FW_AUTH_CLIENT_CREDENTIAL_ACTIVE_INSTANCE = Internal.createIndex(DSL.name("uq_fw_auth_client_credential_active_instance"), FwAuthClientCredential.FW_AUTH_CLIENT_CREDENTIAL, new OrderField[] { FwAuthClientCredential.FW_AUTH_CLIENT_CREDENTIAL.INSTANCE_NODE_ID }, true);
     public static final Index UQ_FW_AUTH_HUMAN_CREDENTIAL_IDENTIFIER = Internal.createIndex(DSL.name("uq_fw_auth_human_credential_identifier"), FwAuthHumanCredential.FW_AUTH_HUMAN_CREDENTIAL, new OrderField[] { FwAuthHumanCredential.FW_AUTH_HUMAN_CREDENTIAL.CREDENTIAL_TYPE, FwAuthHumanCredential.FW_AUTH_HUMAN_CREDENTIAL.NORMALIZED_IDENTIFIER }, true);
     public static final Index UQ_FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_TOKEN_OPERATION = Internal.createIndex(DSL.name("uq_fw_auth_human_refresh_token_audit_token_operation"), FwAuthHumanRefreshTokenAuditEvent.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT, new OrderField[] { FwAuthHumanRefreshTokenAuditEvent.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT.TOKEN_ID, FwAuthHumanRefreshTokenAuditEvent.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT.OPERATION }, true);
     public static final Index UQ_FW_NODE_RELATION_LIVE_KEY = Internal.createIndex(DSL.name("uq_fw_node_relation_live_key"), FwNodeRelation.FW_NODE_RELATION, new OrderField[] { FwNodeRelation.FW_NODE_RELATION.UNIQUENESS_KEY }, true);
     public static final Index UQ_FW_NODE_SINGLE_PLATFORM = Internal.createIndex(DSL.name("uq_fw_node_single_platform"), FwNode.FW_NODE, new OrderField[] { FwNode.FW_NODE.TYPE_ID }, true);
+    public static final Index UX_FW_PLUGIN_STORAGE_PROVIDER_DEFAULT = Internal.createIndex(DSL.name("ux_fw_plugin_storage_provider_default"), FwPluginStorageProvider.FW_PLUGIN_STORAGE_PROVIDER, new OrderField[] { FwPluginStorageProvider.FW_PLUGIN_STORAGE_PROVIDER.IS_DEFAULT }, true);
 }

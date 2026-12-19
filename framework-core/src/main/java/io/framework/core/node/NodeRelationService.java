@@ -108,6 +108,44 @@ public class NodeRelationService {
             NodeCodes.ACTOR_FRAMEWORK, PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, null, null), true);
     }
 
+    /**
+     * Host first-party stores materialize PLATFORM_ONLY business edges (e.g. payment USES).
+     */
+    @Transactional
+    public NodeRelationDtos.RelationView materializePlatformOnly(NodeRelationDtos.CreateRequest request) {
+        return createPlatformManaged(request);
+    }
+
+    /**
+     * Host first-party stores revoke a previously platform-materialized edge.
+     * Missing or already-terminal relations succeed idempotently.
+     */
+    @Transactional
+    public void revokePlatformManagedIfPresent(UUID id) {
+        if (id == null)
+            return;
+        OffsetDateTime now = now();
+        relations.expireIfDue(id, now);
+        var current = relations.findForUpdate(id);
+        if (current.isEmpty())
+            return;
+        var relation = current.get();
+        if (!PlatformBootstrap.PLATFORM_NODE_ID.equals(relation.declaredByNodeId()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Only platform-declared relations can be revoked by Host materialization");
+        if (NodeRelationStatus.REVOKED.matches(relation.status())
+            || NodeRelationStatus.EXPIRED.matches(relation.status()))
+            return;
+        if (!NodeRelationStatus.ACTIVE.matches(relation.status())
+            && !NodeRelationStatus.SUSPENDED.matches(relation.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Relation cannot be revoked from status " + relation.status());
+        if (relations.transition(id, relation.status(), NodeRelationStatus.REVOKED.code(),
+            relation.revision(), now) == 0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
+        appendFrameworkAudit(id, relation.declaredByNodeId(), NodeCodes.AUDIT_REVOKE, now);
+    }
+
     @Transactional
     NodeRelationDtos.RelationView createSystem(NodeRelationDtos.CreateRequest request) {
         if (!request.relationType().startsWith("SYS."))

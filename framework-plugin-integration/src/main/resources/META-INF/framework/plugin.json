@@ -7,7 +7,16 @@
     "maximumExclusive": "1.0.0"
   },
   "dependencies": [],
-  "requiredServices": [],
+  "requiredServices": [
+    {
+      "serviceId": "framework.secret.material",
+      "contractVersion": "1.0.0"
+    },
+    {
+      "serviceId": "framework.integration.connection",
+      "contractVersion": "1.0.0"
+    }
+  ],
   "nodeContributions": [
     {
       "contributionKey": "connector",
@@ -96,12 +105,15 @@
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["connectionId", "connectorId", "displayName", "secretRef"],
+                  "required": ["connectionId", "connectorId", "displayName", "secretRef", "ownerAppCode", "status", "revision"],
                   "properties": {
                     "connectionId": { "type": "string" },
                     "connectorId": { "type": "string" },
                     "displayName": { "type": "string" },
-                    "secretRef": { "type": "string" }
+                    "secretRef": { "type": "string" },
+                    "ownerAppCode": { "type": "string" },
+                    "status": { "type": "string" },
+                    "revision": { "type": "integer", "minimum": 1 }
                   }
                 }
               }
@@ -125,13 +137,150 @@
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["found", "connectionId", "connectorId", "displayName", "secretRef"],
+            "required": ["found", "connectionId", "connectorId", "displayName", "secretRef", "ownerAppCode", "revision"],
             "properties": {
               "found": { "type": "boolean" },
               "connectionId": { "type": ["string", "null"] },
               "connectorId": { "type": ["string", "null"] },
               "displayName": { "type": ["string", "null"] },
-              "secretRef": { "type": ["string", "null"] }
+              "secretRef": { "type": ["string", "null"] },
+              "ownerAppCode": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.create",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["connectionId", "connectorId", "displayName", "secretRef", "ownerAppCode"],
+            "properties": {
+              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "connectorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "secretRef": { "type": "string", "minLength": 8, "maxLength": 200 },
+              "ownerAppCode": { "type": "string", "minLength": 1, "maxLength": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["connectionId", "connectorId", "displayName", "secretRef", "ownerAppCode", "status", "revision"],
+            "properties": {
+              "connectionId": { "type": "string" },
+              "connectorId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "secretRef": { "type": "string" },
+              "ownerAppCode": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.update",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["connectionId", "displayName", "secretRef", "expectedRevision"],
+            "properties": {
+              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "secretRef": { "type": "string", "minLength": 8, "maxLength": 200 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["connectionId", "connectorId", "displayName", "secretRef", "ownerAppCode", "status", "revision"],
+            "properties": {
+              "connectionId": { "type": "string" },
+              "connectorId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "secretRef": { "type": "string" },
+              "ownerAppCode": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.delete",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["connectionId", "expectedRevision"],
+            "properties": {
+              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["connectionId", "connectorId", "displayName", "secretRef", "ownerAppCode", "status", "revision"],
+            "properties": {
+              "connectionId": { "type": "string" },
+              "connectorId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "secretRef": { "type": "string" },
+              "ownerAppCode": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.invoke",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["connectionId", "method", "path"],
+            "properties": {
+              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "method": { "type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+              "path": { "type": "string", "minLength": 1, "maxLength": 2048, "pattern": "^/" },
+              "query": {
+                "type": "object",
+                "additionalProperties": { "type": "string" }
+              },
+              "headers": {
+                "type": "object",
+                "additionalProperties": { "type": "string" }
+              },
+              "body": { "type": "string", "maxLength": 1048576 },
+              "contentType": { "type": "string", "maxLength": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["statusCode", "contentType", "body", "truncated", "elapsedMillis"],
+            "properties": {
+              "statusCode": { "type": "integer", "minimum": 100, "maximum": 599 },
+              "contentType": { "type": ["string", "null"] },
+              "body": { "type": "string" },
+              "truncated": { "type": "boolean" },
+              "elapsedMillis": { "type": "integer", "minimum": 0 }
             }
           }
         }

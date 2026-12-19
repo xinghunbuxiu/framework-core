@@ -14,8 +14,7 @@ import static org.jooq.impl.DSL.selectOne;
 import static org.jooq.impl.DSL.val;
 
 /**
- * Durable platform-owned grants. Manifest declarations are checked separately
- * at runtime and never create or modify a grant.
+ * 平台持有的持久授权。Manifest 声明在运行时另行校验，永不自动创建或修改授权。
  */
 @Service
 public class PluginServiceGrantService {
@@ -154,6 +153,7 @@ public class PluginServiceGrantService {
         if (serviceId == null || !serviceId.matches("^[a-z][a-z0-9]*(\\.[a-z][a-z0-9_-]*)+$"))
             throw new IllegalArgumentException("Invalid service ID");
         SemanticVersion.parse(contractVersion);
+        FirstPartyPluginServiceOwners.requireGrantAllowed(pluginId, serviceId);
     }
 
     private Grant map(org.jooq.Record row) {

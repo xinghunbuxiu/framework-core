@@ -90,6 +90,23 @@ class PluginScannerTest {
     }
 
     @Test
+    void rejectsMissingPackagedDocs() throws Exception {
+        Path artifact = directory.resolve("alpha-1.0.0.jar");
+        try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(artifact))) {
+            addEntry(jar, PluginScanner.MANIFEST_ENTRY,
+                mapper.writeValueAsBytes(manifest("io.example.alpha", "1.0.0", List.of(), "demo.alpha.run")));
+            addEntry(jar, PluginScanner.PROVIDER_ENTRY,
+                "io.example.MissingProvider\n".getBytes(StandardCharsets.UTF_8));
+        }
+        Files.writeString(directory.resolve(artifact.getFileName() + ".sha256"),
+            sha256(artifact), StandardCharsets.US_ASCII);
+
+        assertThatThrownBy(() -> scanner.scan(directory, "0.1.0-SNAPSHOT"))
+            .isInstanceOf(PluginScanException.class)
+            .hasMessageContaining("Missing required packaged doc");
+    }
+
+    @Test
     void rejectsFrameworkApiOutsideDeclaredRange() throws Exception {
         writeArtifact("alpha-1.0.0.jar", manifest("io.example.alpha", "1.0.0", List.of(), "demo.alpha.run"), true);
 
@@ -173,6 +190,10 @@ class PluginScannerTest {
         Path artifact = directory.resolve(fileName);
         try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(artifact))) {
             addEntry(jar, PluginScanner.MANIFEST_ENTRY, mapper.writeValueAsBytes(manifest));
+            addEntry(jar, PluginScanner.README_ENTRY,
+                "# Test plugin\n\nHuman install notes.\n".getBytes(StandardCharsets.UTF_8));
+            addEntry(jar, PluginScanner.AI_CONTRACT_ENTRY,
+                "# AI contract\n\nBoundary for tests.\n".getBytes(StandardCharsets.UTF_8));
             if (includeProvider) {
                 addEntry(jar, PluginScanner.PROVIDER_ENTRY,
                     "io.example.MissingProvider\n".getBytes(StandardCharsets.UTF_8));
