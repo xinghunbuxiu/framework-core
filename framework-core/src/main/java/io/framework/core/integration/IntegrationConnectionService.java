@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 集成中心 CONNECTION + webhook 受理账本的 Host 薄存储（ADR-0029/0107）。
+ * 集成中心 CONNECTION + webhook/Sync 受理账本的 Host 薄存储（ADR-0029/0107/0114）。
  * 连接器目录与 secret 可用性由插件校验；Host 只校验句柄格式与持久化。
  */
 @Service
@@ -35,6 +35,10 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
         Pattern.compile("^[a-z][a-z0-9]*([.][a-z][a-z0-9_-]*)*$");
     private static final Pattern EVENT_ID =
         Pattern.compile("^[A-Za-z0-9_.:-]{1,64}$");
+    private static final Pattern JOB_ID =
+        Pattern.compile("^[A-Za-z0-9_.:-]{1,64}$");
+    private static final Pattern RESOURCE_TYPE =
+        Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$");
 
     private static final Table<?> WEBHOOK = DSL.table(DSL.name("fw_plugin_integration_webhook_event"));
     private static final Field<String> WEBHOOK_EVENT_ID = DSL.field(DSL.name("event_id"), String.class);
@@ -47,6 +51,22 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     private static final Field<OffsetDateTime> WEBHOOK_CREATED_AT =
         DSL.field(DSL.name("created_at"), OffsetDateTime.class);
     private static final Field<OffsetDateTime> WEBHOOK_UPDATED_AT =
+        DSL.field(DSL.name("updated_at"), OffsetDateTime.class);
+
+    private static final Table<?> SYNC = DSL.table(DSL.name("fw_plugin_integration_sync_job"));
+    private static final Field<String> SYNC_JOB_ID = DSL.field(DSL.name("job_id"), String.class);
+    private static final Field<String> SYNC_CONNECTION_ID =
+        DSL.field(DSL.name("connection_id"), String.class);
+    private static final Field<String> SYNC_DIRECTION = DSL.field(DSL.name("direction"), String.class);
+    private static final Field<String> SYNC_RESOURCE_TYPE =
+        DSL.field(DSL.name("resource_type"), String.class);
+    private static final Field<JSONB> SYNC_REQUEST =
+        DSL.field(DSL.name("request_json"), JSONB.class);
+    private static final Field<String> SYNC_STATUS = DSL.field(DSL.name("status"), String.class);
+    private static final Field<Long> SYNC_REVISION = DSL.field(DSL.name("revision"), Long.class);
+    private static final Field<OffsetDateTime> SYNC_CREATED_AT =
+        DSL.field(DSL.name("created_at"), OffsetDateTime.class);
+    private static final Field<OffsetDateTime> SYNC_UPDATED_AT =
         DSL.field(DSL.name("updated_at"), OffsetDateTime.class);
 
     private final DSLContext dsl;
@@ -194,6 +214,56 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .fetch(this::toWebhook);
     }
 
+    @Override
+    @Transactional
+    public SyncJob appendAcceptedSyncJob(String jobId, String connectionId, String direction,
+                                         String resourceType, String requestJson) {
+        String jid = requireJobId(jobId);
+        String cid = requireConnectionId(connectionId);
+        String dir = requireDirection(direction);
+        String resource = requireResourceType(resourceType);
+        if (findActive(cid).isEmpty())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectionId not found or inactive");
+        String request = requireJsonObject(requestJson, "requestJson");
+        if (dsl.fetchExists(dsl.selectOne().from(SYNC).where(SYNC_JOB_ID.eq(jid))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Sync job already exists");
+        OffsetDateTime now = OffsetDateTime.now();
+        dsl.insertInto(SYNC)
+            .set(SYNC_JOB_ID, jid)
+            .set(SYNC_CONNECTION_ID, cid)
+            .set(SYNC_DIRECTION, dir)
+            .set(SYNC_RESOURCE_TYPE, resource)
+            .set(SYNC_REQUEST, JSONB.valueOf(request))
+            .set(SYNC_STATUS, IntegrationConnectionCodes.SYNC_ACCEPTED)
+            .set(SYNC_REVISION, 1L)
+            .set(SYNC_CREATED_AT, now)
+            .set(SYNC_UPDATED_AT, now)
+            .execute();
+        return findSyncJob(jid).orElseThrow();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<SyncJob> findSyncJob(String jobId) {
+        String jid = requireJobId(jobId);
+        return Optional.ofNullable(dsl.selectFrom(SYNC).where(SYNC_JOB_ID.eq(jid)).fetchOne())
+            .map(this::toSyncJob);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SyncJob> listAcceptedSyncJobs(String connectionId, int limit) {
+        String cid = requireConnectionId(connectionId);
+        if (limit < 1 || limit > 200)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be between 1 and 200");
+        return dsl.selectFrom(SYNC)
+            .where(SYNC_CONNECTION_ID.eq(cid)
+                .and(SYNC_STATUS.eq(IntegrationConnectionCodes.SYNC_ACCEPTED)))
+            .orderBy(SYNC_CREATED_AT.asc())
+            .limit(limit)
+            .fetch(this::toSyncJob);
+    }
+
     private WebhookEvent toWebhook(Record row) {
         JSONB payload = row.get(WEBHOOK_PAYLOAD);
         return new WebhookEvent(
@@ -204,6 +274,20 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             row.get(WEBHOOK_REVISION),
             row.get(WEBHOOK_CREATED_AT),
             row.get(WEBHOOK_UPDATED_AT));
+    }
+
+    private SyncJob toSyncJob(Record row) {
+        JSONB request = row.get(SYNC_REQUEST);
+        return new SyncJob(
+            row.get(SYNC_JOB_ID),
+            row.get(SYNC_CONNECTION_ID),
+            row.get(SYNC_DIRECTION),
+            row.get(SYNC_RESOURCE_TYPE),
+            request == null ? "{}" : request.data(),
+            row.get(SYNC_STATUS),
+            row.get(SYNC_REVISION),
+            row.get(SYNC_CREATED_AT),
+            row.get(SYNC_UPDATED_AT));
     }
 
     private FwPluginIntegrationConnectionRecord requireActiveForUpdate(String id, long expectedRevision) {
@@ -272,6 +356,30 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
         if (eventId == null || eventId.isBlank() || !EVENT_ID.matcher(eventId.trim()).matches())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "eventId is invalid");
         return eventId.trim();
+    }
+
+    private static String requireJobId(String jobId) {
+        if (jobId == null || jobId.isBlank() || !JOB_ID.matcher(jobId.trim()).matches())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "jobId is invalid");
+        return jobId.trim();
+    }
+
+    private static String requireDirection(String direction) {
+        if (direction == null || direction.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "direction is required");
+        String value = direction.trim().toUpperCase(Locale.ROOT);
+        if (!IntegrationConnectionCodes.SYNC_DIRECTION_INBOUND.equals(value)
+            && !IntegrationConnectionCodes.SYNC_DIRECTION_OUTBOUND.equals(value))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "direction must be INBOUND or OUTBOUND");
+        return value;
+    }
+
+    private static String requireResourceType(String resourceType) {
+        if (resourceType == null || resourceType.isBlank()
+            || !RESOURCE_TYPE.matcher(resourceType.trim()).matches())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "resourceType is invalid");
+        return resourceType.trim();
     }
 
     private static String requireJsonObject(String value, String field) {

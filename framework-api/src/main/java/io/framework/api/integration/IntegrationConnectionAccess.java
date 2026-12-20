@@ -5,14 +5,17 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 集成中心一等插件的持久 CONNECTION 目录 + inbound webhook 受理账本（ADR-0029/0107）。
- * 记录仅存不透明 {@code secretRef} 句柄，永不存密钥材料。
+ * 集成中心一等插件的持久 CONNECTION 目录 + webhook/Sync 受理账本
+ * （ADR-0029/0107/0114）。记录仅存不透明 {@code secretRef} 句柄，永不存密钥材料。
  *
  * <p>服务标识：{@code framework.integration.connection} / {@code 1.0.0}。
  */
 public interface IntegrationConnectionAccess {
 
     String WEBHOOK_ACCEPTED = "ACCEPTED";
+    String SYNC_ACCEPTED = "ACCEPTED";
+    String SYNC_DIRECTION_INBOUND = "INBOUND";
+    String SYNC_DIRECTION_OUTBOUND = "OUTBOUND";
 
     record Connection(
         String connectionId,
@@ -30,6 +33,18 @@ public interface IntegrationConnectionAccess {
         String eventId,
         String connectionId,
         String payloadJson,
+        String status,
+        long revision,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt
+    ) {}
+
+    record SyncJob(
+        String jobId,
+        String connectionId,
+        String direction,
+        String resourceType,
+        String requestJson,
         String status,
         long revision,
         OffsetDateTime createdAt,
@@ -55,4 +70,13 @@ public interface IntegrationConnectionAccess {
     Optional<WebhookEvent> findWebhook(String eventId);
 
     List<WebhookEvent> listAcceptedWebhooks(String connectionId, int limit);
+
+    /** 连接须 ACTIVE；写入 ACCEPTED Sync 意图，本切片无 runner（ADR-0114）。 */
+    SyncJob appendAcceptedSyncJob(String jobId, String connectionId, String direction,
+                                  String resourceType, String requestJson);
+
+    Optional<SyncJob> findSyncJob(String jobId);
+
+    /** {@code limit} must be 1–200; no soft default. */
+    List<SyncJob> listAcceptedSyncJobs(String connectionId, int limit);
 }

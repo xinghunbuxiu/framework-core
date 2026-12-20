@@ -43,7 +43,11 @@ Gate 响应从不回显凭证材料。
 `integration.connection.webhook.accept|get|list-accepted`（ADR-0107/0108）将入站
 回调写入 ACCEPTED 账本。若 Secret JSON 含 `webhookHmacSecret`，accept 须带
 `signature`（HMAC-SHA256 hex 或 `sha256=<hex>`），验签失败不落库；未配置则仅 Gate
-鉴权。本切片不投递/不 Sync。
+鉴权。本切片不投递。
+
+`integration.connection.sync.accept|get|list-accepted`（ADR-0114）将 Sync 意图写入
+ACCEPTED 账本。`jobId`/`direction`/`resourceType`/`request` 与 list 的 `limit` 均为必填，
+不自动生成 id、不默认 limit。本切片无 Sync runner / 字段映射。
 
 需要 SERVICE App 调用的隔离测试宿主可设置
 `FRAMEWORK_AUTH_APP_MANIFEST_SANDBOX_ENABLED=true`（ADR-0110；切勿用于生产）。无

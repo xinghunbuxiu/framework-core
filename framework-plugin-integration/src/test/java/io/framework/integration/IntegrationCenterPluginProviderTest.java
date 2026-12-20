@@ -200,9 +200,59 @@ class IntegrationCenterPluginProviderTest {
             .orElseThrow();
     }
 
+    @Test
+    void acceptsSyncJobsAgainstActiveConnectionWithoutSoftDefaults() {
+        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+        var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
+
+        try {
+            handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_ACCEPT)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("connectionId", "demo.http.rest")
+                    .put("direction", "OUTBOUND")
+                    .put("resourceType", "order")
+                    .set("request", JsonNodeFactory.instance.objectNode()), auth);
+            throw new AssertionError("expected missing jobId");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("jobId"));
+        }
+
+        try {
+            handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_LIST_ACCEPTED)
+                .handle(JsonNodeFactory.instance.objectNode().put("connectionId", "demo.http.rest"), auth);
+            throw new AssertionError("expected missing limit");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("limit"));
+        }
+
+        var accepted = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_ACCEPT)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("jobId", "sync_1")
+                .put("connectionId", "demo.http.rest")
+                .put("direction", "OUTBOUND")
+                .put("resourceType", "order")
+                .set("request", JsonNodeFactory.instance.objectNode().put("cursor", "0")), auth);
+        assertTrue(accepted.path("accepted").asBoolean());
+        assertEquals("ACCEPTED", accepted.path("status").asText());
+        assertEquals("OUTBOUND", accepted.path("direction").asText());
+
+        var listed = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_LIST_ACCEPTED)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("connectionId", "demo.http.rest")
+                .put("limit", 20), auth);
+        assertEquals(1, listed.path("items").size());
+        assertEquals("sync_1", listed.path("items").get(0).path("jobId").asText());
+
+        var got = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("jobId", "sync_1"), auth);
+        assertTrue(got.path("found").asBoolean());
+        assertEquals("order", got.path("resourceType").asText());
+    }
+
     private static final class InMemoryConnections implements IntegrationConnectionAccess {
         private final ConcurrentHashMap<String, Connection> rows = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, WebhookEvent> webhooks = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<String, SyncJob> syncJobs = new ConcurrentHashMap<>();
 
         @Override
         public Connection create(String connectionId, String connectorId, String displayName,
@@ -269,6 +319,39 @@ class IntegrationCenterPluginProviderTest {
                 .filter(event -> connectionId.equals(event.connectionId()))
                 .filter(event -> WEBHOOK_ACCEPTED.equals(event.status()))
                 .limit(capped)
+                .toList();
+        }
+
+        @Override
+        public SyncJob appendAcceptedSyncJob(String jobId, String connectionId, String direction,
+                                             String resourceType, String requestJson) {
+            if (findActive(connectionId).isEmpty())
+                throw new IllegalArgumentException("connectionId not found or inactive");
+            if (syncJobs.containsKey(jobId))
+                throw new IllegalStateException("Sync job already exists");
+            OffsetDateTime now = OffsetDateTime.now();
+            if (requestJson == null || requestJson.isBlank())
+                throw new IllegalArgumentException("requestJson is required");
+            SyncJob job = new SyncJob(
+                jobId, connectionId, direction, resourceType,
+                requestJson, SYNC_ACCEPTED, 1L, now, now);
+            syncJobs.put(jobId, job);
+            return job;
+        }
+
+        @Override
+        public Optional<SyncJob> findSyncJob(String jobId) {
+            return Optional.ofNullable(syncJobs.get(jobId));
+        }
+
+        @Override
+        public List<SyncJob> listAcceptedSyncJobs(String connectionId, int limit) {
+            if (limit < 1 || limit > 200)
+                throw new IllegalArgumentException("limit must be between 1 and 200");
+            return syncJobs.values().stream()
+                .filter(job -> connectionId.equals(job.connectionId()))
+                .filter(job -> SYNC_ACCEPTED.equals(job.status()))
+                .limit(limit)
                 .toList();
         }
     }

@@ -383,6 +383,108 @@
               }
             }
           }
+        },
+        {
+          "action": "integration.connection.sync.accept",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["jobId", "connectionId", "direction", "resourceType", "request"],
+            "properties": {
+              "jobId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "direction": { "type": "string", "enum": ["INBOUND", "OUTBOUND"] },
+              "resourceType": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "request": { "type": "object" }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted", "jobId", "connectionId", "direction", "resourceType", "status"],
+            "properties": {
+              "accepted": { "type": "boolean" },
+              "jobId": { "type": "string" },
+              "connectionId": { "type": "string" },
+              "direction": { "type": "string" },
+              "resourceType": { "type": "string" },
+              "status": { "type": "string" }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["jobId"],
+            "properties": {
+              "jobId": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "jobId": { "type": ["string", "null"] },
+              "connectionId": { "type": ["string", "null"] },
+              "direction": { "type": ["string", "null"] },
+              "resourceType": { "type": ["string", "null"] },
+              "requestJson": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"], "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.list-accepted",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["connectionId", "limit"],
+            "properties": {
+              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["jobId", "connectionId", "direction", "resourceType", "status", "revision"],
+                  "properties": {
+                    "jobId": { "type": "string" },
+                    "connectionId": { "type": "string" },
+                    "direction": { "type": "string" },
+                    "resourceType": { "type": "string" },
+                    "requestJson": { "type": "string" },
+                    "status": { "type": "string" },
+                    "revision": { "type": "integer", "minimum": 1 }
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     }

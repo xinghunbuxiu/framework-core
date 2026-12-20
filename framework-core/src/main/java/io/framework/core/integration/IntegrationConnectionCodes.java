@@ -1,6 +1,6 @@
 package io.framework.core.integration;
 
-/** CONNECTION / webhook 存储的协议稳定状态码。 */
+/** CONNECTION / webhook / Sync 存储的协议稳定状态码。 */
 public final class IntegrationConnectionCodes {
     private IntegrationConnectionCodes() {}
 
@@ -8,4 +8,7 @@ public final class IntegrationConnectionCodes {
     public static final String STATUS_DISABLED = "DISABLED";
 
     public static final String WEBHOOK_ACCEPTED = "ACCEPTED";
+    public static final String SYNC_ACCEPTED = "ACCEPTED";
+    public static final String SYNC_DIRECTION_INBOUND = "INBOUND";
+    public static final String SYNC_DIRECTION_OUTBOUND = "OUTBOUND";
 }

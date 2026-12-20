@@ -39,6 +39,9 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
     public static final String ACTION_WEBHOOK_ACCEPT = "integration.connection.webhook.accept";
     public static final String ACTION_WEBHOOK_GET = "integration.connection.webhook.get";
     public static final String ACTION_WEBHOOK_LIST_ACCEPTED = "integration.connection.webhook.list-accepted";
+    public static final String ACTION_SYNC_ACCEPT = "integration.connection.sync.accept";
+    public static final String ACTION_SYNC_GET = "integration.connection.sync.get";
+    public static final String ACTION_SYNC_LIST_ACCEPTED = "integration.connection.sync.list-accepted";
 
     public static final String SERVICE_SECRET_MATERIAL = "framework.secret.material";
     public static final String SERVICE_CONNECTION_STORE = "framework.integration.connection";
@@ -76,16 +79,19 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             new NodeContribution(CONNECTOR_CONTRIBUTION_KEY, Map.of(
                 ACTION_CONNECTOR_LIST, this::listConnectors,
                 ACTION_CONNECTOR_GET, this::getConnector)),
-            new NodeContribution(CONNECTION_CONTRIBUTION_KEY, Map.of(
-                ACTION_CONNECTION_LIST, this::listConnections,
-                ACTION_CONNECTION_GET, this::getConnection,
-                ACTION_CONNECTION_CREATE, this::createConnection,
-                ACTION_CONNECTION_UPDATE, this::updateConnection,
-                ACTION_CONNECTION_DELETE, this::deleteConnection,
-                ACTION_CONNECTION_INVOKE, this::invokeConnection,
-                ACTION_WEBHOOK_ACCEPT, this::acceptWebhook,
-                ACTION_WEBHOOK_GET, this::getWebhook,
-                ACTION_WEBHOOK_LIST_ACCEPTED, this::listAcceptedWebhooks))
+            new NodeContribution(CONNECTION_CONTRIBUTION_KEY, Map.ofEntries(
+                Map.entry(ACTION_CONNECTION_LIST, this::listConnections),
+                Map.entry(ACTION_CONNECTION_GET, this::getConnection),
+                Map.entry(ACTION_CONNECTION_CREATE, this::createConnection),
+                Map.entry(ACTION_CONNECTION_UPDATE, this::updateConnection),
+                Map.entry(ACTION_CONNECTION_DELETE, this::deleteConnection),
+                Map.entry(ACTION_CONNECTION_INVOKE, this::invokeConnection),
+                Map.entry(ACTION_WEBHOOK_ACCEPT, this::acceptWebhook),
+                Map.entry(ACTION_WEBHOOK_GET, this::getWebhook),
+                Map.entry(ACTION_WEBHOOK_LIST_ACCEPTED, this::listAcceptedWebhooks),
+                Map.entry(ACTION_SYNC_ACCEPT, this::acceptSync),
+                Map.entry(ACTION_SYNC_GET, this::getSync),
+                Map.entry(ACTION_SYNC_LIST_ACCEPTED, this::listAcceptedSyncJobs)))
         );
     }
 
@@ -212,6 +218,54 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             .map(WebhookEventView::from)
             .toList();
         return mapper.valueToTree(new WebhookListResponse(items));
+    }
+
+    private JsonNode acceptSync(JsonNode input, AuthenticatedContext context) {
+        SyncAcceptRequest request = read(input, SyncAcceptRequest.class);
+        if (request.jobId() == null || request.jobId().isBlank())
+            throw new IllegalArgumentException("jobId is required");
+        if (request.connectionId() == null || request.connectionId().isBlank())
+            throw new IllegalArgumentException("connectionId is required");
+        if (request.direction() == null || request.direction().isBlank())
+            throw new IllegalArgumentException("direction is required");
+        if (request.resourceType() == null || request.resourceType().isBlank())
+            throw new IllegalArgumentException("resourceType is required");
+        if (request.request() == null || request.request().isNull() || !request.request().isObject())
+            throw new IllegalArgumentException("request must be a JSON object");
+        connections()
+            .findActive(request.connectionId())
+            .orElseThrow(() -> new IllegalArgumentException("Connection not found"));
+        IntegrationConnectionAccess.SyncJob stored = connections().appendAcceptedSyncJob(
+            request.jobId().trim(),
+            request.connectionId().trim(),
+            request.direction().trim(),
+            request.resourceType().trim(),
+            request.request().toString());
+        return mapper.valueToTree(new SyncAcceptResponse(
+            true, stored.jobId(), stored.connectionId(), stored.direction(),
+            stored.resourceType(), stored.status()));
+    }
+
+    private JsonNode getSync(JsonNode input, AuthenticatedContext context) {
+        SyncGetRequest request = read(input, SyncGetRequest.class);
+        if (request.jobId() == null || request.jobId().isBlank())
+            throw new IllegalArgumentException("jobId is required");
+        return connections().findSyncJob(request.jobId().trim())
+            .<JsonNode>map(job -> mapper.valueToTree(SyncGetResponse.found(job)))
+            .orElseGet(() -> mapper.valueToTree(SyncGetResponse.missing()));
+    }
+
+    private JsonNode listAcceptedSyncJobs(JsonNode input, AuthenticatedContext context) {
+        SyncListAcceptedRequest request = read(input, SyncListAcceptedRequest.class);
+        if (request.connectionId() == null || request.connectionId().isBlank())
+            throw new IllegalArgumentException("connectionId is required");
+        if (request.limit() == null || request.limit() < 1 || request.limit() > 200)
+            throw new IllegalArgumentException("limit must be between 1 and 200");
+        List<SyncJobView> items = connections()
+            .listAcceptedSyncJobs(request.connectionId().trim(), request.limit()).stream()
+            .map(SyncJobView::from)
+            .toList();
+        return mapper.valueToTree(new SyncListResponse(items));
     }
 
     private void requireKnownConnector(String connectorId) {
@@ -374,4 +428,64 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
     }
 
     private record WebhookListResponse(List<WebhookEventView> items) {}
+
+    private record SyncAcceptRequest(
+        String jobId,
+        String connectionId,
+        String direction,
+        String resourceType,
+        JsonNode request
+    ) {}
+
+    private record SyncAcceptResponse(
+        boolean accepted,
+        String jobId,
+        String connectionId,
+        String direction,
+        String resourceType,
+        String status
+    ) {}
+
+    private record SyncGetRequest(String jobId) {}
+
+    private record SyncGetResponse(
+        boolean found,
+        String jobId,
+        String connectionId,
+        String direction,
+        String resourceType,
+        String requestJson,
+        String status,
+        Long revision
+    ) {
+        static SyncGetResponse found(IntegrationConnectionAccess.SyncJob job) {
+            return new SyncGetResponse(
+                true, job.jobId(), job.connectionId(), job.direction(), job.resourceType(),
+                job.requestJson(), job.status(), job.revision());
+        }
+
+        static SyncGetResponse missing() {
+            return new SyncGetResponse(false, null, null, null, null, null, null, null);
+        }
+    }
+
+    private record SyncListAcceptedRequest(String connectionId, Integer limit) {}
+
+    private record SyncJobView(
+        String jobId,
+        String connectionId,
+        String direction,
+        String resourceType,
+        String requestJson,
+        String status,
+        long revision
+    ) {
+        static SyncJobView from(IntegrationConnectionAccess.SyncJob job) {
+            return new SyncJobView(
+                job.jobId(), job.connectionId(), job.direction(), job.resourceType(),
+                job.requestJson(), job.status(), job.revision());
+        }
+    }
+
+    private record SyncListResponse(List<SyncJobView> items) {}
 }

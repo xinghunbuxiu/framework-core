@@ -44,6 +44,7 @@ Gate/Auth 引擎、Secret 明文产品 API、其他插件领域、App 业务流�
 - `integration.connection.list`
 - `integration.connection.update`
 - `integration.connection.webhook.accept|get|list-accepted`（ADR-0107/0108；可选 HMAC；不投递）
+- `integration.connection.sync.accept|get|list-accepted`（ADR-0114；必填 jobId/direction/resourceType/request/limit；无 runner）
 - `integration.connector.get`
 - `integration.connector.list`
 
