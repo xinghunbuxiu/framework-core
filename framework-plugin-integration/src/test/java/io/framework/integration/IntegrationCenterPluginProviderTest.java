@@ -354,5 +354,38 @@ class IntegrationCenterPluginProviderTest {
                 .limit(limit)
                 .toList();
         }
+
+        @Override
+        public List<SyncJob> listAcceptedSyncJobs(int limit) {
+            if (limit < 1 || limit > 500)
+                throw new IllegalArgumentException("limit must be 1..500");
+            return syncJobs.values().stream()
+                .filter(job -> SYNC_ACCEPTED.equals(job.status()))
+                .limit(limit)
+                .toList();
+        }
+
+        @Override
+        public SyncJob markSyncCompleted(String jobId, long expectedRevision) {
+            return transition(jobId, expectedRevision, SYNC_COMPLETED);
+        }
+
+        @Override
+        public SyncJob markSyncFailed(String jobId, long expectedRevision) {
+            return transition(jobId, expectedRevision, SYNC_FAILED);
+        }
+
+        private SyncJob transition(String jobId, long expectedRevision, String toStatus) {
+            SyncJob current = syncJobs.get(jobId);
+            if (current == null || !SYNC_ACCEPTED.equals(current.status())
+                || current.revision() != expectedRevision)
+                throw new IllegalStateException("Sync job revision mismatch or not ACCEPTED");
+            SyncJob next = new SyncJob(
+                current.jobId(), current.connectionId(), current.direction(), current.resourceType(),
+                current.requestJson(), toStatus, expectedRevision + 1,
+                current.createdAt(), OffsetDateTime.now());
+            syncJobs.put(jobId, next);
+            return next;
+        }
     }
 }

@@ -9,6 +9,8 @@ public final class IntegrationConnectionCodes {
 
     public static final String WEBHOOK_ACCEPTED = "ACCEPTED";
     public static final String SYNC_ACCEPTED = "ACCEPTED";
+    public static final String SYNC_COMPLETED = "COMPLETED";
+    public static final String SYNC_FAILED = "FAILED";
     public static final String SYNC_DIRECTION_INBOUND = "INBOUND";
     public static final String SYNC_DIRECTION_OUTBOUND = "OUTBOUND";
 }

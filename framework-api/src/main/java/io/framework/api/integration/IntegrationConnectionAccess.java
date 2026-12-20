@@ -6,7 +6,7 @@ import java.util.Optional;
 
 /**
  * 集成中心一等插件的持久 CONNECTION 目录 + webhook/Sync 受理账本
- * （ADR-0029/0107/0114）。记录仅存不透明 {@code secretRef} 句柄，永不存密钥材料。
+ * （ADR-0029/0107/0114/0115）。记录仅存不透明 {@code secretRef} 句柄，永不存密钥材料。
  *
  * <p>服务标识：{@code framework.integration.connection} / {@code 1.0.0}。
  */
@@ -14,6 +14,8 @@ public interface IntegrationConnectionAccess {
 
     String WEBHOOK_ACCEPTED = "ACCEPTED";
     String SYNC_ACCEPTED = "ACCEPTED";
+    String SYNC_COMPLETED = "COMPLETED";
+    String SYNC_FAILED = "FAILED";
     String SYNC_DIRECTION_INBOUND = "INBOUND";
     String SYNC_DIRECTION_OUTBOUND = "OUTBOUND";
 
@@ -71,7 +73,7 @@ public interface IntegrationConnectionAccess {
 
     List<WebhookEvent> listAcceptedWebhooks(String connectionId, int limit);
 
-    /** 连接须 ACTIVE；写入 ACCEPTED Sync 意图，本切片无 runner（ADR-0114）。 */
+    /** 连接须 ACTIVE；写入 ACCEPTED Sync 意图（ADR-0114）。 */
     SyncJob appendAcceptedSyncJob(String jobId, String connectionId, String direction,
                                   String resourceType, String requestJson);
 
@@ -79,4 +81,13 @@ public interface IntegrationConnectionAccess {
 
     /** {@code limit} must be 1–200; no soft default. */
     List<SyncJob> listAcceptedSyncJobs(String connectionId, int limit);
+
+    /** Runner 全局 ACCEPTED 轮询；{@code limit} must be 1–500（ADR-0115）。 */
+    List<SyncJob> listAcceptedSyncJobs(int limit);
+
+    /** revision 守卫；仅 ACCEPTED → COMPLETED（ADR-0115）。 */
+    SyncJob markSyncCompleted(String jobId, long expectedRevision);
+
+    /** revision 守卫；仅 ACCEPTED → FAILED（ADR-0115）。 */
+    SyncJob markSyncFailed(String jobId, long expectedRevision);
 }

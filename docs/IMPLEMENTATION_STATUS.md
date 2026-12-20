@@ -126,7 +126,8 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Integration `http.rest` invoke | DONE (unit) | ADR-0034; Gate `integration.connection.invoke`; credential JSON in Secret; no secret echo |
 | Integration inbound webhook accept | DONE (unit) | ADR-0107; Gate `webhook.accept|get|list-accepted`; ACCEPTED ledger; no processing runner |
 | Integration webhook HMAC verify | DONE (unit) | ADR-0108; optional `webhookHmacSecret` in http.rest Secret JSON; fail closed before ledger insert |
-| Integration Sync accept ledger | DONE (unit) | ADR-0114; `fw_plugin_integration_sync_job` ACCEPTED-only; required jobId/direction/resourceType/request + required list limit; no runner |
+| Integration Sync accept ledger | DONE (unit) | ADR-0114; `fw_plugin_integration_sync_job`; required jobId/direction/resourceType/request + required list limit |
+| Integration Sync LOCAL completion | DONE (unit) | ADR-0115; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-job FAILED; no mapping/adapters |
 | Event Center durable outbox | DONE (unit + local PG install smoke) | ADR-0035; `framework.ping`; outbox + process-local delivery runner |
 | Scheduler jobs + runner | DONE (unit + local PG install smoke) | ADR-0036/0043/0076; job CRUD + update; process-local cron runner; optional fire→outbox |
 | Scheduler job update | DONE (unit) | ADR-0076; Gate `scheduler.job.update`; revision-guarded; preserves last-run history |

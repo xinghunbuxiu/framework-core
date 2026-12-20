@@ -24,7 +24,7 @@ caller mistakes.
    - `integration.connection.sync.get`
    - `integration.connection.sync.list-accepted` — **required** `connectionId`
      and `limit` (1–200); no default limit
-3. First slice statuses: `ACCEPTED` only (no COMPLETED/FAILED runner).
+3. First slice statuses: `ACCEPTED` only; LOCAL completion is ADR-0115.
 4. Reuse SPI `framework.integration.connection` (extend
    `IntegrationConnectionAccess`); no second exclusive store.
 5. Fail closed if connection missing or not ACTIVE; duplicate `jobId` → conflict.
@@ -32,11 +32,11 @@ caller mistakes.
 ## Non-goals
 
 - Field mapping / transform graphs
-- Sync runners / scheduling / retry
+- Sync runners / scheduling / retry (see ADR-0115 for LOCAL completion)
 - Monolith sync rule port
 - Soft-filling jobId or direction
 
 ## Consequences
 
 - Apps can enqueue sync intent into Framework without inventing side tables.
-- Processing runners remain a later ADR.
+- LOCAL completion runner is ADR-0115; mapping/adapters remain later.

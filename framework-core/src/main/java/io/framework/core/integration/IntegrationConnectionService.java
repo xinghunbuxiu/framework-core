@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 集成中心 CONNECTION + webhook/Sync 受理账本的 Host 薄存储（ADR-0029/0107/0114）。
+ * 集成中心 CONNECTION + webhook/Sync 受理账本的 Host 薄存储（ADR-0029/0107/0114/0115）。
  * 连接器目录与 secret 可用性由插件校验；Host 只校验句柄格式与持久化。
  */
 @Service
@@ -262,6 +262,55 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .orderBy(SYNC_CREATED_AT.asc())
             .limit(limit)
             .fetch(this::toSyncJob);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SyncJob> listAcceptedSyncJobs(int limit) {
+        if (limit < 1 || limit > 500)
+            throw new IllegalArgumentException("limit must be 1..500");
+        return dsl.selectFrom(SYNC)
+            .where(SYNC_STATUS.eq(IntegrationConnectionCodes.SYNC_ACCEPTED))
+            .orderBy(SYNC_CREATED_AT.asc())
+            .limit(limit)
+            .fetch(this::toSyncJob);
+    }
+
+    @Override
+    @Transactional
+    public SyncJob markSyncCompleted(String jobId, long expectedRevision) {
+        return transitionSyncJob(jobId, expectedRevision,
+            IntegrationConnectionCodes.SYNC_ACCEPTED, IntegrationConnectionCodes.SYNC_COMPLETED);
+    }
+
+    @Override
+    @Transactional
+    public SyncJob markSyncFailed(String jobId, long expectedRevision) {
+        return transitionSyncJob(jobId, expectedRevision,
+            IntegrationConnectionCodes.SYNC_ACCEPTED, IntegrationConnectionCodes.SYNC_FAILED);
+    }
+
+    private SyncJob transitionSyncJob(
+        String jobId,
+        long expectedRevision,
+        String fromStatus,
+        String toStatus
+    ) {
+        String jid = requireJobId(jobId);
+        if (expectedRevision < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        int updated = dsl.update(SYNC)
+            .set(SYNC_STATUS, toStatus)
+            .set(SYNC_REVISION, expectedRevision + 1)
+            .set(SYNC_UPDATED_AT, currentOffsetDateTime())
+            .where(SYNC_JOB_ID.eq(jid)
+                .and(SYNC_STATUS.eq(fromStatus))
+                .and(SYNC_REVISION.eq(expectedRevision)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Sync job revision mismatch or not in " + fromStatus);
+        return findSyncJob(jid).orElseThrow();
     }
 
     private WebhookEvent toWebhook(Record row) {
