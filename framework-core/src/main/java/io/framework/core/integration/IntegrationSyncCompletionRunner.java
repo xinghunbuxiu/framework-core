@@ -15,7 +15,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 单实例 LOCAL 完成：ACCEPTED → COMPLETED（ADR-0115）。
+ * 单实例 LOCAL 完成：仅 INBOUND ACCEPTED → COMPLETED（ADR-0115/0119）。
+ * OUTBOUND 须经 Gate {@code sync.execute} 远程执行，不在此空跑完成。
  * 仅在 {@code io.framework.integration} ACTIVE（独占 SPI 已注册）时工作。
  */
 @Component
@@ -69,6 +70,8 @@ public class IntegrationSyncCompletionRunner {
         if (!exclusiveHostStores.isRegisteredForOwner(OWNER_PLUGIN_ID))
             return;
         for (IntegrationConnectionAccess.SyncJob job : connections.listAcceptedSyncJobs(batchSize)) {
+            if (!IntegrationConnectionAccess.SYNC_DIRECTION_INBOUND.equals(job.direction()))
+                continue;
             try {
                 connections.markSyncCompleted(job.jobId(), job.revision());
             } catch (RuntimeException exception) {

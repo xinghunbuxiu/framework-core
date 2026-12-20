@@ -64,6 +64,10 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     private static final Field<JSONB> SYNC_REQUEST =
         DSL.field(DSL.name("request_json"), JSONB.class);
     private static final Field<String> SYNC_STATUS = DSL.field(DSL.name("status"), String.class);
+    private static final Field<Integer> SYNC_HTTP_STATUS =
+        DSL.field(DSL.name("http_status"), Integer.class);
+    private static final Field<JSONB> SYNC_RESPONSE =
+        DSL.field(DSL.name("response_json"), JSONB.class);
     private static final Field<Long> SYNC_REVISION = DSL.field(DSL.name("revision"), Long.class);
     private static final Field<OffsetDateTime> SYNC_CREATED_AT =
         DSL.field(DSL.name("created_at"), OffsetDateTime.class);
@@ -80,6 +84,8 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
         DSL.field(DSL.name("http_method"), String.class);
     private static final Field<String> SYNC_RESOURCE_PATH =
         DSL.field(DSL.name("path"), String.class);
+    private static final Field<JSONB> SYNC_RESOURCE_HEADERS =
+        DSL.field(DSL.name("headers_json"), JSONB.class);
     private static final Field<Long> SYNC_RESOURCE_REVISION =
         DSL.field(DSL.name("revision"), Long.class);
     private static final Field<OffsetDateTime> SYNC_RESOURCE_CREATED_AT =
@@ -399,6 +405,35 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             IntegrationConnectionCodes.SYNC_ACCEPTED, IntegrationConnectionCodes.SYNC_FAILED);
     }
 
+    @Override
+    @Transactional
+    public SyncJob finishSyncWithHttp(String jobId, long expectedRevision, String toStatus,
+                                      int httpStatus, String responseJson) {
+        String jid = requireJobId(jobId);
+        if (expectedRevision < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        if (!IntegrationConnectionCodes.SYNC_COMPLETED.equals(toStatus)
+            && !IntegrationConnectionCodes.SYNC_FAILED.equals(toStatus))
+            throw new IllegalArgumentException("toStatus must be COMPLETED or FAILED");
+        if (httpStatus < 100 || httpStatus > 599)
+            throw new IllegalArgumentException("httpStatus is invalid");
+        String response = requireResponseObject(responseJson);
+        int updated = dsl.update(SYNC)
+            .set(SYNC_STATUS, toStatus)
+            .set(SYNC_HTTP_STATUS, httpStatus)
+            .set(SYNC_RESPONSE, JSONB.valueOf(response))
+            .set(SYNC_REVISION, expectedRevision + 1)
+            .set(SYNC_UPDATED_AT, currentOffsetDateTime())
+            .where(SYNC_JOB_ID.eq(jid)
+                .and(SYNC_STATUS.eq(IntegrationConnectionCodes.SYNC_ACCEPTED))
+                .and(SYNC_REVISION.eq(expectedRevision)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Sync job revision mismatch or not ACCEPTED");
+        return findSyncJob(jid).orElseThrow();
+    }
+
     private SyncJob transitionSyncJob(
         String jobId,
         long expectedRevision,
@@ -425,11 +460,12 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     @Override
     @Transactional
     public SyncResourceTemplate createSyncResource(String connectionId, String resourceType,
-                                                   String method, String path) {
+                                                   String method, String path, String headersJson) {
         String cid = requireConnectionId(connectionId);
         String resource = requireResourceType(resourceType);
         String httpMethod = requireHttpMethod(method);
         String httpPath = requireHttpPath(path);
+        String headers = requireJsonObject(headersJson, "headersJson");
         if (findActive(cid).isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectionId not found or inactive");
         if (dsl.fetchExists(dsl.selectOne().from(SYNC_RESOURCE)
@@ -441,6 +477,7 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .set(SYNC_RESOURCE_TYPE_COL, resource)
             .set(SYNC_RESOURCE_METHOD, httpMethod)
             .set(SYNC_RESOURCE_PATH, httpPath)
+            .set(SYNC_RESOURCE_HEADERS, JSONB.valueOf(headers))
             .set(SYNC_RESOURCE_REVISION, 1L)
             .set(SYNC_RESOURCE_CREATED_AT, now)
             .set(SYNC_RESOURCE_UPDATED_AT, now)
@@ -451,11 +488,13 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     @Override
     @Transactional
     public SyncResourceTemplate updateSyncResource(String connectionId, String resourceType,
-                                                   String method, String path, long expectedRevision) {
+                                                   String method, String path, String headersJson,
+                                                   long expectedRevision) {
         String cid = requireConnectionId(connectionId);
         String resource = requireResourceType(resourceType);
         String httpMethod = requireHttpMethod(method);
         String httpPath = requireHttpPath(path);
+        String headers = requireJsonObject(headersJson, "headersJson");
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         if (findActive(cid).isEmpty())
@@ -463,6 +502,7 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
         int updated = dsl.update(SYNC_RESOURCE)
             .set(SYNC_RESOURCE_METHOD, httpMethod)
             .set(SYNC_RESOURCE_PATH, httpPath)
+            .set(SYNC_RESOURCE_HEADERS, JSONB.valueOf(headers))
             .set(SYNC_RESOURCE_REVISION, expectedRevision + 1)
             .set(SYNC_RESOURCE_UPDATED_AT, currentOffsetDateTime())
             .where(SYNC_RESOURCE_CONNECTION_ID.eq(cid)
@@ -517,11 +557,13 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     }
 
     private SyncResourceTemplate toSyncResource(Record row) {
+        JSONB headers = row.get(SYNC_RESOURCE_HEADERS);
         return new SyncResourceTemplate(
             row.get(SYNC_RESOURCE_CONNECTION_ID),
             row.get(SYNC_RESOURCE_TYPE_COL),
             row.get(SYNC_RESOURCE_METHOD),
             row.get(SYNC_RESOURCE_PATH),
+            headers == null ? "{}" : headers.data(),
             row.get(SYNC_RESOURCE_REVISION),
             row.get(SYNC_RESOURCE_CREATED_AT),
             row.get(SYNC_RESOURCE_UPDATED_AT));
@@ -541,6 +583,7 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
 
     private SyncJob toSyncJob(Record row) {
         JSONB request = row.get(SYNC_REQUEST);
+        JSONB response = row.get(SYNC_RESPONSE);
         return new SyncJob(
             row.get(SYNC_JOB_ID),
             row.get(SYNC_CONNECTION_ID),
@@ -548,6 +591,8 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             row.get(SYNC_RESOURCE_TYPE),
             request == null ? "{}" : request.data(),
             row.get(SYNC_STATUS),
+            row.get(SYNC_HTTP_STATUS),
+            response == null ? null : response.data(),
             row.get(SYNC_REVISION),
             row.get(SYNC_CREATED_AT),
             row.get(SYNC_UPDATED_AT));
@@ -679,9 +724,15 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     }
 
     private static String requireJsonObject(String value, String field) {
-        String json = value == null || value.isBlank() ? "{}" : value.trim();
+        if (value == null || value.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " is required");
+        String json = value.trim();
         if (!json.startsWith("{") || !json.endsWith("}"))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " must be a JSON object");
         return json;
+    }
+
+    private static String requireResponseObject(String value) {
+        return requireJsonObject(value, "responseJson");
     }
 }

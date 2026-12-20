@@ -54,6 +54,7 @@ Framework 一等能力插件 `io.framework.integration`。
 - `integration.connection.sync.resource.delete`
 - `integration.connection.sync.resource.get`
 - `integration.connection.sync.resource.list`
+- `integration.connection.sync.execute`
 - `integration.connector.get`
 - `integration.connector.list`
 

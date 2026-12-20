@@ -336,23 +336,27 @@ class IntegrationCenterPluginProviderTest {
             assertTrue(expected.getMessage().contains("limit"));
         }
 
+        com.fasterxml.jackson.databind.node.ObjectNode createInput = JsonNodeFactory.instance.objectNode();
+        createInput.put("connectionId", "demo.http.rest");
+        createInput.put("resourceType", "order");
+        createInput.put("method", "POST");
+        createInput.put("path", "/v1/orders");
+        createInput.set("headers", JsonNodeFactory.instance.objectNode());
         var created = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_RESOURCE_CREATE)
-            .handle(JsonNodeFactory.instance.objectNode()
-                .put("connectionId", "demo.http.rest")
-                .put("resourceType", "order")
-                .put("method", "POST")
-                .put("path", "/v1/orders"), auth);
+            .handle(createInput, auth);
         assertEquals("POST", created.path("method").asText());
         assertEquals("/v1/orders", created.path("path").asText());
         assertEquals(1L, created.path("revision").asLong());
 
+        com.fasterxml.jackson.databind.node.ObjectNode updateInput = JsonNodeFactory.instance.objectNode();
+        updateInput.put("connectionId", "demo.http.rest");
+        updateInput.put("resourceType", "order");
+        updateInput.put("method", "PUT");
+        updateInput.put("path", "/v1/orders/{id}");
+        updateInput.put("expectedRevision", 1);
+        updateInput.set("headers", JsonNodeFactory.instance.objectNode().put("X-Api-Version", "1"));
         var updated = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_RESOURCE_UPDATE)
-            .handle(JsonNodeFactory.instance.objectNode()
-                .put("connectionId", "demo.http.rest")
-                .put("resourceType", "order")
-                .put("method", "PUT")
-                .put("path", "/v1/orders/{id}")
-                .put("expectedRevision", 1), auth);
+            .handle(updateInput, auth);
         assertEquals("PUT", updated.path("method").asText());
         assertEquals(2L, updated.path("revision").asLong());
 
@@ -516,7 +520,7 @@ class IntegrationCenterPluginProviderTest {
                 throw new IllegalArgumentException("requestJson is required");
             SyncJob job = new SyncJob(
                 jobId, connectionId, direction, resourceType,
-                requestJson, SYNC_ACCEPTED, 1L, now, now);
+                requestJson, SYNC_ACCEPTED, null, null, 1L, now, now);
             syncJobs.put(jobId, job);
             return job;
         }
@@ -564,8 +568,8 @@ class IntegrationCenterPluginProviderTest {
                 throw new IllegalStateException("Sync job revision mismatch or not ACCEPTED");
             SyncJob next = new SyncJob(
                 current.jobId(), current.connectionId(), current.direction(), current.resourceType(),
-                current.requestJson(), toStatus, expectedRevision + 1,
-                current.createdAt(), OffsetDateTime.now());
+                current.requestJson(), toStatus, current.httpStatus(), current.responseJson(),
+                expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
             syncJobs.put(jobId, next);
             return next;
         }
@@ -576,30 +580,50 @@ class IntegrationCenterPluginProviderTest {
 
         @Override
         public SyncResourceTemplate createSyncResource(String connectionId, String resourceType,
-                                                       String method, String path) {
+                                                       String method, String path, String headersJson) {
             if (findActive(connectionId).isEmpty())
                 throw new IllegalArgumentException("connectionId not found or inactive");
+            if (headersJson == null || headersJson.isBlank())
+                throw new IllegalArgumentException("headersJson is required");
             String key = resourceKey(connectionId, resourceType);
             if (syncResources.containsKey(key))
                 throw new IllegalStateException("Sync resource template already exists");
             OffsetDateTime now = OffsetDateTime.now();
             SyncResourceTemplate template = new SyncResourceTemplate(
-                connectionId, resourceType, method, path, 1L, now, now);
+                connectionId, resourceType, method, path, headersJson, 1L, now, now);
             syncResources.put(key, template);
             return template;
         }
 
         @Override
         public SyncResourceTemplate updateSyncResource(String connectionId, String resourceType,
-                                                       String method, String path, long expectedRevision) {
+                                                       String method, String path, String headersJson,
+                                                       long expectedRevision) {
+            if (headersJson == null || headersJson.isBlank())
+                throw new IllegalArgumentException("headersJson is required");
             String key = resourceKey(connectionId, resourceType);
             SyncResourceTemplate current = syncResources.get(key);
             if (current == null || current.revision() != expectedRevision)
                 throw new IllegalStateException("Sync resource template revision mismatch or missing");
             SyncResourceTemplate next = new SyncResourceTemplate(
-                connectionId, resourceType, method, path, expectedRevision + 1,
+                connectionId, resourceType, method, path, headersJson, expectedRevision + 1,
                 current.createdAt(), OffsetDateTime.now());
             syncResources.put(key, next);
+            return next;
+        }
+
+        @Override
+        public SyncJob finishSyncWithHttp(String jobId, long expectedRevision, String toStatus,
+                                          int httpStatus, String responseJson) {
+            SyncJob current = syncJobs.get(jobId);
+            if (current == null || !SYNC_ACCEPTED.equals(current.status())
+                || current.revision() != expectedRevision)
+                throw new IllegalStateException("Sync job revision mismatch or not ACCEPTED");
+            SyncJob next = new SyncJob(
+                current.jobId(), current.connectionId(), current.direction(), current.resourceType(),
+                current.requestJson(), toStatus, httpStatus, responseJson, expectedRevision + 1,
+                current.createdAt(), OffsetDateTime.now());
+            syncJobs.put(jobId, next);
             return next;
         }
 

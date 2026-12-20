@@ -36,17 +36,26 @@
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["items"],
+            "required": [
+              "items"
+            ],
             "properties": {
               "items": {
                 "type": "array",
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["connectorId", "displayName"],
+                  "required": [
+                    "connectorId",
+                    "displayName"
+                  ],
                   "properties": {
-                    "connectorId": { "type": "string" },
-                    "displayName": { "type": "string" }
+                    "connectorId": {
+                      "type": "string"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    }
                   }
                 }
               }
@@ -62,19 +71,41 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectorId"],
+            "required": [
+              "connectorId"
+            ],
             "properties": {
-              "connectorId": { "type": "string", "minLength": 1, "maxLength": 128 }
+              "connectorId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["found", "connectorId", "displayName"],
+            "required": [
+              "found",
+              "connectorId",
+              "displayName"
+            ],
             "properties": {
-              "found": { "type": "boolean" },
-              "connectorId": { "type": ["string", "null"] },
-              "displayName": { "type": ["string", "null"] }
+              "found": {
+                "type": "boolean"
+              },
+              "connectorId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "displayName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
             }
           }
         }
@@ -98,22 +129,47 @@
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["items"],
+            "required": [
+              "items"
+            ],
             "properties": {
               "items": {
                 "type": "array",
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["connectionId", "connectorId", "displayName", "secretRef", "ownerAppCode", "status", "revision"],
+                  "required": [
+                    "connectionId",
+                    "connectorId",
+                    "displayName",
+                    "secretRef",
+                    "ownerAppCode",
+                    "status",
+                    "revision"
+                  ],
                   "properties": {
-                    "connectionId": { "type": "string" },
-                    "connectorId": { "type": "string" },
-                    "displayName": { "type": "string" },
-                    "secretRef": { "type": "string" },
-                    "ownerAppCode": { "type": "string" },
-                    "status": { "type": "string" },
-                    "revision": { "type": "integer", "minimum": 1 }
+                    "connectionId": {
+                      "type": "string"
+                    },
+                    "connectorId": {
+                      "type": "string"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "secretRef": {
+                      "type": "string"
+                    },
+                    "ownerAppCode": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
                   }
                 }
               }
@@ -129,24 +185,75 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId"],
+            "required": [
+              "connectionId"
+            ],
             "properties": {
-              "connectionId": { "type": "string", "minLength": 1, "maxLength": 128 }
+              "connectionId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["found", "connectionId", "connectorId", "displayName", "secretRef", "ownerAppCode", "revision"],
+            "required": [
+              "found",
+              "connectionId",
+              "connectorId",
+              "displayName",
+              "secretRef",
+              "ownerAppCode",
+              "revision"
+            ],
             "properties": {
-              "found": { "type": "boolean" },
-              "connectionId": { "type": ["string", "null"] },
-              "connectorId": { "type": ["string", "null"] },
-              "displayName": { "type": ["string", "null"] },
-              "secretRef": { "type": ["string", "null"] },
-              "ownerAppCode": { "type": ["string", "null"] },
-              "status": { "type": ["string", "null"] },
-              "revision": { "type": ["integer", "null"] }
+              "found": {
+                "type": "boolean"
+              },
+              "connectionId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "connectorId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "displayName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "secretRef": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ownerAppCode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
             }
           }
         },
@@ -159,27 +266,76 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId", "connectorId", "displayName", "secretRef", "ownerAppCode"],
+            "required": [
+              "connectionId",
+              "connectorId",
+              "displayName",
+              "secretRef",
+              "ownerAppCode"
+            ],
             "properties": {
-              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "connectorId": { "type": "string", "minLength": 1, "maxLength": 128 },
-              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
-              "secretRef": { "type": "string", "minLength": 8, "maxLength": 200 },
-              "ownerAppCode": { "type": "string", "minLength": 1, "maxLength": 200 }
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "connectorId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "displayName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "secretRef": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 200
+              },
+              "ownerAppCode": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId", "connectorId", "displayName", "secretRef", "ownerAppCode", "status", "revision"],
+            "required": [
+              "connectionId",
+              "connectorId",
+              "displayName",
+              "secretRef",
+              "ownerAppCode",
+              "status",
+              "revision"
+            ],
             "properties": {
-              "connectionId": { "type": "string" },
-              "connectorId": { "type": "string" },
-              "displayName": { "type": "string" },
-              "secretRef": { "type": "string" },
-              "ownerAppCode": { "type": "string" },
-              "status": { "type": "string" },
-              "revision": { "type": "integer", "minimum": 1 }
+              "connectionId": {
+                "type": "string"
+              },
+              "connectorId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "secretRef": {
+                "type": "string"
+              },
+              "ownerAppCode": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
             }
           }
         },
@@ -192,26 +348,69 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId", "displayName", "secretRef", "expectedRevision"],
+            "required": [
+              "connectionId",
+              "displayName",
+              "secretRef",
+              "expectedRevision"
+            ],
             "properties": {
-              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
-              "secretRef": { "type": "string", "minLength": 8, "maxLength": 200 },
-              "expectedRevision": { "type": "integer", "minimum": 1 }
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "displayName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "secretRef": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 200
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId", "connectorId", "displayName", "secretRef", "ownerAppCode", "status", "revision"],
+            "required": [
+              "connectionId",
+              "connectorId",
+              "displayName",
+              "secretRef",
+              "ownerAppCode",
+              "status",
+              "revision"
+            ],
             "properties": {
-              "connectionId": { "type": "string" },
-              "connectorId": { "type": "string" },
-              "displayName": { "type": "string" },
-              "secretRef": { "type": "string" },
-              "ownerAppCode": { "type": "string" },
-              "status": { "type": "string" },
-              "revision": { "type": "integer", "minimum": 1 }
+              "connectionId": {
+                "type": "string"
+              },
+              "connectorId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "secretRef": {
+                "type": "string"
+              },
+              "ownerAppCode": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
             }
           }
         },
@@ -224,24 +423,57 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId", "expectedRevision"],
+            "required": [
+              "connectionId",
+              "expectedRevision"
+            ],
             "properties": {
-              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "expectedRevision": { "type": "integer", "minimum": 1 }
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId", "connectorId", "displayName", "secretRef", "ownerAppCode", "status", "revision"],
+            "required": [
+              "connectionId",
+              "connectorId",
+              "displayName",
+              "secretRef",
+              "ownerAppCode",
+              "status",
+              "revision"
+            ],
             "properties": {
-              "connectionId": { "type": "string" },
-              "connectorId": { "type": "string" },
-              "displayName": { "type": "string" },
-              "secretRef": { "type": "string" },
-              "ownerAppCode": { "type": "string" },
-              "status": { "type": "string" },
-              "revision": { "type": "integer", "minimum": 1 }
+              "connectionId": {
+                "type": "string"
+              },
+              "connectorId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "secretRef": {
+                "type": "string"
+              },
+              "ownerAppCode": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
             }
           }
         },
@@ -254,33 +486,87 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId", "method", "path"],
+            "required": [
+              "connectionId",
+              "method",
+              "path"
+            ],
             "properties": {
-              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "method": { "type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
-              "path": { "type": "string", "minLength": 1, "maxLength": 2048, "pattern": "^/" },
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "GET",
+                  "POST",
+                  "PUT",
+                  "PATCH",
+                  "DELETE"
+                ]
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048,
+                "pattern": "^/"
+              },
               "query": {
                 "type": "object",
-                "additionalProperties": { "type": "string" }
+                "additionalProperties": {
+                  "type": "string"
+                }
               },
               "headers": {
                 "type": "object",
-                "additionalProperties": { "type": "string" }
+                "additionalProperties": {
+                  "type": "string"
+                }
               },
-              "body": { "type": "string", "maxLength": 1048576 },
-              "contentType": { "type": "string", "maxLength": 200 }
+              "body": {
+                "type": "string",
+                "maxLength": 1048576
+              },
+              "contentType": {
+                "type": "string",
+                "maxLength": 200
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["statusCode", "contentType", "body", "truncated", "elapsedMillis"],
+            "required": [
+              "statusCode",
+              "contentType",
+              "body",
+              "truncated",
+              "elapsedMillis"
+            ],
             "properties": {
-              "statusCode": { "type": "integer", "minimum": 100, "maximum": 599 },
-              "contentType": { "type": ["string", "null"] },
-              "body": { "type": "string" },
-              "truncated": { "type": "boolean" },
-              "elapsedMillis": { "type": "integer", "minimum": 0 }
+              "statusCode": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 599
+              },
+              "contentType": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "body": {
+                "type": "string"
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "elapsedMillis": {
+                "type": "integer",
+                "minimum": 0
+              }
             }
           }
         },
@@ -293,11 +579,26 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["eventId", "connectionId", "payload", "enqueueSync"],
+            "required": [
+              "eventId",
+              "connectionId",
+              "payload",
+              "enqueueSync"
+            ],
             "properties": {
-              "eventId": { "type": "string", "minLength": 1, "maxLength": 64 },
-              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "payload": { "type": "object" },
+              "eventId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "payload": {
+                "type": "object"
+              },
               "enqueueSync": {
                 "type": "boolean",
                 "description": "When true, atomically enqueue INBOUND Sync with jobId=eventId (ADR-0117)"
@@ -319,14 +620,35 @@
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["accepted", "eventId", "connectionId", "status", "enqueueSync"],
+            "required": [
+              "accepted",
+              "eventId",
+              "connectionId",
+              "status",
+              "enqueueSync"
+            ],
             "properties": {
-              "accepted": { "type": "boolean" },
-              "eventId": { "type": "string" },
-              "connectionId": { "type": "string" },
-              "status": { "type": "string" },
-              "enqueueSync": { "type": "boolean" },
-              "syncJobId": { "type": ["string", "null"] }
+              "accepted": {
+                "type": "boolean"
+              },
+              "eventId": {
+                "type": "string"
+              },
+              "connectionId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "enqueueSync": {
+                "type": "boolean"
+              },
+              "syncJobId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
             }
           }
         },
@@ -339,22 +661,58 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["eventId"],
+            "required": [
+              "eventId"
+            ],
             "properties": {
-              "eventId": { "type": "string", "minLength": 1, "maxLength": 64 }
+              "eventId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["found"],
+            "required": [
+              "found"
+            ],
             "properties": {
-              "found": { "type": "boolean" },
-              "eventId": { "type": ["string", "null"] },
-              "connectionId": { "type": ["string", "null"] },
-              "payloadJson": { "type": ["string", "null"] },
-              "status": { "type": ["string", "null"] },
-              "revision": { "type": ["integer", "null"], "minimum": 1 }
+              "found": {
+                "type": "boolean"
+              },
+              "eventId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "connectionId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "payloadJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              }
             }
           }
         },
@@ -367,29 +725,58 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId", "limit"],
+            "required": [
+              "connectionId",
+              "limit"
+            ],
             "properties": {
-              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "limit": { "type": "integer", "minimum": 1, "maximum": 200 }
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["items"],
+            "required": [
+              "items"
+            ],
             "properties": {
               "items": {
                 "type": "array",
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["eventId", "connectionId", "status", "revision"],
+                  "required": [
+                    "eventId",
+                    "connectionId",
+                    "status",
+                    "revision"
+                  ],
                   "properties": {
-                    "eventId": { "type": "string" },
-                    "connectionId": { "type": "string" },
-                    "payloadJson": { "type": "string" },
-                    "status": { "type": "string" },
-                    "revision": { "type": "integer", "minimum": 1 }
+                    "eventId": {
+                      "type": "string"
+                    },
+                    "connectionId": {
+                      "type": "string"
+                    },
+                    "payloadJson": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
                   }
                 }
               }
@@ -405,26 +792,71 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["jobId", "connectionId", "direction", "resourceType", "request"],
+            "required": [
+              "jobId",
+              "connectionId",
+              "direction",
+              "resourceType",
+              "request"
+            ],
             "properties": {
-              "jobId": { "type": "string", "minLength": 1, "maxLength": 64 },
-              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "direction": { "type": "string", "enum": ["INBOUND", "OUTBOUND"] },
-              "resourceType": { "type": "string", "minLength": 1, "maxLength": 128 },
-              "request": { "type": "object" }
+              "jobId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "INBOUND",
+                  "OUTBOUND"
+                ]
+              },
+              "resourceType": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "request": {
+                "type": "object"
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["accepted", "jobId", "connectionId", "direction", "resourceType", "status"],
+            "required": [
+              "accepted",
+              "jobId",
+              "connectionId",
+              "direction",
+              "resourceType",
+              "status"
+            ],
             "properties": {
-              "accepted": { "type": "boolean" },
-              "jobId": { "type": "string" },
-              "connectionId": { "type": "string" },
-              "direction": { "type": "string" },
-              "resourceType": { "type": "string" },
-              "status": { "type": "string" }
+              "accepted": {
+                "type": "boolean"
+              },
+              "jobId": {
+                "type": "string"
+              },
+              "connectionId": {
+                "type": "string"
+              },
+              "direction": {
+                "type": "string"
+              },
+              "resourceType": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
             }
           }
         },
@@ -437,24 +869,82 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["jobId"],
+            "required": [
+              "jobId"
+            ],
             "properties": {
-              "jobId": { "type": "string", "minLength": 1, "maxLength": 64 }
+              "jobId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["found"],
+            "required": [
+              "found"
+            ],
             "properties": {
-              "found": { "type": "boolean" },
-              "jobId": { "type": ["string", "null"] },
-              "connectionId": { "type": ["string", "null"] },
-              "direction": { "type": ["string", "null"] },
-              "resourceType": { "type": ["string", "null"] },
-              "requestJson": { "type": ["string", "null"] },
-              "status": { "type": ["string", "null"] },
-              "revision": { "type": ["integer", "null"], "minimum": 1 }
+              "found": {
+                "type": "boolean"
+              },
+              "jobId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "connectionId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "direction": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "resourceType": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "requestJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "httpStatus": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "responseJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
             }
           }
         },
@@ -467,31 +957,78 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId", "limit"],
+            "required": [
+              "connectionId",
+              "limit"
+            ],
             "properties": {
-              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "limit": { "type": "integer", "minimum": 1, "maximum": 200 }
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["items"],
+            "required": [
+              "items"
+            ],
             "properties": {
               "items": {
                 "type": "array",
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["jobId", "connectionId", "direction", "resourceType", "status", "revision"],
+                  "required": [
+                    "jobId",
+                    "connectionId",
+                    "direction",
+                    "resourceType",
+                    "status",
+                    "revision"
+                  ],
                   "properties": {
-                    "jobId": { "type": "string" },
-                    "connectionId": { "type": "string" },
-                    "direction": { "type": "string" },
-                    "resourceType": { "type": "string" },
-                    "requestJson": { "type": "string" },
-                    "status": { "type": "string" },
-                    "revision": { "type": "integer", "minimum": 1 }
+                    "jobId": {
+                      "type": "string"
+                    },
+                    "connectionId": {
+                      "type": "string"
+                    },
+                    "direction": {
+                      "type": "string"
+                    },
+                    "resourceType": {
+                      "type": "string"
+                    },
+                    "requestJson": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "httpStatus": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "responseJson": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
                   }
                 }
               }
@@ -507,24 +1044,75 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId", "resourceType", "method", "path"],
+            "required": [
+              "connectionId",
+              "resourceType",
+              "method",
+              "path",
+              "headers"
+            ],
             "properties": {
-              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "resourceType": { "type": "string", "minLength": 1, "maxLength": 128 },
-              "method": { "type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
-              "path": { "type": "string", "minLength": 1, "maxLength": 512 }
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "resourceType": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "GET",
+                  "POST",
+                  "PUT",
+                  "PATCH",
+                  "DELETE"
+                ]
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "headers": {
+                "type": "object"
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId", "resourceType", "method", "path", "revision"],
+            "required": [
+              "connectionId",
+              "resourceType",
+              "method",
+              "path",
+              "headersJson",
+              "revision"
+            ],
             "properties": {
-              "connectionId": { "type": "string" },
-              "resourceType": { "type": "string" },
-              "method": { "type": "string" },
-              "path": { "type": "string" },
-              "revision": { "type": "integer", "minimum": 1 }
+              "connectionId": {
+                "type": "string"
+              },
+              "resourceType": {
+                "type": "string"
+              },
+              "method": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "headersJson": {
+                "type": "string"
+              }
             }
           }
         },
@@ -537,25 +1125,80 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId", "resourceType", "method", "path", "expectedRevision"],
+            "required": [
+              "connectionId",
+              "resourceType",
+              "method",
+              "path",
+              "headers",
+              "expectedRevision"
+            ],
             "properties": {
-              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "resourceType": { "type": "string", "minLength": 1, "maxLength": 128 },
-              "method": { "type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
-              "path": { "type": "string", "minLength": 1, "maxLength": 512 },
-              "expectedRevision": { "type": "integer", "minimum": 1 }
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "resourceType": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "GET",
+                  "POST",
+                  "PUT",
+                  "PATCH",
+                  "DELETE"
+                ]
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "headers": {
+                "type": "object"
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId", "resourceType", "method", "path", "revision"],
+            "required": [
+              "connectionId",
+              "resourceType",
+              "method",
+              "path",
+              "headersJson",
+              "revision"
+            ],
             "properties": {
-              "connectionId": { "type": "string" },
-              "resourceType": { "type": "string" },
-              "method": { "type": "string" },
-              "path": { "type": "string" },
-              "revision": { "type": "integer", "minimum": 1 }
+              "connectionId": {
+                "type": "string"
+              },
+              "resourceType": {
+                "type": "string"
+              },
+              "method": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "headersJson": {
+                "type": "string"
+              }
             }
           }
         },
@@ -568,19 +1211,38 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId", "resourceType", "expectedRevision"],
+            "required": [
+              "connectionId",
+              "resourceType",
+              "expectedRevision"
+            ],
             "properties": {
-              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "resourceType": { "type": "string", "minLength": 1, "maxLength": 128 },
-              "expectedRevision": { "type": "integer", "minimum": 1 }
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "resourceType": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["deleted"],
+            "required": [
+              "deleted"
+            ],
             "properties": {
-              "deleted": { "type": "boolean" }
+              "deleted": {
+                "type": "boolean"
+              }
             }
           }
         },
@@ -593,23 +1255,70 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId", "resourceType"],
+            "required": [
+              "connectionId",
+              "resourceType"
+            ],
             "properties": {
-              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "resourceType": { "type": "string", "minLength": 1, "maxLength": 128 }
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "resourceType": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["found"],
+            "required": [
+              "found"
+            ],
             "properties": {
-              "found": { "type": "boolean" },
-              "connectionId": { "type": ["string", "null"] },
-              "resourceType": { "type": ["string", "null"] },
-              "method": { "type": ["string", "null"] },
-              "path": { "type": ["string", "null"] },
-              "revision": { "type": ["integer", "null"], "minimum": 1 }
+              "found": {
+                "type": "boolean"
+              },
+              "connectionId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "resourceType": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "method": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "path": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "headersJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
             }
           }
         },
@@ -622,31 +1331,117 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId", "limit"],
+            "required": [
+              "connectionId",
+              "limit"
+            ],
             "properties": {
-              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "limit": { "type": "integer", "minimum": 1, "maximum": 200 }
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["items"],
+            "required": [
+              "items"
+            ],
             "properties": {
               "items": {
                 "type": "array",
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["connectionId", "resourceType", "method", "path", "revision"],
+                  "required": [
+                    "connectionId",
+                    "resourceType",
+                    "method",
+                    "path",
+                    "headersJson",
+                    "revision"
+                  ],
                   "properties": {
-                    "connectionId": { "type": "string" },
-                    "resourceType": { "type": "string" },
-                    "method": { "type": "string" },
-                    "path": { "type": "string" },
-                    "revision": { "type": "integer", "minimum": 1 }
+                    "connectionId": {
+                      "type": "string"
+                    },
+                    "resourceType": {
+                      "type": "string"
+                    },
+                    "method": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "headersJson": {
+                      "type": "string"
+                    }
                   }
                 }
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.execute",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jobId"
+            ],
+            "properties": {
+              "jobId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jobId",
+              "status",
+              "httpStatus",
+              "revision"
+            ],
+            "properties": {
+              "jobId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "httpStatus": {
+                "type": "integer"
+              },
+              "responseJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
               }
             }
           }
