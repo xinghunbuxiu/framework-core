@@ -6,7 +6,7 @@ import java.util.Optional;
 
 /**
  * 集成中心一等插件的持久 CONNECTION 目录 + webhook/Sync 受理账本
- * （ADR-0029/0107/0114/0115/0116/0117/0118/0119/0120/0121/0122/0123/0124）。记录仅存不透明 {@code secretRef} 句柄，永不存密钥材料。
+ * （ADR-0029/0107/0114/0115/0116/0117/0118/0119/0120/0121/0122/0123/0124/0125/0126）。记录仅存不透明 {@code secretRef} 句柄，永不存密钥材料。
  *
  * <p>服务标识：{@code framework.integration.connection} / {@code 1.0.0}。
  */

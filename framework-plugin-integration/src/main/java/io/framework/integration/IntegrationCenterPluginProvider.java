@@ -40,9 +40,11 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
     public static final String ACTION_WEBHOOK_ACCEPT = "integration.connection.webhook.accept";
     public static final String ACTION_WEBHOOK_GET = "integration.connection.webhook.get";
     public static final String ACTION_WEBHOOK_LIST_ACCEPTED = "integration.connection.webhook.list-accepted";
+    public static final String ACTION_WEBHOOK_FAIL = "integration.connection.webhook.fail";
     public static final String ACTION_SYNC_ACCEPT = "integration.connection.sync.accept";
     public static final String ACTION_SYNC_GET = "integration.connection.sync.get";
     public static final String ACTION_SYNC_LIST_ACCEPTED = "integration.connection.sync.list-accepted";
+    public static final String ACTION_SYNC_FAIL = "integration.connection.sync.fail";
     public static final String ACTION_SYNC_RESOURCE_CREATE = "integration.connection.sync.resource.create";
     public static final String ACTION_SYNC_RESOURCE_UPDATE = "integration.connection.sync.resource.update";
     public static final String ACTION_SYNC_RESOURCE_DELETE = "integration.connection.sync.resource.delete";
@@ -101,9 +103,11 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
                 Map.entry(ACTION_WEBHOOK_ACCEPT, this::acceptWebhook),
                 Map.entry(ACTION_WEBHOOK_GET, this::getWebhook),
                 Map.entry(ACTION_WEBHOOK_LIST_ACCEPTED, this::listAcceptedWebhooks),
+                Map.entry(ACTION_WEBHOOK_FAIL, this::failWebhook),
                 Map.entry(ACTION_SYNC_ACCEPT, this::acceptSync),
                 Map.entry(ACTION_SYNC_GET, this::getSync),
                 Map.entry(ACTION_SYNC_LIST_ACCEPTED, this::listAcceptedSyncJobs),
+                Map.entry(ACTION_SYNC_FAIL, this::failSync),
                 Map.entry(ACTION_SYNC_RESOURCE_CREATE, this::createSyncResource),
                 Map.entry(ACTION_SYNC_RESOURCE_UPDATE, this::updateSyncResource),
                 Map.entry(ACTION_SYNC_RESOURCE_DELETE, this::deleteSyncResource),
@@ -262,6 +266,17 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         return mapper.valueToTree(new WebhookListResponse(items));
     }
 
+    private JsonNode failWebhook(JsonNode input, AuthenticatedContext context) {
+        WebhookFailRequest request = read(input, WebhookFailRequest.class);
+        if (request.eventId() == null || request.eventId().isBlank())
+            throw new IllegalArgumentException("eventId is required");
+        if (request.expectedRevision() == null || request.expectedRevision() < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        IntegrationConnectionAccess.WebhookEvent failed = connections()
+            .markWebhookFailed(request.eventId().trim(), request.expectedRevision());
+        return mapper.valueToTree(WebhookEventView.from(failed));
+    }
+
     private JsonNode acceptSync(JsonNode input, AuthenticatedContext context) {
         SyncAcceptRequest request = read(input, SyncAcceptRequest.class);
         if (request.jobId() == null || request.jobId().isBlank())
@@ -325,6 +340,17 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             .map(SyncJobView::from)
             .toList();
         return mapper.valueToTree(new SyncListResponse(items));
+    }
+
+    private JsonNode failSync(JsonNode input, AuthenticatedContext context) {
+        SyncFailRequest request = read(input, SyncFailRequest.class);
+        if (request.jobId() == null || request.jobId().isBlank())
+            throw new IllegalArgumentException("jobId is required");
+        if (request.expectedRevision() == null || request.expectedRevision() < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        IntegrationConnectionAccess.SyncJob failed = connections()
+            .markSyncFailed(request.jobId().trim(), request.expectedRevision());
+        return mapper.valueToTree(SyncJobView.from(failed));
     }
 
     private JsonNode createSyncResource(JsonNode input, AuthenticatedContext context) {
@@ -712,6 +738,8 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
 
     private record WebhookGetRequest(String eventId) {}
 
+    private record WebhookFailRequest(String eventId, Long expectedRevision) {}
+
     private record WebhookGetResponse(
         boolean found,
         String eventId,
@@ -767,6 +795,8 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
     ) {}
 
     private record SyncGetRequest(String jobId) {}
+
+    private record SyncFailRequest(String jobId, Long expectedRevision) {}
 
     private record SyncGetResponse(
         boolean found,

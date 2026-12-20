@@ -50,7 +50,9 @@ LOCAL runner 将 ACCEPTED→COMPLETED（失败则 FAILED）。
 `connectionId + resourceType` 登记 HTTP `method`/`path`/`headers`/`query`（均必填；无额外头/查询传 `{}`）。
 OUTBOUND 经 `sync.execute` 远程调用（须同时有 mapping，ADR-0120）；INBOUND 由 LOCAL
 runner 完成并应用 mapping `response` 规则（ADR-0121；缺 mapping → FAILED）。
-`connection.delete` 在仍有 ACCEPTED webhook/Sync 时拒绝（ADR-0124）。完整流程见
+`connection.delete` 在仍有 ACCEPTED webhook/Sync 时拒绝（ADR-0124）；可用
+`webhook.fail` / `sync.fail`（ADR-0125）放弃账本。mapping/resource delete 在该
+`resourceType` 仍有 ACCEPTED Sync 时拒绝（ADR-0126）。完整流程见
 `INTEGRATION_THIRD_PARTY_FLOW.md`。
 
 `integration.connection.sync.accept|get|list-accepted`（ADR-0114）将 Sync 意图写入

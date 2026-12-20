@@ -58,7 +58,9 @@ App sync.accept (OUTBOUND) ──────────┼──► Sync job A
    受理前硬校验 mapping（及 OUTBOUND 的资源模板）已存在（ADR-0122）。webhook `enqueueSync=true`
    同样要求 mapping 已存在。
 6. **sync.execute**：对 OUTBOUND job 发起远程调用；INBOUND 由 LOCAL runner 自动完成。
-7. **connection.delete**：软禁用；若该连接仍有 ACCEPTED webhook/Sync → 拒绝（ADR-0124），须先完成/失败账本。
+7. **webhook.fail / sync.fail**：显式 ACCEPTED→FAILED（ADR-0125；revision 守卫），用于放弃卡住的账本。
+8. **connection.delete**：软禁用；若仍有 ACCEPTED webhook/Sync → 拒绝（ADR-0124）。
+9. **sync.mapping/resource.delete**：该 `resourceType` 仍有 ACCEPTED Sync → 拒绝（ADR-0126）。
 
 ## 3. 请求头怎么设
 
@@ -97,3 +99,11 @@ secret.register → connection.create
   → sync.execute(jobId)
   → sync.get(jobId)   # status / httpStatus / responseJson(.mapped)
 ```
+
+放弃卡住的 OUTBOUND：`sync.fail(jobId, expectedRevision)` 后再 `connection.delete`。
+
+## 6. 基础闭环范围
+
+`http.rest` Integration 基础（ADR-0026…0126）已闭环：凭证、连接、webhook、Sync 账本、模板、映射、execute、显式 fail、删除守卫。
+
+**不在本基础内**（后续立项）：OUTBOUND 进程内自动轮询 execute、重试/退避 UI、非 `http.rest` connector、请求体应用层加解密、旧单体 DSL。

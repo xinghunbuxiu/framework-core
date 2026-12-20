@@ -134,6 +134,9 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Integration Sync INBOUND mapping | DONE (unit) | ADR-0121; LOCAL runner requires mapping; apply response rules; finishInboundSyncMapped |
 | Integration Sync accept catalog guards | DONE (unit) | ADR-0122; sync.accept + webhook fan-out require mapping; OUTBOUND also requires template |
 | Integration CONNECTION delete ACCEPTED guard | DONE (unit) | ADR-0124; soft-disable blocked while ACCEPTED webhook/Sync remain |
+| Integration ledger explicit fail | DONE (unit) | ADR-0125; Gate webhook.fail + sync.fail ACCEPTED→FAILED |
+| Integration catalog delete ACCEPTED guard | DONE (unit) | ADR-0126; mapping/resource delete blocked while ACCEPTED Sync for resourceType |
+| Integration http.rest foundation | DONE (unit) | ADR-0026…0126; see INTEGRATION_THIRD_PARTY_FLOW.md; OUTBOUND auto-runner/retries/other connectors post-foundation |
 | Integration Sync accept ledger | DONE (unit) | ADR-0114; `fw_plugin_integration_sync_job`; required jobId/direction/resourceType/request + required list limit |
 | Integration Sync LOCAL completion | DONE (unit) | ADR-0115/0121; ACTIVE-gated poll; INBOUND mapping apply → COMPLETED; per-job FAILED |
 | Integration Host install covers Sync accept | DONE (code) | IntegrationCenterHostInstallPostgresTest accepts sync after connection create; Docker PG smoke required locally |

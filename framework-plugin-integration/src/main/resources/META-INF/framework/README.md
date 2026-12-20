@@ -46,9 +46,11 @@ Framework 一等能力插件 `io.framework.integration`。
 - `integration.connection.webhook.accept`
 - `integration.connection.webhook.get`
 - `integration.connection.webhook.list-accepted`
+- `integration.connection.webhook.fail`
 - `integration.connection.sync.accept`
 - `integration.connection.sync.get`
 - `integration.connection.sync.list-accepted`
+- `integration.connection.sync.fail`
 - `integration.connection.sync.resource.create`
 - `integration.connection.sync.resource.update`
 - `integration.connection.sync.resource.delete`

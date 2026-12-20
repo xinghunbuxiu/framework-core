@@ -32,7 +32,7 @@ credential mistakes. Remote HTTP already exists as Gate `connection.invoke`
 
 - Field/response mapping graphs
 - Request body encryption beyond TLS + Authorization header
-- Host process-local OUTBOUND polling (Apps/operators call execute; later runner OK)
+- Host process-local OUTBOUND polling (Apps/operators call execute; post-foundation)
 
 ## Consequences
 

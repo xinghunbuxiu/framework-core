@@ -717,6 +717,60 @@
           }
         },
         {
+          "action": "integration.connection.webhook.fail",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "eventId",
+              "expectedRevision"
+            ],
+            "properties": {
+              "eventId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "eventId",
+              "connectionId",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "eventId": {
+                "type": "string"
+              },
+              "connectionId": {
+                "type": "string"
+              },
+              "payloadJson": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
           "action": "integration.connection.webhook.list-accepted",
           "exposure": "EXTERNAL",
           "clientAuthentication": "REQUIRED",
@@ -944,6 +998,80 @@
                   "string",
                   "null"
                 ]
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.fail",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jobId",
+              "expectedRevision"
+            ],
+            "properties": {
+              "jobId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jobId",
+              "connectionId",
+              "direction",
+              "resourceType",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "jobId": {
+                "type": "string"
+              },
+              "connectionId": {
+                "type": "string"
+              },
+              "direction": {
+                "type": "string"
+              },
+              "resourceType": {
+                "type": "string"
+              },
+              "requestJson": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "httpStatus": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "responseJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
               }
             }
           }

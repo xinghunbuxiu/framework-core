@@ -270,6 +270,114 @@ class IntegrationCenterPluginProviderTest {
     }
 
     @Test
+    void failsAcceptedWebhookAndSyncViaGate() {
+        secretPlaintext = "{\"baseUrl\":\"https://api.example.test\"}";
+        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+        var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
+        createEmptyMapping(handlers, "demo.http.rest", "order");
+        createOutboundTemplate(handlers, "demo.http.rest", "order");
+
+        handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_ACCEPT)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("eventId", "wh_fail_1")
+                .put("connectionId", "demo.http.rest")
+                .put("enqueueSync", false)
+                .set("payload", JsonNodeFactory.instance.objectNode().put("ok", true)), auth);
+        var webhookFailed = handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_FAIL)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("eventId", "wh_fail_1")
+                .put("expectedRevision", 1), auth);
+        assertEquals("FAILED", webhookFailed.path("status").asText());
+
+        handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_ACCEPT)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("jobId", "sync_fail_1")
+                .put("connectionId", "demo.http.rest")
+                .put("direction", "OUTBOUND")
+                .put("resourceType", "order")
+                .set("request", JsonNodeFactory.instance.objectNode().put("cursor", "0")), auth);
+        try {
+            handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_MAPPING_DELETE)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("connectionId", "demo.http.rest")
+                    .put("resourceType", "order")
+                    .put("expectedRevision", 1), auth);
+            throw new AssertionError("expected ACCEPTED Sync to block mapping delete");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("ACCEPTED"));
+        }
+        var syncFailed = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_FAIL)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("jobId", "sync_fail_1")
+                .put("expectedRevision", 1), auth);
+        assertEquals("FAILED", syncFailed.path("status").asText());
+        var mappingDeleted = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_MAPPING_DELETE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("connectionId", "demo.http.rest")
+                .put("resourceType", "order")
+                .put("expectedRevision", 1), auth);
+        assertTrue(mappingDeleted.path("deleted").asBoolean());
+    }
+
+    @Test
+    void executesOutboundSyncWithMappedHttpEvidence() throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/ping", exchange -> {
+            // Drain request body so HttpClient POST completes cleanly.
+            exchange.getRequestBody().readAllBytes();
+            byte[] response = "{\"data\":{\"tradeNo\":\"T9\"}}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            try (OutputStream output = exchange.getResponseBody()) {
+                output.write(response);
+            }
+        });
+        server.setExecutor(Executors.newSingleThreadExecutor());
+        server.start();
+        try {
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+            secretPlaintext = "{\"baseUrl\":\"" + baseUrl + "\",\"authorizationHeader\":\"Bearer tok\"}";
+            store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+            var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
+
+            com.fasterxml.jackson.databind.node.ObjectNode mappingSpec = JsonNodeFactory.instance.objectNode();
+            mappingSpec.putArray("request");
+            mappingSpec.putArray("response").addObject()
+                .put("op", "copy").put("from", "data.tradeNo").put("to", "channelTradeId");
+            handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_MAPPING_CREATE)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("connectionId", "demo.http.rest")
+                    .put("resourceType", "order")
+                    .set("spec", mappingSpec), auth);
+            com.fasterxml.jackson.databind.node.ObjectNode resource = JsonNodeFactory.instance.objectNode();
+            resource.put("connectionId", "demo.http.rest");
+            resource.put("resourceType", "order");
+            resource.put("method", "POST");
+            resource.put("path", "/ping");
+            resource.set("headers", JsonNodeFactory.instance.objectNode());
+            resource.set("query", JsonNodeFactory.instance.objectNode());
+            handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_RESOURCE_CREATE).handle(resource, auth);
+            handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_ACCEPT)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("jobId", "sync_exec_1")
+                    .put("connectionId", "demo.http.rest")
+                    .put("direction", "OUTBOUND")
+                    .put("resourceType", "order")
+                    .set("request", JsonNodeFactory.instance.objectNode().put("cursor", "0")), auth);
+
+            var executed = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_EXECUTE)
+                .handle(JsonNodeFactory.instance.objectNode().put("jobId", "sync_exec_1"), auth);
+            assertEquals("COMPLETED", executed.path("status").asText());
+            assertEquals(200, executed.path("httpStatus").asInt());
+            assertTrue(executed.path("responseJson").asText().contains("channelTradeId"));
+            assertTrue(executed.path("responseJson").asText().contains("T9"));
+            assertFalse(executed.toString().contains("Bearer tok"));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void invokesHttpRestConnectionWithoutEchoingSecretMaterial() throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/ping", exchange -> {
@@ -818,6 +926,7 @@ class IntegrationCenterPluginProviderTest {
 
         @Override
         public void deleteSyncResource(String connectionId, String resourceType, long expectedRevision) {
+            rejectCatalogDeleteWithAcceptedSync(connectionId, resourceType);
             String key = resourceKey(connectionId, resourceType);
             SyncResourceTemplate current = syncResources.get(key);
             if (current == null || current.revision() != expectedRevision)
@@ -870,11 +979,21 @@ class IntegrationCenterPluginProviderTest {
 
         @Override
         public void deleteSyncMapping(String connectionId, String resourceType, long expectedRevision) {
+            rejectCatalogDeleteWithAcceptedSync(connectionId, resourceType);
             String key = resourceKey(connectionId, resourceType);
             SyncMapping current = syncMappings.get(key);
             if (current == null || current.revision() != expectedRevision)
                 throw new IllegalStateException("Sync mapping revision mismatch or missing");
             syncMappings.remove(key);
+        }
+
+        private void rejectCatalogDeleteWithAcceptedSync(String connectionId, String resourceType) {
+            boolean hasAccepted = syncJobs.values().stream()
+                .anyMatch(job -> connectionId.equals(job.connectionId())
+                    && resourceType.equals(job.resourceType())
+                    && SYNC_ACCEPTED.equals(job.status()));
+            if (hasAccepted)
+                throw new IllegalStateException("Sync catalog has ACCEPTED Sync work");
         }
 
         @Override

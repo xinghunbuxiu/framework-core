@@ -17,7 +17,7 @@ hides operational mistakes.
 1. Hard cut: `connection.delete` fails when any webhook event or Sync job for
    that `connectionId` is still `ACCEPTED`.
 2. No cascade fail/complete of ledger rows on delete; Apps/operators must drain
-   (LOCAL completion, execute, or explicit fail paths) first.
+   (LOCAL completion, execute, or Gate `webhook.fail`/`sync.fail` — ADR-0125) first.
 3. Enforcement lives in Host SPI `IntegrationConnectionAccess.delete` (and the
    plugin InMemory test double mirrors it).
 

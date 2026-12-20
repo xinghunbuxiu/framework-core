@@ -576,6 +576,7 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
         String resource = requireResourceType(resourceType);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
+        rejectCatalogDeleteWithAcceptedSync(cid, resource);
         int deleted = dsl.deleteFrom(SYNC_RESOURCE)
             .where(SYNC_RESOURCE_CONNECTION_ID.eq(cid)
                 .and(SYNC_RESOURCE_TYPE_COL.eq(resource))
@@ -665,6 +666,7 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
         String resource = requireResourceType(resourceType);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
+        rejectCatalogDeleteWithAcceptedSync(cid, resource);
         int deleted = dsl.deleteFrom(SYNC_MAPPING)
             .where(SYNC_MAPPING_CONNECTION_ID.eq(cid)
                 .and(SYNC_MAPPING_RESOURCE_TYPE.eq(resource))
@@ -697,6 +699,16 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .orderBy(SYNC_MAPPING_CREATED_AT.asc())
             .limit(limit)
             .fetch(this::toSyncMapping);
+    }
+
+    private void rejectCatalogDeleteWithAcceptedSync(String connectionId, String resourceType) {
+        boolean hasAccepted = dsl.fetchExists(dsl.selectOne().from(SYNC)
+            .where(SYNC_CONNECTION_ID.eq(connectionId)
+                .and(SYNC_RESOURCE_TYPE.eq(resourceType))
+                .and(SYNC_STATUS.eq(IntegrationConnectionCodes.SYNC_ACCEPTED))));
+        if (hasAccepted)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Sync catalog has ACCEPTED Sync work");
     }
 
     private SyncMapping toSyncMapping(Record row) {
