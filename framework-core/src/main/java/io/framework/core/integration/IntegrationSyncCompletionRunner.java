@@ -1,6 +1,10 @@
 package io.framework.core.integration;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.framework.api.integration.IntegrationConnectionAccess;
+import io.framework.api.integration.SyncFieldMapper;
 import io.framework.core.plugin.ExclusiveHostStoreSpiLifecycle;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -15,7 +19,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 单实例 LOCAL 完成：仅 INBOUND ACCEPTED → COMPLETED（ADR-0115/0119）。
+ * 单实例 LOCAL 完成：仅 INBOUND ACCEPTED → COMPLETED（ADR-0115/0119/0121）。
+ * 须有 Sync mapping；应用 response 规则后写入 responseJson。
  * OUTBOUND 须经 Gate {@code sync.execute} 远程执行，不在此空跑完成。
  * 仅在 {@code io.framework.integration} ACTIVE（独占 SPI 已注册）时工作。
  */
@@ -23,6 +28,7 @@ import java.util.concurrent.TimeUnit;
 public class IntegrationSyncCompletionRunner {
     private static final Logger log = LoggerFactory.getLogger(IntegrationSyncCompletionRunner.class);
     private static final String OWNER_PLUGIN_ID = "io.framework.integration";
+    private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final IntegrationConnectionAccess connections;
     private final ExclusiveHostStoreSpiLifecycle exclusiveHostStores;
@@ -73,7 +79,7 @@ public class IntegrationSyncCompletionRunner {
             if (!IntegrationConnectionAccess.SYNC_DIRECTION_INBOUND.equals(job.direction()))
                 continue;
             try {
-                connections.markSyncCompleted(job.jobId(), job.revision());
+                completeInboundMapped(job);
             } catch (RuntimeException exception) {
                 try {
                     connections.markSyncFailed(job.jobId(), job.revision());
@@ -84,6 +90,26 @@ public class IntegrationSyncCompletionRunner {
                     job.jobId(), exception.toString());
             }
         }
+    }
+
+    private void completeInboundMapped(IntegrationConnectionAccess.SyncJob job) {
+        IntegrationConnectionAccess.SyncMapping mapping = connections
+            .findSyncMapping(job.connectionId(), job.resourceType())
+            .orElseThrow(() -> new IllegalArgumentException("Sync mapping not found"));
+        JsonNode spec;
+        try {
+            spec = MAPPER.readTree(mapping.specJson());
+        } catch (Exception exception) {
+            throw new IllegalArgumentException("Sync mapping spec must be JSON", exception);
+        }
+        SyncFieldMapper.validateSpec(spec);
+        JsonNode responseRules = spec.get("response");
+        ObjectNode responseNode = MAPPER.createObjectNode()
+            .put("body", job.requestJson() == null ? "" : job.requestJson());
+        if (!responseRules.isEmpty()) {
+            responseNode.set("mapped", SyncFieldMapper.apply(job.requestJson(), responseRules));
+        }
+        connections.finishInboundSyncMapped(job.jobId(), job.revision(), responseNode.toString());
     }
 
     @PreDestroy

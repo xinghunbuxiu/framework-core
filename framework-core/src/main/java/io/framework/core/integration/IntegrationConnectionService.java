@@ -449,6 +449,29 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
         return findSyncJob(jid).orElseThrow();
     }
 
+    @Override
+    @Transactional
+    public SyncJob finishInboundSyncMapped(String jobId, long expectedRevision, String responseJson) {
+        String jid = requireJobId(jobId);
+        if (expectedRevision < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        String response = requireResponseObject(responseJson);
+        int updated = dsl.update(SYNC)
+            .set(SYNC_STATUS, IntegrationConnectionCodes.SYNC_COMPLETED)
+            .set(SYNC_RESPONSE, JSONB.valueOf(response))
+            .set(SYNC_REVISION, expectedRevision + 1)
+            .set(SYNC_UPDATED_AT, currentOffsetDateTime())
+            .where(SYNC_JOB_ID.eq(jid)
+                .and(SYNC_STATUS.eq(IntegrationConnectionCodes.SYNC_ACCEPTED))
+                .and(SYNC_DIRECTION.eq(IntegrationConnectionCodes.SYNC_DIRECTION_INBOUND))
+                .and(SYNC_REVISION.eq(expectedRevision)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Sync job revision mismatch, not ACCEPTED, or not INBOUND");
+        return findSyncJob(jid).orElseThrow();
+    }
+
     private SyncJob transitionSyncJob(
         String jobId,
         long expectedRevision,

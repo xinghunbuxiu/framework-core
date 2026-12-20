@@ -19,7 +19,7 @@ App sync.accept (OUTBOUND) ──────────┼──► Sync job A
 
 ```text
 对方回调 ──► webhook.accept(+HMAC) ──► [enqueueSync?] ──► Sync INBOUND
-         └──► LOCAL runner 完成 webhook / INBOUND Sync
+         └──► LOCAL runner：须 mapping → 应用 response 规则 → COMPLETED(+responseJson)
 ```
 
 ## 2. 配置步骤
@@ -37,7 +37,7 @@ App sync.accept (OUTBOUND) ──────────┼──► Sync job A
    - `method`：`GET|POST|PUT|PATCH|DELETE`
    - `path`：以 `/` 开头；可用 `{orderId}`，值来自 Sync `request` 顶层字段
    - `headers`：JSON 对象，**必填**（无额外头时显式传 `{}`）
-4. **sync.mapping.create**：同一 `resourceType` 必填（OUTBOUND execute 硬依赖）：
+4. **sync.mapping.create**：同一 `resourceType` 必填（OUTBOUND execute 与 INBOUND LOCAL 硬依赖）：
    ```json
    {
      "request": [
@@ -50,9 +50,11 @@ App sync.accept (OUTBOUND) ──────────┼──► Sync job A
    }
    ```
    - `request` / `response` 数组必填，可为 `[]`（空 = 原样透传 request / 不写 mapped）
+   - OUTBOUND：`request` 在 HTTP 前；`response` 作用于对方响应体
+   - INBOUND：仅用 `response` 作用于 Sync `requestJson`（对方载荷 → App 形态）
    - 算子：`copy` / `const` / `coalesce`；缺路径 fail closed
 5. **sync.accept**：OUTBOUND 必填 `jobId` / `direction=OUTBOUND` / `resourceType` / `request`。
-6. **sync.execute**：对 OUTBOUND job 发起远程调用。
+6. **sync.execute**：对 OUTBOUND job 发起远程调用；INBOUND 由 LOCAL runner 自动完成。
 
 ## 3. 请求头怎么设
 
@@ -71,11 +73,14 @@ App sync.accept (OUTBOUND) ──────────┼──► Sync job A
 
 ## 4. 返回与映射
 
-- execute 后 Sync job 写入 `httpStatus` + `responseJson`：
+- OUTBOUND execute 后 Sync job 写入 `httpStatus` + `responseJson`：
   - `body`：原始响应文本
   - `mapped`：仅当 `response` 规则非空且 body 为 JSON 对象时写入
 - 2xx → `COMPLETED`；非 2xx → `FAILED`（仍尽量落 response）。
 - 非 JSON 对象响应却配置了非空 `response` 规则 → fail closed。
+- INBOUND LOCAL 完成后写入 `responseJson`（无 `httpStatus`）：
+  - `body`：原始 `requestJson`
+  - `mapped`：`response` 规则非空时写入；缺 mapping 行 → FAILED。
 
 ## 5. 最小调用顺序（OUTBOUND）
 

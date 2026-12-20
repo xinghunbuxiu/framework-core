@@ -131,8 +131,9 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Integration Sync resource templates | DONE (unit) | ADR-0118/0119; method/path/headers catalog; required list limit |
 | Integration Sync OUTBOUND execute | DONE (unit) | ADR-0119; Gate sync.execute; LOCAL runner INBOUND-only; HTTP evidence on job |
 | Integration Sync field mapping | DONE (unit) | ADR-0120; mapping catalog; OUTBOUND execute requires mapping; copy/const/coalesce |
+| Integration Sync INBOUND mapping | DONE (unit) | ADR-0121; LOCAL runner requires mapping; apply response rules; finishInboundSyncMapped |
 | Integration Sync accept ledger | DONE (unit) | ADR-0114; `fw_plugin_integration_sync_job`; required jobId/direction/resourceType/request + required list limit |
-| Integration Sync LOCAL completion | DONE (unit) | ADR-0115; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-job FAILED; no mapping/adapters |
+| Integration Sync LOCAL completion | DONE (unit) | ADR-0115/0121; ACTIVE-gated poll; INBOUND mapping apply → COMPLETED; per-job FAILED |
 | Integration Host install covers Sync accept | DONE (code) | IntegrationCenterHostInstallPostgresTest accepts sync after connection create; Docker PG smoke required locally |
 | Event Center durable outbox | DONE (unit + local PG install smoke) | ADR-0035; `framework.ping`; outbox + process-local delivery runner |
 | Scheduler jobs + runner | DONE (unit + local PG install smoke) | ADR-0036/0043/0076; job CRUD + update; process-local cron runner; optional fire→outbox |

@@ -665,6 +665,21 @@ class IntegrationCenterPluginProviderTest {
         }
 
         @Override
+        public SyncJob finishInboundSyncMapped(String jobId, long expectedRevision, String responseJson) {
+            SyncJob current = syncJobs.get(jobId);
+            if (current == null || !SYNC_ACCEPTED.equals(current.status())
+                || !SYNC_DIRECTION_INBOUND.equals(current.direction())
+                || current.revision() != expectedRevision)
+                throw new IllegalStateException("Sync job revision mismatch, not ACCEPTED, or not INBOUND");
+            SyncJob next = new SyncJob(
+                current.jobId(), current.connectionId(), current.direction(), current.resourceType(),
+                current.requestJson(), SYNC_COMPLETED, null, responseJson, expectedRevision + 1,
+                current.createdAt(), OffsetDateTime.now());
+            syncJobs.put(jobId, next);
+            return next;
+        }
+
+        @Override
         public void deleteSyncResource(String connectionId, String resourceType, long expectedRevision) {
             String key = resourceKey(connectionId, resourceType);
             SyncResourceTemplate current = syncResources.get(key);

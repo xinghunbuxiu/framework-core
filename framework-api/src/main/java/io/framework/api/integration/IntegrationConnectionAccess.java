@@ -6,7 +6,7 @@ import java.util.Optional;
 
 /**
  * 集成中心一等插件的持久 CONNECTION 目录 + webhook/Sync 受理账本
- * （ADR-0029/0107/0114/0115/0116/0117/0118/0119/0120）。记录仅存不透明 {@code secretRef} 句柄，永不存密钥材料。
+ * （ADR-0029/0107/0114/0115/0116/0117/0118/0119/0120/0121）。记录仅存不透明 {@code secretRef} 句柄，永不存密钥材料。
  *
  * <p>服务标识：{@code framework.integration.connection} / {@code 1.0.0}。
  */
@@ -148,6 +148,12 @@ public interface IntegrationConnectionAccess {
      */
     SyncJob finishSyncWithHttp(String jobId, long expectedRevision, String toStatus,
                                int httpStatus, String responseJson);
+
+    /**
+     * INBOUND LOCAL 映射完成（ADR-0121）：仅 ACCEPTED → COMPLETED，写入 {@code responseJson}
+     *（无 httpStatus）。
+     */
+    SyncJob finishInboundSyncMapped(String jobId, long expectedRevision, String responseJson);
 
     /** 连接须 ACTIVE；创建 Sync 资源模板（ADR-0118/0119；headersJson 必填对象）。 */
     SyncResourceTemplate createSyncResource(String connectionId, String resourceType,

@@ -32,7 +32,7 @@ undeclared transforms.
 
 - Arbitrary script/JSONata/Groovy engines
 - Monolith rule-graph port
-- INBOUND Sync mapping apply in LOCAL runner (later)
+- INBOUND Sync mapping apply in LOCAL runner (see ADR-0121)
 
 ## Consequences
 

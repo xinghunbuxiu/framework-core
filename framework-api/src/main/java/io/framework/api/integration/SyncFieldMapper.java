@@ -1,18 +1,19 @@
-package io.framework.integration;
+package io.framework.api.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 /**
- * 声明式 Sync 字段映射（ADR-0120）：copy / const / coalesce；缺路径 fail closed。
+ * 声明式 Sync 字段映射（ADR-0120/0121）：copy / const / coalesce；缺路径 fail closed。
+ * Host LOCAL INBOUND 与插件 OUTBOUND execute 共用。
  */
-final class SyncFieldMapper {
+public final class SyncFieldMapper {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private SyncFieldMapper() {}
 
-    static ObjectNode apply(String sourceJson, JsonNode rules) {
+    public static ObjectNode apply(String sourceJson, JsonNode rules) {
         if (rules == null || !rules.isArray())
             throw new IllegalArgumentException("mapping rules must be a JSON array");
         JsonNode source;
@@ -30,7 +31,7 @@ final class SyncFieldMapper {
         return target;
     }
 
-    static void validateSpec(JsonNode spec) {
+    public static void validateSpec(JsonNode spec) {
         if (spec == null || !spec.isObject())
             throw new IllegalArgumentException("mapping spec must be a JSON object");
         if (!spec.has("request") || !spec.get("request").isArray())
