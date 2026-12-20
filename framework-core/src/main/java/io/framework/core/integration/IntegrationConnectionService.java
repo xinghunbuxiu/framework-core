@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 集成中心 CONNECTION + webhook/Sync 受理账本的 Host 薄存储（ADR-0029/0107/0114/0115）。
+ * 集成中心 CONNECTION + webhook/Sync 受理账本的 Host 薄存储（ADR-0029/0107/0114/0115/0116）。
  * 连接器目录与 secret 可用性由插件校验；Host 只校验句柄格式与持久化。
  */
 @Service
@@ -205,13 +205,63 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     @Transactional(readOnly = true)
     public List<WebhookEvent> listAcceptedWebhooks(String connectionId, int limit) {
         String cid = requireConnectionId(connectionId);
-        int capped = limit < 1 ? 50 : Math.min(limit, 200);
+        if (limit < 1 || limit > 200)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be between 1 and 200");
         return dsl.selectFrom(WEBHOOK)
             .where(WEBHOOK_CONNECTION_ID.eq(cid)
                 .and(WEBHOOK_STATUS.eq(IntegrationConnectionCodes.WEBHOOK_ACCEPTED)))
             .orderBy(WEBHOOK_CREATED_AT.asc())
-            .limit(capped)
+            .limit(limit)
             .fetch(this::toWebhook);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<WebhookEvent> listAcceptedWebhooks(int limit) {
+        if (limit < 1 || limit > 500)
+            throw new IllegalArgumentException("limit must be 1..500");
+        return dsl.selectFrom(WEBHOOK)
+            .where(WEBHOOK_STATUS.eq(IntegrationConnectionCodes.WEBHOOK_ACCEPTED))
+            .orderBy(WEBHOOK_CREATED_AT.asc())
+            .limit(limit)
+            .fetch(this::toWebhook);
+    }
+
+    @Override
+    @Transactional
+    public WebhookEvent markWebhookCompleted(String eventId, long expectedRevision) {
+        return transitionWebhook(eventId, expectedRevision,
+            IntegrationConnectionCodes.WEBHOOK_ACCEPTED, IntegrationConnectionCodes.WEBHOOK_COMPLETED);
+    }
+
+    @Override
+    @Transactional
+    public WebhookEvent markWebhookFailed(String eventId, long expectedRevision) {
+        return transitionWebhook(eventId, expectedRevision,
+            IntegrationConnectionCodes.WEBHOOK_ACCEPTED, IntegrationConnectionCodes.WEBHOOK_FAILED);
+    }
+
+    private WebhookEvent transitionWebhook(
+        String eventId,
+        long expectedRevision,
+        String fromStatus,
+        String toStatus
+    ) {
+        String eid = requireEventId(eventId);
+        if (expectedRevision < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        int updated = dsl.update(WEBHOOK)
+            .set(WEBHOOK_STATUS, toStatus)
+            .set(WEBHOOK_REVISION, expectedRevision + 1)
+            .set(WEBHOOK_UPDATED_AT, currentOffsetDateTime())
+            .where(WEBHOOK_EVENT_ID.eq(eid)
+                .and(WEBHOOK_STATUS.eq(fromStatus))
+                .and(WEBHOOK_REVISION.eq(expectedRevision)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Webhook event revision mismatch or not in " + fromStatus);
+        return findWebhook(eid).orElseThrow();
     }
 
     @Override

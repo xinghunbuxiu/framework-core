@@ -8,6 +8,8 @@ public final class IntegrationConnectionCodes {
     public static final String STATUS_DISABLED = "DISABLED";
 
     public static final String WEBHOOK_ACCEPTED = "ACCEPTED";
+    public static final String WEBHOOK_COMPLETED = "COMPLETED";
+    public static final String WEBHOOK_FAILED = "FAILED";
     public static final String SYNC_ACCEPTED = "ACCEPTED";
     public static final String SYNC_COMPLETED = "COMPLETED";
     public static final String SYNC_FAILED = "FAILED";

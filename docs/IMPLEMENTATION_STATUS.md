@@ -124,8 +124,9 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Secret Center `SYS/SECRET` | DONE (code) | ADR-0028; opaque handles; process-local material SPI |
 | Integration CONNECTOR + CONNECTION CRUD | DONE (code) | ADR-0026/0027/0029; Host store SPI ACTIVE-gated |
 | Integration `http.rest` invoke | DONE (unit) | ADR-0034; Gate `integration.connection.invoke`; credential JSON in Secret; no secret echo |
-| Integration inbound webhook accept | DONE (unit) | ADR-0107; Gate `webhook.accept|get|list-accepted`; ACCEPTED ledger; no processing runner |
+| Integration inbound webhook accept | DONE (unit) | ADR-0107; Gate `webhook.accept|get|list-accepted`; ACCEPTED ledger |
 | Integration webhook HMAC verify | DONE (unit) | ADR-0108; optional `webhookHmacSecret` in http.rest Secret JSON; fail closed before ledger insert |
+| Integration webhook LOCAL completion | DONE (unit) | ADR-0116; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-event FAILED; list limit hard-required |
 | Integration Sync accept ledger | DONE (unit) | ADR-0114; `fw_plugin_integration_sync_job`; required jobId/direction/resourceType/request + required list limit |
 | Integration Sync LOCAL completion | DONE (unit) | ADR-0115; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-job FAILED; no mapping/adapters |
 | Integration Host install covers Sync accept | DONE (code) | IntegrationCenterHostInstallPostgresTest accepts sync after connection create; Docker PG smoke required locally |

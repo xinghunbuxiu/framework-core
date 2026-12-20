@@ -212,9 +212,12 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
 
     private JsonNode listAcceptedWebhooks(JsonNode input, AuthenticatedContext context) {
         WebhookListAcceptedRequest request = read(input, WebhookListAcceptedRequest.class);
-        int limit = request.limit() == null || request.limit() < 1 ? 50 : request.limit();
+        if (request.connectionId() == null || request.connectionId().isBlank())
+            throw new IllegalArgumentException("connectionId is required");
+        if (request.limit() == null || request.limit() < 1 || request.limit() > 200)
+            throw new IllegalArgumentException("limit must be between 1 and 200");
         List<WebhookEventView> items = connections()
-            .listAcceptedWebhooks(request.connectionId(), limit).stream()
+            .listAcceptedWebhooks(request.connectionId().trim(), request.limit()).stream()
             .map(WebhookEventView::from)
             .toList();
         return mapper.valueToTree(new WebhookListResponse(items));

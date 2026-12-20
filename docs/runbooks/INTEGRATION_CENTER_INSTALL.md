@@ -40,10 +40,11 @@ mutate/invoke 才会可用。
 `{"baseUrl":"https://...","authorizationHeader":"...optional"}`。
 Gate 响应从不回显凭证材料。
 
-`integration.connection.webhook.accept|get|list-accepted`（ADR-0107/0108）将入站
+`integration.connection.webhook.accept|get|list-accepted`（ADR-0107/0108/0116）将入站
 回调写入 ACCEPTED 账本。若 Secret JSON 含 `webhookHmacSecret`，accept 须带
 `signature`（HMAC-SHA256 hex 或 `sha256=<hex>`），验签失败不落库；未配置则仅 Gate
-鉴权。本切片不投递。
+鉴权。list 的 `limit`（1–200）必填。插件 ACTIVE 时 Host LOCAL runner 将
+ACCEPTED→COMPLETED（失败则 FAILED）；本切片无扇出 / 映射。
 
 `integration.connection.sync.accept|get|list-accepted`（ADR-0114）将 Sync 意图写入
 ACCEPTED 账本。`jobId`/`direction`/`resourceType`/`request` 与 list 的 `limit` 均为必填，

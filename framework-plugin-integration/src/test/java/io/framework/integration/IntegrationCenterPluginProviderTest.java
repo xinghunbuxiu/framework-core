@@ -81,8 +81,18 @@ class IntegrationCenterPluginProviderTest {
         assertTrue(accepted.path("accepted").asBoolean());
         assertEquals("ACCEPTED", accepted.path("status").asText());
 
+        try {
+            handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_LIST_ACCEPTED)
+                .handle(JsonNodeFactory.instance.objectNode().put("connectionId", "demo.http.rest"), auth);
+            throw new AssertionError("expected missing limit");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("limit"));
+        }
+
         var listed = handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_LIST_ACCEPTED)
-            .handle(JsonNodeFactory.instance.objectNode().put("connectionId", "demo.http.rest"), auth);
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("connectionId", "demo.http.rest")
+                .put("limit", 20), auth);
         assertEquals(1, listed.path("items").size());
         assertEquals("wh_1", listed.path("items").get(0).path("eventId").asText());
 
@@ -314,12 +324,45 @@ class IntegrationCenterPluginProviderTest {
 
         @Override
         public List<WebhookEvent> listAcceptedWebhooks(String connectionId, int limit) {
-            int capped = limit < 1 ? 50 : Math.min(limit, 200);
+            if (limit < 1 || limit > 200)
+                throw new IllegalArgumentException("limit must be between 1 and 200");
             return webhooks.values().stream()
                 .filter(event -> connectionId.equals(event.connectionId()))
                 .filter(event -> WEBHOOK_ACCEPTED.equals(event.status()))
-                .limit(capped)
+                .limit(limit)
                 .toList();
+        }
+
+        @Override
+        public List<WebhookEvent> listAcceptedWebhooks(int limit) {
+            if (limit < 1 || limit > 500)
+                throw new IllegalArgumentException("limit must be 1..500");
+            return webhooks.values().stream()
+                .filter(event -> WEBHOOK_ACCEPTED.equals(event.status()))
+                .limit(limit)
+                .toList();
+        }
+
+        @Override
+        public WebhookEvent markWebhookCompleted(String eventId, long expectedRevision) {
+            return transitionWebhook(eventId, expectedRevision, WEBHOOK_COMPLETED);
+        }
+
+        @Override
+        public WebhookEvent markWebhookFailed(String eventId, long expectedRevision) {
+            return transitionWebhook(eventId, expectedRevision, WEBHOOK_FAILED);
+        }
+
+        private WebhookEvent transitionWebhook(String eventId, long expectedRevision, String toStatus) {
+            WebhookEvent current = webhooks.get(eventId);
+            if (current == null || !WEBHOOK_ACCEPTED.equals(current.status())
+                || current.revision() != expectedRevision)
+                throw new IllegalStateException("Webhook revision mismatch or not ACCEPTED");
+            WebhookEvent next = new WebhookEvent(
+                current.eventId(), current.connectionId(), current.payloadJson(),
+                toStatus, expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
+            webhooks.put(eventId, next);
+            return next;
         }
 
         @Override
