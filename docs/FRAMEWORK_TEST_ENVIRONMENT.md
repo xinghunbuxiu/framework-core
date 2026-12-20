@@ -66,7 +66,24 @@ These relations are provisioned by the App registration/identity lifecycle; the 
 
 The test console requires an explicit test-environment confirmation before any network request. Credentials are held only in page memory and are not included in request logs.
 
-## 5. Scope and teardown
+## 5. App Manifest sandbox (App DX on isolated Core)
+
+App Gate paths fail closed without an `AppManifestResolver`. On isolated/dev Core only, enable the sandbox (ADR-0110):
+
+```dotenv
+FRAMEWORK_AUTH_APP_MANIFEST_SANDBOX_ENABLED=true
+# optional file mode for per-App permissions:
+# FRAMEWORK_AUTH_APP_MANIFEST_SANDBOX_MANIFEST_FILE=/absolute/path/to/manifests.json
+```
+
+- **Open mode** (default): any App Node resolves to version `sandbox-1`, hash `a`×64,
+  permissions = `{auth.app-action-request.submit}` ∪ all registered EXTERNAL actions.
+- **File mode**: JSON map of app Node UUID → version / hash / permissions
+  (see `META-INF/framework/app-manifest-sandbox.example.json`).
+- Legacy alias: `FRAMEWORK_AUTH_TEST_APP_MANIFEST_RESOLVER_ENABLED=true`.
+- Startup logs a WARN banner; never enable on production.
+
+## 6. Scope and teardown
 
 The fixture is an integration canary, not a general plugin installer or a security sandbox. It proves the deployed Core Gate, SERVICE authentication, MCP adapter, CORS/Origin/Host configuration and browser client are connected. It does not prove business authorization or third-party plugin isolation.
 

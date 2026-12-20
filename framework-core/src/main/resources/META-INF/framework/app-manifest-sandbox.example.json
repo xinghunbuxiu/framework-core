@@ -1,0 +1,21 @@
+{
+  "includeAllExternalActions": false,
+  "apps": {
+    "00000000-0000-0000-0000-000000000001": {
+      "manifestVersion": "sandbox-1",
+      "manifestHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "includeAllExternalActions": true,
+      "permissions": [
+        "auth.app-action-request.submit"
+      ]
+    },
+    "00000000-0000-0000-0000-000000000002": {
+      "manifestVersion": "1.0.0",
+      "manifestHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "permissions": [
+        "auth.app-action-request.submit",
+        "framework.test.echo"
+      ]
+    }
+  }
+}

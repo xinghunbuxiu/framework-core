@@ -29,19 +29,28 @@ Framework 把通用能力做成一等插件；App 经 Gate 组装业务。目标
 2. 列出需要的 Gate actions（先查 catalog，再写 Manifest）。
 3. 选定 **能力包**（§5），确认机构已安装对应一等插件。
 4. 约定与本机构其他 App 的：**共用组织**、**隔离业务库**（ADR-0109）。
-5. 准备 Manifest 发布与 `AppManifestResolver`（无解析器则 App 动作 fail closed）。
+5. 准备 Manifest：生产走资产注册中心适配器；隔离开发见下方 **沙箱 resolver**（ADR-0110）。
 
 ## 2. 第一条成功调用（推荐顺序）
 
 1. **环境**：可调用的 Core（含已安装的相关插件）+ 平台管理员。
-2. **身份**：创建 SERVICE 凭证 → Client Credentials 换 SERVICE token。
-3. **探路**：`GET /gate/catalog`（或 MCP `tools/list`）确认目标 action 存在。
-4. **试音**：若开启 test fixture，先调 `framework.test.echo`（见 `FRAMEWORK_TEST_ENVIRONMENT.md`）。
-5. **控制台**：`https://framework-test-console.pages.dev`（需指向你的隔离 Core；凭证仅留在浏览器内存）。
-6. **授权**：按 Manifest 提交 action request → 管理员 review → 获得 grant。
-7. **业务**：`POST /gate/invoke`；带上机构 scope（单位 Node id / 约定 opaque ref）。
+2. **沙箱 Manifest（隔离 Core 必做）**：设置
+   `FRAMEWORK_AUTH_APP_MANIFEST_SANDBOX_ENABLED=true`（切勿用于生产）。
+   默认 **open mode**：任意 App Node 可拿到
+   `auth.app-action-request.submit` ∪ 当前全部 EXTERNAL actions；
+   version=`sandbox-1`，hash=`a`×64。
+   多 App 权限隔离用 **file mode**：
+   `FRAMEWORK_AUTH_APP_MANIFEST_SANDBOX_MANIFEST_FILE=/path/to.json`
+   （样例：`classpath:META-INF/framework/app-manifest-sandbox.example.json`）。
+3. **身份**：创建 SERVICE 凭证 → Client Credentials 换 SERVICE token。
+4. **探路**：`GET /gate/catalog`（或 MCP `tools/list`）确认目标 action 存在。
+5. **试音**：若开启 test fixture，先调 `framework.test.echo`（见 `FRAMEWORK_TEST_ENVIRONMENT.md`）。
+6. **控制台**：`https://framework-test-console.pages.dev`（需指向你的隔离 Core；凭证仅留在浏览器内存）。
+7. **授权**：按 Manifest 提交 action request → 管理员 review → 获得 grant
+   （沙箱 open mode 的 version/hash 必须写成 `sandbox-1` / `a`×64）。
+8. **业务**：`POST /gate/invoke`；带上机构 scope（单位 Node id / 约定 opaque ref）。
 
-卡在「一直 503/403」时，优先查：`AppManifestResolver` 是否配置、grant 是否绑定**当前** Manifest version+hash、插件是否 ACTIVE、SPI 是否已 grant 给插件（那是插件侧，不是 App 侧）。
+卡在「一直 503/403」时，优先查：沙箱/生产 `AppManifestResolver` 是否配置、grant 是否绑定**当前** Manifest version+hash、插件是否 ACTIVE、SPI 是否已 grant 给插件（那是插件侧，不是 App 侧）。
 
 ## 3. Manifest 与授权（必读）
 
@@ -51,7 +60,9 @@ Framework 把通用能力做成一等插件；App 经 Gate 组装业务。目标
 - 声明 ≠ 授权；运行时还要：当前 Manifest 仍声明该 action + 已批准 request 的 version/hash 仍匹配。
 - 发新版 Manifest → 旧 grant **失效**，需重新申请审批。
 
-开发/沙箱：必须提供文档化的 resolver 配置方式（测试 profile / 显式适配器）。生产未配解析器时 fail closed 是特性，不是 bug。
+**开发沙箱（ADR-0110）**：`framework.auth.app-manifest-sandbox.enabled=true`
+（旧名 `framework.auth.test-app-manifest-resolver.enabled` 仍可用）。生产禁止开启；
+未配生产适配器时 fail closed 是特性，不是 bug。
 
 ## 4. 一机构多 App
 

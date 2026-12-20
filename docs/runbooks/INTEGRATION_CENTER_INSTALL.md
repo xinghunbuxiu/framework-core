@@ -46,7 +46,8 @@ Gate 响应从不回显凭证材料。
 鉴权。本切片不投递/不 Sync。
 
 需要 SERVICE App 调用的隔离测试宿主可设置
-`FRAMEWORK_AUTH_TEST_APP_MANIFEST_RESOLVER_ENABLED=true`（切勿用于生产）。无
+`FRAMEWORK_AUTH_APP_MANIFEST_SANDBOX_ENABLED=true`（ADR-0110；切勿用于生产；
+旧名 `FRAMEWORK_AUTH_TEST_APP_MANIFEST_RESOLVER_ENABLED` 仍可用）。无
 `AppManifestResolver` 时，App 请求 fail closed，返回 `APP_MANIFEST_RESOLVER_UNAVAILABLE`。
 
 ## 3. 预创建 NodeTypes
