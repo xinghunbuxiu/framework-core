@@ -73,13 +73,27 @@ class IntegrationCenterPluginProviderTest {
         secretPlaintext = "{\"baseUrl\":\"https://api.example.test\"}";
         store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
         var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
+        try {
+            handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_ACCEPT)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("eventId", "wh_1")
+                    .put("connectionId", "demo.http.rest")
+                    .set("payload", JsonNodeFactory.instance.objectNode().put("ok", true)), auth);
+            throw new AssertionError("expected missing enqueueSync");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("enqueueSync"));
+        }
+
         var accepted = handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_ACCEPT)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("eventId", "wh_1")
                 .put("connectionId", "demo.http.rest")
+                .put("enqueueSync", false)
                 .set("payload", JsonNodeFactory.instance.objectNode().put("ok", true)), auth);
         assertTrue(accepted.path("accepted").asBoolean());
         assertEquals("ACCEPTED", accepted.path("status").asText());
+        assertFalse(accepted.path("enqueueSync").asBoolean());
+        assertTrue(accepted.path("syncJobId").isNull());
 
         try {
             handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_LIST_ACCEPTED)
@@ -103,6 +117,43 @@ class IntegrationCenterPluginProviderTest {
     }
 
     @Test
+    void webhookAcceptFanOutEnqueuesInboundSyncWithSameId() {
+        secretPlaintext = "{\"baseUrl\":\"https://api.example.test\"}";
+        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+        var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
+
+        try {
+            handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_ACCEPT)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("eventId", "wh_fan")
+                    .put("connectionId", "demo.http.rest")
+                    .put("enqueueSync", true)
+                    .set("payload", JsonNodeFactory.instance.objectNode().put("sku", "A")), auth);
+            throw new AssertionError("expected missing resourceType");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("resourceType"));
+        }
+
+        var accepted = handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_ACCEPT)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("eventId", "wh_fan")
+                .put("connectionId", "demo.http.rest")
+                .put("enqueueSync", true)
+                .put("resourceType", "sku")
+                .set("payload", JsonNodeFactory.instance.objectNode().put("sku", "A")), auth);
+        assertTrue(accepted.path("accepted").asBoolean());
+        assertTrue(accepted.path("enqueueSync").asBoolean());
+        assertEquals("wh_fan", accepted.path("syncJobId").asText());
+
+        var sync = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("jobId", "wh_fan"), auth);
+        assertTrue(sync.path("found").asBoolean());
+        assertEquals("INBOUND", sync.path("direction").asText());
+        assertEquals("sku", sync.path("resourceType").asText());
+        assertEquals("ACCEPTED", sync.path("status").asText());
+    }
+
+    @Test
     void webhookAcceptVerifiesHmacWhenSecretConfigured() {
         secretPlaintext = "{\"baseUrl\":\"https://api.example.test\",\"webhookHmacSecret\":\"whsec_test\"}";
         store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
@@ -114,6 +165,7 @@ class IntegrationCenterPluginProviderTest {
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("eventId", "wh_signed")
                 .put("connectionId", "demo.http.rest")
+                .put("enqueueSync", false)
                 .put("signature", signature)
                 .set("payload", payload), auth);
         assertTrue(accepted.path("accepted").asBoolean());
@@ -123,6 +175,7 @@ class IntegrationCenterPluginProviderTest {
                 .handle(JsonNodeFactory.instance.objectNode()
                     .put("eventId", "wh_bad")
                     .put("connectionId", "demo.http.rest")
+                    .put("enqueueSync", false)
                     .put("signature", "00")
                     .set("payload", payload), auth);
             throw new AssertionError("expected signature mismatch");
@@ -309,12 +362,27 @@ class IntegrationCenterPluginProviderTest {
                 throw new IllegalArgumentException("connectionId not found or inactive");
             if (webhooks.containsKey(eventId))
                 throw new IllegalStateException("Webhook event already exists");
+            if (payloadJson == null || payloadJson.isBlank())
+                throw new IllegalArgumentException("payloadJson is required");
             OffsetDateTime now = OffsetDateTime.now();
             WebhookEvent event = new WebhookEvent(
-                eventId, connectionId, payloadJson == null ? "{}" : payloadJson,
-                WEBHOOK_ACCEPTED, 1L, now, now);
+                eventId, connectionId, payloadJson, WEBHOOK_ACCEPTED, 1L, now, now);
             webhooks.put(eventId, event);
             return event;
+        }
+
+        @Override
+        public WebhookSyncFanOut appendAcceptedWebhookWithInboundSync(
+            String eventId, String connectionId, String payloadJson, String resourceType
+        ) {
+            if (resourceType == null || resourceType.isBlank())
+                throw new IllegalArgumentException("resourceType is required");
+            if (syncJobs.containsKey(eventId))
+                throw new IllegalStateException("Sync job already exists");
+            WebhookEvent webhook = appendAcceptedWebhook(eventId, connectionId, payloadJson);
+            SyncJob sync = appendAcceptedSyncJob(
+                eventId, connectionId, SYNC_DIRECTION_INBOUND, resourceType, payloadJson);
+            return new WebhookSyncFanOut(webhook, sync);
         }
 
         @Override

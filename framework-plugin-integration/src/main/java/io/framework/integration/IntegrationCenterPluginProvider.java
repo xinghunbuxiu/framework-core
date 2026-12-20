@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * 集成中心：通过 Framework SPI 提供 CONNECTOR 目录与 CONNECTION 生命周期。
@@ -184,23 +183,37 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
 
     private JsonNode acceptWebhook(JsonNode input, AuthenticatedContext context) {
         WebhookAcceptRequest request = read(input, WebhookAcceptRequest.class);
+        if (request.eventId() == null || request.eventId().isBlank())
+            throw new IllegalArgumentException("eventId is required");
+        if (request.connectionId() == null || request.connectionId().isBlank())
+            throw new IllegalArgumentException("connectionId is required");
+        if (request.payload() == null || request.payload().isNull() || !request.payload().isObject())
+            throw new IllegalArgumentException("payload must be a JSON object");
+        if (request.enqueueSync() == null)
+            throw new IllegalArgumentException("enqueueSync is required");
         IntegrationConnectionAccess.Connection connection = connections()
             .findActive(request.connectionId())
             .orElseThrow(() -> new IllegalArgumentException("Connection not found"));
-        String eventId = request.eventId() == null || request.eventId().isBlank()
-            ? "wh_" + UUID.randomUUID()
-            : request.eventId().trim();
-        String payloadJson = request.payload() == null || request.payload().isNull()
-            ? "{}"
-            : request.payload().toString();
+        String eventId = request.eventId().trim();
+        String payloadJson = request.payload().toString();
         SecretMaterialAccess secrets = secrets();
         secrets.assertUsableByOwnerApp(connection.secretRef(), connection.ownerAppCode());
         HttpRestCredential credential = HttpRestCredential.parse(secrets.resolvePlaintext(connection.secretRef()));
         WebhookHmac.verifyOrThrow(credential.webhookHmacSecret(), payloadJson, request.signature());
+        if (request.enqueueSync()) {
+            if (request.resourceType() == null || request.resourceType().isBlank())
+                throw new IllegalArgumentException("resourceType is required when enqueueSync is true");
+            IntegrationConnectionAccess.WebhookSyncFanOut fanOut = connections()
+                .appendAcceptedWebhookWithInboundSync(
+                    eventId, request.connectionId().trim(), payloadJson, request.resourceType().trim());
+            return mapper.valueToTree(new WebhookAcceptResponse(
+                true, fanOut.webhook().eventId(), fanOut.webhook().connectionId(),
+                fanOut.webhook().status(), true, fanOut.syncJob().jobId()));
+        }
         IntegrationConnectionAccess.WebhookEvent stored = connections().appendAcceptedWebhook(
-            eventId, request.connectionId(), payloadJson);
+            eventId, request.connectionId().trim(), payloadJson);
         return mapper.valueToTree(new WebhookAcceptResponse(
-            true, stored.eventId(), stored.connectionId(), stored.status()));
+            true, stored.eventId(), stored.connectionId(), stored.status(), false, null));
     }
 
     private JsonNode getWebhook(JsonNode input, AuthenticatedContext context) {
@@ -383,14 +396,18 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         String eventId,
         String connectionId,
         JsonNode payload,
-        String signature
+        String signature,
+        Boolean enqueueSync,
+        String resourceType
     ) {}
 
     private record WebhookAcceptResponse(
         boolean accepted,
         String eventId,
         String connectionId,
-        String status
+        String status,
+        boolean enqueueSync,
+        String syncJobId
     ) {}
 
     private record WebhookGetRequest(String eventId) {}

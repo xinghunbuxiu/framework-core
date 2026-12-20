@@ -293,11 +293,21 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId"],
+            "required": ["eventId", "connectionId", "payload", "enqueueSync"],
             "properties": {
               "eventId": { "type": "string", "minLength": 1, "maxLength": 64 },
               "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
               "payload": { "type": "object" },
+              "enqueueSync": {
+                "type": "boolean",
+                "description": "When true, atomically enqueue INBOUND Sync with jobId=eventId (ADR-0117)"
+              },
+              "resourceType": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "Required when enqueueSync is true"
+              },
               "signature": {
                 "type": "string",
                 "minLength": 1,
@@ -309,12 +319,14 @@
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["accepted", "eventId", "connectionId", "status"],
+            "required": ["accepted", "eventId", "connectionId", "status", "enqueueSync"],
             "properties": {
               "accepted": { "type": "boolean" },
               "eventId": { "type": "string" },
               "connectionId": { "type": "string" },
-              "status": { "type": "string" }
+              "status": { "type": "string" },
+              "enqueueSync": { "type": "boolean" },
+              "syncJobId": { "type": ["string", "null"] }
             }
           }
         },

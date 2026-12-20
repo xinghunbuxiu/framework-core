@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 集成中心 CONNECTION + webhook/Sync 受理账本的 Host 薄存储（ADR-0029/0107/0114/0115/0116）。
+ * 集成中心 CONNECTION + webhook/Sync 受理账本的 Host 薄存储（ADR-0029/0107/0114/0115/0116/0117）。
  * 连接器目录与 secret 可用性由插件校验；Host 只校验句柄格式与持久化。
  */
 @Service
@@ -191,6 +191,47 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .set(WEBHOOK_UPDATED_AT, now)
             .execute();
         return findWebhook(eid).orElseThrow();
+    }
+
+    @Override
+    @Transactional
+    public WebhookSyncFanOut appendAcceptedWebhookWithInboundSync(
+        String eventId, String connectionId, String payloadJson, String resourceType
+    ) {
+        String eid = requireEventId(eventId);
+        String cid = requireConnectionId(connectionId);
+        String resource = requireResourceType(resourceType);
+        if (findActive(cid).isEmpty())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectionId not found or inactive");
+        String payload = requireJsonObject(payloadJson, "payloadJson");
+        if (dsl.fetchExists(dsl.selectOne().from(WEBHOOK).where(WEBHOOK_EVENT_ID.eq(eid))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Webhook event already exists");
+        if (dsl.fetchExists(dsl.selectOne().from(SYNC).where(SYNC_JOB_ID.eq(eid))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Sync job already exists");
+        OffsetDateTime now = OffsetDateTime.now();
+        dsl.insertInto(WEBHOOK)
+            .set(WEBHOOK_EVENT_ID, eid)
+            .set(WEBHOOK_CONNECTION_ID, cid)
+            .set(WEBHOOK_PAYLOAD, JSONB.valueOf(payload))
+            .set(WEBHOOK_STATUS, IntegrationConnectionCodes.WEBHOOK_ACCEPTED)
+            .set(WEBHOOK_REVISION, 1L)
+            .set(WEBHOOK_CREATED_AT, now)
+            .set(WEBHOOK_UPDATED_AT, now)
+            .execute();
+        dsl.insertInto(SYNC)
+            .set(SYNC_JOB_ID, eid)
+            .set(SYNC_CONNECTION_ID, cid)
+            .set(SYNC_DIRECTION, IntegrationConnectionCodes.SYNC_DIRECTION_INBOUND)
+            .set(SYNC_RESOURCE_TYPE, resource)
+            .set(SYNC_REQUEST, JSONB.valueOf(payload))
+            .set(SYNC_STATUS, IntegrationConnectionCodes.SYNC_ACCEPTED)
+            .set(SYNC_REVISION, 1L)
+            .set(SYNC_CREATED_AT, now)
+            .set(SYNC_UPDATED_AT, now)
+            .execute();
+        return new WebhookSyncFanOut(
+            findWebhook(eid).orElseThrow(),
+            findSyncJob(eid).orElseThrow());
     }
 
     @Override

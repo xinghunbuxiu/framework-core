@@ -6,7 +6,7 @@ import java.util.Optional;
 
 /**
  * 集成中心一等插件的持久 CONNECTION 目录 + webhook/Sync 受理账本
- * （ADR-0029/0107/0114/0115/0116）。记录仅存不透明 {@code secretRef} 句柄，永不存密钥材料。
+ * （ADR-0029/0107/0114/0115/0116/0117）。记录仅存不透明 {@code secretRef} 句柄，永不存密钥材料。
  *
  * <p>服务标识：{@code framework.integration.connection} / {@code 1.0.0}。
  */
@@ -55,6 +55,9 @@ public interface IntegrationConnectionAccess {
         OffsetDateTime updatedAt
     ) {}
 
+    /** webhook + INBOUND Sync 同 id 原子写入（ADR-0117）。 */
+    record WebhookSyncFanOut(WebhookEvent webhook, SyncJob syncJob) {}
+
     Connection create(String connectionId, String connectorId, String displayName,
                       String secretRef, String ownerAppCode);
 
@@ -70,6 +73,13 @@ public interface IntegrationConnectionAccess {
 
     /** 连接须 ACTIVE；写入 ACCEPTED，本切片不验签、不投递（ADR-0107）。 */
     WebhookEvent appendAcceptedWebhook(String eventId, String connectionId, String payloadJson);
+
+    /**
+     * 连接须 ACTIVE；同一 {@code eventId} 原子写入 webhook ACCEPTED 与 INBOUND Sync ACCEPTED
+     *（{@code jobId == eventId}；ADR-0117）。任一侧已存在 → conflict。
+     */
+    WebhookSyncFanOut appendAcceptedWebhookWithInboundSync(
+        String eventId, String connectionId, String payloadJson, String resourceType);
 
     Optional<WebhookEvent> findWebhook(String eventId);
 
