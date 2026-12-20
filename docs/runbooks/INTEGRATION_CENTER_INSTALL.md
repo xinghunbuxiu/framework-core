@@ -53,7 +53,7 @@ LOCAL runner 将 ACCEPTED→COMPLETED（失败则 FAILED）。
 `integration.connection.sync.accept|get|list-accepted`（ADR-0114）将 Sync 意图写入
 ACCEPTED 账本。`jobId`/`direction`/`resourceType`/`request` 与 list 的 `limit` 均为必填，
 不自动生成 id、不默认 limit。插件 ACTIVE 时 Host LOCAL runner（ADR-0115）将
-ACCEPTED→COMPLETED（失败则 FAILED）；本切片无字段映射 / 远程 Sync 适配。
+ACCEPTED→COMPLETED（失败则 FAILED）；远程按资源模板执行仍后续。
 
 需要 SERVICE App 调用的隔离测试宿主可设置
 `FRAMEWORK_AUTH_APP_MANIFEST_SANDBOX_ENABLED=true`（ADR-0110；切勿用于生产）。无
