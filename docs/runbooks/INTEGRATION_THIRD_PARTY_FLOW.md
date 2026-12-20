@@ -53,7 +53,9 @@ App sync.accept (OUTBOUND) ──────────┼──► Sync job A
    - OUTBOUND：`request` 在 HTTP 前；`response` 作用于对方响应体
    - INBOUND：仅用 `response` 作用于 Sync `requestJson`（对方载荷 → App 形态）
    - 算子：`copy` / `const` / `coalesce`；缺路径 fail closed
-5. **sync.accept**：OUTBOUND 必填 `jobId` / `direction=OUTBOUND` / `resourceType` / `request`。
+5. **sync.accept**：OUTBOUND 必填 `jobId` / `direction=OUTBOUND` / `resourceType` / `request`；
+   受理前硬校验 mapping（及 OUTBOUND 的资源模板）已存在（ADR-0122）。webhook `enqueueSync=true`
+   同样要求 mapping 已存在。
 6. **sync.execute**：对 OUTBOUND job 发起远程调用；INBOUND 由 LOCAL runner 自动完成。
 
 ## 3. 请求头怎么设

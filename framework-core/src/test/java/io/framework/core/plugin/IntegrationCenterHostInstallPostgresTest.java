@@ -59,6 +59,8 @@ class IntegrationCenterHostInstallPostgresTest {
     private static final String SYNC_ACCEPT = "integration.connection.sync.accept";
     private static final String SYNC_GET = "integration.connection.sync.get";
     private static final String SYNC_LIST_ACCEPTED = "integration.connection.sync.list-accepted";
+    private static final String SYNC_RESOURCE_CREATE = "integration.connection.sync.resource.create";
+    private static final String SYNC_MAPPING_CREATE = "integration.connection.sync.mapping.create";
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
@@ -184,6 +186,22 @@ class IntegrationCenterHostInstallPostgresTest {
         assertThat(gate.find(CONNECTION_GET).handler()
             .handle(JsonNodeFactory.instance.objectNode().put("connectionId", "demo.http.rest"), auth())
             .path("found").asBoolean()).isTrue();
+
+        var mappingSpec = JsonNodeFactory.instance.objectNode();
+        mappingSpec.putArray("request");
+        mappingSpec.putArray("response");
+        assertThat(gate.find(SYNC_MAPPING_CREATE).handler().handle(JsonNodeFactory.instance.objectNode()
+            .put("connectionId", "demo.http.rest")
+            .put("resourceType", "order")
+            .set("spec", mappingSpec), auth())
+            .path("revision").asLong()).isEqualTo(1L);
+        assertThat(gate.find(SYNC_RESOURCE_CREATE).handler().handle(JsonNodeFactory.instance.objectNode()
+            .put("connectionId", "demo.http.rest")
+            .put("resourceType", "order")
+            .put("method", "POST")
+            .put("path", "/v1/orders")
+            .set("headers", JsonNodeFactory.instance.objectNode()), auth())
+            .path("method").asText()).isEqualTo("POST");
 
         var syncAccepted = gate.find(SYNC_ACCEPT).handler().handle(JsonNodeFactory.instance.objectNode()
             .put("jobId", "sync_host_1")

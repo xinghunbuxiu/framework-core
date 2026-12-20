@@ -134,6 +134,20 @@ class IntegrationCenterPluginProviderTest {
             assertTrue(expected.getMessage().contains("resourceType"));
         }
 
+        try {
+            handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_ACCEPT)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("eventId", "wh_fan_nomap")
+                    .put("connectionId", "demo.http.rest")
+                    .put("enqueueSync", true)
+                    .put("resourceType", "sku")
+                    .set("payload", JsonNodeFactory.instance.objectNode().put("sku", "A")), auth);
+            throw new AssertionError("expected missing Sync mapping");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("mapping"));
+        }
+
+        createEmptyMapping(handlers, "demo.http.rest", "sku");
         var accepted = handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_ACCEPT)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("eventId", "wh_fan")
@@ -288,6 +302,34 @@ class IntegrationCenterPluginProviderTest {
             assertTrue(expected.getMessage().contains("limit"));
         }
 
+        try {
+            handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_ACCEPT)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("jobId", "sync_missing_catalog")
+                    .put("connectionId", "demo.http.rest")
+                    .put("direction", "OUTBOUND")
+                    .put("resourceType", "order")
+                    .set("request", JsonNodeFactory.instance.objectNode().put("cursor", "0")), auth);
+            throw new AssertionError("expected missing Sync mapping");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("mapping"));
+        }
+
+        createEmptyMapping(handlers, "demo.http.rest", "order");
+        try {
+            handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_ACCEPT)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("jobId", "sync_missing_template")
+                    .put("connectionId", "demo.http.rest")
+                    .put("direction", "OUTBOUND")
+                    .put("resourceType", "order")
+                    .set("request", JsonNodeFactory.instance.objectNode().put("cursor", "0")), auth);
+            throw new AssertionError("expected missing Sync resource template");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("template"));
+        }
+
+        createOutboundTemplate(handlers, "demo.http.rest", "order");
         var accepted = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_ACCEPT)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("jobId", "sync_1")
@@ -310,6 +352,35 @@ class IntegrationCenterPluginProviderTest {
             .handle(JsonNodeFactory.instance.objectNode().put("jobId", "sync_1"), auth);
         assertTrue(got.path("found").asBoolean());
         assertEquals("order", got.path("resourceType").asText());
+    }
+
+    private void createEmptyMapping(
+        Map<String, io.framework.api.node.NodeHandler> handlers,
+        String connectionId,
+        String resourceType
+    ) {
+        com.fasterxml.jackson.databind.node.ObjectNode spec = JsonNodeFactory.instance.objectNode();
+        spec.putArray("request");
+        spec.putArray("response");
+        com.fasterxml.jackson.databind.node.ObjectNode create = JsonNodeFactory.instance.objectNode();
+        create.put("connectionId", connectionId);
+        create.put("resourceType", resourceType);
+        create.set("spec", spec);
+        handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_MAPPING_CREATE).handle(create, auth);
+    }
+
+    private void createOutboundTemplate(
+        Map<String, io.framework.api.node.NodeHandler> handlers,
+        String connectionId,
+        String resourceType
+    ) {
+        com.fasterxml.jackson.databind.node.ObjectNode create = JsonNodeFactory.instance.objectNode();
+        create.put("connectionId", connectionId);
+        create.put("resourceType", resourceType);
+        create.put("method", "POST");
+        create.put("path", "/v1/" + resourceType);
+        create.set("headers", JsonNodeFactory.instance.objectNode());
+        handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_RESOURCE_CREATE).handle(create, auth);
     }
 
     @Test

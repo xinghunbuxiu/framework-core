@@ -227,9 +227,11 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         if (request.enqueueSync()) {
             if (request.resourceType() == null || request.resourceType().isBlank())
                 throw new IllegalArgumentException("resourceType is required when enqueueSync is true");
+            String resourceType = request.resourceType().trim();
+            requireSyncMapping(request.connectionId().trim(), resourceType);
             IntegrationConnectionAccess.WebhookSyncFanOut fanOut = connections()
                 .appendAcceptedWebhookWithInboundSync(
-                    eventId, request.connectionId().trim(), payloadJson, request.resourceType().trim());
+                    eventId, request.connectionId().trim(), payloadJson, resourceType);
             return mapper.valueToTree(new WebhookAcceptResponse(
                 true, fanOut.webhook().eventId(), fanOut.webhook().connectionId(),
                 fanOut.webhook().status(), true, fanOut.syncJob().jobId()));
@@ -275,15 +277,32 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         connections()
             .findActive(request.connectionId())
             .orElseThrow(() -> new IllegalArgumentException("Connection not found"));
+        String connectionId = request.connectionId().trim();
+        String direction = request.direction().trim();
+        String resourceType = request.resourceType().trim();
+        requireSyncCatalogForAccept(connectionId, direction, resourceType);
         IntegrationConnectionAccess.SyncJob stored = connections().appendAcceptedSyncJob(
             request.jobId().trim(),
-            request.connectionId().trim(),
-            request.direction().trim(),
-            request.resourceType().trim(),
+            connectionId,
+            direction,
+            resourceType,
             request.request().toString());
         return mapper.valueToTree(new SyncAcceptResponse(
             true, stored.jobId(), stored.connectionId(), stored.direction(),
             stored.resourceType(), stored.status()));
+    }
+
+    private void requireSyncCatalogForAccept(String connectionId, String direction, String resourceType) {
+        requireSyncMapping(connectionId, resourceType);
+        if (IntegrationConnectionAccess.SYNC_DIRECTION_OUTBOUND.equals(direction)) {
+            connections().findSyncResource(connectionId, resourceType)
+                .orElseThrow(() -> new IllegalArgumentException("Sync resource template not found"));
+        }
+    }
+
+    private void requireSyncMapping(String connectionId, String resourceType) {
+        connections().findSyncMapping(connectionId, resourceType)
+            .orElseThrow(() -> new IllegalArgumentException("Sync mapping not found"));
     }
 
     private JsonNode getSync(JsonNode input, AuthenticatedContext context) {
