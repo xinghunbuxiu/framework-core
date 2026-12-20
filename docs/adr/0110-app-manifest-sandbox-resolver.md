@@ -1,9 +1,9 @@
 # ADR-0110: App Manifest sandbox resolver for App DX
 
-- Status: Accepted
+- Status: Accepted (supersedes legacy test-app-manifest-resolver flag; see ADR-0111)
 - Date: 2026-12-20
 - Decision owners: Framework Core
-- Relates to: ADR-0010, ADR-0109, DELIVERY_CONTROL APP-01
+- Relates to: ADR-0010, ADR-0109, ADR-0111, DELIVERY_CONTROL APP-01
 
 ## Context
 
@@ -12,16 +12,11 @@ Production App authorization requires a trusted registry-backed
 (`503`), which blocks newcomers and third-party App teams from completing the
 APP_AUTHORING journey on isolated deployments.
 
-An opt-in test bean already existed
-(`framework.auth.test-app-manifest-resolver.enabled`) but was under-documented,
-unnamed for App DX, and could not simulate **per-App permission sets** for
-multi-App institutions.
-
 ## Decision
 
-1. Treat the opt-in resolver as the **App Manifest sandbox** (dev/isolated only):
-   - Primary flag: `framework.auth.app-manifest-sandbox.enabled=true`
-   - Legacy alias: `framework.auth.test-app-manifest-resolver.enabled=true` (same bean)
+1. Opt-in **App Manifest sandbox** (dev/isolated only):
+   - Flag: `framework.auth.app-manifest-sandbox.enabled=true`
+   - No legacy property aliases.
 2. Modes:
    - **Open** (default when enabled, no file): every App Node resolves to a snapshot
      whose permissions = `{auth.app-action-request.submit}` ∪ all currently registered
@@ -39,6 +34,7 @@ multi-App institutions.
 - Replacing the authoritative App registry
 - Auto-approving `APP.GRANTS_ACTION`
 - Shipping sandbox enabled in production profiles
+- Dual-flag compatibility with `test-app-manifest-resolver`
 
 ## Consequences
 

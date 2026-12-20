@@ -30,6 +30,7 @@ import java.util.UUID;
 @Component
 public class AuthNodeRegistrar {
     private static final String SUBMIT = "auth.app-action-request.submit";
+    private static final String SUBMIT_PACK = "auth.app-action-request.submit-pack";
     private static final String REVIEW = "auth.app-action-request.review";
     private static final String REVOKE = "auth.app-action-grant.revoke";
     private static final String GET_REVIEW = "auth.app-action-request.get-review";
@@ -101,6 +102,14 @@ public class AuthNodeRegistrar {
                 {"type":"object","additionalProperties":false,
                  "required":["actionId","manifestVersion"],
                  "properties":{"actionId":{"type":"string","minLength":1},
+                               "manifestVersion":{"type":"string","minLength":1}}}
+                """),
+            entry(SUBMIT_PACK, NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
+                NodeManifest.Requirement.NOT_REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["packId","manifestVersion"],
+                 "properties":{"packId":{"type":"string","minLength":1},
                                "manifestVersion":{"type":"string","minLength":1}}}
                 """),
             entry(REVIEW, NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
@@ -299,6 +308,11 @@ public class AuthNodeRegistrar {
                 return mapper.valueToTree(authorization.submitRequest(
                     request.actionId(), request.manifestVersion(), context));
             }),
+            Map.entry(SUBMIT_PACK, (NodeHandler) (input, context) -> {
+                SubmitPackRequest request = read(input, SubmitPackRequest.class);
+                return mapper.valueToTree(authorization.submitPack(
+                    request.packId(), request.manifestVersion(), context));
+            }),
             Map.entry(REVIEW, (NodeHandler) (input, context) -> {
                 ReviewRequest request = read(input, ReviewRequest.class);
                 return mapper.valueToTree(authorization.review(
@@ -485,6 +499,8 @@ public class AuthNodeRegistrar {
     }
 
     private record SubmitRequest(String actionId, String manifestVersion) {}
+
+    private record SubmitPackRequest(String packId, String manifestVersion) {}
 
     private record ReviewRequest(UUID requestRelationId, String decision, String reason) {}
 

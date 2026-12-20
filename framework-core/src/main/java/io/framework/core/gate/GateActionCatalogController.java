@@ -10,16 +10,18 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Read-only discovery boundary for authenticated SERVICE principals.
  * Catalog visibility never grants permission; Gate authorizes every invocation.
+ * Schema version 2 (ADR-0111): capability + packs; no v1 dual-read.
  */
 @RestController
 @RequestMapping("/gate")
 public class GateActionCatalogController {
-    private static final int CATALOG_SCHEMA_VERSION = 1;
+    public static final int CATALOG_SCHEMA_VERSION = 2;
 
     private final GateRegistry gate;
     private final NodeAvailability nodes;
@@ -40,24 +42,51 @@ public class GateActionCatalogController {
         serviceTokens.validate(authorization == null ? "" : authorization);
         response.setHeader("Cache-Control", "no-store");
 
-        List<ActionDescriptor> actions = gate.externalEntries().stream()
+        List<GateRegistry.RegisteredEntry> active = gate.externalEntries().stream()
             .filter(entry -> nodes.isActive(entry.nodeId()))
-            .map(entry -> new ActionDescriptor(
-                entry.declaration().action(),
-                entry.declaration().inputSchema(),
-                entry.declaration().outputSchema(),
-                entry.declaration().clientAuthentication() == NodeManifest.Requirement.REQUIRED,
-                entry.declaration().humanAuthentication() == NodeManifest.Requirement.REQUIRED))
             .toList();
-        return new ActionCatalog(CATALOG_SCHEMA_VERSION, actions);
+
+        List<ActionDescriptor> actions = new ArrayList<>(active.size());
+        for (GateRegistry.RegisteredEntry entry : active) {
+            NodeManifest.Entry declaration = entry.declaration();
+            actions.add(new ActionDescriptor(
+                declaration.action(),
+                CapabilityPackCatalog.capabilityOf(declaration.action()),
+                entry.nodeType(),
+                declaration.inputSchema(),
+                declaration.outputSchema(),
+                declaration.clientAuthentication() == NodeManifest.Requirement.REQUIRED,
+                declaration.humanAuthentication() == NodeManifest.Requirement.REQUIRED));
+        }
+
+        List<PackDescriptor> packs = CapabilityPackCatalog.projectAll(active).stream()
+            .map(projection -> new PackDescriptor(
+                projection.id(),
+                projection.capabilities(),
+                projection.complete(),
+                projection.missingCapabilities(),
+                projection.actions()))
+            .toList();
+        return new ActionCatalog(CATALOG_SCHEMA_VERSION, actions, packs);
     }
 
-    public record ActionCatalog(int schemaVersion, List<ActionDescriptor> actions) {}
+    public record ActionCatalog(int schemaVersion, List<ActionDescriptor> actions, List<PackDescriptor> packs) {}
+
     public record ActionDescriptor(
         String action,
+        String capability,
+        String nodeType,
         com.fasterxml.jackson.databind.JsonNode inputSchema,
         com.fasterxml.jackson.databind.JsonNode outputSchema,
         boolean requiresService,
         boolean requiresHuman
+    ) {}
+
+    public record PackDescriptor(
+        String id,
+        List<String> capabilities,
+        boolean complete,
+        List<String> missingCapabilities,
+        List<String> actions
     ) {}
 }

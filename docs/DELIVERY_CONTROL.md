@@ -74,7 +74,7 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 | ID | Work item | Status | Acceptance |
 |---|---|---|---|
 | APP-01 | Bind App action requests and runtime grants to the authoritative current Manifest version and content | PARTIAL | `AppManifestResolver` and runtime enforcement are implemented. Requests and grants are bound to exact version + SHA-256; new versions make old grants ineffective. Production adapter to the authoritative external App registry is not configured; App actions fail closed until it is. Isolated/dev sandbox resolver shipped (ADR-0110) so App DX is unblocked without a production registry. |
-| GATE-01 | Provide authenticated read-only catalog of active EXTERNAL Gate actions | DONE | Only EXTERNAL actions and public schemas are returned to a validated SERVICE principal; INTERNAL actions and provider internals are never exposed |
+| GATE-01 | Provide authenticated read-only catalog of active EXTERNAL Gate actions | DONE | schemaVersion 2: EXTERNAL actions + capability/nodeType + packs projection (ADR-0111); INTERNAL/provider internals never exposed; incomplete packs return empty actions |
 | GATE-02 | Preserve existing external/internal invocation boundary | DONE | Gate rejects INTERNAL actions before authentication; regression tests remain green |
 
 ### P2 — Agent and developer integration path

@@ -32,9 +32,6 @@ framework:
     app-manifest-sandbox:
       enabled: ${FRAMEWORK_AUTH_APP_MANIFEST_SANDBOX_ENABLED:false}
       manifest-file: ${FRAMEWORK_AUTH_APP_MANIFEST_SANDBOX_MANIFEST_FILE:}
-    # Legacy alias for app-manifest-sandbox.enabled (same DevSandbox resolver).
-    test-app-manifest-resolver:
-      enabled: ${FRAMEWORK_AUTH_TEST_APP_MANIFEST_RESOLVER_ENABLED:false}
   plugin:
     enabled: ${FRAMEWORK_PLUGIN_ENABLED:false}
   secret-material:

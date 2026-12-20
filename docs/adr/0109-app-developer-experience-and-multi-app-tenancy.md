@@ -89,5 +89,5 @@ Ship `docs/APP_AUTHORING.md` as the **approved path** for new App engineers/AI:
 - Framework messaging shifts from “more first-party plugins” to **App composition
   friendliness** while keeping capability plugins stable.
 - Multi-App sharing is protocolized; Apps stop inventing conflicting org embeds.
-- Sandbox Manifest resolver profile: ADR-0110 (done). Next slices: optional pack grant
-  assist, richer catalog grouping—not more vertical domain tables in Core.
+- Sandbox Manifest resolver: ADR-0110. Catalog packs + submit-pack: ADR-0111.
+  Next slices: richer portal/console UX—not more vertical domain tables in Core.

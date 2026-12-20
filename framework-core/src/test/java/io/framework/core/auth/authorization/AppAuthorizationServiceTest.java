@@ -6,6 +6,7 @@ import io.framework.api.node.NodeHandler;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.gate.GateRegistry;
 import io.framework.core.node.AppAuthorizationRelationStore;
+import io.framework.core.node.NodeAvailability;
 import io.framework.core.node.NodeRelationDtos;
 import io.framework.core.node.NodeRelationService;
 import io.framework.core.node.RelationActorResolver;
@@ -33,6 +34,7 @@ class AppAuthorizationServiceTest {
     @Mock AppAuthorizationRelationStore relations;
     @Mock AppAuthorizationReviewRepository reviews;
     @Mock GateRegistry gate;
+    @Mock NodeAvailability nodes;
     @Mock NodeRelationService nodeRelations;
     @Mock RelationActorResolver actorResolver;
     @Mock AppManifestAuthorization manifestAuthorization;
@@ -45,7 +47,7 @@ class AppAuthorizationServiceTest {
     private final UUID grantId = UUID.randomUUID();
 
     private AppAuthorizationService service() {
-        return new AppAuthorizationService(administratorGuard, relations, reviews, gate,
+        return new AppAuthorizationService(administratorGuard, relations, reviews, gate, nodes,
             manifestAuthorization, nodeRelations, actorResolver, Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC));
     }
 
@@ -252,5 +254,60 @@ class AppAuthorizationServiceTest {
             .isInstanceOf(ResponseStatusException.class);
 
         verify(relations, never()).approve(any(), any(), any());
+    }
+
+    @Test
+    void submitPackRejectsUnknownAndIncompletePacksWithoutCreatingRequests() {
+        UUID serviceIdentityId = UUID.randomUUID();
+        UUID instanceId = UUID.randomUUID();
+        AuthenticatedContext appContext = new AuthenticatedContext("client-1", serviceIdentityId,
+            null, Map.of("appNodeId", appId.toString(), "instanceNodeId", instanceId.toString()));
+        when(gate.externalEntries()).thenReturn(java.util.List.of());
+
+        assertThatThrownBy(() -> service().submitPack("pack.unknown", "1", appContext))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode().value())
+            .isEqualTo(404);
+
+        assertThatThrownBy(() -> service().submitPack("pack.baseline", "1", appContext))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode().value())
+            .isEqualTo(422);
+
+        verify(nodeRelations, never()).create(any(), any());
+    }
+
+    @Test
+    void submitPackCreatesOneRequestPerRequestableActionWhenComplete() {
+        UUID serviceIdentityId = UUID.randomUUID();
+        UUID instanceId = UUID.randomUUID();
+        AuthenticatedContext appContext = new AuthenticatedContext("client-1", serviceIdentityId,
+            null, Map.of("appNodeId", appId.toString(), "instanceNodeId", instanceId.toString()));
+        when(actorResolver.resolve(appContext)).thenReturn(new io.framework.core.node.RelationActorResolver.RelationActor(
+            "SERVICE", serviceIdentityId, appId, "client-1", instanceId));
+
+        var declaration = new NodeManifest.Entry("organization.unit.list", NodeManifest.Exposure.EXTERNAL,
+            NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
+            NodeManifest.Requirement.REQUIRED, mapper.createObjectNode(), mapper.createObjectNode());
+        GateRegistry.RegisteredEntry registered =
+            new GateRegistry.RegisteredEntry(targetId, "APP.io.framework.organization/DIRECTORY",
+                declaration, (NodeHandler) null);
+        when(gate.externalEntries()).thenReturn(java.util.List.of(registered));
+        when(nodes.isActive(targetId)).thenReturn(true);
+        when(gate.find("organization.unit.list")).thenReturn(registered);
+        when(manifestAuthorization.requireCurrentDeclaration(appId, "1", "organization.unit.list"))
+            .thenReturn(new io.framework.api.app.AppManifestSnapshot(appId, "1",
+                java.util.Set.of("organization.unit.list"), "a".repeat(64)));
+        var created = new NodeRelationDtos.RelationView(requestId, appId, "APP.REQUESTS_ACTION",
+            targetId, appId, "ACTIVE", true, mapper.createObjectNode(), mapper.createObjectNode(),
+            null, null, 1, null, null);
+        when(nodeRelations.create(any(NodeRelationDtos.CreateRequest.class), eq(appContext))).thenReturn(created);
+
+        var result = service().submitPack("pack.baseline", "1", appContext);
+
+        assertThat(result.packId()).isEqualTo("pack.baseline");
+        assertThat(result.actionIds()).containsExactly("organization.unit.list");
+        assertThat(result.requests()).containsExactly(created);
+        verify(nodeRelations, times(1)).create(any(), eq(appContext));
     }
 }

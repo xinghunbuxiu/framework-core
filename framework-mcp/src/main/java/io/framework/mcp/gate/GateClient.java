@@ -51,7 +51,8 @@ public class GateClient {
             .header("Authorization", serviceAuthorization)
             .retrieve()
             .body(ActionCatalog.class);
-        if (catalog == null || catalog.schemaVersion() != 1 || catalog.actions() == null)
+        if (catalog == null || catalog.schemaVersion() != 2
+            || catalog.actions() == null || catalog.packs() == null)
             throw new IllegalStateException("Framework returned an unsupported or empty Gate action catalog");
         return catalog;
     }

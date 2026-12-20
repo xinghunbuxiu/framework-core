@@ -80,8 +80,8 @@ FRAMEWORK_AUTH_APP_MANIFEST_SANDBOX_ENABLED=true
   permissions = `{auth.app-action-request.submit}` ∪ all registered EXTERNAL actions.
 - **File mode**: JSON map of app Node UUID → version / hash / permissions
   (see `META-INF/framework/app-manifest-sandbox.example.json`).
-- Legacy alias: `FRAMEWORK_AUTH_TEST_APP_MANIFEST_RESOLVER_ENABLED=true`.
 - Startup logs a WARN banner; never enable on production.
+- Catalog is schemaVersion **2** (`packs` + `capability`); clients must not accept v1.
 
 ## 6. Scope and teardown
 

@@ -60,8 +60,7 @@ class GateClientTest {
             new io.framework.mcp.config.McpProperties.Security(
                 java.util.List.of("https://console.example.test"), java.util.List.of("mcp.example.test"))));
         String correlationId = UUID.randomUUID().toString();
-        var action = new ActionCatalog.ActionDescriptor("demo.echo",
-            mapper.readTree("{\"type\":\"object\"}"),
+        var action = new ActionCatalog.ActionDescriptor("demo.echo", "demo", "APP.demo", mapper.readTree("{\"type\":\"object\"}"),
             mapper.readTree("{\"type\":\"object\"}"), true, true);
 
         server.expect(requestTo("https://framework.example.test/gate/invoke"))

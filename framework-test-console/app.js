@@ -108,8 +108,8 @@ async function loadCatalog() {
     });
     const body = await readBody(response);
     if (!response.ok) throw new Error("Gate Catalog HTTP " + response.status + ": " + JSON.stringify(body));
-    if (!body || body.schemaVersion !== 1 || !Array.isArray(body.actions))
-      throw new Error("Gate Catalog schemaVersion 或 actions 不符合当前契约");
+    if (!body || body.schemaVersion !== 2 || !Array.isArray(body.actions) || !Array.isArray(body.packs))
+      throw new Error("Gate Catalog schemaVersion 或 actions/packs 不符合当前契约 (需要 schemaVersion=2)");
 
     state.actions = body.actions;
     const select = byId("restAction");

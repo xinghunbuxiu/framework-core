@@ -54,9 +54,9 @@ class FrameworkMcpConcurrentIdentityIsolationTest {
             {"type":"object","properties":{"ok":{"type":"boolean"}},
              "required":["ok"],"additionalProperties":false}
             """);
-        var action = new ActionCatalog.ActionDescriptor("demo.identity", inputSchema, outputSchema, true, true);
+        var action = new ActionCatalog.ActionDescriptor("demo.identity", "demo", "APP.demo", inputSchema, outputSchema, true, true);
         when(serviceTokens.authorization()).thenReturn(SERVICE);
-        when(gate.catalog(SERVICE)).thenReturn(new ActionCatalog(1, List.of(action)));
+        when(gate.catalog(SERVICE)).thenReturn(new ActionCatalog(2, List.of(action), List.of()));
         when(gate.introspect(anyString(), eq(RESOURCE), eq(SERVICE))).thenAnswer(invocation -> {
             String token = invocation.getArgument(0);
             return new OAuthTokenIntrospection(true, "client-" + token, "human-" + token,

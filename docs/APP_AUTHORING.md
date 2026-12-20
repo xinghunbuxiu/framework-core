@@ -60,9 +60,8 @@ Framework 把通用能力做成一等插件；App 经 Gate 组装业务。目标
 - 声明 ≠ 授权；运行时还要：当前 Manifest 仍声明该 action + 已批准 request 的 version/hash 仍匹配。
 - 发新版 Manifest → 旧 grant **失效**，需重新申请审批。
 
-**开发沙箱（ADR-0110）**：`framework.auth.app-manifest-sandbox.enabled=true`
-（旧名 `framework.auth.test-app-manifest-resolver.enabled` 仍可用）。生产禁止开启；
-未配生产适配器时 fail closed 是特性，不是 bug。
+**开发沙箱（ADR-0110）**：仅 `framework.auth.app-manifest-sandbox.enabled=true`。
+生产禁止开启；未配生产适配器时 fail closed 是特性，不是 bug。
 
 ## 4. 一机构多 App
 
@@ -71,19 +70,24 @@ Framework 把通用能力做成一等插件；App 经 Gate 组装业务。目标
 - **绑定能力时**：payment / device 等 USES 使用调用方传入的 `scopeRef`；推荐与机构单位 Framework Node 对齐（UUID scope），避免跨 App 裸业务键冲突。
 - **停用一个 App**：`APP.SUSPENDED`；不要为此拆掉共用组织。
 
-## 5. 能力包（Pack）— 少翻 ADR 的索引
+## 5. 能力包（Pack）— catalog 投影 + 批量申请
 
-Pack 是**文档级依赖集合**（一键安装/批量 grant 为后续能力）。新人按产品选 pack，再只精读相关插件 README。
+Pack 是冻结的能力依赖集合（ADR-0111）。`GET /gate/catalog`（schemaVersion=**2**）返回
+`packs[]`：`complete=false` 时 `actions` 为空并列出 `missingCapabilities`（**无部分配方**）。
 
-| Pack id | 典型产品 | 建议依赖的一等能力 |
+| Pack id | 典型产品 | 必需 capability（action 首段） |
 |---|---|---|
+| `pack.baseline` | App 起步 | organization |
 | `pack.dining` | 点餐 / 收银 | organization, payment, device, event, secret |
 | `pack.kms` | 厨显 / 厨管 | organization, device, event |
-| `pack.hcis` | 后厨 / 供应链协同 | organization（含中央厨房/仓）, integration, storage, event, scheduler |
+| `pack.hcis` | 后厨 / 供应链协同 | organization, integration, storage, event, scheduler |
 | `pack.care` | 养老 / 照护 | organization, workflow, messaging, storage, scheduler |
-| `pack.baseline` | 任意 App 起步 | secret +（按需）organization |
 
-安装与 grant 细节见各插件 JAR 内 `META-INF/framework/README.md`（运行时 `plugin.docs.*`）。
+批量申请（仍须管理员 review，**不**自动批准）：
+`auth.app-action-request.submit-pack`，入参 `packId` + `manifestVersion`。
+pack 不完整或无可申请 EXTERNAL action → 422。未知 packId → 404。
+
+安装与单 action 细节见各插件 JAR 内 `META-INF/framework/README.md`（`plugin.docs.*`）。
 
 ### 复制级调用链（点餐收银示意）
 
@@ -108,7 +112,8 @@ Pack 是**文档级依赖集合**（一键安装/批量 grant 为后续能力）
 
 | 需求 | 入口 |
 |---|---|
-| 有哪些 EXTERNAL action | `GET /gate/catalog` |
+| 有哪些 EXTERNAL action / pack 是否 complete | `GET /gate/catalog`（schemaVersion 2） |
+| 按 pack 批量申请 | `auth.app-action-request.submit-pack` |
 | 某插件怎么装/授什么权 | `plugin.docs.list` / `plugin.docs.get` |
 | 写一等插件（不是 App） | `docs/PLUGIN_AUTHORING.md` |
 | 多 App 租户契约 | ADR-0109 |

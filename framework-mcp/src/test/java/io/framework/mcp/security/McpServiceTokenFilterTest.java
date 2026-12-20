@@ -43,7 +43,7 @@ class McpServiceTokenFilterTest {
     @Test
     void rejectsInactiveOAuthTokenBeforeMcpDispatch() throws Exception {
         when(serviceTokens.authorization()).thenReturn(SERVICE);
-        when(gate.catalog(SERVICE)).thenReturn(new ActionCatalog(1, List.of()));
+        when(gate.catalog(SERVICE)).thenReturn(new ActionCatalog(2, List.of(), List.of()));
         when(gate.introspect("invalid-oauth-token", RESOURCE, SERVICE))
             .thenReturn(new OAuthTokenIntrospection(false, null, null, null, null, null, 0));
         var filter = filter(validator());
@@ -96,7 +96,7 @@ class McpServiceTokenFilterTest {
     @Test
     void rejectsActiveTokenIssuedForAnotherResource() throws Exception {
         when(serviceTokens.authorization()).thenReturn(SERVICE);
-        when(gate.catalog(SERVICE)).thenReturn(new ActionCatalog(1, List.of()));
+        when(gate.catalog(SERVICE)).thenReturn(new ActionCatalog(2, List.of(), List.of()));
         when(gate.introspect("oauth-token-for-other-resource", RESOURCE, SERVICE))
             .thenReturn(new OAuthTokenIntrospection(true, "client-a", "human-a", "session-a",
                 "https://other.example.test/mcp", "mcp:tools", 1_900_000_000L));
@@ -132,7 +132,7 @@ class McpServiceTokenFilterTest {
     @Test
     void rejectsInsufficientScopeWithoutDispatching() throws Exception {
         when(serviceTokens.authorization()).thenReturn(SERVICE);
-        when(gate.catalog(SERVICE)).thenReturn(new ActionCatalog(1, List.of()));
+        when(gate.catalog(SERVICE)).thenReturn(new ActionCatalog(2, List.of(), List.of()));
         when(gate.introspect("oauth-token", RESOURCE, SERVICE))
             .thenReturn(new OAuthTokenIntrospection(true, "client-a", "human-a", "session-a",
                 RESOURCE, "openid profile", 1_900_000_000L));
@@ -152,7 +152,7 @@ class McpServiceTokenFilterTest {
     @Test
     void acceptsActiveResourceBoundTokenAndPropagatesAuthContext() throws Exception {
         when(serviceTokens.authorization()).thenReturn(SERVICE);
-        when(gate.catalog(SERVICE)).thenReturn(new ActionCatalog(1, List.of()));
+        when(gate.catalog(SERVICE)).thenReturn(new ActionCatalog(2, List.of(), List.of()));
         when(gate.introspect("oauth-token", RESOURCE, SERVICE))
             .thenReturn(new OAuthTokenIntrospection(true, "client-a", "human-a", "session-a",
                 RESOURCE, "mcp:tools", 1_900_000_000L));

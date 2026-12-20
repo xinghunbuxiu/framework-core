@@ -4,12 +4,23 @@ import com.fasterxml.jackson.databind.JsonNode;
 
 import java.util.List;
 
-public record ActionCatalog(int schemaVersion, List<ActionDescriptor> actions) {
+/** Gate catalog schemaVersion 2 (ADR-0111). */
+public record ActionCatalog(int schemaVersion, List<ActionDescriptor> actions, List<PackDescriptor> packs) {
     public record ActionDescriptor(
         String action,
+        String capability,
+        String nodeType,
         JsonNode inputSchema,
         JsonNode outputSchema,
         boolean requiresService,
         boolean requiresHuman
+    ) {}
+
+    public record PackDescriptor(
+        String id,
+        List<String> capabilities,
+        boolean complete,
+        List<String> missingCapabilities,
+        List<String> actions
     ) {}
 }

@@ -6,9 +6,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.util.StringUtils;
 
@@ -16,11 +16,11 @@ import org.springframework.util.StringUtils;
  * Opt-in App Manifest sandbox for isolated developer deployments (ADR-0110).
  * Production must use a trusted registry-backed {@link AppManifestResolver}.
  *
- * <p>Enabled by {@code framework.auth.app-manifest-sandbox.enabled=true}
- * or legacy {@code framework.auth.test-app-manifest-resolver.enabled=true}.
+ * <p>Enabled only by {@code framework.auth.app-manifest-sandbox.enabled=true}.
+ * No legacy alias (ADR-0111).
  */
 @Configuration(proxyBeanMethods = false)
-@Conditional(AppManifestSandboxEnabledCondition.class)
+@ConditionalOnProperty(prefix = "framework.auth.app-manifest-sandbox", name = "enabled", havingValue = "true")
 @EnableConfigurationProperties(AppManifestSandboxProperties.class)
 public class DevSandboxAppManifestResolverConfiguration {
     private static final Logger log = LoggerFactory.getLogger(DevSandboxAppManifestResolverConfiguration.class);
