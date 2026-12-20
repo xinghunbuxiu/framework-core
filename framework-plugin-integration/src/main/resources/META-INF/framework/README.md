@@ -49,6 +49,11 @@ Framework 一等能力插件 `io.framework.integration`。
 - `integration.connection.sync.accept`
 - `integration.connection.sync.get`
 - `integration.connection.sync.list-accepted`
+- `integration.connection.sync.resource.create`
+- `integration.connection.sync.resource.update`
+- `integration.connection.sync.resource.delete`
+- `integration.connection.sync.resource.get`
+- `integration.connection.sync.resource.list`
 - `integration.connector.get`
 - `integration.connector.list`
 

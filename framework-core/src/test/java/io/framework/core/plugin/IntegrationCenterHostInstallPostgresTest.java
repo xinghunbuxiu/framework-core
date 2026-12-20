@@ -101,6 +101,7 @@ class IntegrationCenterHostInstallPostgresTest {
         } catch (RuntimeException ignored) {
         }
         jdbc.update("DELETE FROM fw_plugin_integration_sync_job");
+        jdbc.update("DELETE FROM fw_plugin_integration_sync_resource");
         jdbc.update("DELETE FROM fw_plugin_integration_webhook_event");
         jdbc.update("DELETE FROM fw_plugin_integration_connection");
         jdbc.update("DELETE FROM fw_secret_material");

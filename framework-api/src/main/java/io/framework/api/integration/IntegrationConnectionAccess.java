@@ -6,7 +6,7 @@ import java.util.Optional;
 
 /**
  * 集成中心一等插件的持久 CONNECTION 目录 + webhook/Sync 受理账本
- * （ADR-0029/0107/0114/0115/0116/0117）。记录仅存不透明 {@code secretRef} 句柄，永不存密钥材料。
+ * （ADR-0029/0107/0114/0115/0116/0117/0118）。记录仅存不透明 {@code secretRef} 句柄，永不存密钥材料。
  *
  * <p>服务标识：{@code framework.integration.connection} / {@code 1.0.0}。
  */
@@ -20,6 +20,11 @@ public interface IntegrationConnectionAccess {
     String SYNC_FAILED = "FAILED";
     String SYNC_DIRECTION_INBOUND = "INBOUND";
     String SYNC_DIRECTION_OUTBOUND = "OUTBOUND";
+    String SYNC_HTTP_GET = "GET";
+    String SYNC_HTTP_POST = "POST";
+    String SYNC_HTTP_PUT = "PUT";
+    String SYNC_HTTP_PATCH = "PATCH";
+    String SYNC_HTTP_DELETE = "DELETE";
 
     record Connection(
         String connectionId,
@@ -57,6 +62,17 @@ public interface IntegrationConnectionAccess {
 
     /** webhook + INBOUND Sync 同 id 原子写入（ADR-0117）。 */
     record WebhookSyncFanOut(WebhookEvent webhook, SyncJob syncJob) {}
+
+    /** Sync 资源 HTTP 执行模板（ADR-0118）；catalog only。 */
+    record SyncResourceTemplate(
+        String connectionId,
+        String resourceType,
+        String method,
+        String path,
+        long revision,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt
+    ) {}
 
     Connection create(String connectionId, String connectorId, String displayName,
                       String secretRef, String ownerAppCode);
@@ -112,4 +128,20 @@ public interface IntegrationConnectionAccess {
 
     /** revision 守卫；仅 ACCEPTED → FAILED（ADR-0115）。 */
     SyncJob markSyncFailed(String jobId, long expectedRevision);
+
+    /** 连接须 ACTIVE；创建 Sync 资源模板（ADR-0118）。 */
+    SyncResourceTemplate createSyncResource(String connectionId, String resourceType,
+                                            String method, String path);
+
+    /** revision 守卫；连接须 ACTIVE。 */
+    SyncResourceTemplate updateSyncResource(String connectionId, String resourceType,
+                                            String method, String path, long expectedRevision);
+
+    /** revision 守卫；硬删除。 */
+    void deleteSyncResource(String connectionId, String resourceType, long expectedRevision);
+
+    Optional<SyncResourceTemplate> findSyncResource(String connectionId, String resourceType);
+
+    /** {@code limit} must be 1–200; no soft default. */
+    List<SyncResourceTemplate> listSyncResources(String connectionId, int limit);
 }

@@ -24,7 +24,8 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 集成中心 CONNECTION + webhook/Sync 受理账本的 Host 薄存储（ADR-0029/0107/0114/0115/0116/0117）。
+ * 集成中心 CONNECTION + webhook/Sync 受理账本 + Sync 资源模板的 Host 薄存储
+ * （ADR-0029/0107/0114/0115/0116/0117/0118）。
  * 连接器目录与 secret 可用性由插件校验；Host 只校验句柄格式与持久化。
  */
 @Service
@@ -67,6 +68,23 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     private static final Field<OffsetDateTime> SYNC_CREATED_AT =
         DSL.field(DSL.name("created_at"), OffsetDateTime.class);
     private static final Field<OffsetDateTime> SYNC_UPDATED_AT =
+        DSL.field(DSL.name("updated_at"), OffsetDateTime.class);
+
+    private static final Table<?> SYNC_RESOURCE =
+        DSL.table(DSL.name("fw_plugin_integration_sync_resource"));
+    private static final Field<String> SYNC_RESOURCE_CONNECTION_ID =
+        DSL.field(DSL.name("connection_id"), String.class);
+    private static final Field<String> SYNC_RESOURCE_TYPE_COL =
+        DSL.field(DSL.name("resource_type"), String.class);
+    private static final Field<String> SYNC_RESOURCE_METHOD =
+        DSL.field(DSL.name("http_method"), String.class);
+    private static final Field<String> SYNC_RESOURCE_PATH =
+        DSL.field(DSL.name("path"), String.class);
+    private static final Field<Long> SYNC_RESOURCE_REVISION =
+        DSL.field(DSL.name("revision"), Long.class);
+    private static final Field<OffsetDateTime> SYNC_RESOURCE_CREATED_AT =
+        DSL.field(DSL.name("created_at"), OffsetDateTime.class);
+    private static final Field<OffsetDateTime> SYNC_RESOURCE_UPDATED_AT =
         DSL.field(DSL.name("updated_at"), OffsetDateTime.class);
 
     private final DSLContext dsl;
@@ -404,6 +422,111 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
         return findSyncJob(jid).orElseThrow();
     }
 
+    @Override
+    @Transactional
+    public SyncResourceTemplate createSyncResource(String connectionId, String resourceType,
+                                                   String method, String path) {
+        String cid = requireConnectionId(connectionId);
+        String resource = requireResourceType(resourceType);
+        String httpMethod = requireHttpMethod(method);
+        String httpPath = requireHttpPath(path);
+        if (findActive(cid).isEmpty())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectionId not found or inactive");
+        if (dsl.fetchExists(dsl.selectOne().from(SYNC_RESOURCE)
+            .where(SYNC_RESOURCE_CONNECTION_ID.eq(cid).and(SYNC_RESOURCE_TYPE_COL.eq(resource)))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Sync resource template already exists");
+        OffsetDateTime now = OffsetDateTime.now();
+        dsl.insertInto(SYNC_RESOURCE)
+            .set(SYNC_RESOURCE_CONNECTION_ID, cid)
+            .set(SYNC_RESOURCE_TYPE_COL, resource)
+            .set(SYNC_RESOURCE_METHOD, httpMethod)
+            .set(SYNC_RESOURCE_PATH, httpPath)
+            .set(SYNC_RESOURCE_REVISION, 1L)
+            .set(SYNC_RESOURCE_CREATED_AT, now)
+            .set(SYNC_RESOURCE_UPDATED_AT, now)
+            .execute();
+        return findSyncResource(cid, resource).orElseThrow();
+    }
+
+    @Override
+    @Transactional
+    public SyncResourceTemplate updateSyncResource(String connectionId, String resourceType,
+                                                   String method, String path, long expectedRevision) {
+        String cid = requireConnectionId(connectionId);
+        String resource = requireResourceType(resourceType);
+        String httpMethod = requireHttpMethod(method);
+        String httpPath = requireHttpPath(path);
+        if (expectedRevision < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        if (findActive(cid).isEmpty())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectionId not found or inactive");
+        int updated = dsl.update(SYNC_RESOURCE)
+            .set(SYNC_RESOURCE_METHOD, httpMethod)
+            .set(SYNC_RESOURCE_PATH, httpPath)
+            .set(SYNC_RESOURCE_REVISION, expectedRevision + 1)
+            .set(SYNC_RESOURCE_UPDATED_AT, currentOffsetDateTime())
+            .where(SYNC_RESOURCE_CONNECTION_ID.eq(cid)
+                .and(SYNC_RESOURCE_TYPE_COL.eq(resource))
+                .and(SYNC_RESOURCE_REVISION.eq(expectedRevision)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Sync resource template revision mismatch or missing");
+        return findSyncResource(cid, resource).orElseThrow();
+    }
+
+    @Override
+    @Transactional
+    public void deleteSyncResource(String connectionId, String resourceType, long expectedRevision) {
+        String cid = requireConnectionId(connectionId);
+        String resource = requireResourceType(resourceType);
+        if (expectedRevision < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        int deleted = dsl.deleteFrom(SYNC_RESOURCE)
+            .where(SYNC_RESOURCE_CONNECTION_ID.eq(cid)
+                .and(SYNC_RESOURCE_TYPE_COL.eq(resource))
+                .and(SYNC_RESOURCE_REVISION.eq(expectedRevision)))
+            .execute();
+        if (deleted != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Sync resource template revision mismatch or missing");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<SyncResourceTemplate> findSyncResource(String connectionId, String resourceType) {
+        String cid = requireConnectionId(connectionId);
+        String resource = requireResourceType(resourceType);
+        return Optional.ofNullable(dsl.selectFrom(SYNC_RESOURCE)
+                .where(SYNC_RESOURCE_CONNECTION_ID.eq(cid).and(SYNC_RESOURCE_TYPE_COL.eq(resource)))
+                .fetchOne())
+            .map(this::toSyncResource);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SyncResourceTemplate> listSyncResources(String connectionId, int limit) {
+        String cid = requireConnectionId(connectionId);
+        if (limit < 1 || limit > 200)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be between 1 and 200");
+        return dsl.selectFrom(SYNC_RESOURCE)
+            .where(SYNC_RESOURCE_CONNECTION_ID.eq(cid))
+            .orderBy(SYNC_RESOURCE_CREATED_AT.asc())
+            .limit(limit)
+            .fetch(this::toSyncResource);
+    }
+
+    private SyncResourceTemplate toSyncResource(Record row) {
+        return new SyncResourceTemplate(
+            row.get(SYNC_RESOURCE_CONNECTION_ID),
+            row.get(SYNC_RESOURCE_TYPE_COL),
+            row.get(SYNC_RESOURCE_METHOD),
+            row.get(SYNC_RESOURCE_PATH),
+            row.get(SYNC_RESOURCE_REVISION),
+            row.get(SYNC_RESOURCE_CREATED_AT),
+            row.get(SYNC_RESOURCE_UPDATED_AT));
+    }
+
     private WebhookEvent toWebhook(Record row) {
         JSONB payload = row.get(WEBHOOK_PAYLOAD);
         return new WebhookEvent(
@@ -520,6 +643,39 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             || !RESOURCE_TYPE.matcher(resourceType.trim()).matches())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "resourceType is invalid");
         return resourceType.trim();
+    }
+
+    private static String requireHttpMethod(String method) {
+        if (method == null || method.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "method is required");
+        String value = method.trim().toUpperCase(Locale.ROOT);
+        if (!IntegrationConnectionCodes.SYNC_HTTP_GET.equals(value)
+            && !IntegrationConnectionCodes.SYNC_HTTP_POST.equals(value)
+            && !IntegrationConnectionCodes.SYNC_HTTP_PUT.equals(value)
+            && !IntegrationConnectionCodes.SYNC_HTTP_PATCH.equals(value)
+            && !IntegrationConnectionCodes.SYNC_HTTP_DELETE.equals(value))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "method must be GET, POST, PUT, PATCH, or DELETE");
+        return value;
+    }
+
+    private static String requireHttpPath(String path) {
+        if (path == null || path.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "path is required");
+        String value = path.trim();
+        if (!value.startsWith("/"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "path must start with /");
+        if (value.contains("://") || value.startsWith("//"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "path must not include a scheme or authority");
+        if (value.length() > 512)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "path is too long");
+        for (String segment : value.split("/")) {
+            if ("..".equals(segment))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "path must not contain .. segments");
+        }
+        return value;
     }
 
     private static String requireJsonObject(String value, String field) {

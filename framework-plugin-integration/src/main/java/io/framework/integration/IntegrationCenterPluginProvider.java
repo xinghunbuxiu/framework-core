@@ -41,6 +41,11 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
     public static final String ACTION_SYNC_ACCEPT = "integration.connection.sync.accept";
     public static final String ACTION_SYNC_GET = "integration.connection.sync.get";
     public static final String ACTION_SYNC_LIST_ACCEPTED = "integration.connection.sync.list-accepted";
+    public static final String ACTION_SYNC_RESOURCE_CREATE = "integration.connection.sync.resource.create";
+    public static final String ACTION_SYNC_RESOURCE_UPDATE = "integration.connection.sync.resource.update";
+    public static final String ACTION_SYNC_RESOURCE_DELETE = "integration.connection.sync.resource.delete";
+    public static final String ACTION_SYNC_RESOURCE_GET = "integration.connection.sync.resource.get";
+    public static final String ACTION_SYNC_RESOURCE_LIST = "integration.connection.sync.resource.list";
 
     public static final String SERVICE_SECRET_MATERIAL = "framework.secret.material";
     public static final String SERVICE_CONNECTION_STORE = "framework.integration.connection";
@@ -90,7 +95,12 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
                 Map.entry(ACTION_WEBHOOK_LIST_ACCEPTED, this::listAcceptedWebhooks),
                 Map.entry(ACTION_SYNC_ACCEPT, this::acceptSync),
                 Map.entry(ACTION_SYNC_GET, this::getSync),
-                Map.entry(ACTION_SYNC_LIST_ACCEPTED, this::listAcceptedSyncJobs)))
+                Map.entry(ACTION_SYNC_LIST_ACCEPTED, this::listAcceptedSyncJobs),
+                Map.entry(ACTION_SYNC_RESOURCE_CREATE, this::createSyncResource),
+                Map.entry(ACTION_SYNC_RESOURCE_UPDATE, this::updateSyncResource),
+                Map.entry(ACTION_SYNC_RESOURCE_DELETE, this::deleteSyncResource),
+                Map.entry(ACTION_SYNC_RESOURCE_GET, this::getSyncResource),
+                Map.entry(ACTION_SYNC_RESOURCE_LIST, this::listSyncResources)))
         );
     }
 
@@ -282,6 +292,86 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             .map(SyncJobView::from)
             .toList();
         return mapper.valueToTree(new SyncListResponse(items));
+    }
+
+    private JsonNode createSyncResource(JsonNode input, AuthenticatedContext context) {
+        SyncResourceCreateRequest request = read(input, SyncResourceCreateRequest.class);
+        requireSyncResourceFields(request.connectionId(), request.resourceType(),
+            request.method(), request.path());
+        IntegrationConnectionAccess.SyncResourceTemplate stored = connections().createSyncResource(
+            request.connectionId().trim(),
+            request.resourceType().trim(),
+            request.method().trim(),
+            request.path().trim());
+        return mapper.valueToTree(SyncResourceView.from(stored));
+    }
+
+    private JsonNode updateSyncResource(JsonNode input, AuthenticatedContext context) {
+        SyncResourceUpdateRequest request = read(input, SyncResourceUpdateRequest.class);
+        requireSyncResourceFields(request.connectionId(), request.resourceType(),
+            request.method(), request.path());
+        if (request.expectedRevision() == null || request.expectedRevision() < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        IntegrationConnectionAccess.SyncResourceTemplate stored = connections().updateSyncResource(
+            request.connectionId().trim(),
+            request.resourceType().trim(),
+            request.method().trim(),
+            request.path().trim(),
+            request.expectedRevision());
+        return mapper.valueToTree(SyncResourceView.from(stored));
+    }
+
+    private JsonNode deleteSyncResource(JsonNode input, AuthenticatedContext context) {
+        SyncResourceDeleteRequest request = read(input, SyncResourceDeleteRequest.class);
+        if (request.connectionId() == null || request.connectionId().isBlank())
+            throw new IllegalArgumentException("connectionId is required");
+        if (request.resourceType() == null || request.resourceType().isBlank())
+            throw new IllegalArgumentException("resourceType is required");
+        if (request.expectedRevision() == null || request.expectedRevision() < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        connections().deleteSyncResource(
+            request.connectionId().trim(),
+            request.resourceType().trim(),
+            request.expectedRevision());
+        return mapper.valueToTree(new SyncResourceDeleteResponse(true));
+    }
+
+    private JsonNode getSyncResource(JsonNode input, AuthenticatedContext context) {
+        SyncResourceGetRequest request = read(input, SyncResourceGetRequest.class);
+        if (request.connectionId() == null || request.connectionId().isBlank())
+            throw new IllegalArgumentException("connectionId is required");
+        if (request.resourceType() == null || request.resourceType().isBlank())
+            throw new IllegalArgumentException("resourceType is required");
+        return connections()
+            .findSyncResource(request.connectionId().trim(), request.resourceType().trim())
+            .<JsonNode>map(template -> mapper.valueToTree(SyncResourceGetResponse.found(template)))
+            .orElseGet(() -> mapper.valueToTree(SyncResourceGetResponse.missing()));
+    }
+
+    private JsonNode listSyncResources(JsonNode input, AuthenticatedContext context) {
+        SyncResourceListRequest request = read(input, SyncResourceListRequest.class);
+        if (request.connectionId() == null || request.connectionId().isBlank())
+            throw new IllegalArgumentException("connectionId is required");
+        if (request.limit() == null || request.limit() < 1 || request.limit() > 200)
+            throw new IllegalArgumentException("limit must be between 1 and 200");
+        List<SyncResourceView> items = connections()
+            .listSyncResources(request.connectionId().trim(), request.limit()).stream()
+            .map(SyncResourceView::from)
+            .toList();
+        return mapper.valueToTree(new SyncResourceListResponse(items));
+    }
+
+    private static void requireSyncResourceFields(
+        String connectionId, String resourceType, String method, String path
+    ) {
+        if (connectionId == null || connectionId.isBlank())
+            throw new IllegalArgumentException("connectionId is required");
+        if (resourceType == null || resourceType.isBlank())
+            throw new IllegalArgumentException("resourceType is required");
+        if (method == null || method.isBlank())
+            throw new IllegalArgumentException("method is required");
+        if (path == null || path.isBlank())
+            throw new IllegalArgumentException("path is required");
     }
 
     private void requireKnownConnector(String connectorId) {
@@ -508,4 +598,66 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
     }
 
     private record SyncListResponse(List<SyncJobView> items) {}
+
+    private record SyncResourceCreateRequest(
+        String connectionId,
+        String resourceType,
+        String method,
+        String path
+    ) {}
+
+    private record SyncResourceUpdateRequest(
+        String connectionId,
+        String resourceType,
+        String method,
+        String path,
+        Long expectedRevision
+    ) {}
+
+    private record SyncResourceDeleteRequest(
+        String connectionId,
+        String resourceType,
+        Long expectedRevision
+    ) {}
+
+    private record SyncResourceGetRequest(String connectionId, String resourceType) {}
+
+    private record SyncResourceListRequest(String connectionId, Integer limit) {}
+
+    private record SyncResourceView(
+        String connectionId,
+        String resourceType,
+        String method,
+        String path,
+        long revision
+    ) {
+        static SyncResourceView from(IntegrationConnectionAccess.SyncResourceTemplate template) {
+            return new SyncResourceView(
+                template.connectionId(), template.resourceType(), template.method(),
+                template.path(), template.revision());
+        }
+    }
+
+    private record SyncResourceGetResponse(
+        boolean found,
+        String connectionId,
+        String resourceType,
+        String method,
+        String path,
+        Long revision
+    ) {
+        static SyncResourceGetResponse found(IntegrationConnectionAccess.SyncResourceTemplate template) {
+            return new SyncResourceGetResponse(
+                true, template.connectionId(), template.resourceType(), template.method(),
+                template.path(), template.revision());
+        }
+
+        static SyncResourceGetResponse missing() {
+            return new SyncResourceGetResponse(false, null, null, null, null, null);
+        }
+    }
+
+    private record SyncResourceListResponse(List<SyncResourceView> items) {}
+
+    private record SyncResourceDeleteResponse(boolean deleted) {}
 }

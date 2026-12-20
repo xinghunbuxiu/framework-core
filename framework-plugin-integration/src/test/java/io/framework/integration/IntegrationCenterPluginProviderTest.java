@@ -312,10 +312,81 @@ class IntegrationCenterPluginProviderTest {
         assertEquals("order", got.path("resourceType").asText());
     }
 
+    @Test
+    void managesSyncResourceTemplatesWithoutSoftDefaults() {
+        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+        var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
+
+        try {
+            handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_RESOURCE_CREATE)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("connectionId", "demo.http.rest")
+                    .put("resourceType", "order")
+                    .put("method", "POST"), auth);
+            throw new AssertionError("expected missing path");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("path"));
+        }
+
+        try {
+            handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_RESOURCE_LIST)
+                .handle(JsonNodeFactory.instance.objectNode().put("connectionId", "demo.http.rest"), auth);
+            throw new AssertionError("expected missing limit");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("limit"));
+        }
+
+        var created = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_RESOURCE_CREATE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("connectionId", "demo.http.rest")
+                .put("resourceType", "order")
+                .put("method", "POST")
+                .put("path", "/v1/orders"), auth);
+        assertEquals("POST", created.path("method").asText());
+        assertEquals("/v1/orders", created.path("path").asText());
+        assertEquals(1L, created.path("revision").asLong());
+
+        var updated = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_RESOURCE_UPDATE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("connectionId", "demo.http.rest")
+                .put("resourceType", "order")
+                .put("method", "PUT")
+                .put("path", "/v1/orders/{id}")
+                .put("expectedRevision", 1), auth);
+        assertEquals("PUT", updated.path("method").asText());
+        assertEquals(2L, updated.path("revision").asLong());
+
+        var got = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_RESOURCE_GET)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("connectionId", "demo.http.rest")
+                .put("resourceType", "order"), auth);
+        assertTrue(got.path("found").asBoolean());
+        assertEquals("/v1/orders/{id}", got.path("path").asText());
+
+        var listed = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_RESOURCE_LIST)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("connectionId", "demo.http.rest")
+                .put("limit", 20), auth);
+        assertEquals(1, listed.path("items").size());
+
+        var deleted = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_RESOURCE_DELETE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("connectionId", "demo.http.rest")
+                .put("resourceType", "order")
+                .put("expectedRevision", 2), auth);
+        assertTrue(deleted.path("deleted").asBoolean());
+        assertFalse(handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_RESOURCE_GET)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("connectionId", "demo.http.rest")
+                .put("resourceType", "order"), auth)
+            .path("found").asBoolean());
+    }
+
     private static final class InMemoryConnections implements IntegrationConnectionAccess {
         private final ConcurrentHashMap<String, Connection> rows = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, WebhookEvent> webhooks = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, SyncJob> syncJobs = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<String, SyncResourceTemplate> syncResources = new ConcurrentHashMap<>();
 
         @Override
         public Connection create(String connectionId, String connectorId, String displayName,
@@ -497,6 +568,63 @@ class IntegrationCenterPluginProviderTest {
                 current.createdAt(), OffsetDateTime.now());
             syncJobs.put(jobId, next);
             return next;
+        }
+
+        private static String resourceKey(String connectionId, String resourceType) {
+            return connectionId + "\0" + resourceType;
+        }
+
+        @Override
+        public SyncResourceTemplate createSyncResource(String connectionId, String resourceType,
+                                                       String method, String path) {
+            if (findActive(connectionId).isEmpty())
+                throw new IllegalArgumentException("connectionId not found or inactive");
+            String key = resourceKey(connectionId, resourceType);
+            if (syncResources.containsKey(key))
+                throw new IllegalStateException("Sync resource template already exists");
+            OffsetDateTime now = OffsetDateTime.now();
+            SyncResourceTemplate template = new SyncResourceTemplate(
+                connectionId, resourceType, method, path, 1L, now, now);
+            syncResources.put(key, template);
+            return template;
+        }
+
+        @Override
+        public SyncResourceTemplate updateSyncResource(String connectionId, String resourceType,
+                                                       String method, String path, long expectedRevision) {
+            String key = resourceKey(connectionId, resourceType);
+            SyncResourceTemplate current = syncResources.get(key);
+            if (current == null || current.revision() != expectedRevision)
+                throw new IllegalStateException("Sync resource template revision mismatch or missing");
+            SyncResourceTemplate next = new SyncResourceTemplate(
+                connectionId, resourceType, method, path, expectedRevision + 1,
+                current.createdAt(), OffsetDateTime.now());
+            syncResources.put(key, next);
+            return next;
+        }
+
+        @Override
+        public void deleteSyncResource(String connectionId, String resourceType, long expectedRevision) {
+            String key = resourceKey(connectionId, resourceType);
+            SyncResourceTemplate current = syncResources.get(key);
+            if (current == null || current.revision() != expectedRevision)
+                throw new IllegalStateException("Sync resource template revision mismatch or missing");
+            syncResources.remove(key);
+        }
+
+        @Override
+        public Optional<SyncResourceTemplate> findSyncResource(String connectionId, String resourceType) {
+            return Optional.ofNullable(syncResources.get(resourceKey(connectionId, resourceType)));
+        }
+
+        @Override
+        public List<SyncResourceTemplate> listSyncResources(String connectionId, int limit) {
+            if (limit < 1 || limit > 200)
+                throw new IllegalArgumentException("limit must be between 1 and 200");
+            return syncResources.values().stream()
+                .filter(template -> connectionId.equals(template.connectionId()))
+                .limit(limit)
+                .toList();
         }
     }
 }
