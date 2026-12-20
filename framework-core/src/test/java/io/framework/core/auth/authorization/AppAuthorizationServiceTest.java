@@ -9,6 +9,7 @@ import io.framework.core.node.AppAuthorizationRelationStore;
 import io.framework.core.node.NodeAvailability;
 import io.framework.core.node.NodeRelationDtos;
 import io.framework.core.node.NodeRelationService;
+import io.framework.core.node.NodeService;
 import io.framework.core.node.RelationActorResolver;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -35,6 +36,7 @@ class AppAuthorizationServiceTest {
     @Mock AppAuthorizationReviewRepository reviews;
     @Mock GateRegistry gate;
     @Mock NodeAvailability nodes;
+    @Mock NodeService nodeService;
     @Mock NodeRelationService nodeRelations;
     @Mock RelationActorResolver actorResolver;
     @Mock AppManifestAuthorization manifestAuthorization;
@@ -47,7 +49,7 @@ class AppAuthorizationServiceTest {
     private final UUID grantId = UUID.randomUUID();
 
     private AppAuthorizationService service() {
-        return new AppAuthorizationService(administratorGuard, relations, reviews, gate, nodes,
+        return new AppAuthorizationService(administratorGuard, relations, reviews, gate, nodes, nodeService,
             manifestAuthorization, nodeRelations, actorResolver, Clock.fixed(Instant.parse("2026-12-10T12:00:00Z"), ZoneOffset.UTC));
     }
 
@@ -275,6 +277,27 @@ class AppAuthorizationServiceTest {
             .isEqualTo(422);
 
         verify(nodeRelations, never()).create(any(), any());
+    }
+
+    @Test
+    void reviewBatchRejectsEmptyOrDuplicateIdsWithoutReviewing() {
+        AuthenticatedContext admin = actor();
+        when(administratorGuard.requireHumanAdministrator(admin)).thenReturn(reviewerId);
+
+        assertThatThrownBy(() -> service().reviewBatch(java.util.List.of(),
+            AppAuthorizationService.Decision.APPROVED, null, admin))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode().value())
+            .isEqualTo(400);
+
+        UUID duplicate = UUID.randomUUID();
+        assertThatThrownBy(() -> service().reviewBatch(java.util.List.of(duplicate, duplicate),
+            AppAuthorizationService.Decision.APPROVED, null, admin))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode().value())
+            .isEqualTo(400);
+
+        verify(relations, never()).findRequestForUpdate(any());
     }
 
     @Test

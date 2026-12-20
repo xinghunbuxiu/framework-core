@@ -8,8 +8,11 @@ import io.framework.core.gate.CapabilityPackCatalog;
 import io.framework.core.gate.GateRegistry;
 import io.framework.core.node.AppAuthorizationRelationStore;
 import io.framework.core.node.NodeAvailability;
+import io.framework.core.node.NodeDtos;
 import io.framework.core.node.NodeRelationDtos;
 import io.framework.core.node.NodeRelationService;
+import io.framework.core.node.NodeService;
+import io.framework.core.node.PlatformBootstrap;
 import io.framework.core.node.RelationActorResolver;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -19,7 +22,9 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -33,6 +38,7 @@ public class AppAuthorizationService {
     private final AppAuthorizationReviewRepository reviews;
     private final GateRegistry gate;
     private final NodeAvailability nodes;
+    private final NodeService nodeService;
     private final AppManifestAuthorization manifestAuthorization;
     private final NodeRelationService nodeRelations;
     private final RelationActorResolver actorResolver;
@@ -41,7 +47,7 @@ public class AppAuthorizationService {
     public AppAuthorizationService(PlatformAdministratorGuard administratorGuard,
                                    AppAuthorizationRelationStore relations,
                                    AppAuthorizationReviewRepository reviews,
-                                   GateRegistry gate, NodeAvailability nodes,
+                                   GateRegistry gate, NodeAvailability nodes, NodeService nodeService,
                                    AppManifestAuthorization manifestAuthorization,
                                    NodeRelationService nodeRelations, RelationActorResolver actorResolver,
                                    Clock clock) {
@@ -50,6 +56,7 @@ public class AppAuthorizationService {
         this.reviews = reviews;
         this.gate = gate;
         this.nodes = nodes;
+        this.nodeService = nodeService;
         this.manifestAuthorization = manifestAuthorization;
         this.nodeRelations = nodeRelations;
         this.actorResolver = actorResolver;
@@ -199,6 +206,49 @@ public class AppAuthorizationService {
                 record.reason(), record.grantRelationId(), record.reviewedAt()))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                 "App action request has not been reviewed"));
+    }
+
+    /**
+     * Lists ACTIVE App action requests for an App that still lack a review decision (ADR-0113).
+     */
+    @Transactional(readOnly = true)
+    public NodeRelationDtos.PageView listPending(UUID appNodeId, int page, int size,
+                                                 AuthenticatedContext actorContext) {
+        administratorGuard.requireHumanAdministrator(actorContext);
+        if (appNodeId == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "appNodeId is required");
+        NodeDtos.NodeView app = nodeService.get(appNodeId);
+        if (!PlatformBootstrap.APP_TYPE_ID.equals(app.typeId()))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "App Node not found");
+        return nodeRelations.listPendingAppActionRequests(appNodeId, page, size);
+    }
+
+    /**
+     * Reviews every request id in one transaction. Empty/duplicate ids fail closed;
+     * any single failure rolls back the whole batch (ADR-0113).
+     */
+    @Transactional
+    public List<Review> reviewBatch(List<UUID> requestRelationIds, Decision decision, String reason,
+                                    AuthenticatedContext actorContext) {
+        administratorGuard.requireHumanAdministrator(actorContext);
+        if (requestRelationIds == null || requestRelationIds.isEmpty())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "requestRelationIds must be a non-empty list");
+        if (decision == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "decision is required");
+        Set<UUID> seen = new HashSet<>();
+        for (UUID requestRelationId : requestRelationIds) {
+            if (requestRelationId == null)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "requestRelationIds must not contain null");
+            if (!seen.add(requestRelationId))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "requestRelationIds must not contain duplicates");
+        }
+        List<Review> results = new ArrayList<>(requestRelationIds.size());
+        for (UUID requestRelationId : requestRelationIds)
+            results.add(review(requestRelationId, decision, reason, actorContext));
+        return List.copyOf(results);
     }
 
     private String requiredText(JsonNode attributes, String field) {

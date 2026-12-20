@@ -90,5 +90,5 @@ Ship `docs/APP_AUTHORING.md` as the **approved path** for new App engineers/AI:
   friendliness** while keeping capability plugins stable.
 - Multi-App sharing is protocolized; Apps stop inventing conflicting org embeds.
 - Sandbox Manifest resolver: ADR-0110. Catalog packs + submit-pack: ADR-0111.
-  Test console packs workspace: ADR-0112. Further portal polish is optional; not more
-  vertical domain tables in Core.
+  Test console packs workspace: ADR-0112. Pending list + review-batch: ADR-0113.
+  Further portal polish is optional; not more vertical domain tables in Core.

@@ -31,7 +31,9 @@ import java.util.UUID;
 public class AuthNodeRegistrar {
     private static final String SUBMIT = "auth.app-action-request.submit";
     private static final String SUBMIT_PACK = "auth.app-action-request.submit-pack";
+    private static final String LIST_PENDING = "auth.app-action-request.list-pending";
     private static final String REVIEW = "auth.app-action-request.review";
+    private static final String REVIEW_BATCH = "auth.app-action-request.review-batch";
     private static final String REVOKE = "auth.app-action-grant.revoke";
     private static final String GET_REVIEW = "auth.app-action-request.get-review";
     private static final String APP_SUSPEND = "auth.app.suspend";
@@ -112,12 +114,31 @@ public class AuthNodeRegistrar {
                  "properties":{"packId":{"type":"string","minLength":1},
                                "manifestVersion":{"type":"string","minLength":1}}}
                 """),
+            entry(LIST_PENDING, NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
+                NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["appNodeId","page","size"],
+                 "properties":{"appNodeId":{"type":"string","format":"uuid"},
+                               "page":{"type":"integer","minimum":0},
+                               "size":{"type":"integer","minimum":1,"maximum":200}}}
+                """),
             entry(REVIEW, NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
                 NodeManifest.Requirement.REQUIRED,
                 """
                 {"type":"object","additionalProperties":false,
                  "required":["requestRelationId","decision"],
                  "properties":{"requestRelationId":{"type":"string","format":"uuid"},
+                               "decision":{"type":"string","enum":["APPROVED","REJECTED"]},
+                               "reason":{"type":"string","maxLength":1000}}}
+                """),
+            entry(REVIEW_BATCH, NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
+                NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["requestRelationIds","decision"],
+                 "properties":{"requestRelationIds":{"type":"array","minItems":1,"maxItems":200,
+                               "items":{"type":"string","format":"uuid"}},
                                "decision":{"type":"string","enum":["APPROVED","REJECTED"]},
                                "reason":{"type":"string","maxLength":1000}}}
                 """),
@@ -313,10 +334,22 @@ public class AuthNodeRegistrar {
                 return mapper.valueToTree(authorization.submitPack(
                     request.packId(), request.manifestVersion(), context));
             }),
+            Map.entry(LIST_PENDING, (NodeHandler) (input, context) -> {
+                ListPendingRequest request = read(input, ListPendingRequest.class);
+                return mapper.valueToTree(authorization.listPending(
+                    request.appNodeId(), request.page(), request.size(), context));
+            }),
             Map.entry(REVIEW, (NodeHandler) (input, context) -> {
                 ReviewRequest request = read(input, ReviewRequest.class);
                 return mapper.valueToTree(authorization.review(
                     request.requestRelationId(),
+                    AppAuthorizationService.Decision.valueOf(request.decision()),
+                    request.reason(), context));
+            }),
+            Map.entry(REVIEW_BATCH, (NodeHandler) (input, context) -> {
+                ReviewBatchRequest request = read(input, ReviewBatchRequest.class);
+                return mapper.valueToTree(authorization.reviewBatch(
+                    request.requestRelationIds(),
                     AppAuthorizationService.Decision.valueOf(request.decision()),
                     request.reason(), context));
             }),
@@ -445,7 +478,7 @@ public class AuthNodeRegistrar {
     }
 
     static List<String> administrativeActionIds() {
-        return List.of(REVIEW, REVOKE, GET_REVIEW, APP_SUSPEND, APP_RESUME,
+        return List.of(LIST_PENDING, REVIEW, REVIEW_BATCH, REVOKE, GET_REVIEW, APP_SUSPEND, APP_RESUME,
             ROLE_CREATE, ROLE_ASSIGN, ROLE_GRANT,
             ROLE_MEMBERSHIP_REVOKE, ROLE_ACTION_REVOKE, ROLE_MEMBERSHIP_GET, ROLE_ACTION_GET,
             SERVICE_CREDENTIAL_CREATE, SERVICE_CREDENTIAL_ROTATE, SERVICE_CREDENTIAL_SUSPEND,
@@ -502,7 +535,11 @@ public class AuthNodeRegistrar {
 
     private record SubmitPackRequest(String packId, String manifestVersion) {}
 
+    private record ListPendingRequest(UUID appNodeId, int page, int size) {}
+
     private record ReviewRequest(UUID requestRelationId, String decision, String reason) {}
+
+    private record ReviewBatchRequest(List<UUID> requestRelationIds, String decision, String reason) {}
 
     private record RevokeGrantRequest(UUID grantRelationId, long expectedRevision) {}
 

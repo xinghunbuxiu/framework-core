@@ -664,6 +664,24 @@ public class NodeRelationService {
         return new NodeRelationDtos.PageView(items, result.page(), result.size(), result.total());
     }
 
+    @Transactional(readOnly = true)
+    public NodeRelationDtos.PageView listPendingAppActionRequests(UUID appNodeId, int page, int size) {
+        if (appNodeId == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "appNodeId is required");
+        if (page < 0 || size < 1 || size > 200)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page or size");
+        OffsetDateTime now = now();
+        var result = relations.listPendingAppActionRequests(appNodeId, page, size);
+        Set<UUID> endpointIds = new HashSet<>();
+        result.items().forEach(item -> {
+            endpointIds.add(item.sourceNodeId());
+            endpointIds.add(item.targetNodeId());
+        });
+        Set<UUID> activeIds = nodes.activeNodeIds(endpointIds);
+        var items = result.items().stream().map(item -> withEffective(item, activeIds, now)).toList();
+        return new NodeRelationDtos.PageView(items, result.page(), result.size(), result.total());
+    }
+
     private NodeRelationDtos.RelationView withEffective(NodeRelationDtos.RelationView relation,
                                                           Set<UUID> activeNodeIds, OffsetDateTime now) {
         boolean effective = NodeRelationStatus.ACTIVE.matches(relation.status())

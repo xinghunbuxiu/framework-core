@@ -2,7 +2,9 @@
 
 const MCP_PROTOCOL_VERSION = "2026-07-28";
 const SUBMIT_PACK_ACTION = "auth.app-action-request.submit-pack";
-const state = { actions: [], packs: [], tools: [], rpcId: 0 };
+const LIST_PENDING_ACTION = "auth.app-action-request.list-pending";
+const REVIEW_BATCH_ACTION = "auth.app-action-request.review-batch";
+const state = { actions: [], packs: [], pendingRequests: [], tools: [], rpcId: 0 };
 
 const byId = (id) => document.getElementById(id);
 const serviceToken = () => bearer(byId("serviceToken").value);
@@ -259,6 +261,108 @@ async function submitPack() {
   } catch (error) {
     show("restOutput", error.message);
     setStatus("submit-pack 失败");
+  }
+}
+
+function renderPendingTable(items) {
+  const body = byId("pendingTableBody");
+  body.replaceChildren();
+  state.pendingRequests = Array.isArray(items) ? items : [];
+  if (!state.pendingRequests.length) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 4;
+    cell.textContent = "没有 pending 请求。";
+    row.appendChild(cell);
+    body.appendChild(row);
+    return;
+  }
+  for (const item of state.pendingRequests) {
+    const row = document.createElement("tr");
+    const check = document.createElement("td");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.className = "pending-check";
+    input.value = item.id;
+    input.checked = true;
+    check.appendChild(input);
+    const id = document.createElement("td");
+    id.innerHTML = "<code></code>";
+    id.querySelector("code").textContent = item.id;
+    const action = document.createElement("td");
+    action.textContent = item.attributes && item.attributes.actionId ? item.attributes.actionId : "";
+    const effective = document.createElement("td");
+    effective.textContent = item.effective ? "yes" : "no";
+    row.append(check, id, action, effective);
+    body.appendChild(row);
+  }
+}
+
+async function listPending() {
+  try {
+    requireTestEnvironment();
+    const appNodeId = byId("pendingAppNodeId").value.trim();
+    if (!appNodeId) throw new Error("必须显式填写 App Node ID");
+    const correlation = correlationId();
+    const response = await fetch(coreUrl("/gate/invoke"), {
+      method: "POST",
+      headers: {
+        "X-Human-Authorization": requireHumanToken(),
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "X-Correlation-ID": correlation
+      },
+      body: JSON.stringify({
+        action: LIST_PENDING_ACTION,
+        input: { appNodeId, page: 0, size: 100 }
+      }),
+      credentials: "omit",
+      cache: "no-store"
+    });
+    const body = await readBody(response);
+    logEntry("POST", "/gate/invoke · " + LIST_PENDING_ACTION, response.status, correlation);
+    show("restOutput", body);
+    if (!response.ok) throw new Error("list-pending HTTP " + response.status + ": " + JSON.stringify(body));
+    renderPendingTable(body.items || []);
+    setStatus("list-pending：" + (body.items ? body.items.length : 0) + " / total=" + body.total, true);
+  } catch (error) {
+    show("restOutput", error.message);
+    setStatus("list-pending 失败");
+  }
+}
+
+async function reviewBatch() {
+  try {
+    requireTestEnvironment();
+    const decision = byId("reviewBatchDecision").value;
+    if (!decision) throw new Error("必须显式选择 Decision");
+    const ids = [...document.querySelectorAll(".pending-check:checked")].map((el) => el.value);
+    if (!ids.length) throw new Error("请至少勾选一个 pending request");
+    const reason = byId("reviewBatchReason").value.trim();
+    const input = { requestRelationIds: ids, decision };
+    if (reason) input.reason = reason;
+    const correlation = correlationId();
+    const response = await fetch(coreUrl("/gate/invoke"), {
+      method: "POST",
+      headers: {
+        "X-Human-Authorization": requireHumanToken(),
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "X-Correlation-ID": correlation
+      },
+      body: JSON.stringify({ action: REVIEW_BATCH_ACTION, input }),
+      credentials: "omit",
+      cache: "no-store"
+    });
+    const body = await readBody(response);
+    logEntry("POST", "/gate/invoke · " + REVIEW_BATCH_ACTION, response.status, correlation);
+    show("restOutput", body);
+    if (!response.ok) throw new Error("review-batch HTTP " + response.status + ": " + JSON.stringify(body));
+    setStatus("review-batch 完成：" + ids.length + " 条", true);
+    await listPending();
+  } catch (error) {
+    show("restOutput", error.message);
+    setStatus("review-batch 失败");
   }
 }
 
@@ -575,6 +679,7 @@ async function registerApp() {
     lastAppRegistration = result;
     byId("serviceInstanceNodeId").value = result.instanceNodeId || "";
     byId("serviceIdentityNodeId").value = result.identityNodeId || "";
+    if (result.appNodeId) byId("pendingAppNodeId").value = result.appNodeId;
     byId("useRegisteredAppIds").disabled = !result.instanceNodeId || !result.identityNodeId;
     show("appRegistrationResult", {
       status: "REGISTERED",
@@ -696,6 +801,8 @@ byId("useRegisteredAppIds").addEventListener("click", () => {
 byId("serviceIssue").addEventListener("click", serviceIssue);
 byId("loadCatalog").addEventListener("click", loadCatalog);
 byId("submitPack").addEventListener("click", submitPack);
+byId("listPending").addEventListener("click", listPending);
+byId("reviewBatch").addEventListener("click", reviewBatch);
 byId("invokeRest").addEventListener("click", invokeRest);
 byId("discoverMcp").addEventListener("click", discoverMcp);
 byId("listTools").addEventListener("click", listTools);

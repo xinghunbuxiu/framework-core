@@ -407,6 +407,27 @@ public class NodeRelationRepository {
         return new NodeRelationDtos.PageView(items, page, size, total);
     }
 
+    /**
+     * ACTIVE App-owned action requests for {@code appNodeId} with no review row (ADR-0113).
+     */
+    public NodeRelationDtos.PageView listPendingAppActionRequests(UUID appNodeId, int page, int size) {
+        Condition condition = Tables.FW_NODE_RELATION.SOURCE_NODE_ID.eq(appNodeId)
+            .and(Tables.FW_NODE_RELATION.DECLARED_BY_NODE_ID.eq(appNodeId))
+            .and(Tables.FW_NODE_RELATION.RELATION_TYPE.eq(NodeCodes.APP_REQUESTS_ACTION))
+            .and(Tables.FW_NODE_RELATION.STATUS.eq(NodeRelationStatus.ACTIVE.code()))
+            .and(Tables.FW_NODE_RELATION.SOURCE_NODE_TYPE_ID.eq(PlatformBootstrap.APP_TYPE_ID))
+            .and(org.jooq.impl.DSL.notExists(selectOne()
+                .from(Tables.FW_APP_ACTION_REQUEST_REVIEW)
+                .where(Tables.FW_APP_ACTION_REQUEST_REVIEW.REQUEST_RELATION_ID
+                    .eq(Tables.FW_NODE_RELATION.ID))));
+        long total = dsl.fetchCount(dsl.selectFrom(Tables.FW_NODE_RELATION).where(condition));
+        List<NodeRelationDtos.RelationView> items = relationSelect()
+            .where(condition)
+            .orderBy(Tables.FW_NODE_RELATION.CREATED_AT.desc(), Tables.FW_NODE_RELATION.ID.asc())
+            .limit(size).offset((long) page * size).fetch().map(this::map);
+        return new NodeRelationDtos.PageView(items, page, size, total);
+    }
+
     @SuppressWarnings("unchecked")
     private org.jooq.SelectJoinStep<Record> relationSelect() {
         return (org.jooq.SelectJoinStep<Record>) (org.jooq.SelectJoinStep<?>) dsl.select(

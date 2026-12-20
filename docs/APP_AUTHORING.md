@@ -89,6 +89,10 @@ Pack 是冻结的能力依赖集合（ADR-0111）。`GET /gate/catalog`（schema
 `auth.app-action-request.submit-pack`，入参 `packId` + `manifestVersion`。
 pack 不完整或无可申请 EXTERNAL action → 422。未知 packId → 404。
 
+管理员收尾（ADR-0113）：
+- `auth.app-action-request.list-pending`：必填 `appNodeId`/`page`/`size`
+- `auth.app-action-request.review-batch`：非空去重 `requestRelationIds` + `decision`；任一失败整批回滚
+
 安装与单 action 细节见各插件 JAR 内 `META-INF/framework/README.md`（`plugin.docs.*`）。
 
 ### 复制级调用链（点餐收银示意）
