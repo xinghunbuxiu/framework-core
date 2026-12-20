@@ -178,12 +178,19 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
 
     private JsonNode acceptWebhook(JsonNode input, AuthenticatedContext context) {
         WebhookAcceptRequest request = read(input, WebhookAcceptRequest.class);
+        IntegrationConnectionAccess.Connection connection = connections()
+            .findActive(request.connectionId())
+            .orElseThrow(() -> new IllegalArgumentException("Connection not found"));
         String eventId = request.eventId() == null || request.eventId().isBlank()
             ? "wh_" + UUID.randomUUID()
             : request.eventId().trim();
         String payloadJson = request.payload() == null || request.payload().isNull()
             ? "{}"
             : request.payload().toString();
+        SecretMaterialAccess secrets = secrets();
+        secrets.assertUsableByOwnerApp(connection.secretRef(), connection.ownerAppCode());
+        HttpRestCredential credential = HttpRestCredential.parse(secrets.resolvePlaintext(connection.secretRef()));
+        WebhookHmac.verifyOrThrow(credential.webhookHmacSecret(), payloadJson, request.signature());
         IntegrationConnectionAccess.WebhookEvent stored = connections().appendAcceptedWebhook(
             eventId, request.connectionId(), payloadJson);
         return mapper.valueToTree(new WebhookAcceptResponse(
@@ -315,7 +322,12 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         long elapsedMillis
     ) {}
 
-    private record WebhookAcceptRequest(String eventId, String connectionId, JsonNode payload) {}
+    private record WebhookAcceptRequest(
+        String eventId,
+        String connectionId,
+        JsonNode payload,
+        String signature
+    ) {}
 
     private record WebhookAcceptResponse(
         boolean accepted,

@@ -33,4 +33,13 @@ class HttpRestCredentialTest {
         assertThrows(IllegalArgumentException.class,
             () -> HttpRestCredential.parse("{\"baseUrl\":\"https://user:pass@api.example.test\"}"));
     }
+
+    @Test
+    void parsesOptionalWebhookHmacSecret() {
+        HttpRestCredential credential = HttpRestCredential.parse(
+            "{\"baseUrl\":\"https://api.example.test\",\"webhookHmacSecret\":\"whsec_x\"}");
+        assertEquals("whsec_x", credential.webhookHmacSecret());
+        assertEquals(null, HttpRestCredential.parse("{\"baseUrl\":\"https://api.example.test\"}")
+            .webhookHmacSecret());
+    }
 }

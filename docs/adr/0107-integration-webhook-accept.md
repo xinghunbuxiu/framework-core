@@ -30,7 +30,7 @@ monolith webhook/rule graph.
 
 ## Non-goals
 
-- HMAC/signature verification against Secret material
+- HMAC/signature verification against Secret material → ADR-0108
 - Outbound webhook delivery
 - Sync jobs / field mapping / monolith rule graphs
 - Auto HTTP listener outside Gate

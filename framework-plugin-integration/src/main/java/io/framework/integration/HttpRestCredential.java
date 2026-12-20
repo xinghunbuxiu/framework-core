@@ -14,10 +14,12 @@ final class HttpRestCredential {
 
     private final URI baseUrl;
     private final String authorizationHeader;
+    private final String webhookHmacSecret;
 
-    private HttpRestCredential(URI baseUrl, String authorizationHeader) {
+    private HttpRestCredential(URI baseUrl, String authorizationHeader, String webhookHmacSecret) {
         this.baseUrl = baseUrl;
         this.authorizationHeader = authorizationHeader;
+        this.webhookHmacSecret = webhookHmacSecret;
     }
 
     static HttpRestCredential parse(String plaintext) {
@@ -47,7 +49,10 @@ final class HttpRestCredential {
         String auth = json.authorizationHeader();
         if (auth != null && auth.isBlank())
             auth = null;
-        return new HttpRestCredential(base.normalize(), auth);
+        String webhookSecret = json.webhookHmacSecret();
+        if (webhookSecret != null && webhookSecret.isBlank())
+            webhookSecret = null;
+        return new HttpRestCredential(base.normalize(), auth, webhookSecret);
     }
 
     URI baseUrl() {
@@ -56,6 +61,11 @@ final class HttpRestCredential {
 
     String authorizationHeader() {
         return authorizationHeader;
+    }
+
+    /** 可选；存在时 webhook.accept 必须带合法 HMAC（ADR-0108）。 */
+    String webhookHmacSecret() {
+        return webhookHmacSecret;
     }
 
     URI resolve(String path, java.util.Map<String, String> query) {
@@ -96,5 +106,5 @@ final class HttpRestCredential {
         return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8);
     }
 
-    private record CredentialJson(String baseUrl, String authorizationHeader) {}
+    private record CredentialJson(String baseUrl, String authorizationHeader, String webhookHmacSecret) {}
 }

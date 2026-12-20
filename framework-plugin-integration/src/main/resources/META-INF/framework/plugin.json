@@ -297,7 +297,13 @@
             "properties": {
               "eventId": { "type": "string", "minLength": 1, "maxLength": 64 },
               "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "payload": { "type": "object" }
+              "payload": { "type": "object" },
+              "signature": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "HMAC-SHA256 hex or sha256=<hex>; required when credential.webhookHmacSecret is set"
+              }
             }
           },
           "outputSchema": {

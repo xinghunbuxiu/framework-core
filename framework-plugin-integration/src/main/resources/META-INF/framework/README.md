@@ -9,7 +9,9 @@ Framework 一等能力插件 `io.framework.integration`。
 
 ## 非目标
 
-第三方引擎、将产品树嵌入本插件核心行，以及插件→插件 JAR 依赖。
+第三方引擎、将产品树嵌入本插件核心行、插件→插件 JAR 依赖、Webhook Sync/投递引擎。
+
+`http.rest` Secret JSON 可含可选 `webhookHmacSecret`（ADR-0108）；Gate 永不回显。
 
 ## 构建
 

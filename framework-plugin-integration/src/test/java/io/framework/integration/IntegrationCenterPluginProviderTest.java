@@ -70,6 +70,7 @@ class IntegrationCenterPluginProviderTest {
 
     @Test
     void acceptsWebhookEventsAgainstActiveConnection() {
+        secretPlaintext = "{\"baseUrl\":\"https://api.example.test\"}";
         store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
         var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
         var accepted = handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_ACCEPT)
@@ -89,6 +90,38 @@ class IntegrationCenterPluginProviderTest {
             .handle(JsonNodeFactory.instance.objectNode().put("eventId", "wh_1"), auth);
         assertTrue(got.path("found").asBoolean());
         assertEquals("ACCEPTED", got.path("status").asText());
+    }
+
+    @Test
+    void webhookAcceptVerifiesHmacWhenSecretConfigured() {
+        secretPlaintext = "{\"baseUrl\":\"https://api.example.test\",\"webhookHmacSecret\":\"whsec_test\"}";
+        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+        var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
+        var payload = JsonNodeFactory.instance.objectNode().put("ok", true);
+        String signature = WebhookHmac.hexOf("whsec_test", payload.toString());
+
+        var accepted = handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_ACCEPT)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("eventId", "wh_signed")
+                .put("connectionId", "demo.http.rest")
+                .put("signature", signature)
+                .set("payload", payload), auth);
+        assertTrue(accepted.path("accepted").asBoolean());
+
+        try {
+            handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_ACCEPT)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("eventId", "wh_bad")
+                    .put("connectionId", "demo.http.rest")
+                    .put("signature", "00")
+                    .set("payload", payload), auth);
+            throw new AssertionError("expected signature mismatch");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("signature"));
+        }
+        assertFalse(handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("eventId", "wh_bad"), auth)
+            .path("found").asBoolean());
     }
 
     @Test
