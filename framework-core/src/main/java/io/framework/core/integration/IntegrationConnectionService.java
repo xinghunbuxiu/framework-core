@@ -93,6 +93,21 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     private static final Field<OffsetDateTime> SYNC_RESOURCE_UPDATED_AT =
         DSL.field(DSL.name("updated_at"), OffsetDateTime.class);
 
+    private static final Table<?> SYNC_MAPPING =
+        DSL.table(DSL.name("fw_plugin_integration_sync_mapping"));
+    private static final Field<String> SYNC_MAPPING_CONNECTION_ID =
+        DSL.field(DSL.name("connection_id"), String.class);
+    private static final Field<String> SYNC_MAPPING_RESOURCE_TYPE =
+        DSL.field(DSL.name("resource_type"), String.class);
+    private static final Field<JSONB> SYNC_MAPPING_SPEC =
+        DSL.field(DSL.name("spec_json"), JSONB.class);
+    private static final Field<Long> SYNC_MAPPING_REVISION =
+        DSL.field(DSL.name("revision"), Long.class);
+    private static final Field<OffsetDateTime> SYNC_MAPPING_CREATED_AT =
+        DSL.field(DSL.name("created_at"), OffsetDateTime.class);
+    private static final Field<OffsetDateTime> SYNC_MAPPING_UPDATED_AT =
+        DSL.field(DSL.name("updated_at"), OffsetDateTime.class);
+
     private final DSLContext dsl;
 
     public IntegrationConnectionService(DSLContext dsl) {
@@ -554,6 +569,106 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .orderBy(SYNC_RESOURCE_CREATED_AT.asc())
             .limit(limit)
             .fetch(this::toSyncResource);
+    }
+
+    @Override
+    @Transactional
+    public SyncMapping createSyncMapping(String connectionId, String resourceType, String specJson) {
+        String cid = requireConnectionId(connectionId);
+        String resource = requireResourceType(resourceType);
+        String spec = requireJsonObject(specJson, "specJson");
+        if (findActive(cid).isEmpty())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectionId not found or inactive");
+        if (dsl.fetchExists(dsl.selectOne().from(SYNC_MAPPING)
+            .where(SYNC_MAPPING_CONNECTION_ID.eq(cid).and(SYNC_MAPPING_RESOURCE_TYPE.eq(resource)))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Sync mapping already exists");
+        OffsetDateTime now = OffsetDateTime.now();
+        dsl.insertInto(SYNC_MAPPING)
+            .set(SYNC_MAPPING_CONNECTION_ID, cid)
+            .set(SYNC_MAPPING_RESOURCE_TYPE, resource)
+            .set(SYNC_MAPPING_SPEC, JSONB.valueOf(spec))
+            .set(SYNC_MAPPING_REVISION, 1L)
+            .set(SYNC_MAPPING_CREATED_AT, now)
+            .set(SYNC_MAPPING_UPDATED_AT, now)
+            .execute();
+        return findSyncMapping(cid, resource).orElseThrow();
+    }
+
+    @Override
+    @Transactional
+    public SyncMapping updateSyncMapping(String connectionId, String resourceType, String specJson,
+                                         long expectedRevision) {
+        String cid = requireConnectionId(connectionId);
+        String resource = requireResourceType(resourceType);
+        String spec = requireJsonObject(specJson, "specJson");
+        if (expectedRevision < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        if (findActive(cid).isEmpty())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectionId not found or inactive");
+        int updated = dsl.update(SYNC_MAPPING)
+            .set(SYNC_MAPPING_SPEC, JSONB.valueOf(spec))
+            .set(SYNC_MAPPING_REVISION, expectedRevision + 1)
+            .set(SYNC_MAPPING_UPDATED_AT, currentOffsetDateTime())
+            .where(SYNC_MAPPING_CONNECTION_ID.eq(cid)
+                .and(SYNC_MAPPING_RESOURCE_TYPE.eq(resource))
+                .and(SYNC_MAPPING_REVISION.eq(expectedRevision)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Sync mapping revision mismatch or missing");
+        return findSyncMapping(cid, resource).orElseThrow();
+    }
+
+    @Override
+    @Transactional
+    public void deleteSyncMapping(String connectionId, String resourceType, long expectedRevision) {
+        String cid = requireConnectionId(connectionId);
+        String resource = requireResourceType(resourceType);
+        if (expectedRevision < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        int deleted = dsl.deleteFrom(SYNC_MAPPING)
+            .where(SYNC_MAPPING_CONNECTION_ID.eq(cid)
+                .and(SYNC_MAPPING_RESOURCE_TYPE.eq(resource))
+                .and(SYNC_MAPPING_REVISION.eq(expectedRevision)))
+            .execute();
+        if (deleted != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Sync mapping revision mismatch or missing");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<SyncMapping> findSyncMapping(String connectionId, String resourceType) {
+        String cid = requireConnectionId(connectionId);
+        String resource = requireResourceType(resourceType);
+        return Optional.ofNullable(dsl.selectFrom(SYNC_MAPPING)
+                .where(SYNC_MAPPING_CONNECTION_ID.eq(cid).and(SYNC_MAPPING_RESOURCE_TYPE.eq(resource)))
+                .fetchOne())
+            .map(this::toSyncMapping);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SyncMapping> listSyncMappings(String connectionId, int limit) {
+        String cid = requireConnectionId(connectionId);
+        if (limit < 1 || limit > 200)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be between 1 and 200");
+        return dsl.selectFrom(SYNC_MAPPING)
+            .where(SYNC_MAPPING_CONNECTION_ID.eq(cid))
+            .orderBy(SYNC_MAPPING_CREATED_AT.asc())
+            .limit(limit)
+            .fetch(this::toSyncMapping);
+    }
+
+    private SyncMapping toSyncMapping(Record row) {
+        JSONB spec = row.get(SYNC_MAPPING_SPEC);
+        return new SyncMapping(
+            row.get(SYNC_MAPPING_CONNECTION_ID),
+            row.get(SYNC_MAPPING_RESOURCE_TYPE),
+            spec == null ? "{}" : spec.data(),
+            row.get(SYNC_MAPPING_REVISION),
+            row.get(SYNC_MAPPING_CREATED_AT),
+            row.get(SYNC_MAPPING_UPDATED_AT));
     }
 
     private SyncResourceTemplate toSyncResource(Record row) {

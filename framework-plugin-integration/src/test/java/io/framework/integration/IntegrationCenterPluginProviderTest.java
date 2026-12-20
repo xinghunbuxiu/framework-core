@@ -386,11 +386,48 @@ class IntegrationCenterPluginProviderTest {
             .path("found").asBoolean());
     }
 
+    @Test
+    void managesSyncMappingsWithRequiredSpecArrays() {
+        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+        var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
+
+        try {
+            handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_MAPPING_CREATE)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("connectionId", "demo.http.rest")
+                    .put("resourceType", "order")
+                    .set("spec", JsonNodeFactory.instance.objectNode()), auth);
+            throw new AssertionError("expected invalid spec");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("request"));
+        }
+
+        com.fasterxml.jackson.databind.node.ObjectNode spec = JsonNodeFactory.instance.objectNode();
+        spec.putArray("request").addObject()
+            .put("op", "copy").put("from", "orderId").put("to", "id");
+        spec.putArray("response");
+        com.fasterxml.jackson.databind.node.ObjectNode create = JsonNodeFactory.instance.objectNode();
+        create.put("connectionId", "demo.http.rest");
+        create.put("resourceType", "order");
+        create.set("spec", spec);
+        var created = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_MAPPING_CREATE)
+            .handle(create, auth);
+        assertEquals(1L, created.path("revision").asLong());
+        assertTrue(created.path("specJson").asText().contains("orderId"));
+
+        var listed = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_MAPPING_LIST)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("connectionId", "demo.http.rest")
+                .put("limit", 10), auth);
+        assertEquals(1, listed.path("items").size());
+    }
+
     private static final class InMemoryConnections implements IntegrationConnectionAccess {
         private final ConcurrentHashMap<String, Connection> rows = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, WebhookEvent> webhooks = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, SyncJob> syncJobs = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, SyncResourceTemplate> syncResources = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<String, SyncMapping> syncMappings = new ConcurrentHashMap<>();
 
         @Override
         public Connection create(String connectionId, String connectorId, String displayName,
@@ -647,6 +684,58 @@ class IntegrationCenterPluginProviderTest {
                 throw new IllegalArgumentException("limit must be between 1 and 200");
             return syncResources.values().stream()
                 .filter(template -> connectionId.equals(template.connectionId()))
+                .limit(limit)
+                .toList();
+        }
+
+        @Override
+        public SyncMapping createSyncMapping(String connectionId, String resourceType, String specJson) {
+            if (findActive(connectionId).isEmpty())
+                throw new IllegalArgumentException("connectionId not found or inactive");
+            if (specJson == null || specJson.isBlank())
+                throw new IllegalArgumentException("specJson is required");
+            String key = resourceKey(connectionId, resourceType);
+            if (syncMappings.containsKey(key))
+                throw new IllegalStateException("Sync mapping already exists");
+            OffsetDateTime now = OffsetDateTime.now();
+            SyncMapping mapping = new SyncMapping(connectionId, resourceType, specJson, 1L, now, now);
+            syncMappings.put(key, mapping);
+            return mapping;
+        }
+
+        @Override
+        public SyncMapping updateSyncMapping(String connectionId, String resourceType, String specJson,
+                                             long expectedRevision) {
+            String key = resourceKey(connectionId, resourceType);
+            SyncMapping current = syncMappings.get(key);
+            if (current == null || current.revision() != expectedRevision)
+                throw new IllegalStateException("Sync mapping revision mismatch or missing");
+            SyncMapping next = new SyncMapping(connectionId, resourceType, specJson, expectedRevision + 1,
+                current.createdAt(), OffsetDateTime.now());
+            syncMappings.put(key, next);
+            return next;
+        }
+
+        @Override
+        public void deleteSyncMapping(String connectionId, String resourceType, long expectedRevision) {
+            String key = resourceKey(connectionId, resourceType);
+            SyncMapping current = syncMappings.get(key);
+            if (current == null || current.revision() != expectedRevision)
+                throw new IllegalStateException("Sync mapping revision mismatch or missing");
+            syncMappings.remove(key);
+        }
+
+        @Override
+        public Optional<SyncMapping> findSyncMapping(String connectionId, String resourceType) {
+            return Optional.ofNullable(syncMappings.get(resourceKey(connectionId, resourceType)));
+        }
+
+        @Override
+        public List<SyncMapping> listSyncMappings(String connectionId, int limit) {
+            if (limit < 1 || limit > 200)
+                throw new IllegalArgumentException("limit must be between 1 and 200");
+            return syncMappings.values().stream()
+                .filter(mapping -> connectionId.equals(mapping.connectionId()))
                 .limit(limit)
                 .toList();
         }

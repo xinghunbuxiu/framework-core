@@ -130,6 +130,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Integration webhook→Sync fan-out | DONE (unit) | ADR-0117; required eventId/payload/enqueueSync; atomic INBOUND Sync same id; no id mint |
 | Integration Sync resource templates | DONE (unit) | ADR-0118/0119; method/path/headers catalog; required list limit |
 | Integration Sync OUTBOUND execute | DONE (unit) | ADR-0119; Gate sync.execute; LOCAL runner INBOUND-only; HTTP evidence on job |
+| Integration Sync field mapping | DONE (unit) | ADR-0120; mapping catalog; OUTBOUND execute requires mapping; copy/const/coalesce |
 | Integration Sync accept ledger | DONE (unit) | ADR-0114; `fw_plugin_integration_sync_job`; required jobId/direction/resourceType/request + required list limit |
 | Integration Sync LOCAL completion | DONE (unit) | ADR-0115; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-job FAILED; no mapping/adapters |
 | Integration Host install covers Sync accept | DONE (code) | IntegrationCenterHostInstallPostgresTest accepts sync after connection create; Docker PG smoke required locally |

@@ -6,7 +6,7 @@ import java.util.Optional;
 
 /**
  * 集成中心一等插件的持久 CONNECTION 目录 + webhook/Sync 受理账本
- * （ADR-0029/0107/0114/0115/0116/0117/0118/0119）。记录仅存不透明 {@code secretRef} 句柄，永不存密钥材料。
+ * （ADR-0029/0107/0114/0115/0116/0117/0118/0119/0120）。记录仅存不透明 {@code secretRef} 句柄，永不存密钥材料。
  *
  * <p>服务标识：{@code framework.integration.connection} / {@code 1.0.0}。
  */
@@ -72,6 +72,16 @@ public interface IntegrationConnectionAccess {
         String method,
         String path,
         String headersJson,
+        long revision,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt
+    ) {}
+
+    /** Sync 字段映射（ADR-0120）；spec 含 request/response 规则数组。 */
+    record SyncMapping(
+        String connectionId,
+        String resourceType,
+        String specJson,
         long revision,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt
@@ -155,4 +165,17 @@ public interface IntegrationConnectionAccess {
 
     /** {@code limit} must be 1–200; no soft default. */
     List<SyncResourceTemplate> listSyncResources(String connectionId, int limit);
+
+    /** 连接须 ACTIVE；创建 Sync 映射（ADR-0120）。 */
+    SyncMapping createSyncMapping(String connectionId, String resourceType, String specJson);
+
+    SyncMapping updateSyncMapping(String connectionId, String resourceType, String specJson,
+                                  long expectedRevision);
+
+    void deleteSyncMapping(String connectionId, String resourceType, long expectedRevision);
+
+    Optional<SyncMapping> findSyncMapping(String connectionId, String resourceType);
+
+    /** {@code limit} must be 1–200; no soft default. */
+    List<SyncMapping> listSyncMappings(String connectionId, int limit);
 }

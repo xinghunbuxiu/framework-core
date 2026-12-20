@@ -6,10 +6,13 @@
 
 ```text
 Secret(凭证) ──► CONNECTION ──► Sync 资源模板(method/path/headers)
-                                      │
-App sync.accept (OUTBOUND) ───────────┼──► Sync job ACCEPTED
-                                      │
-                         sync.execute ┘──► 远程 HTTP ──► COMPLETED/FAILED + response
+                      │              │
+                      │         Sync 字段映射(request/response 规则)
+                      │              │
+App sync.accept (OUTBOUND) ──────────┼──► Sync job ACCEPTED
+                                     │
+                        sync.execute ┘──► 映射 request → 远程 HTTP → 映射 response
+                                              → COMPLETED/FAILED + responseJson
 ```
 
 入站：
@@ -34,8 +37,22 @@ App sync.accept (OUTBOUND) ───────────┼──► Sync jo
    - `method`：`GET|POST|PUT|PATCH|DELETE`
    - `path`：以 `/` 开头；可用 `{orderId}`，值来自 Sync `request` 顶层字段
    - `headers`：JSON 对象，**必填**（无额外头时显式传 `{}`）
-4. **sync.accept**：OUTBOUND 必填 `jobId` / `direction=OUTBOUND` / `resourceType` / `request`。
-5. **sync.execute**：对 OUTBOUND job 发起远程调用（本切片不自动轮询 OUTBOUND）。
+4. **sync.mapping.create**：同一 `resourceType` 必填（OUTBOUND execute 硬依赖）：
+   ```json
+   {
+     "request": [
+       { "op": "copy", "from": "orderId", "to": "id" },
+       { "op": "const", "to": "source", "value": "framework" }
+     ],
+     "response": [
+       { "op": "copy", "from": "data.tradeNo", "to": "channelTradeId" }
+     ]
+   }
+   ```
+   - `request` / `response` 数组必填，可为 `[]`（空 = 原样透传 request / 不写 mapped）
+   - 算子：`copy` / `const` / `coalesce`；缺路径 fail closed
+5. **sync.accept**：OUTBOUND 必填 `jobId` / `direction=OUTBOUND` / `resourceType` / `request`。
+6. **sync.execute**：对 OUTBOUND job 发起远程调用。
 
 ## 3. 请求头怎么设
 
@@ -50,20 +67,23 @@ App sync.accept (OUTBOUND) ───────────┼──► Sync jo
 - **传输**：`baseUrl` 须 `https`（或明确的测试 `http`）；无额外应用层加密字段。
 - **鉴权**：用 `authorizationHeader`（Bearer / Basic / 对方要求的方案）。
 - **入站验签**：配置 `webhookHmacSecret` 后，`webhook.accept` 必须带合法 `signature`。
-- **请求体加密 / 响应解密**：Framework 不做；App 在 `sync.accept` 前加密，或后续 Mapping ADR。
+- **请求体加密 / 响应解密**：Framework 不做；App 在 `sync.accept` 前加密，或在 mapping `const`/`copy` 中放入已处理字段。
 
 ## 4. 返回与映射
 
-- execute 后 Sync job 写入 `httpStatus` + `responseJson`（截断规则同 invoke）。
-- `get` 可读回响应；**字段映射尚未实现**（ADR 后续）。
-- 当前：2xx → `COMPLETED`；非 2xx → `FAILED`（仍尽量落 response）。
+- execute 后 Sync job 写入 `httpStatus` + `responseJson`：
+  - `body`：原始响应文本
+  - `mapped`：仅当 `response` 规则非空且 body 为 JSON 对象时写入
+- 2xx → `COMPLETED`；非 2xx → `FAILED`（仍尽量落 response）。
+- 非 JSON 对象响应却配置了非空 `response` 规则 → fail closed。
 
 ## 5. 最小调用顺序（OUTBOUND）
 
 ```text
 secret.register → connection.create
   → sync.resource.create(resourceType, method, path, headers)
+  → sync.mapping.create(resourceType, spec{request,response})
   → sync.accept(jobId, OUTBOUND, resourceType, request)
   → sync.execute(jobId)
-  → sync.get(jobId)   # status / httpStatus / responseJson
+  → sync.get(jobId)   # status / httpStatus / responseJson(.mapped)
 ```

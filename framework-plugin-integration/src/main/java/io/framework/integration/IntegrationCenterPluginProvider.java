@@ -2,6 +2,7 @@ package io.framework.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.framework.api.integration.IntegrationConnectionAccess;
 import io.framework.api.plugin.FrameworkPluginProvider;
 import io.framework.api.plugin.NodeContribution;
@@ -47,6 +48,11 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
     public static final String ACTION_SYNC_RESOURCE_GET = "integration.connection.sync.resource.get";
     public static final String ACTION_SYNC_RESOURCE_LIST = "integration.connection.sync.resource.list";
     public static final String ACTION_SYNC_EXECUTE = "integration.connection.sync.execute";
+    public static final String ACTION_SYNC_MAPPING_CREATE = "integration.connection.sync.mapping.create";
+    public static final String ACTION_SYNC_MAPPING_UPDATE = "integration.connection.sync.mapping.update";
+    public static final String ACTION_SYNC_MAPPING_DELETE = "integration.connection.sync.mapping.delete";
+    public static final String ACTION_SYNC_MAPPING_GET = "integration.connection.sync.mapping.get";
+    public static final String ACTION_SYNC_MAPPING_LIST = "integration.connection.sync.mapping.list";
 
     public static final String SERVICE_SECRET_MATERIAL = "framework.secret.material";
     public static final String SERVICE_CONNECTION_STORE = "framework.integration.connection";
@@ -102,6 +108,11 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
                 Map.entry(ACTION_SYNC_RESOURCE_DELETE, this::deleteSyncResource),
                 Map.entry(ACTION_SYNC_RESOURCE_GET, this::getSyncResource),
                 Map.entry(ACTION_SYNC_RESOURCE_LIST, this::listSyncResources),
+                Map.entry(ACTION_SYNC_MAPPING_CREATE, this::createSyncMapping),
+                Map.entry(ACTION_SYNC_MAPPING_UPDATE, this::updateSyncMapping),
+                Map.entry(ACTION_SYNC_MAPPING_DELETE, this::deleteSyncMapping),
+                Map.entry(ACTION_SYNC_MAPPING_GET, this::getSyncMapping),
+                Map.entry(ACTION_SYNC_MAPPING_LIST, this::listSyncMappings),
                 Map.entry(ACTION_SYNC_EXECUTE, this::executeSync)))
         );
     }
@@ -343,6 +354,21 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         IntegrationConnectionAccess.SyncResourceTemplate template = connections()
             .findSyncResource(job.connectionId(), job.resourceType())
             .orElseThrow(() -> new IllegalArgumentException("Sync resource template not found"));
+        IntegrationConnectionAccess.SyncMapping mapping = connections()
+            .findSyncMapping(job.connectionId(), job.resourceType())
+            .orElseThrow(() -> new IllegalArgumentException("Sync mapping not found"));
+        JsonNode spec;
+        try {
+            spec = mapper.readTree(mapping.specJson());
+        } catch (Exception exception) {
+            throw new IllegalArgumentException("Sync mapping spec must be JSON", exception);
+        }
+        SyncFieldMapper.validateSpec(spec);
+        JsonNode requestRules = spec.get("request");
+        JsonNode responseRules = spec.get("response");
+        String outboundBody = requestRules.isEmpty()
+            ? job.requestJson()
+            : SyncFieldMapper.apply(job.requestJson(), requestRules).toString();
         SecretMaterialAccess secrets = secrets();
         secrets.assertUsableByOwnerApp(connection.secretRef(), connection.ownerAppCode());
         HttpRestCredential credential = HttpRestCredential.parse(secrets.resolvePlaintext(connection.secretRef()));
@@ -356,20 +382,106 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             path,
             Map.of(),
             headers,
-            noBody ? null : job.requestJson(),
+            noBody ? null : outboundBody,
             noBody ? null : "application/json; charset=utf-8");
-        String responseJson = mapper.createObjectNode()
+        ObjectNode responseNode = mapper.createObjectNode()
             .put("body", result.body())
             .put("contentType", result.contentType() == null ? "" : result.contentType())
             .put("truncated", result.truncated())
-            .put("elapsedMillis", result.elapsedMillis())
-            .toString();
+            .put("elapsedMillis", result.elapsedMillis());
+        if (!responseRules.isEmpty()) {
+            JsonNode bodyNode;
+            try {
+                bodyNode = mapper.readTree(result.body() == null || result.body().isBlank() ? "null" : result.body());
+            } catch (Exception exception) {
+                throw new IllegalArgumentException("response body must be JSON object when response mapping is set",
+                    exception);
+            }
+            if (bodyNode == null || !bodyNode.isObject())
+                throw new IllegalArgumentException("response body must be JSON object when response mapping is set");
+            responseNode.set("mapped", SyncFieldMapper.apply(bodyNode.toString(), responseRules));
+        }
         String toStatus = result.statusCode() >= 200 && result.statusCode() < 300
             ? IntegrationConnectionAccess.SYNC_COMPLETED
             : IntegrationConnectionAccess.SYNC_FAILED;
         IntegrationConnectionAccess.SyncJob finished = connections().finishSyncWithHttp(
-            job.jobId(), job.revision(), toStatus, result.statusCode(), responseJson);
+            job.jobId(), job.revision(), toStatus, result.statusCode(), responseNode.toString());
         return mapper.valueToTree(SyncExecuteResponse.from(finished));
+    }
+
+    private JsonNode createSyncMapping(JsonNode input, AuthenticatedContext context) {
+        SyncMappingWriteRequest request = read(input, SyncMappingWriteRequest.class);
+        if (request.connectionId() == null || request.connectionId().isBlank())
+            throw new IllegalArgumentException("connectionId is required");
+        if (request.resourceType() == null || request.resourceType().isBlank())
+            throw new IllegalArgumentException("resourceType is required");
+        if (request.spec() == null || request.spec().isNull() || !request.spec().isObject())
+            throw new IllegalArgumentException("spec must be a JSON object");
+        SyncFieldMapper.validateSpec(request.spec());
+        IntegrationConnectionAccess.SyncMapping stored = connections().createSyncMapping(
+            request.connectionId().trim(),
+            request.resourceType().trim(),
+            request.spec().toString());
+        return mapper.valueToTree(SyncMappingView.from(stored));
+    }
+
+    private JsonNode updateSyncMapping(JsonNode input, AuthenticatedContext context) {
+        SyncMappingUpdateRequest request = read(input, SyncMappingUpdateRequest.class);
+        if (request.connectionId() == null || request.connectionId().isBlank())
+            throw new IllegalArgumentException("connectionId is required");
+        if (request.resourceType() == null || request.resourceType().isBlank())
+            throw new IllegalArgumentException("resourceType is required");
+        if (request.spec() == null || request.spec().isNull() || !request.spec().isObject())
+            throw new IllegalArgumentException("spec must be a JSON object");
+        if (request.expectedRevision() == null || request.expectedRevision() < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        SyncFieldMapper.validateSpec(request.spec());
+        IntegrationConnectionAccess.SyncMapping stored = connections().updateSyncMapping(
+            request.connectionId().trim(),
+            request.resourceType().trim(),
+            request.spec().toString(),
+            request.expectedRevision());
+        return mapper.valueToTree(SyncMappingView.from(stored));
+    }
+
+    private JsonNode deleteSyncMapping(JsonNode input, AuthenticatedContext context) {
+        SyncMappingDeleteRequest request = read(input, SyncMappingDeleteRequest.class);
+        if (request.connectionId() == null || request.connectionId().isBlank())
+            throw new IllegalArgumentException("connectionId is required");
+        if (request.resourceType() == null || request.resourceType().isBlank())
+            throw new IllegalArgumentException("resourceType is required");
+        if (request.expectedRevision() == null || request.expectedRevision() < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        connections().deleteSyncMapping(
+            request.connectionId().trim(),
+            request.resourceType().trim(),
+            request.expectedRevision());
+        return mapper.valueToTree(new SyncMappingDeleteResponse(true));
+    }
+
+    private JsonNode getSyncMapping(JsonNode input, AuthenticatedContext context) {
+        SyncMappingGetRequest request = read(input, SyncMappingGetRequest.class);
+        if (request.connectionId() == null || request.connectionId().isBlank())
+            throw new IllegalArgumentException("connectionId is required");
+        if (request.resourceType() == null || request.resourceType().isBlank())
+            throw new IllegalArgumentException("resourceType is required");
+        return connections()
+            .findSyncMapping(request.connectionId().trim(), request.resourceType().trim())
+            .<JsonNode>map(mapping -> mapper.valueToTree(SyncMappingGetResponse.found(mapping)))
+            .orElseGet(() -> mapper.valueToTree(SyncMappingGetResponse.missing()));
+    }
+
+    private JsonNode listSyncMappings(JsonNode input, AuthenticatedContext context) {
+        SyncMappingListRequest request = read(input, SyncMappingListRequest.class);
+        if (request.connectionId() == null || request.connectionId().isBlank())
+            throw new IllegalArgumentException("connectionId is required");
+        if (request.limit() == null || request.limit() < 1 || request.limit() > 200)
+            throw new IllegalArgumentException("limit must be between 1 and 200");
+        List<SyncMappingView> items = connections()
+            .listSyncMappings(request.connectionId().trim(), request.limit()).stream()
+            .map(SyncMappingView::from)
+            .toList();
+        return mapper.valueToTree(new SyncMappingListResponse(items));
     }
 
     private Map<String, String> readHeaderMap(String headersJson) {
@@ -755,4 +867,60 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
     private record SyncResourceListResponse(List<SyncResourceView> items) {}
 
     private record SyncResourceDeleteResponse(boolean deleted) {}
+
+    private record SyncMappingWriteRequest(
+        String connectionId,
+        String resourceType,
+        JsonNode spec
+    ) {}
+
+    private record SyncMappingUpdateRequest(
+        String connectionId,
+        String resourceType,
+        JsonNode spec,
+        Long expectedRevision
+    ) {}
+
+    private record SyncMappingDeleteRequest(
+        String connectionId,
+        String resourceType,
+        Long expectedRevision
+    ) {}
+
+    private record SyncMappingGetRequest(String connectionId, String resourceType) {}
+
+    private record SyncMappingListRequest(String connectionId, Integer limit) {}
+
+    private record SyncMappingView(
+        String connectionId,
+        String resourceType,
+        String specJson,
+        long revision
+    ) {
+        static SyncMappingView from(IntegrationConnectionAccess.SyncMapping mapping) {
+            return new SyncMappingView(
+                mapping.connectionId(), mapping.resourceType(), mapping.specJson(), mapping.revision());
+        }
+    }
+
+    private record SyncMappingGetResponse(
+        boolean found,
+        String connectionId,
+        String resourceType,
+        String specJson,
+        Long revision
+    ) {
+        static SyncMappingGetResponse found(IntegrationConnectionAccess.SyncMapping mapping) {
+            return new SyncMappingGetResponse(
+                true, mapping.connectionId(), mapping.resourceType(), mapping.specJson(), mapping.revision());
+        }
+
+        static SyncMappingGetResponse missing() {
+            return new SyncMappingGetResponse(false, null, null, null, null);
+        }
+    }
+
+    private record SyncMappingListResponse(List<SyncMappingView> items) {}
+
+    private record SyncMappingDeleteResponse(boolean deleted) {}
 }

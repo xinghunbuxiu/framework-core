@@ -48,8 +48,8 @@ Gate 响应从不回显凭证材料。
 LOCAL runner 将 ACCEPTED→COMPLETED（失败则 FAILED）。
 `integration.connection.sync.resource.create|update|delete|get|list`（ADR-0118/0119）按
 `connectionId + resourceType` 登记 HTTP `method`/`path`/`headers`（必填；无额外头传 `{}`）。
-OUTBOUND 经 `sync.execute` 远程调用；INBOUND 仍由 LOCAL runner 完成。完整流程见
-`INTEGRATION_THIRD_PARTY_FLOW.md`。字段映射仍后续。
+OUTBOUND 经 `sync.execute` 远程调用（须同时有 mapping，ADR-0120）；INBOUND 仍由 LOCAL
+runner 完成。完整流程见 `INTEGRATION_THIRD_PARTY_FLOW.md`。
 
 `integration.connection.sync.accept|get|list-accepted`（ADR-0114）将 Sync 意图写入
 ACCEPTED 账本。`jobId`/`direction`/`resourceType`/`request` 与 list 的 `limit` 均为必填，
