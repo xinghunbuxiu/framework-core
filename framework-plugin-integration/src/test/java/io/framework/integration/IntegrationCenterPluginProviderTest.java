@@ -380,6 +380,7 @@ class IntegrationCenterPluginProviderTest {
         create.put("method", "POST");
         create.put("path", "/v1/" + resourceType);
         create.set("headers", JsonNodeFactory.instance.objectNode());
+        create.set("query", JsonNodeFactory.instance.objectNode());
         handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_RESOURCE_CREATE).handle(create, auth);
     }
 
@@ -413,11 +414,26 @@ class IntegrationCenterPluginProviderTest {
         createInput.put("method", "POST");
         createInput.put("path", "/v1/orders");
         createInput.set("headers", JsonNodeFactory.instance.objectNode());
+        createInput.set("query", JsonNodeFactory.instance.objectNode());
         var created = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_RESOURCE_CREATE)
             .handle(createInput, auth);
         assertEquals("POST", created.path("method").asText());
         assertEquals("/v1/orders", created.path("path").asText());
+        assertEquals("{}", created.path("queryJson").asText());
         assertEquals(1L, created.path("revision").asLong());
+
+        try {
+            handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_RESOURCE_CREATE)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("connectionId", "demo.http.rest")
+                    .put("resourceType", "sku")
+                    .put("method", "GET")
+                    .put("path", "/v1/skus")
+                    .set("headers", JsonNodeFactory.instance.objectNode()), auth);
+            throw new AssertionError("expected missing query");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("query"));
+        }
 
         com.fasterxml.jackson.databind.node.ObjectNode updateInput = JsonNodeFactory.instance.objectNode();
         updateInput.put("connectionId", "demo.http.rest");
@@ -426,9 +442,11 @@ class IntegrationCenterPluginProviderTest {
         updateInput.put("path", "/v1/orders/{id}");
         updateInput.put("expectedRevision", 1);
         updateInput.set("headers", JsonNodeFactory.instance.objectNode().put("X-Api-Version", "1"));
+        updateInput.set("query", JsonNodeFactory.instance.objectNode().put("page", "{page}"));
         var updated = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_RESOURCE_UPDATE)
             .handle(updateInput, auth);
         assertEquals("PUT", updated.path("method").asText());
+        assertTrue(updated.path("queryJson").asText().contains("page"));
         assertEquals(2L, updated.path("revision").asLong());
 
         var got = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_RESOURCE_GET)
@@ -688,17 +706,20 @@ class IntegrationCenterPluginProviderTest {
 
         @Override
         public SyncResourceTemplate createSyncResource(String connectionId, String resourceType,
-                                                       String method, String path, String headersJson) {
+                                                       String method, String path, String headersJson,
+                                                       String queryJson) {
             if (findActive(connectionId).isEmpty())
                 throw new IllegalArgumentException("connectionId not found or inactive");
             if (headersJson == null || headersJson.isBlank())
                 throw new IllegalArgumentException("headersJson is required");
+            if (queryJson == null || queryJson.isBlank())
+                throw new IllegalArgumentException("queryJson is required");
             String key = resourceKey(connectionId, resourceType);
             if (syncResources.containsKey(key))
                 throw new IllegalStateException("Sync resource template already exists");
             OffsetDateTime now = OffsetDateTime.now();
             SyncResourceTemplate template = new SyncResourceTemplate(
-                connectionId, resourceType, method, path, headersJson, 1L, now, now);
+                connectionId, resourceType, method, path, headersJson, queryJson, 1L, now, now);
             syncResources.put(key, template);
             return template;
         }
@@ -706,15 +727,17 @@ class IntegrationCenterPluginProviderTest {
         @Override
         public SyncResourceTemplate updateSyncResource(String connectionId, String resourceType,
                                                        String method, String path, String headersJson,
-                                                       long expectedRevision) {
+                                                       String queryJson, long expectedRevision) {
             if (headersJson == null || headersJson.isBlank())
                 throw new IllegalArgumentException("headersJson is required");
+            if (queryJson == null || queryJson.isBlank())
+                throw new IllegalArgumentException("queryJson is required");
             String key = resourceKey(connectionId, resourceType);
             SyncResourceTemplate current = syncResources.get(key);
             if (current == null || current.revision() != expectedRevision)
                 throw new IllegalStateException("Sync resource template revision mismatch or missing");
             SyncResourceTemplate next = new SyncResourceTemplate(
-                connectionId, resourceType, method, path, headersJson, expectedRevision + 1,
+                connectionId, resourceType, method, path, headersJson, queryJson, expectedRevision + 1,
                 current.createdAt(), OffsetDateTime.now());
             syncResources.put(key, next);
             return next;

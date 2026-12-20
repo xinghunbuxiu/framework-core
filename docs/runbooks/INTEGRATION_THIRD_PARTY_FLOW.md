@@ -5,7 +5,7 @@
 ## 1. 总览
 
 ```text
-Secret(凭证) ──► CONNECTION ──► Sync 资源模板(method/path/headers)
+Secret(凭证) ──► CONNECTION ──► Sync 资源模板(method/path/headers/query)
                       │              │
                       │         Sync 字段映射(request/response 规则)
                       │              │
@@ -37,6 +37,7 @@ App sync.accept (OUTBOUND) ──────────┼──► Sync job A
    - `method`：`GET|POST|PUT|PATCH|DELETE`
    - `path`：以 `/` 开头；可用 `{orderId}`，值来自 Sync `request` 顶层字段
    - `headers`：JSON 对象，**必填**（无额外头时显式传 `{}`）
+   - `query`：JSON 对象，**必填**（无查询参数时显式传 `{}`）；值可为字面量或 `{page}` 占位符
 4. **sync.mapping.create**：同一 `resourceType` 必填（OUTBOUND execute 与 INBOUND LOCAL 硬依赖）：
    ```json
    {
@@ -64,6 +65,7 @@ App sync.accept (OUTBOUND) ──────────┼──► Sync job A
 | --- | --- |
 | Secret `authorizationHeader` | 自动设为 HTTP `Authorization`（鉴权/令牌） |
 | 模板 `headers` | 业务头：`X-Api-Version`、`Accept` 等；禁止覆盖 `Authorization`/`Host` 等保留头 |
+| 模板 `query` | 查询参数；`{name}` 从 Sync `request` 顶层展开；缺占位符 fail closed |
 | `connection.invoke` 的 `headers` | 即时调试用；Sync execute 使用模板头，不另开可选覆盖 |
 
 加密相关：
@@ -88,7 +90,7 @@ App sync.accept (OUTBOUND) ──────────┼──► Sync job A
 
 ```text
 secret.register → connection.create
-  → sync.resource.create(resourceType, method, path, headers)
+  → sync.resource.create(resourceType, method, path, headers, query)
   → sync.mapping.create(resourceType, spec{request,response})
   → sync.accept(jobId, OUTBOUND, resourceType, request)
   → sync.execute(jobId)

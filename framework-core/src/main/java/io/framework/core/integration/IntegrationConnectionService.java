@@ -86,6 +86,8 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
         DSL.field(DSL.name("path"), String.class);
     private static final Field<JSONB> SYNC_RESOURCE_HEADERS =
         DSL.field(DSL.name("headers_json"), JSONB.class);
+    private static final Field<JSONB> SYNC_RESOURCE_QUERY =
+        DSL.field(DSL.name("query_json"), JSONB.class);
     private static final Field<Long> SYNC_RESOURCE_REVISION =
         DSL.field(DSL.name("revision"), Long.class);
     private static final Field<OffsetDateTime> SYNC_RESOURCE_CREATED_AT =
@@ -498,12 +500,14 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     @Override
     @Transactional
     public SyncResourceTemplate createSyncResource(String connectionId, String resourceType,
-                                                   String method, String path, String headersJson) {
+                                                   String method, String path, String headersJson,
+                                                   String queryJson) {
         String cid = requireConnectionId(connectionId);
         String resource = requireResourceType(resourceType);
         String httpMethod = requireHttpMethod(method);
         String httpPath = requireHttpPath(path);
         String headers = requireJsonObject(headersJson, "headersJson");
+        String query = requireJsonObject(queryJson, "queryJson");
         if (findActive(cid).isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectionId not found or inactive");
         if (dsl.fetchExists(dsl.selectOne().from(SYNC_RESOURCE)
@@ -516,6 +520,7 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .set(SYNC_RESOURCE_METHOD, httpMethod)
             .set(SYNC_RESOURCE_PATH, httpPath)
             .set(SYNC_RESOURCE_HEADERS, JSONB.valueOf(headers))
+            .set(SYNC_RESOURCE_QUERY, JSONB.valueOf(query))
             .set(SYNC_RESOURCE_REVISION, 1L)
             .set(SYNC_RESOURCE_CREATED_AT, now)
             .set(SYNC_RESOURCE_UPDATED_AT, now)
@@ -527,12 +532,13 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     @Transactional
     public SyncResourceTemplate updateSyncResource(String connectionId, String resourceType,
                                                    String method, String path, String headersJson,
-                                                   long expectedRevision) {
+                                                   String queryJson, long expectedRevision) {
         String cid = requireConnectionId(connectionId);
         String resource = requireResourceType(resourceType);
         String httpMethod = requireHttpMethod(method);
         String httpPath = requireHttpPath(path);
         String headers = requireJsonObject(headersJson, "headersJson");
+        String query = requireJsonObject(queryJson, "queryJson");
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         if (findActive(cid).isEmpty())
@@ -541,6 +547,7 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .set(SYNC_RESOURCE_METHOD, httpMethod)
             .set(SYNC_RESOURCE_PATH, httpPath)
             .set(SYNC_RESOURCE_HEADERS, JSONB.valueOf(headers))
+            .set(SYNC_RESOURCE_QUERY, JSONB.valueOf(query))
             .set(SYNC_RESOURCE_REVISION, expectedRevision + 1)
             .set(SYNC_RESOURCE_UPDATED_AT, currentOffsetDateTime())
             .where(SYNC_RESOURCE_CONNECTION_ID.eq(cid)
@@ -696,12 +703,14 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
 
     private SyncResourceTemplate toSyncResource(Record row) {
         JSONB headers = row.get(SYNC_RESOURCE_HEADERS);
+        JSONB query = row.get(SYNC_RESOURCE_QUERY);
         return new SyncResourceTemplate(
             row.get(SYNC_RESOURCE_CONNECTION_ID),
             row.get(SYNC_RESOURCE_TYPE_COL),
             row.get(SYNC_RESOURCE_METHOD),
             row.get(SYNC_RESOURCE_PATH),
             headers == null ? "{}" : headers.data(),
+            query == null ? "{}" : query.data(),
             row.get(SYNC_RESOURCE_REVISION),
             row.get(SYNC_RESOURCE_CREATED_AT),
             row.get(SYNC_RESOURCE_UPDATED_AT));

@@ -35,7 +35,7 @@ remote Sync execution exists.
 - Field mapping / transform graphs
 - Remote Sync HTTP execution using templates
 - Porting monolith rule/DSL graphs
-- Query/header templates beyond method+path (later if needed)
+- Query/header templates beyond method+path (headers ADR-0119; query ADR-0123)
 
 ## Consequences
 

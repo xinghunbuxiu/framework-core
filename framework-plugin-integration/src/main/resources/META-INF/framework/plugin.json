@@ -1049,7 +1049,8 @@
               "resourceType",
               "method",
               "path",
-              "headers"
+              "headers",
+              "query"
             ],
             "properties": {
               "connectionId": {
@@ -1079,6 +1080,9 @@
               },
               "headers": {
                 "type": "object"
+              },
+              "query": {
+                "type": "object"
               }
             }
           },
@@ -1091,6 +1095,7 @@
               "method",
               "path",
               "headersJson",
+              "queryJson",
               "revision"
             ],
             "properties": {
@@ -1112,6 +1117,9 @@
               },
               "headersJson": {
                 "type": "string"
+              },
+              "queryJson": {
+                "type": "string"
               }
             }
           }
@@ -1131,6 +1139,7 @@
               "method",
               "path",
               "headers",
+              "query",
               "expectedRevision"
             ],
             "properties": {
@@ -1165,6 +1174,9 @@
               },
               "headers": {
                 "type": "object"
+              },
+              "query": {
+                "type": "object"
               }
             }
           },
@@ -1177,6 +1189,7 @@
               "method",
               "path",
               "headersJson",
+              "queryJson",
               "revision"
             ],
             "properties": {
@@ -1197,6 +1210,9 @@
                 "minimum": 1
               },
               "headersJson": {
+                "type": "string"
+              },
+              "queryJson": {
                 "type": "string"
               }
             }
@@ -1318,6 +1334,12 @@
                   "string",
                   "null"
                 ]
+              },
+              "queryJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
               }
             }
           }
@@ -1366,6 +1388,7 @@
                     "method",
                     "path",
                     "headersJson",
+                    "queryJson",
                     "revision"
                   ],
                   "properties": {
@@ -1386,6 +1409,9 @@
                       "minimum": 1
                     },
                     "headersJson": {
+                      "type": "string"
+                    },
+                    "queryJson": {
                       "type": "string"
                     }
                   }

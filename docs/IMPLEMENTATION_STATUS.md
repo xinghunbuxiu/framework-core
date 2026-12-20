@@ -128,7 +128,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Integration webhook HMAC verify | DONE (unit) | ADR-0108; optional `webhookHmacSecret` in http.rest Secret JSON; fail closed before ledger insert |
 | Integration webhook LOCAL completion | DONE (unit) | ADR-0116; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-event FAILED; list limit hard-required |
 | Integration webhook→Sync fan-out | DONE (unit) | ADR-0117; required eventId/payload/enqueueSync; atomic INBOUND Sync same id; no id mint |
-| Integration Sync resource templates | DONE (unit) | ADR-0118/0119; method/path/headers catalog; required list limit |
+| Integration Sync resource templates | DONE (unit) | ADR-0118/0119/0123; method/path/headers/query catalog; required list limit |
 | Integration Sync OUTBOUND execute | DONE (unit) | ADR-0119; Gate sync.execute; LOCAL runner INBOUND-only; HTTP evidence on job |
 | Integration Sync field mapping | DONE (unit) | ADR-0120; mapping catalog; OUTBOUND execute requires mapping; copy/const/coalesce |
 | Integration Sync INBOUND mapping | DONE (unit) | ADR-0121; LOCAL runner requires mapping; apply response rules; finishInboundSyncMapped |

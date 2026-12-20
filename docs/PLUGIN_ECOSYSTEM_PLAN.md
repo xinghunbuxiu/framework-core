@@ -41,7 +41,7 @@ Framework 只保留一个插件管理 Node：`SYS/PLUGIN`。插件管理能力�
 
 | 候选 Plugin | 主要使用场景 | 典型贡献能力 / Node |
 |---|---|---|
-| **Integration Center**（集成中心） | 对接第三方系统、API 和 SaaS | `CONNECTOR` + `CONNECTION` CRUD/invoke（ADR-0026/0027/0029/0034）+ webhook 受理/可选 HMAC + LOCAL 完成 +→Sync 扇出（ADR-0107/0108/0116/0117）+ Sync 受理 + INBOUND LOCAL / OUTBOUND execute（ADR-0114/0115/0119）+ 资源模板（ADR-0118/0119）；`secretRef`→Secret；字段映射 ADR-0120/0121；accept 目录硬校验 ADR-0122；流程见 `docs/runbooks/INTEGRATION_THIRD_PARTY_FLOW.md`；不迁入旧单体表 |
+| **Integration Center**（集成中心） | 对接第三方系统、API 和 SaaS | `CONNECTOR` + `CONNECTION` CRUD/invoke（ADR-0026/0027/0029/0034）+ webhook 受理/可选 HMAC + LOCAL 完成 +→Sync 扇出（ADR-0107/0108/0116/0117）+ Sync 受理 + INBOUND LOCAL / OUTBOUND execute（ADR-0114/0115/0119）+ 资源模板（ADR-0118/0119/0123 method/path/headers/query）；`secretRef`→Secret；字段映射 ADR-0120/0121；accept 目录硬校验 ADR-0122；流程见 `docs/runbooks/INTEGRATION_THIRD_PARTY_FLOW.md`；不迁入旧单体表 |
 | **Event Center**（事件中心） | 业务事件发布、订阅、路由和消费 | 已交付 stub：`CATALOG` + accept-only `event.publish`（ADR-0030）；订阅/投递后续立项 |
 | **Scheduler**（任务调度 / 时间分发） | 定时、周期、延迟和一次性任务 | 已交付 stub：`JOB` 只读目录（ADR-0031）；执行引擎后续立项 |
 | **Messaging**（消息与通知） | 邮件、短信、站内信、推送及通知规则 | Channel、Template、Message、Notification Rule、Delivery |
@@ -130,7 +130,7 @@ Node 的 Action 必须定义明确的输入输出 Schema、调用主体要求和
 - Device（ADR-0101…0105）已落地设备登记 + USES + resolve + heartbeat + 指令受理账本 + reify 自动物化 Core `USES`（协议见 ADR-0104）；OTA/厂商协议执行仍属后续或边缘侧。
 - 跨插件 USES→`fw_node_relation` 物化协议（ADR-0104）：插件表为 SoT；reify / bind-with-source 默认自动镜像；unbind 撤销；安装不写实例边。
 - **App 生态（ADR-0109）**：第三方/大量 App 经 Gate 组合能力是目标态；一机构多 App 时组织人员可共用、业务数据与 grants 按 App 隔离。新人路径见 `docs/APP_AUTHORING.md`（能力包 pack.* 为文档索引）。不可信第三方**插件**进程内执行仍不在 v1。
-- Integration CONNECTION 另含 inbound webhook 受理/可选 HMAC + LOCAL 完成 + 显式→Sync 扇出（ADR-0107/0108/0116/0117），Sync 受理 + INBOUND LOCAL（含映射，ADR-0121）/ OUTBOUND `sync.execute`（ADR-0114/0115/0119），以及资源 HTTP 模板（method/path/headers，ADR-0118/0119）与字段映射（ADR-0120/0121）及 accept 时 mapping/模板硬校验（ADR-0122）。流程：`docs/runbooks/INTEGRATION_THIRD_PARTY_FLOW.md`。
+- Integration CONNECTION 另含 inbound webhook 受理/可选 HMAC + LOCAL 完成 + 显式→Sync 扇出（ADR-0107/0108/0116/0117），Sync 受理 + INBOUND LOCAL（含映射，ADR-0121）/ OUTBOUND `sync.execute`（ADR-0114/0115/0119），以及资源 HTTP 模板（method/path/headers/query，ADR-0118/0119/0123）与字段映射（ADR-0120/0121）及 accept 时 mapping/模板硬校验（ADR-0122）。流程：`docs/runbooks/INTEGRATION_THIRD_PARTY_FLOW.md`。
 
 ## 8. 研发与验收约定
 

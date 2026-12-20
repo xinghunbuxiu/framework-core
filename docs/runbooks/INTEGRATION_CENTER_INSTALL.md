@@ -46,8 +46,8 @@ Gate 响应从不回显凭证材料。
 若 Secret JSON 含 `webhookHmacSecret`，accept 须带 `signature`（HMAC-SHA256 hex 或
 `sha256=<hex>`），验签失败不落库。list 的 `limit`（1–200）必填。插件 ACTIVE 时 Host
 LOCAL runner 将 ACCEPTED→COMPLETED（失败则 FAILED）。
-`integration.connection.sync.resource.create|update|delete|get|list`（ADR-0118/0119）按
-`connectionId + resourceType` 登记 HTTP `method`/`path`/`headers`（必填；无额外头传 `{}`）。
+`integration.connection.sync.resource.create|update|delete|get|list`（ADR-0118/0119/0123）按
+`connectionId + resourceType` 登记 HTTP `method`/`path`/`headers`/`query`（均必填；无额外头/查询传 `{}`）。
 OUTBOUND 经 `sync.execute` 远程调用（须同时有 mapping，ADR-0120）；INBOUND 由 LOCAL
 runner 完成并应用 mapping `response` 规则（ADR-0121；缺 mapping → FAILED）。完整流程见
 `INTEGRATION_THIRD_PARTY_FLOW.md`。

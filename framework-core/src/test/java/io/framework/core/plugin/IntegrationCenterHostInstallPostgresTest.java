@@ -195,12 +195,15 @@ class IntegrationCenterHostInstallPostgresTest {
             .put("resourceType", "order")
             .set("spec", mappingSpec), auth())
             .path("revision").asLong()).isEqualTo(1L);
-        assertThat(gate.find(SYNC_RESOURCE_CREATE).handler().handle(JsonNodeFactory.instance.objectNode()
-            .put("connectionId", "demo.http.rest")
-            .put("resourceType", "order")
-            .put("method", "POST")
-            .put("path", "/v1/orders")
-            .set("headers", JsonNodeFactory.instance.objectNode()), auth())
+        com.fasterxml.jackson.databind.node.ObjectNode resourceCreate =
+            JsonNodeFactory.instance.objectNode();
+        resourceCreate.put("connectionId", "demo.http.rest");
+        resourceCreate.put("resourceType", "order");
+        resourceCreate.put("method", "POST");
+        resourceCreate.put("path", "/v1/orders");
+        resourceCreate.set("headers", JsonNodeFactory.instance.objectNode());
+        resourceCreate.set("query", JsonNodeFactory.instance.objectNode());
+        assertThat(gate.find(SYNC_RESOURCE_CREATE).handler().handle(resourceCreate, auth())
             .path("method").asText()).isEqualTo("POST");
 
         var syncAccepted = gate.find(SYNC_ACCEPT).handler().handle(JsonNodeFactory.instance.objectNode()

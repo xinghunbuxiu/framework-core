@@ -330,20 +330,21 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
     private JsonNode createSyncResource(JsonNode input, AuthenticatedContext context) {
         SyncResourceCreateRequest request = read(input, SyncResourceCreateRequest.class);
         requireSyncResourceFields(request.connectionId(), request.resourceType(),
-            request.method(), request.path(), request.headers());
+            request.method(), request.path(), request.headers(), request.query());
         IntegrationConnectionAccess.SyncResourceTemplate stored = connections().createSyncResource(
             request.connectionId().trim(),
             request.resourceType().trim(),
             request.method().trim(),
             request.path().trim(),
-            request.headers().toString());
+            request.headers().toString(),
+            request.query().toString());
         return mapper.valueToTree(SyncResourceView.from(stored));
     }
 
     private JsonNode updateSyncResource(JsonNode input, AuthenticatedContext context) {
         SyncResourceUpdateRequest request = read(input, SyncResourceUpdateRequest.class);
         requireSyncResourceFields(request.connectionId(), request.resourceType(),
-            request.method(), request.path(), request.headers());
+            request.method(), request.path(), request.headers(), request.query());
         if (request.expectedRevision() == null || request.expectedRevision() < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         IntegrationConnectionAccess.SyncResourceTemplate stored = connections().updateSyncResource(
@@ -352,6 +353,7 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             request.method().trim(),
             request.path().trim(),
             request.headers().toString(),
+            request.query().toString(),
             request.expectedRevision());
         return mapper.valueToTree(SyncResourceView.from(stored));
     }
@@ -393,6 +395,7 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         secrets.assertUsableByOwnerApp(connection.secretRef(), connection.ownerAppCode());
         HttpRestCredential credential = HttpRestCredential.parse(secrets.resolvePlaintext(connection.secretRef()));
         String path = SyncPathExpander.expand(template.path(), job.requestJson());
+        Map<String, String> query = SyncPathExpander.expandQuery(template.queryJson(), job.requestJson());
         Map<String, String> headers = readHeaderMap(template.headersJson());
         boolean noBody = IntegrationConnectionAccess.SYNC_HTTP_GET.equals(template.method())
             || IntegrationConnectionAccess.SYNC_HTTP_DELETE.equals(template.method());
@@ -400,7 +403,7 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             credential,
             template.method(),
             path,
-            Map.of(),
+            query,
             headers,
             noBody ? null : outboundBody,
             noBody ? null : "application/json; charset=utf-8");
@@ -564,7 +567,8 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
     }
 
     private static void requireSyncResourceFields(
-        String connectionId, String resourceType, String method, String path, JsonNode headers
+        String connectionId, String resourceType, String method, String path,
+        JsonNode headers, JsonNode query
     ) {
         if (connectionId == null || connectionId.isBlank())
             throw new IllegalArgumentException("connectionId is required");
@@ -576,6 +580,8 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             throw new IllegalArgumentException("path is required");
         if (headers == null || headers.isNull() || !headers.isObject())
             throw new IllegalArgumentException("headers must be a JSON object");
+        if (query == null || query.isNull() || !query.isObject())
+            throw new IllegalArgumentException("query must be a JSON object");
     }
 
     private void requireKnownConnector(String connectorId) {
@@ -827,7 +833,8 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         String resourceType,
         String method,
         String path,
-        JsonNode headers
+        JsonNode headers,
+        JsonNode query
     ) {}
 
     private record SyncResourceUpdateRequest(
@@ -836,6 +843,7 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         String method,
         String path,
         JsonNode headers,
+        JsonNode query,
         Long expectedRevision
     ) {}
 
@@ -855,12 +863,13 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         String method,
         String path,
         String headersJson,
+        String queryJson,
         long revision
     ) {
         static SyncResourceView from(IntegrationConnectionAccess.SyncResourceTemplate template) {
             return new SyncResourceView(
                 template.connectionId(), template.resourceType(), template.method(),
-                template.path(), template.headersJson(), template.revision());
+                template.path(), template.headersJson(), template.queryJson(), template.revision());
         }
     }
 
@@ -871,16 +880,17 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         String method,
         String path,
         String headersJson,
+        String queryJson,
         Long revision
     ) {
         static SyncResourceGetResponse found(IntegrationConnectionAccess.SyncResourceTemplate template) {
             return new SyncResourceGetResponse(
                 true, template.connectionId(), template.resourceType(), template.method(),
-                template.path(), template.headersJson(), template.revision());
+                template.path(), template.headersJson(), template.queryJson(), template.revision());
         }
 
         static SyncResourceGetResponse missing() {
-            return new SyncResourceGetResponse(false, null, null, null, null, null, null);
+            return new SyncResourceGetResponse(false, null, null, null, null, null, null, null);
         }
     }
 
