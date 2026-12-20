@@ -43,7 +43,7 @@ Gate/Auth 引擎、Secret 明文产品 API、其他插件领域、App 业务流�
 - `integration.connection.invoke`
 - `integration.connection.list`
 - `integration.connection.update`
-- `integration.connection.webhook.accept|get|list-accepted`（ADR-0107/0108/0116/0117；必填 eventId/payload/enqueueSync；可选 HMAC；list 必填 limit；enqueueSync 可原子扇出 INBOUND Sync）
+- `integration.connection.webhook.accept|get|list-accepted`（ADR-0107/0108/0116/0117/0122；必填 eventId/payload/enqueueSync；可选 HMAC；list 必填 limit；enqueueSync 须 mapping 后原子扇出 INBOUND Sync）
 - `integration.connection.sync.accept|get|list-accepted`（ADR-0114/0122；必填 jobId/direction/resourceType/request/limit；accept 前须 mapping，OUTBOUND 另须模板；ACTIVE 时 INBOUND LOCAL+映射 ADR-0115/0121）
 - `integration.connection.sync.resource.create|update|delete|get|list`（ADR-0118/0119；必填 method/path/headers；list 必填 limit）
 - `integration.connection.sync.execute`（ADR-0119/0120；OUTBOUND 须模板+映射；落 httpStatus/responseJson）
