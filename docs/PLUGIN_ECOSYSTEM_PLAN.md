@@ -129,6 +129,8 @@ Node 的 Action 必须定义明确的输入输出 Schema、调用主体要求和
 - Messaging（ADR-0046/0052/0059/0078）、Workflow（ADR-0047/0053/0060/0079）、Search（ADR-0048/0054/0061/0080）、Reporting（ADR-0049/0055/0062/0081）、AI（ADR-0050/0056/0063/0082）、Event 订阅（ADR-0083）已落地目录 CRUD（均含 catalog `update`）+ 受理账本 + 进程内 LOCAL 完成/投递，并具备本机 PG HostInstall 冒烟；真实外发/步骤/检索/渲染/推理引擎按业务再立项。
 - Device（ADR-0101…0105）已落地设备登记 + USES + resolve + heartbeat + 指令受理账本 + reify 自动物化 Core `USES`（协议见 ADR-0104）；OTA/厂商协议执行仍属后续或边缘侧。
 - 跨插件 USES→`fw_node_relation` 物化协议（ADR-0104）：插件表为 SoT；reify / bind-with-source 默认自动镜像；unbind 撤销；安装不写实例边。
+- **App 生态（ADR-0109）**：第三方/大量 App 经 Gate 组合能力是目标态；一机构多 App 时组织人员可共用、业务数据与 grants 按 App 隔离。新人路径见 `docs/APP_AUTHORING.md`（能力包 pack.* 为文档索引）。不可信第三方**插件**进程内执行仍不在 v1。
+- Integration CONNECTION 另含 inbound webhook 受理与可选 HMAC（ADR-0107/0108）；Sync 引擎仍后续。
 
 ## 8. 研发与验收约定
 
