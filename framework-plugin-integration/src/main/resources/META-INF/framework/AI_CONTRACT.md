@@ -38,7 +38,7 @@ Gate/Auth 引擎、Secret 明文产品 API、其他插件领域、App 业务流�
 ## Gate 动作（当前）
 
 - `integration.connection.create`
-- `integration.connection.delete`
+- `integration.connection.delete`（ADR-0124；有 ACCEPTED webhook/Sync 时拒绝）
 - `integration.connection.get`
 - `integration.connection.invoke`
 - `integration.connection.list`

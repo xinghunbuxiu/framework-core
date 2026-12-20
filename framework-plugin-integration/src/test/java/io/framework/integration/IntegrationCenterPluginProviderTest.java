@@ -238,6 +238,38 @@ class IntegrationCenterPluginProviderTest {
     }
 
     @Test
+    void rejectsConnectionDeleteWhileAcceptedSyncExists() {
+        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+        var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
+        createEmptyMapping(handlers, "demo.http.rest", "order");
+        createOutboundTemplate(handlers, "demo.http.rest", "order");
+        handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_ACCEPT)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("jobId", "sync_block_delete")
+                .put("connectionId", "demo.http.rest")
+                .put("direction", "OUTBOUND")
+                .put("resourceType", "order")
+                .set("request", JsonNodeFactory.instance.objectNode().put("cursor", "0")), auth);
+
+        try {
+            handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTION_DELETE)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("connectionId", "demo.http.rest")
+                    .put("expectedRevision", 1), auth);
+            throw new AssertionError("expected ACCEPTED Sync to block delete");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("ACCEPTED"));
+        }
+
+        store.markSyncFailed("sync_block_delete", 1L);
+        var deleted = handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTION_DELETE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("connectionId", "demo.http.rest")
+                .put("expectedRevision", 1), auth);
+        assertEquals("DISABLED", deleted.path("status").asText());
+    }
+
+    @Test
     void invokesHttpRestConnectionWithoutEchoingSecretMaterial() throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/ping", exchange -> {
@@ -541,7 +573,18 @@ class IntegrationCenterPluginProviderTest {
 
         @Override
         public Connection delete(String connectionId, long expectedRevision) {
-            Connection current = rows.remove(connectionId);
+            Connection current = rows.get(connectionId);
+            if (current == null)
+                throw new IllegalStateException("Connection not found");
+            boolean hasAcceptedWebhook = webhooks.values().stream()
+                .anyMatch(event -> connectionId.equals(event.connectionId())
+                    && WEBHOOK_ACCEPTED.equals(event.status()));
+            boolean hasAcceptedSync = syncJobs.values().stream()
+                .anyMatch(job -> connectionId.equals(job.connectionId())
+                    && SYNC_ACCEPTED.equals(job.status()));
+            if (hasAcceptedWebhook || hasAcceptedSync)
+                throw new IllegalStateException("Connection has ACCEPTED webhook or Sync work");
+            rows.remove(connectionId);
             return new Connection(current.connectionId(), current.connectorId(), current.displayName(),
                 current.secretRef(), current.ownerAppCode(), "DISABLED", expectedRevision + 1,
                 current.createdAt(), OffsetDateTime.now());

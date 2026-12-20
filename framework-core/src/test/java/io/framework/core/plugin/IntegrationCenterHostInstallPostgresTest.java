@@ -223,6 +223,19 @@ class IntegrationCenterHostInstallPostgresTest {
                 .put("limit", 20), auth())
             .path("items")).hasSize(1);
 
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                gate.find(CONNECTION_DELETE).handler()
+                    .handle(JsonNodeFactory.instance.objectNode()
+                        .put("connectionId", "demo.http.rest")
+                        .put("expectedRevision", 1), auth()))
+            .hasMessageContaining("ACCEPTED");
+
+        assertThat(jdbc.update("""
+            UPDATE fw_plugin_integration_sync_job
+               SET status = 'FAILED', revision = revision + 1, updated_at = CURRENT_TIMESTAMP
+             WHERE job_id = ?
+            """, "sync_host_1")).isEqualTo(1);
+
         assertThat(gate.find(CONNECTION_DELETE).handler()
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("connectionId", "demo.http.rest")

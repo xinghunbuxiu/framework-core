@@ -58,6 +58,7 @@ App sync.accept (OUTBOUND) ──────────┼──► Sync job A
    受理前硬校验 mapping（及 OUTBOUND 的资源模板）已存在（ADR-0122）。webhook `enqueueSync=true`
    同样要求 mapping 已存在。
 6. **sync.execute**：对 OUTBOUND job 发起远程调用；INBOUND 由 LOCAL runner 自动完成。
+7. **connection.delete**：软禁用；若该连接仍有 ACCEPTED webhook/Sync → 拒绝（ADR-0124），须先完成/失败账本。
 
 ## 3. 请求头怎么设
 

@@ -173,6 +173,15 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     public Connection delete(String connectionId, long expectedRevision) {
         String id = requireConnectionId(connectionId);
         requireActiveForUpdate(id, expectedRevision);
+        boolean hasAcceptedWebhook = dsl.fetchExists(dsl.selectOne().from(WEBHOOK)
+            .where(WEBHOOK_CONNECTION_ID.eq(id)
+                .and(WEBHOOK_STATUS.eq(IntegrationConnectionCodes.WEBHOOK_ACCEPTED))));
+        boolean hasAcceptedSync = dsl.fetchExists(dsl.selectOne().from(SYNC)
+            .where(SYNC_CONNECTION_ID.eq(id)
+                .and(SYNC_STATUS.eq(IntegrationConnectionCodes.SYNC_ACCEPTED))));
+        if (hasAcceptedWebhook || hasAcceptedSync)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Connection has ACCEPTED webhook or Sync work");
         int updated = dsl.update(Tables.FW_PLUGIN_INTEGRATION_CONNECTION)
             .set(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.STATUS, IntegrationConnectionCodes.STATUS_DISABLED)
             .set(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.REVISION, expectedRevision + 1)
