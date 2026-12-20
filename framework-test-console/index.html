@@ -120,7 +120,18 @@
         </section>
 
         <div class="work-grid">
-          <section class="panel" id="rest" data-chat-view="rest"><div class="section-heading"><div><span class="step-label">GATE / REST</span><h2>Gate 接口</h2><p>读取 Action、检查输入结构并执行调用。</p></div><span class="tag">REST</span></div>
+          <section class="panel" id="rest" data-chat-view="rest"><div class="section-heading"><div><span class="step-label">GATE / REST</span><h2>Gate 接口</h2><p>读取 Catalog（schemaVersion 2）、检查 Pack 完整性并执行调用。</p></div><span class="tag">REST</span></div>
+            <div class="subpanel pack-panel">
+              <h3>Capability Packs</h3>
+              <p class="subpanel-copy">来自 <code>GET /gate/catalog</code>。不完整 pack 不提供 action 配方，也不能 submit-pack。</p>
+              <div class="pack-table-wrap"><table class="pack-table" id="packTable"><thead><tr><th>Pack</th><th>状态</th><th>Capabilities</th><th>Actions</th></tr></thead><tbody id="packTableBody"><tr><td colspan="4">先读取 Gate Catalog。</td></tr></tbody></table></div>
+              <div class="pack-controls">
+                <label>筛选 / 申请 Pack<select id="packSelect"><option value="">全部 Actions（不筛选）</option></select></label>
+                <label>Manifest version<input id="packManifestVersion" type="text" maxlength="200" placeholder="必须显式填写，例如 sandbox-1" autocomplete="off"></label>
+              </div>
+              <p class="requirements" id="packStatus">尚未选择 Pack。</p>
+              <div class="actions"><button class="button secondary" id="submitPack" type="button" disabled>提交 submit-pack</button></div>
+            </div>
             <label>Gate Action<select id="restAction"><option value="">先读取 Gate Catalog</option></select></label><p class="requirements" id="restRequirements">尚未选择 Action。</p>
             <details class="schema-details"><summary>查看 Action Schema</summary><pre class="schema" id="restSchema">尚未加载 Action Schema。</pre></details>
             <label>Input JSON<textarea id="restInput" rows="9" spellcheck="false">{}</textarea></label><button class="button primary" id="invokeRest" type="button">执行 Gate Action</button><pre class="output" id="restOutput">等待调用。</pre>

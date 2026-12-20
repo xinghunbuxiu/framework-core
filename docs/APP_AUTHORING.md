@@ -46,7 +46,9 @@ Framework 把通用能力做成一等插件；App 经 Gate 组装业务。目标
 4. **探路**：`GET /gate/catalog`（或 MCP `tools/list`）确认目标 action 存在。
 5. **试音**：若开启 test fixture，先调 `framework.test.echo`（见 `FRAMEWORK_TEST_ENVIRONMENT.md`）。
 6. **控制台**：`https://framework-test-console.pages.dev`（需指向你的隔离 Core；凭证仅留在浏览器内存）。
-7. **授权**：按 Manifest 提交 action request → 管理员 review → 获得 grant
+   读取 Catalog 后可查看 packs 完整性；完整 pack 可在控制台显式填写 Manifest version 后
+   执行 `submit-pack`（ADR-0112；不会默认填 `sandbox-1`）。
+7. **授权**：按 Manifest 提交 action request（或 submit-pack）→ 管理员 review → 获得 grant
    （沙箱 open mode 的 version/hash 必须写成 `sandbox-1` / `a`×64）。
 8. **业务**：`POST /gate/invoke`；带上机构 scope（单位 Node id / 约定 opaque ref）。
 

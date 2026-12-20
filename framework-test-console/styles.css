@@ -7,6 +7,9 @@
 .app-register-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:14px}.registration-result{min-height:185px;margin:12px 0;padding:14px;border:1px dashed #d9e0ea;border-radius:7px;color:#687486;background:#fff;font-size:11px;line-height:1.7;overflow-wrap:anywhere}.registration-result .result-success{margin-bottom:10px;color:#23734b;font-weight:750}.registration-result dl{display:grid;grid-template-columns:125px minmax(0,1fr);gap:8px;margin:0}.registration-result dt{color:#8792a0}.registration-result dd{margin:0;color:#344258;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px}.app-list-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:20px}.app-list-heading h3{margin:0;font-size:13px}.app-list-heading .subpanel-copy{margin:5px 0 0}
 @media(max-width:760px){.app-register-grid{grid-template-columns:1fr}.registration-result dl{grid-template-columns:1fr;gap:3px}.registration-result dd{margin-bottom:8px}.app-list-heading{align-items:flex-start}}
 
+.pack-panel{margin-bottom:16px}.pack-table-wrap{overflow:auto;margin:0 0 14px;border:1px solid #e9ebef;border-radius:7px}.pack-table{width:100%;border-collapse:collapse;font-size:10px}.pack-table th,.pack-table td{padding:8px 10px;border-bottom:1px solid #eef1f5;text-align:left;vertical-align:top}.pack-table th{color:#7a8492;background:#f7f8fa;font-weight:750;letter-spacing:.04em}.pack-table tr:last-child td{border-bottom:0}.pack-table code{font-size:10px}.pack-complete{color:#23734b;font-weight:750}.pack-incomplete{color:#9a5b1a;font-weight:750}.pack-controls{display:grid;grid-template-columns:1.1fr .9fr;gap:12px}.pack-controls label{margin-bottom:0}
+@media(max-width:760px){.pack-controls{grid-template-columns:1fr}}
+
 
 /* Fixed conversation list: WeChat-inspired workspace navigation */
 .sidebar{width:292px;padding:22px 12px 16px}
