@@ -128,6 +128,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Integration webhook HMAC verify | DONE (unit) | ADR-0108; optional `webhookHmacSecret` in http.rest Secret JSON; fail closed before ledger insert |
 | Integration Sync accept ledger | DONE (unit) | ADR-0114; `fw_plugin_integration_sync_job`; required jobId/direction/resourceType/request + required list limit |
 | Integration Sync LOCAL completion | DONE (unit) | ADR-0115; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-job FAILED; no mapping/adapters |
+| Integration Host install covers Sync accept | DONE (code) | IntegrationCenterHostInstallPostgresTest accepts sync after connection create; Docker PG smoke required locally |
 | Event Center durable outbox | DONE (unit + local PG install smoke) | ADR-0035; `framework.ping`; outbox + process-local delivery runner |
 | Scheduler jobs + runner | DONE (unit + local PG install smoke) | ADR-0036/0043/0076; job CRUD + update; process-local cron runner; optional fire→outbox |
 | Scheduler job update | DONE (unit) | ADR-0076; Gate `scheduler.job.update`; revision-guarded; preserves last-run history |

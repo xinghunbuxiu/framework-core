@@ -56,6 +56,9 @@ class IntegrationCenterHostInstallPostgresTest {
     private static final String CONNECTION_GET = "integration.connection.get";
     private static final String CONNECTION_CREATE = "integration.connection.create";
     private static final String CONNECTION_DELETE = "integration.connection.delete";
+    private static final String SYNC_ACCEPT = "integration.connection.sync.accept";
+    private static final String SYNC_GET = "integration.connection.sync.get";
+    private static final String SYNC_LIST_ACCEPTED = "integration.connection.sync.list-accepted";
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
@@ -70,6 +73,8 @@ class IntegrationCenterHostInstallPostgresTest {
         registry.add("framework.auth.service-token-signing-secret",
             () -> "test-only-signing-secret-at-least-32-bytes-long");
         registry.add("framework.auth.gate-audience-uri", () -> "https://framework.example.test/gate");
+        // Keep LOCAL Sync runner from racing accept→list in this smoke.
+        registry.add("framework.integration.sync.completion.poll-interval-ms", () -> "3600000");
     }
 
     @TempDir Path directory;
@@ -95,6 +100,8 @@ class IntegrationCenterHostInstallPostgresTest {
             coordinator.shutdown();
         } catch (RuntimeException ignored) {
         }
+        jdbc.update("DELETE FROM fw_plugin_integration_sync_job");
+        jdbc.update("DELETE FROM fw_plugin_integration_webhook_event");
         jdbc.update("DELETE FROM fw_plugin_integration_connection");
         jdbc.update("DELETE FROM fw_secret_material");
         jdbc.update("DELETE FROM fw_secret_ref");
@@ -175,6 +182,24 @@ class IntegrationCenterHostInstallPostgresTest {
         assertThat(gate.find(CONNECTION_GET).handler()
             .handle(JsonNodeFactory.instance.objectNode().put("connectionId", "demo.http.rest"), auth())
             .path("found").asBoolean()).isTrue();
+
+        var syncAccepted = gate.find(SYNC_ACCEPT).handler().handle(JsonNodeFactory.instance.objectNode()
+            .put("jobId", "sync_host_1")
+            .put("connectionId", "demo.http.rest")
+            .put("direction", "OUTBOUND")
+            .put("resourceType", "order")
+            .set("request", JsonNodeFactory.instance.objectNode().put("cursor", "0")), auth());
+        assertThat(syncAccepted.path("accepted").asBoolean()).isTrue();
+        assertThat(syncAccepted.path("status").asText()).isEqualTo("ACCEPTED");
+        assertThat(gate.find(SYNC_GET).handler()
+            .handle(JsonNodeFactory.instance.objectNode().put("jobId", "sync_host_1"), auth())
+            .path("resourceType").asText()).isEqualTo("order");
+        assertThat(gate.find(SYNC_LIST_ACCEPTED).handler()
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("connectionId", "demo.http.rest")
+                .put("limit", 20), auth())
+            .path("items")).hasSize(1);
+
         assertThat(gate.find(CONNECTION_DELETE).handler()
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("connectionId", "demo.http.rest")
