@@ -47,6 +47,7 @@ Status meanings:
 | App action request/review/grant/revoke | DONE | Gate-protected submission and administrator review; submission/review resolve the current App Manifest; request records immutable version + SHA-256; approval creates an exact action grant; rejection creates no grant; revoke closes the effective grant |
 | App suspension/resume | DONE | Platform Administrator actions; suspended Apps cannot use SERVICE tokens or grants; credentials/grants are not silently destroyed |
 | Canonical App Manifest version binding | PARTIAL | `framework-api` defines `AppManifestResolver`; Framework checks App identity, current version, exact action declaration and SHA-256 at request, review and runtime. Grants are ineffective when the current version/hash differs from the approved request. The production adapter to the authoritative external App registry remains unconfigured; without it App actions fail closed. |
+| App authoring + multi-App tenancy contract | DONE (docs) | ADR-0109; `docs/APP_AUTHORING.md`; packs as doc index; shared org / isolated business+grants; third-party Apps vs first-party plugins clarified |
 | Legacy V13 role-permission conversion | PARTIAL | Legacy records are staged and a relation-backed conversion service exists; operator-triggered execution and full source/target reconciliation remain. This is only required when importing a database containing legacy V13 permission rows; fresh installations do not create such business grants. |
 
 ## 3. Gate and audit
