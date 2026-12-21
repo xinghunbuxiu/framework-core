@@ -135,7 +135,46 @@ public class HumanBrowserSessionController {
     public ResponseEntity<String> loginPage(
         @RequestParam(value = "return_to", required = false) String returnTo
     ) {
+        return loginPageResponse(HttpStatus.OK, safeReturnTo(returnTo), null);
+    }
+
+    @PostMapping(value = "/login", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+    public ResponseEntity<?> browserLogin(
+        @RequestParam("identifier") String identifier,
+        @RequestParam("password") String password,
+        @RequestParam(value = "return_to", required = false) String returnTo,
+        @CookieValue(name = REFRESH_COOKIE, required = false) String previousRefreshToken,
+        HttpServletRequest httpRequest,
+        HttpServletResponse response
+    ) {
+        requireAllowedOrigin(httpRequest);
         String safeReturnTo = safeReturnTo(returnTo);
+        try {
+            var principal = identities.authenticatePassword(identifier, password);
+            tokens.revokeRefreshSession(previousRefreshToken,
+                HumanSessionAuditRepository.RevocationReason.SESSION_REPLACED);
+            writeCookies(response, tokens.issue(principal));
+            emitAuth("HUMAN_LOGIN", RuntimeEventRecorder.Outcome.SUCCEEDED, "LOGIN_OK",
+                principal.humanIdentityNodeId(), HttpStatus.FOUND.value(), "Browser form login succeeded");
+            return ResponseEntity.status(HttpStatus.FOUND)
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .location(URI.create(safeReturnTo))
+                .build();
+        } catch (ResponseStatusException exception) {
+            emitAuth("HUMAN_LOGIN", RuntimeEventRecorder.Outcome.REJECTED, "LOGIN_FAILED",
+                null, exception.getStatusCode().value(), "Browser form login rejected");
+            if (exception.getStatusCode() == HttpStatus.UNAUTHORIZED) {
+                return loginPageResponse(HttpStatus.UNAUTHORIZED, safeReturnTo,
+                    "Invalid account or password. This Core browser sign-in is separate from the test console login.");
+            }
+            throw exception;
+        }
+    }
+
+    private ResponseEntity<String> loginPageResponse(HttpStatus status, String safeReturnTo, String errorMessage) {
+        String errorHtml = errorMessage == null || errorMessage.isBlank()
+            ? ""
+            : "<p class=\"error\" role=\"alert\">" + escapeHtml(errorMessage) + "</p>";
         String html = """
             <!doctype html>
             <html lang="en"><head>
@@ -146,9 +185,13 @@ public class HumanBrowserSessionController {
                 main{border:1px solid #dadce0;border-radius:12px;padding:28px}
                 label{display:block;margin:16px 0 6px}input{box-sizing:border-box;width:100%%;padding:11px;border:1px solid #aaa;border-radius:6px}
                 button{margin-top:22px;padding:11px 20px;border:0;border-radius:7px;background:#1a73e8;color:white;cursor:pointer}
+                .error{margin:0 0 16px;padding:12px;border-radius:8px;background:#fce8e6;color:#c5221f}
+                .hint{color:#5f6368;font-size:14px}
               </style>
             </head><body><main>
-              <h1>Sign in</h1><p>Sign in to continue to the requested Framework authorization.</p>
+              <h1>Sign in</h1>
+              <p>Sign in to Framework Core to continue authorization. This is not the test-console page login.</p>
+              %s
               <form method="post" action="/auth/human/browser/login">
                 <input type="hidden" name="return_to" value="%s">
                 <label for="identifier">Account</label>
@@ -157,42 +200,15 @@ public class HumanBrowserSessionController {
                 <input id="password" name="password" type="password" autocomplete="current-password" required>
                 <button type="submit">Sign in</button>
               </form>
+              <p class="hint">Use the same HUMAN administrator account as the test console.</p>
             </main></body></html>
-            """.formatted(escapeHtml(safeReturnTo));
-        return ResponseEntity.ok().contentType(MediaType.TEXT_HTML)
+            """.formatted(errorHtml, escapeHtml(safeReturnTo));
+        return ResponseEntity.status(status).contentType(MediaType.TEXT_HTML)
             .cacheControl(org.springframework.http.CacheControl.noStore())
             .header("X-Frame-Options", "DENY")
             .header("Content-Security-Policy",
                 "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
             .body(html);
-    }
-
-    @PostMapping(value = "/login", consumes = MediaType.APPLICATION_FORM_URLENCODED_VALUE)
-    public ResponseEntity<Void> browserLogin(
-        @RequestParam("identifier") String identifier,
-        @RequestParam("password") String password,
-        @RequestParam(value = "return_to", required = false) String returnTo,
-        @CookieValue(name = REFRESH_COOKIE, required = false) String previousRefreshToken,
-        HttpServletRequest httpRequest,
-        HttpServletResponse response
-    ) {
-        requireAllowedOrigin(httpRequest);
-        try {
-            var principal = identities.authenticatePassword(identifier, password);
-            tokens.revokeRefreshSession(previousRefreshToken,
-                HumanSessionAuditRepository.RevocationReason.SESSION_REPLACED);
-            writeCookies(response, tokens.issue(principal));
-            emitAuth("HUMAN_LOGIN", RuntimeEventRecorder.Outcome.SUCCEEDED, "LOGIN_OK",
-                principal.humanIdentityNodeId(), HttpStatus.FOUND.value(), "Browser form login succeeded");
-            return ResponseEntity.status(HttpStatus.FOUND)
-                .cacheControl(org.springframework.http.CacheControl.noStore())
-                .location(URI.create(safeReturnTo(returnTo)))
-                .build();
-        } catch (ResponseStatusException exception) {
-            emitAuth("HUMAN_LOGIN", RuntimeEventRecorder.Outcome.REJECTED, "LOGIN_FAILED",
-                null, exception.getStatusCode().value(), "Browser form login rejected");
-            throw exception;
-        }
     }
 
     @PostMapping("/login")

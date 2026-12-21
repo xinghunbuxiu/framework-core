@@ -109,6 +109,28 @@ class HumanBrowserSessionControllerTest {
     }
 
     @Test
+    void formLoginRendersHtmlErrorInsteadOfWhitelabelOnUnauthorized() {
+        when(identities.authenticatePassword("admin", "bad"))
+            .thenThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid human credentials"));
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(HttpHeaders.ORIGIN, "https://console.example");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        var result = controller.browserLogin(
+            "admin", "bad", "/oauth/authorize?client_id=client-a", null, request, response);
+
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(result.getHeaders().getContentType().toString()).contains("text/html");
+        assertThat(String.valueOf(result.getBody()))
+            .contains("Invalid account or password")
+            .contains("name=\"return_to\"")
+            .contains("/oauth/authorize?client_id=client-a");
+        assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).isEmpty();
+        verifyNoInteractions(tokens);
+    }
+
+    @Test
     void loginPageEscapesAcceptedReturnToAndRejectsMarkupInjectionPaths() {
         var result = controller.loginPage(
             "/oauth/authorize?client_id=client-a&state=o'k&amp=1");
