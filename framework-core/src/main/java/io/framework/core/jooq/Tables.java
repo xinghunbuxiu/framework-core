@@ -32,17 +32,41 @@ import io.framework.core.jooq.tables.FwNodeRelationAuditEvent;
 import io.framework.core.jooq.tables.FwNodeType;
 import io.framework.core.jooq.tables.FwPlatformBootstrapState;
 import io.framework.core.jooq.tables.FwPlatformRoleCatalogEntry;
+import io.framework.core.jooq.tables.FwPluginAiInvocation;
+import io.framework.core.jooq.tables.FwPluginAiModel;
+import io.framework.core.jooq.tables.FwPluginDevice;
+import io.framework.core.jooq.tables.FwPluginDeviceCommand;
+import io.framework.core.jooq.tables.FwPluginDeviceUse;
+import io.framework.core.jooq.tables.FwPluginEventDelivery;
 import io.framework.core.jooq.tables.FwPluginEventOutbox;
+import io.framework.core.jooq.tables.FwPluginEventSubscription;
 import io.framework.core.jooq.tables.FwPluginInstallation;
 import io.framework.core.jooq.tables.FwPluginIntegrationConnection;
+import io.framework.core.jooq.tables.FwPluginIntegrationSyncJob;
+import io.framework.core.jooq.tables.FwPluginIntegrationSyncMapping;
+import io.framework.core.jooq.tables.FwPluginIntegrationSyncResource;
+import io.framework.core.jooq.tables.FwPluginIntegrationWebhookEvent;
+import io.framework.core.jooq.tables.FwPluginMessagingChannel;
+import io.framework.core.jooq.tables.FwPluginMessagingMessage;
 import io.framework.core.jooq.tables.FwPluginNodeBinding;
+import io.framework.core.jooq.tables.FwPluginOrganizationDataScope;
+import io.framework.core.jooq.tables.FwPluginOrganizationMember;
 import io.framework.core.jooq.tables.FwPluginOrganizationUnit;
 import io.framework.core.jooq.tables.FwPluginPaymentAccount;
 import io.framework.core.jooq.tables.FwPluginPaymentAccountUse;
+import io.framework.core.jooq.tables.FwPluginPaymentOrder;
+import io.framework.core.jooq.tables.FwPluginPaymentRefund;
+import io.framework.core.jooq.tables.FwPluginPublisherKey;
+import io.framework.core.jooq.tables.FwPluginReportingExport;
+import io.framework.core.jooq.tables.FwPluginReportingReport;
 import io.framework.core.jooq.tables.FwPluginSchedulerJob;
+import io.framework.core.jooq.tables.FwPluginSearchIndex;
+import io.framework.core.jooq.tables.FwPluginSearchQuery;
 import io.framework.core.jooq.tables.FwPluginServiceGrant;
 import io.framework.core.jooq.tables.FwPluginStorageObject;
 import io.framework.core.jooq.tables.FwPluginStorageProvider;
+import io.framework.core.jooq.tables.FwPluginWorkflowDefinition;
+import io.framework.core.jooq.tables.FwPluginWorkflowInstance;
 import io.framework.core.jooq.tables.FwRuntimeEvent;
 import io.framework.core.jooq.tables.FwSecretMaterial;
 import io.framework.core.jooq.tables.FwSecretRef;
@@ -51,7 +75,7 @@ import io.framework.core.jooq.tables.FwSecretRef;
 /**
  * Convenience access to all tables in the default schema.
  */
-@SuppressWarnings({ "all", "unchecked", "rawtypes", "this-escape" })
+@SuppressWarnings({ "all", "unchecked", "rawtypes" })
 public class Tables {
 
     /**
@@ -195,9 +219,44 @@ public class Tables {
     public static final FwPlatformRoleCatalogEntry FW_PLATFORM_ROLE_CATALOG_ENTRY = FwPlatformRoleCatalogEntry.FW_PLATFORM_ROLE_CATALOG_ENTRY;
 
     /**
+     * The table <code>fw_plugin_ai_invocation</code>.
+     */
+    public static final FwPluginAiInvocation FW_PLUGIN_AI_INVOCATION = FwPluginAiInvocation.FW_PLUGIN_AI_INVOCATION;
+
+    /**
+     * The table <code>fw_plugin_ai_model</code>.
+     */
+    public static final FwPluginAiModel FW_PLUGIN_AI_MODEL = FwPluginAiModel.FW_PLUGIN_AI_MODEL;
+
+    /**
+     * The table <code>fw_plugin_device</code>.
+     */
+    public static final FwPluginDevice FW_PLUGIN_DEVICE = FwPluginDevice.FW_PLUGIN_DEVICE;
+
+    /**
+     * The table <code>fw_plugin_device_command</code>.
+     */
+    public static final FwPluginDeviceCommand FW_PLUGIN_DEVICE_COMMAND = FwPluginDeviceCommand.FW_PLUGIN_DEVICE_COMMAND;
+
+    /**
+     * The table <code>fw_plugin_device_use</code>.
+     */
+    public static final FwPluginDeviceUse FW_PLUGIN_DEVICE_USE = FwPluginDeviceUse.FW_PLUGIN_DEVICE_USE;
+
+    /**
+     * The table <code>fw_plugin_event_delivery</code>.
+     */
+    public static final FwPluginEventDelivery FW_PLUGIN_EVENT_DELIVERY = FwPluginEventDelivery.FW_PLUGIN_EVENT_DELIVERY;
+
+    /**
      * The table <code>fw_plugin_event_outbox</code>.
      */
     public static final FwPluginEventOutbox FW_PLUGIN_EVENT_OUTBOX = FwPluginEventOutbox.FW_PLUGIN_EVENT_OUTBOX;
+
+    /**
+     * The table <code>fw_plugin_event_subscription</code>.
+     */
+    public static final FwPluginEventSubscription FW_PLUGIN_EVENT_SUBSCRIPTION = FwPluginEventSubscription.FW_PLUGIN_EVENT_SUBSCRIPTION;
 
     /**
      * The table <code>fw_plugin_installation</code>.
@@ -210,9 +269,49 @@ public class Tables {
     public static final FwPluginIntegrationConnection FW_PLUGIN_INTEGRATION_CONNECTION = FwPluginIntegrationConnection.FW_PLUGIN_INTEGRATION_CONNECTION;
 
     /**
+     * The table <code>fw_plugin_integration_sync_job</code>.
+     */
+    public static final FwPluginIntegrationSyncJob FW_PLUGIN_INTEGRATION_SYNC_JOB = FwPluginIntegrationSyncJob.FW_PLUGIN_INTEGRATION_SYNC_JOB;
+
+    /**
+     * The table <code>fw_plugin_integration_sync_mapping</code>.
+     */
+    public static final FwPluginIntegrationSyncMapping FW_PLUGIN_INTEGRATION_SYNC_MAPPING = FwPluginIntegrationSyncMapping.FW_PLUGIN_INTEGRATION_SYNC_MAPPING;
+
+    /**
+     * The table <code>fw_plugin_integration_sync_resource</code>.
+     */
+    public static final FwPluginIntegrationSyncResource FW_PLUGIN_INTEGRATION_SYNC_RESOURCE = FwPluginIntegrationSyncResource.FW_PLUGIN_INTEGRATION_SYNC_RESOURCE;
+
+    /**
+     * The table <code>fw_plugin_integration_webhook_event</code>.
+     */
+    public static final FwPluginIntegrationWebhookEvent FW_PLUGIN_INTEGRATION_WEBHOOK_EVENT = FwPluginIntegrationWebhookEvent.FW_PLUGIN_INTEGRATION_WEBHOOK_EVENT;
+
+    /**
+     * The table <code>fw_plugin_messaging_channel</code>.
+     */
+    public static final FwPluginMessagingChannel FW_PLUGIN_MESSAGING_CHANNEL = FwPluginMessagingChannel.FW_PLUGIN_MESSAGING_CHANNEL;
+
+    /**
+     * The table <code>fw_plugin_messaging_message</code>.
+     */
+    public static final FwPluginMessagingMessage FW_PLUGIN_MESSAGING_MESSAGE = FwPluginMessagingMessage.FW_PLUGIN_MESSAGING_MESSAGE;
+
+    /**
      * The table <code>fw_plugin_node_binding</code>.
      */
     public static final FwPluginNodeBinding FW_PLUGIN_NODE_BINDING = FwPluginNodeBinding.FW_PLUGIN_NODE_BINDING;
+
+    /**
+     * The table <code>fw_plugin_organization_data_scope</code>.
+     */
+    public static final FwPluginOrganizationDataScope FW_PLUGIN_ORGANIZATION_DATA_SCOPE = FwPluginOrganizationDataScope.FW_PLUGIN_ORGANIZATION_DATA_SCOPE;
+
+    /**
+     * The table <code>fw_plugin_organization_member</code>.
+     */
+    public static final FwPluginOrganizationMember FW_PLUGIN_ORGANIZATION_MEMBER = FwPluginOrganizationMember.FW_PLUGIN_ORGANIZATION_MEMBER;
 
     /**
      * The table <code>fw_plugin_organization_unit</code>.
@@ -230,9 +329,44 @@ public class Tables {
     public static final FwPluginPaymentAccountUse FW_PLUGIN_PAYMENT_ACCOUNT_USE = FwPluginPaymentAccountUse.FW_PLUGIN_PAYMENT_ACCOUNT_USE;
 
     /**
+     * The table <code>fw_plugin_payment_order</code>.
+     */
+    public static final FwPluginPaymentOrder FW_PLUGIN_PAYMENT_ORDER = FwPluginPaymentOrder.FW_PLUGIN_PAYMENT_ORDER;
+
+    /**
+     * The table <code>fw_plugin_payment_refund</code>.
+     */
+    public static final FwPluginPaymentRefund FW_PLUGIN_PAYMENT_REFUND = FwPluginPaymentRefund.FW_PLUGIN_PAYMENT_REFUND;
+
+    /**
+     * The table <code>fw_plugin_publisher_key</code>.
+     */
+    public static final FwPluginPublisherKey FW_PLUGIN_PUBLISHER_KEY = FwPluginPublisherKey.FW_PLUGIN_PUBLISHER_KEY;
+
+    /**
+     * The table <code>fw_plugin_reporting_export</code>.
+     */
+    public static final FwPluginReportingExport FW_PLUGIN_REPORTING_EXPORT = FwPluginReportingExport.FW_PLUGIN_REPORTING_EXPORT;
+
+    /**
+     * The table <code>fw_plugin_reporting_report</code>.
+     */
+    public static final FwPluginReportingReport FW_PLUGIN_REPORTING_REPORT = FwPluginReportingReport.FW_PLUGIN_REPORTING_REPORT;
+
+    /**
      * The table <code>fw_plugin_scheduler_job</code>.
      */
     public static final FwPluginSchedulerJob FW_PLUGIN_SCHEDULER_JOB = FwPluginSchedulerJob.FW_PLUGIN_SCHEDULER_JOB;
+
+    /**
+     * The table <code>fw_plugin_search_index</code>.
+     */
+    public static final FwPluginSearchIndex FW_PLUGIN_SEARCH_INDEX = FwPluginSearchIndex.FW_PLUGIN_SEARCH_INDEX;
+
+    /**
+     * The table <code>fw_plugin_search_query</code>.
+     */
+    public static final FwPluginSearchQuery FW_PLUGIN_SEARCH_QUERY = FwPluginSearchQuery.FW_PLUGIN_SEARCH_QUERY;
 
     /**
      * The table <code>fw_plugin_service_grant</code>.
@@ -248,6 +382,16 @@ public class Tables {
      * The table <code>fw_plugin_storage_provider</code>.
      */
     public static final FwPluginStorageProvider FW_PLUGIN_STORAGE_PROVIDER = FwPluginStorageProvider.FW_PLUGIN_STORAGE_PROVIDER;
+
+    /**
+     * The table <code>fw_plugin_workflow_definition</code>.
+     */
+    public static final FwPluginWorkflowDefinition FW_PLUGIN_WORKFLOW_DEFINITION = FwPluginWorkflowDefinition.FW_PLUGIN_WORKFLOW_DEFINITION;
+
+    /**
+     * The table <code>fw_plugin_workflow_instance</code>.
+     */
+    public static final FwPluginWorkflowInstance FW_PLUGIN_WORKFLOW_INSTANCE = FwPluginWorkflowInstance.FW_PLUGIN_WORKFLOW_INSTANCE;
 
     /**
      * The table <code>fw_runtime_event</code>.
