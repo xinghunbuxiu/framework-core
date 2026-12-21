@@ -28,11 +28,11 @@ jobs:
         run: |
           node --check framework-test-console/app.js
           sh -n scripts/build-test-plugin.sh
-          sh -n scripts/assemble-selective-release.sh
-          sh -n scripts/ci-assemble-first-party-smoke.sh
-          sh -n scripts/publish-plugin-release-registry.sh
-          sh -n scripts/sync-plugin-release-from-registry.sh
           sh -n scripts/jooq-codegen.sh
+          bash -n scripts/assemble-selective-release.sh
+          bash -n scripts/ci-assemble-first-party-smoke.sh
+          bash -n scripts/publish-plugin-release-registry.sh
+          bash -n scripts/sync-plugin-release-from-registry.sh
       - name: Regenerate jOOQ from the migrated schema
         run: JOOQ_CODEGEN_USE_DOCKER=1 sh scripts/jooq-codegen.sh
       - name: Commit regenerated schema sources and baseline
@@ -75,7 +75,7 @@ jobs:
           test -f "$RUNNER_TEMP/framework-test-fixture/plugins/framework-test-plugin-0.1.0-SNAPSHOT.jar"
           grep -Eq '^[0-9a-f]{64}$' "$RUNNER_TEMP/framework-test-fixture/plugins/framework-test-plugin-0.1.0-SNAPSHOT.jar.sha256"
       - name: Assemble first-party release smoke (ADR-0077)
-        run: sh scripts/ci-assemble-first-party-smoke.sh "$RUNNER_TEMP/framework-first-party-release-root"
+        run: bash scripts/ci-assemble-first-party-smoke.sh "$RUNNER_TEMP/framework-first-party-release-root"
       - name: Upload first-party release smoke root
         uses: actions/upload-artifact@v4
         with:
