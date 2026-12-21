@@ -50,7 +50,7 @@ class HttpRestInvokerTest {
     void postsWithAuthorizationFromCredential() {
         HttpRestCredential credential = HttpRestCredential.parse(
             "{\"baseUrl\":\"" + baseUrl + "\",\"authorizationHeader\":\"Bearer secret-token\"}");
-        HttpRestInvoker.Result result = new HttpRestInvoker().invoke(
+        HttpRestInvoker.Result result = HttpRestInvoker.forLocalLoopbackTests().invoke(
             credential, "POST", "/echo", null, Map.of("X-Trace", "1"),
             "{\"n\":1}", "application/json");
 
