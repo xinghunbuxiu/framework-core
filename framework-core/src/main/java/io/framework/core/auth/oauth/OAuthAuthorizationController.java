@@ -105,6 +105,13 @@ public class OAuthAuthorizationController {
         }
     }
 
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<String> missingDecisionParameter(MissingServletRequestParameterException exception) {
+        return decisionErrorResponse(HttpStatus.BAD_REQUEST,
+            "Authorization form was incomplete (" + exception.getParameterName()
+                + "). Go back and click Approve or Deny once.");
+    }
+
     private ResponseEntity<String> decisionErrorResponse(org.springframework.http.HttpStatusCode status, String reason) {
         HttpStatus httpStatus = HttpStatus.resolve(status.value());
         if (httpStatus == null) httpStatus = HttpStatus.BAD_REQUEST;
