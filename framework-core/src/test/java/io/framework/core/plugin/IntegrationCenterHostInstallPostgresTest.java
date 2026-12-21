@@ -152,6 +152,11 @@ class IntegrationCenterHostInstallPostgresTest {
         assertThat(installed.status()).isEqualTo("ACTIVE");
         assertThat(installations.findRequired(PLUGIN_ID).pluginId()).isEqualTo(PLUGIN_ID);
 
+        grants.grant(PLUGIN_ID, SecretMaterialAccessConfiguration.SERVICE_ID,
+            SecretMaterialAccessConfiguration.CONTRACT_VERSION, administrator);
+        grants.grant(PLUGIN_ID, IntegrationConnectionAccessConfiguration.SERVICE_ID,
+            IntegrationConnectionAccessConfiguration.CONTRACT_VERSION, administrator);
+
         var connectorList = gate.find(CONNECTOR_LIST);
         assertThat(connectorList).isNotNull();
         assertThat(connectorList.nodeType()).isEqualTo(CONNECTOR_NODE_TYPE);
@@ -167,11 +172,6 @@ class IntegrationCenterHostInstallPostgresTest {
         assertThat(connectionList.handler().handle(JsonNodeFactory.instance.objectNode(), auth())
             .path("items")).isEmpty();
         assertThat(gate.find(CONNECTION_CREATE)).isNotNull();
-
-        grants.grant(PLUGIN_ID, SecretMaterialAccessConfiguration.SERVICE_ID,
-            SecretMaterialAccessConfiguration.CONTRACT_VERSION, administrator);
-        grants.grant(PLUGIN_ID, IntegrationConnectionAccessConfiguration.SERVICE_ID,
-            IntegrationConnectionAccessConfiguration.CONTRACT_VERSION, administrator);
 
         secrets.register("secret:demo-http-rest", "INTEGRATION", "MANAGED",
             "managed://secret:demo-http-rest", "demo.app", "host install demo", administrator);

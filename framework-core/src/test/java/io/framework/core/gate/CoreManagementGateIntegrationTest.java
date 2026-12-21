@@ -221,7 +221,9 @@ class CoreManagementGateIntegrationTest {
         assertThat(diagnostics.path("migrations").path("latestSuccessfulVersion").asText()).isNotBlank();
         assertThat(diagnostics.path("tables").toString()).contains("fw_node", "fw_runtime_event");
         assertThat(diagnostics.path("rowCounts").toString()).contains("fw_node");
-        assertThat(diagnostics.toString()).doesNotContain("password_hash", "a-strong-password", "accessToken", "secret");
+        // Table names may include "secret" (fw_secret_*); assert against credential material, not substring.
+        assertThat(diagnostics.toString()).doesNotContain("password_hash", "a-strong-password", "accessToken");
+        assertThat(diagnostics.toString()).doesNotContain("\"secretValue\"", "\"clientSecret\"", "\"password\"");
     }
 
 
