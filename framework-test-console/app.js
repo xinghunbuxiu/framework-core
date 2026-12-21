@@ -1,14 +1,17 @@
 "use strict";
 
 const MCP_PROTOCOL_VERSION = "2026-07-28";
+const MCP_OAUTH_SCOPE = "mcp:tools";
+const MCP_OAUTH_PENDING_KEY = "framework.mcp.oauth.pending";
 const SUBMIT_PACK_ACTION = "auth.app-action-request.submit-pack";
 const LIST_PENDING_ACTION = "auth.app-action-request.list-pending";
 const REVIEW_BATCH_ACTION = "auth.app-action-request.review-batch";
-const state = { actions: [], packs: [], pendingRequests: [], tools: [], rpcId: 0 };
+const state = { actions: [], packs: [], pendingRequests: [], tools: [], rpcId: 0, mcpOAuth: null };
 
 const byId = (id) => document.getElementById(id);
 const serviceToken = () => bearer(byId("serviceToken").value);
 const humanToken = () => bearer(byId("humanToken").value);
+const mcpOAuthToken = () => bearer(byId("mcpOAuthToken").value);
 
 function bearer(value) {
   const token = String(value || "").trim();
@@ -95,6 +98,229 @@ function requireServiceToken() {
   if (!token) throw new Error("请先填写 SERVICE Bearer Token");
   return token;
 }
+
+function requireMcpOAuthToken() {
+  const token = mcpOAuthToken();
+  if (!token) throw new Error("请先点击「授权 MCP」完成 OAuth，或粘贴有效的 MCP OAuth Access Token");
+  return token;
+}
+
+function mcpRedirectUri() {
+  if (window.location.origin === "https://framework-test-console.pages.dev")
+    return "https://framework-test-console.pages.dev/";
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.hash = "";
+  let href = url.toString();
+  if (!href.endsWith("/")) href += "/";
+  return href;
+}
+
+function mcpResourceUri() {
+  return mcpUrl();
+}
+
+function base64Url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+async function createPkce() {
+  const verifierBytes = crypto.getRandomValues(new Uint8Array(32));
+  const verifier = base64Url(verifierBytes);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  return { verifier, challenge: base64Url(new Uint8Array(digest)) };
+}
+
+function clearOAuthQuery() {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has("code") && !url.searchParams.has("error") && !url.searchParams.has("state"))
+    return;
+  url.search = "";
+  window.history.replaceState({}, document.title, url.pathname + url.hash);
+}
+
+async function exchangeMcpAuthorizationCode(code, pending) {
+  requireTestEnvironment();
+  const correlation = correlationId();
+  const body = new URLSearchParams({
+    grant_type: "authorization_code",
+    client_id: pending.clientId,
+    code,
+    redirect_uri: pending.redirectUri,
+    code_verifier: pending.verifier,
+    resource: pending.resource
+  });
+  const response = await fetch(coreUrl("/oauth/token"), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Accept": "application/json",
+      "X-Correlation-ID": correlation
+    },
+    body,
+    credentials: "omit",
+    cache: "no-store"
+  });
+  const result = await readBody(response);
+  logEntry("POST", "/oauth/token · authorization_code", response.status, correlation);
+  if (!response.ok) throw new Error("OAuth token 交换失败 HTTP " + response.status + ": " + JSON.stringify(result));
+  if (!result || !result.access_token) throw new Error("OAuth token 响应缺少 access_token");
+  byId("mcpOAuthToken").value = result.access_token;
+  state.mcpOAuth = {
+    refreshToken: result.refresh_token || "",
+    scope: result.scope || MCP_OAUTH_SCOPE,
+    resource: result.resource || pending.resource,
+    expiresIn: result.expires_in
+  };
+  return result;
+}
+
+async function authorizeMcp() {
+  try {
+    requireTestEnvironment();
+    const clientId = byId("oauthClientId").value.trim();
+    if (!clientId) throw new Error("请填写 OAuth Client ID");
+    const redirectUri = mcpRedirectUri();
+    const resource = mcpResourceUri();
+    const { verifier, challenge } = await createPkce();
+    const oauthState = crypto.randomUUID();
+    const pending = { clientId, redirectUri, resource, verifier, state: oauthState, coreBase: byId("coreBase").value.trim() };
+    sessionStorage.setItem(MCP_OAUTH_PENDING_KEY, JSON.stringify(pending));
+    state.mcpOAuthPending = pending;
+
+    const authorize = new URL(coreUrl("/oauth/authorize"));
+    authorize.searchParams.set("response_type", "code");
+    authorize.searchParams.set("client_id", clientId);
+    authorize.searchParams.set("redirect_uri", redirectUri);
+    authorize.searchParams.set("resource", resource);
+    authorize.searchParams.set("scope", MCP_OAUTH_SCOPE);
+    authorize.searchParams.set("code_challenge", challenge);
+    authorize.searchParams.set("code_challenge_method", "S256");
+    authorize.searchParams.set("state", oauthState);
+
+    const popup = window.open(authorize.toString(), "framework-mcp-oauth", "width=520,height=720");
+    if (!popup) {
+      window.location.assign(authorize.toString());
+      return;
+    }
+    setStatus("已打开 MCP OAuth 授权窗口", true);
+    show("mcpOutput", {
+      message: "请在弹窗中完成 Core 浏览器登录并同意 mcp:tools。授权成功后会自动回填 MCP OAuth Access Token。",
+      redirectUri,
+      resource
+    });
+  } catch (error) {
+    show("mcpOutput", error.message);
+    setStatus("MCP OAuth 授权启动失败");
+  }
+}
+
+async function completeMcpOAuthFromRedirect() {
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get("code");
+  const error = params.get("error");
+  const returnedState = params.get("state");
+  if (!code && !error) return false;
+
+  const pendingRaw = sessionStorage.getItem(MCP_OAUTH_PENDING_KEY);
+  const pending = pendingRaw ? JSON.parse(pendingRaw) : state.mcpOAuthPending;
+  clearOAuthQuery();
+
+  if (window.opener && !window.opener.closed) {
+    window.opener.postMessage({
+      type: "framework.mcp.oauth.callback",
+      code,
+      error,
+      state: returnedState,
+      errorDescription: params.get("error_description")
+    }, window.location.origin);
+    window.close();
+    return true;
+  }
+
+  if (error) {
+    sessionStorage.removeItem(MCP_OAUTH_PENDING_KEY);
+    show("mcpOutput", "MCP OAuth 被拒绝：" + error + (params.get("error_description") ? (" · " + params.get("error_description")) : ""));
+    setStatus("MCP OAuth 授权失败");
+    return true;
+  }
+  if (!pending || !pending.verifier) {
+    show("mcpOutput", "缺少 PKCE 状态，请重新点击「授权 MCP」。");
+    setStatus("MCP OAuth 状态丢失");
+    return true;
+  }
+  if (pending.state !== returnedState) {
+    sessionStorage.removeItem(MCP_OAUTH_PENDING_KEY);
+    show("mcpOutput", "OAuth state 不匹配，已中止。");
+    setStatus("MCP OAuth state 校验失败");
+    return true;
+  }
+  if (pending.coreBase) {
+    byId("coreBase").value = pending.coreBase;
+    byId("loginCoreBase").value = pending.coreBase;
+  }
+  byId("testEnvironmentConfirmed").checked = true;
+  byId("loginTestConfirmed").checked = true;
+  try {
+    await exchangeMcpAuthorizationCode(code, pending);
+    sessionStorage.removeItem(MCP_OAUTH_PENDING_KEY);
+    show("mcpOutput", {
+      message: "MCP OAuth 授权成功，Access Token 已填入连接配置。",
+      scope: state.mcpOAuth && state.mcpOAuth.scope,
+      resource: state.mcpOAuth && state.mcpOAuth.resource,
+      expiresIn: state.mcpOAuth && state.mcpOAuth.expiresIn
+    });
+    setStatus("MCP OAuth 授权成功", true);
+  } catch (exchangeError) {
+    sessionStorage.removeItem(MCP_OAUTH_PENDING_KEY);
+    show("mcpOutput", exchangeError.message);
+    setStatus("MCP OAuth token 交换失败");
+  }
+  return true;
+}
+
+window.addEventListener("message", async (event) => {
+  if (event.origin !== window.location.origin) return;
+  const data = event.data;
+  if (!data || data.type !== "framework.mcp.oauth.callback") return;
+  const pendingRaw = sessionStorage.getItem(MCP_OAUTH_PENDING_KEY);
+  const pending = pendingRaw ? JSON.parse(pendingRaw) : state.mcpOAuthPending;
+  if (data.error) {
+    sessionStorage.removeItem(MCP_OAUTH_PENDING_KEY);
+    show("mcpOutput", "MCP OAuth 被拒绝：" + data.error + (data.errorDescription ? (" · " + data.errorDescription) : ""));
+    setStatus("MCP OAuth 授权失败");
+    return;
+  }
+  if (!pending || !pending.verifier) {
+    show("mcpOutput", "缺少 PKCE 状态，请重新点击「授权 MCP」。");
+    setStatus("MCP OAuth 状态丢失");
+    return;
+  }
+  if (pending.state !== data.state) {
+    sessionStorage.removeItem(MCP_OAUTH_PENDING_KEY);
+    show("mcpOutput", "OAuth state 不匹配，已中止。");
+    setStatus("MCP OAuth state 校验失败");
+    return;
+  }
+  try {
+    byId("testEnvironmentConfirmed").checked = true;
+    await exchangeMcpAuthorizationCode(data.code, pending);
+    sessionStorage.removeItem(MCP_OAUTH_PENDING_KEY);
+    show("mcpOutput", {
+      message: "MCP OAuth 授权成功，Access Token 已填入连接配置。",
+      scope: state.mcpOAuth && state.mcpOAuth.scope,
+      resource: state.mcpOAuth && state.mcpOAuth.resource,
+      expiresIn: state.mcpOAuth && state.mcpOAuth.expiresIn
+    });
+    setStatus("MCP OAuth 授权成功", true);
+  } catch (exchangeError) {
+    sessionStorage.removeItem(MCP_OAUTH_PENDING_KEY);
+    show("mcpOutput", exchangeError.message);
+    setStatus("MCP OAuth token 交换失败");
+  }
+});
 
 function selectedPack() {
   const packId = byId("packSelect").value;
@@ -398,8 +624,7 @@ async function invokeRest() {
 
 async function mcpRequest(method, params = {}, name = null) {
   requireTestEnvironment();
-  const token = requireServiceToken();
-  const human = requireHumanToken();
+  const token = requireMcpOAuthToken();
   const correlation = correlationId();
   const meta = {
     "io.modelcontextprotocol/protocolVersion": MCP_PROTOCOL_VERSION,
@@ -424,7 +649,6 @@ async function mcpRequest(method, params = {}, name = null) {
     "X-Correlation-ID": correlation
   };
   if (name) headers["Mcp-Name"] = name;
-  headers["X-Human-Authorization"] = human;
 
   const response = await fetch(mcpUrl(), {
     method: "POST",
@@ -558,10 +782,12 @@ async function loginFromGate() {
 
 function lockConsole(message = "请登录后继续。") {
   byId("serviceToken").value = "";
+  byId("mcpOAuthToken").value = "";
   byId("humanToken").value = "";
   byId("humanRefreshToken").value = "";
   byId("humanPassword").value = "";
   byId("serviceClientSecret").value = "";
+  state.mcpOAuth = null;
   byId("testEnvironmentConfirmed").checked = false;
   document.querySelector(".workspace").hidden = true;
   byId("loginGate").hidden = false;
@@ -804,6 +1030,7 @@ byId("submitPack").addEventListener("click", submitPack);
 byId("listPending").addEventListener("click", listPending);
 byId("reviewBatch").addEventListener("click", reviewBatch);
 byId("invokeRest").addEventListener("click", invokeRest);
+byId("authorizeMcp").addEventListener("click", authorizeMcp);
 byId("discoverMcp").addEventListener("click", discoverMcp);
 byId("listTools").addEventListener("click", listTools);
 byId("callTool").addEventListener("click", callTool);
@@ -812,7 +1039,17 @@ byId("clearTokens").addEventListener("click", () => {
 });
 byId("clearLog").addEventListener("click", () => { byId("requestLog").textContent = "尚无请求。"; });
 
-lockConsole();
+(async () => {
+  const handledOAuth = await completeMcpOAuthFromRedirect();
+  if (handledOAuth && byId("mcpOAuthToken").value) {
+    byId("loginGate").hidden = true;
+    document.querySelector(".workspace").hidden = false;
+    byId("testEnvironmentConfirmed").checked = true;
+    setStatus("MCP OAuth 已就绪；请按需登录 HUMAN 使用 Gate。", true);
+    return;
+  }
+  lockConsole();
+})();
 
 
 // Fixed conversations behave like separate chat windows.
