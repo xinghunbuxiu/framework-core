@@ -66,9 +66,11 @@ class OAuthAuthorizationControllerTest {
         assertThat(result.getHeaders().getCacheControl()).contains("no-store");
         assertThat(result.getHeaders().getFirst("X-Frame-Options")).isEqualTo("DENY");
         assertThat(result.getHeaders().getFirst("Content-Security-Policy"))
-            .contains("default-src 'none'", "script-src 'unsafe-inline'", "form-action 'self'", "frame-ancestors 'none'");
+            .contains("default-src 'none'", "form-action 'self'", "frame-ancestors 'none'")
+            .doesNotContain("script-src");
         assertThat(result.getBody().toString())
-            .contains("Trusted Client", "csrf-secret", "onsubmit=", "name=\"approved\"", "oauth-approved");
+            .contains("Trusted Client", "csrf-secret", "name=\"approved\" value=\"true\"")
+            .doesNotContain("onsubmit=", "onclick=");
     }
 
     @Test
