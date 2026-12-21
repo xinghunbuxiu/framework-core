@@ -29,6 +29,8 @@ public final class MessagingPluginProvider implements FrameworkPluginProvider {
     public static final String ACTION_CHANNEL_DISABLE = "messaging.channel.disable";
     public static final String ACTION_MESSAGE_SEND = "messaging.message.send";
     public static final String ACTION_MESSAGE_GET = "messaging.message.get";
+    public static final String ACTION_MESSAGE_RECEIPTS = "messaging.message.receipts";
+    public static final String ACTION_INBOX_LIST = "messaging.inbox.list";
 
     public static final String SERVICE_CHANNEL = "framework.messaging.channel";
 
@@ -50,7 +52,9 @@ public final class MessagingPluginProvider implements FrameworkPluginProvider {
             ACTION_CHANNEL_UPDATE, this::updateChannel,
             ACTION_CHANNEL_DISABLE, this::disableChannel,
             ACTION_MESSAGE_SEND, this::sendMessage,
-            ACTION_MESSAGE_GET, this::getMessage)));
+            ACTION_MESSAGE_GET, this::getMessage,
+            ACTION_MESSAGE_RECEIPTS, this::listReceipts,
+            ACTION_INBOX_LIST, this::listInbox)));
     }
 
     private JsonNode listChannels(JsonNode input, AuthenticatedContext context) {
@@ -108,6 +112,24 @@ public final class MessagingPluginProvider implements FrameworkPluginProvider {
         return channels().findMessage(request.messageId())
             .<JsonNode>map(message -> mapper.valueToTree(MessageGetResponse.found(message)))
             .orElseGet(() -> mapper.valueToTree(MessageGetResponse.missing()));
+    }
+
+    private JsonNode listReceipts(JsonNode input, AuthenticatedContext context) {
+        MessageReceiptsRequest request = read(input, MessageReceiptsRequest.class);
+        int limit = request.limit() == null ? 50 : request.limit();
+        List<ReceiptView> items = channels().listReceipts(request.messageId(), limit).stream()
+            .map(ReceiptView::from)
+            .toList();
+        return mapper.valueToTree(new ReceiptListResponse(items));
+    }
+
+    private JsonNode listInbox(JsonNode input, AuthenticatedContext context) {
+        InboxListRequest request = read(input, InboxListRequest.class);
+        int limit = request.limit() == null ? 50 : request.limit();
+        List<InboxView> items = channels().listInbox(request.recipientRef(), limit).stream()
+            .map(InboxView::from)
+            .toList();
+        return mapper.valueToTree(new InboxListResponse(items));
     }
 
     private MessagingChannelAccess channels() {
@@ -174,6 +196,8 @@ public final class MessagingPluginProvider implements FrameworkPluginProvider {
         boolean accepted, String messageId, String channelId, String status
     ) {}
     private record MessageGetRequest(String messageId) {}
+    private record MessageReceiptsRequest(String messageId, Integer limit) {}
+    private record InboxListRequest(String recipientRef, Integer limit) {}
     private record MessageGetResponse(
         boolean found,
         String messageId,
@@ -182,16 +206,62 @@ public final class MessagingPluginProvider implements FrameworkPluginProvider {
         String subject,
         String bodyJson,
         String status,
+        String providerRef,
+        String providerMessageId,
+        String lastError,
         Long revision
     ) {
         static MessageGetResponse found(MessagingChannelAccess.Message message) {
             return new MessageGetResponse(true, message.messageId(), message.channelId(),
                 message.recipientRef(), message.subject(), message.bodyJson(),
-                message.status(), message.revision());
+                message.status(), message.providerRef(), message.providerMessageId(),
+                message.lastError(), message.revision());
         }
 
         static MessageGetResponse missing() {
-            return new MessageGetResponse(false, null, null, null, null, null, null, null);
+            return new MessageGetResponse(
+                false, null, null, null, null, null, null, null, null, null, null);
         }
     }
+
+    private record ReceiptView(
+        String receiptId,
+        String messageId,
+        String providerRef,
+        String outcome,
+        String providerMessageId,
+        String createdAt
+    ) {
+        static ReceiptView from(MessagingChannelAccess.Receipt receipt) {
+            return new ReceiptView(
+                receipt.receiptId(),
+                receipt.messageId(),
+                receipt.providerRef(),
+                receipt.outcome(),
+                receipt.providerMessageId(),
+                receipt.createdAt() == null ? null : receipt.createdAt().toString());
+        }
+    }
+
+    private record InboxView(
+        String inboxId,
+        String messageId,
+        String recipientRef,
+        String subject,
+        String bodyJson,
+        String createdAt
+    ) {
+        static InboxView from(MessagingChannelAccess.InboxItem item) {
+            return new InboxView(
+                item.inboxId(),
+                item.messageId(),
+                item.recipientRef(),
+                item.subject(),
+                item.bodyJson(),
+                item.createdAt() == null ? null : item.createdAt().toString());
+        }
+    }
+
+    private record ReceiptListResponse(List<ReceiptView> items) {}
+    private record InboxListResponse(List<InboxView> items) {}
 }

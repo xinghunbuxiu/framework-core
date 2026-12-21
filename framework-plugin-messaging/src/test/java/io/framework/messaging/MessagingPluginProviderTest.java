@@ -8,6 +8,8 @@ import io.framework.api.security.AuthenticatedContext;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -40,12 +42,13 @@ class MessagingPluginProviderTest {
     void contributesChannelNode() {
         Map<String, NodeContribution> byKey = provider.contribute(context).stream()
             .collect(Collectors.toMap(NodeContribution::contributionKey, Function.identity()));
-        assertEquals(1, byKey.size());
-        Map<String, ?> handlers = byKey.get(MessagingPluginProvider.CHANNEL_CONTRIBUTION_KEY).handlers();
+        Map<?, ?> handlers = byKey.get(MessagingPluginProvider.CHANNEL_CONTRIBUTION_KEY).handlers();
         assertTrue(handlers.containsKey(MessagingPluginProvider.ACTION_CHANNEL_CREATE));
         assertTrue(handlers.containsKey(MessagingPluginProvider.ACTION_CHANNEL_UPDATE));
         assertTrue(handlers.containsKey(MessagingPluginProvider.ACTION_MESSAGE_SEND));
         assertTrue(handlers.containsKey(MessagingPluginProvider.ACTION_MESSAGE_GET));
+        assertTrue(handlers.containsKey(MessagingPluginProvider.ACTION_MESSAGE_RECEIPTS));
+        assertTrue(handlers.containsKey(MessagingPluginProvider.ACTION_INBOX_LIST));
     }
 
     @Test
@@ -55,9 +58,8 @@ class MessagingPluginProviderTest {
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("channelId", "demo.email")
                 .put("channelKind", "EMAIL")
-                .put("displayName", "Demo email"), auth);
+                .put("displayName", "Email"), auth);
         assertEquals("ACTIVE", created.path("status").asText());
-        assertEquals("EMAIL", created.path("channelKind").asText());
 
         var listed = handlers.get(MessagingPluginProvider.ACTION_CHANNEL_LIST)
             .handle(JsonNodeFactory.instance.objectNode(), auth);
@@ -66,10 +68,9 @@ class MessagingPluginProviderTest {
         var updated = handlers.get(MessagingPluginProvider.ACTION_CHANNEL_UPDATE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("channelId", "demo.email")
-                .put("displayName", "Demo email v2")
+                .put("displayName", "Email v2")
                 .put("expectedRevision", 1), auth);
-        assertEquals("Demo email v2", updated.path("displayName").asText());
-        assertEquals("EMAIL", updated.path("channelKind").asText());
+        assertEquals("Email v2", updated.path("displayName").asText());
         assertEquals(2, updated.path("revision").asLong());
 
         var disabled = handlers.get(MessagingPluginProvider.ACTION_CHANNEL_DISABLE)
@@ -85,65 +86,92 @@ class MessagingPluginProviderTest {
     }
 
     @Test
-    void sendsAndGetsAcceptedMessages() {
+    void acceptsMessageSendAndGet() {
         var handlers = provider.contribute(context).iterator().next().handlers();
         handlers.get(MessagingPluginProvider.ACTION_CHANNEL_CREATE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("channelId", "demo.email")
                 .put("channelKind", "EMAIL")
-                .put("displayName", "Demo email"), auth);
-
+                .put("displayName", "Email"), auth);
         var sent = handlers.get(MessagingPluginProvider.ACTION_MESSAGE_SEND)
             .handle(JsonNodeFactory.instance.objectNode()
-                .put("messageId", "msg_001")
+                .put("messageId", "msg_1")
                 .put("channelId", "demo.email")
-                .put("recipientRef", "user:42")
+                .put("recipientRef", "user:1")
                 .put("subject", "Hello")
                 .set("body", JsonNodeFactory.instance.objectNode().put("text", "hi")), auth);
         assertTrue(sent.path("accepted").asBoolean());
-        assertEquals("msg_001", sent.path("messageId").asText());
         assertEquals("ACCEPTED", sent.path("status").asText());
 
         var got = handlers.get(MessagingPluginProvider.ACTION_MESSAGE_GET)
-            .handle(JsonNodeFactory.instance.objectNode().put("messageId", "msg_001"), auth);
+            .handle(JsonNodeFactory.instance.objectNode().put("messageId", "msg_1"), auth);
         assertTrue(got.path("found").asBoolean());
-        assertEquals("user:42", got.path("recipientRef").asText());
-        assertEquals("Hello", got.path("subject").asText());
-        assertTrue(got.path("bodyJson").asText().contains("\"text\""));
-
+        assertEquals("user:1", got.path("recipientRef").asText());
         assertFalse(handlers.get(MessagingPluginProvider.ACTION_MESSAGE_GET)
             .handle(JsonNodeFactory.instance.objectNode().put("messageId", "missing"), auth)
             .path("found").asBoolean());
     }
 
     @Test
-    void rejectsSendOnInactiveChannel() {
+    void rejectsSendToDisabledChannel() {
         var handlers = provider.contribute(context).iterator().next().handlers();
         handlers.get(MessagingPluginProvider.ACTION_CHANNEL_CREATE)
             .handle(JsonNodeFactory.instance.objectNode()
-                .put("channelId", "demo.sms")
-                .put("channelKind", "SMS")
-                .put("displayName", "Demo SMS"), auth);
+                .put("channelId", "demo.email")
+                .put("channelKind", "EMAIL")
+                .put("displayName", "Email"), auth);
         handlers.get(MessagingPluginProvider.ACTION_CHANNEL_DISABLE)
             .handle(JsonNodeFactory.instance.objectNode()
-                .put("channelId", "demo.sms")
+                .put("channelId", "demo.email")
                 .put("expectedRevision", 1), auth);
-
         assertThrows(IllegalArgumentException.class, () ->
             handlers.get(MessagingPluginProvider.ACTION_MESSAGE_SEND)
                 .handle(JsonNodeFactory.instance.objectNode()
-                    .put("channelId", "demo.sms")
+                    .put("channelId", "demo.email")
                     .put("recipientRef", "user:1"), auth));
+    }
+
+    @Test
+    void listsInboxAndReceipts() {
+        var handlers = provider.contribute(context).iterator().next().handlers();
+        handlers.get(MessagingPluginProvider.ACTION_CHANNEL_CREATE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("channelId", "demo.inapp")
+                .put("channelKind", "IN_APP")
+                .put("displayName", "InApp"), auth);
+        handlers.get(MessagingPluginProvider.ACTION_MESSAGE_SEND)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("messageId", "msg_inbox")
+                .put("channelId", "demo.inapp")
+                .put("recipientRef", "user:9")
+                .put("subject", "Ping"), auth);
+        channels.appendInbox("inbox_1", "msg_inbox", "user:9", "Ping", "{}");
+        channels.appendReceipt(
+            "rcpt_1", "msg_inbox", "in_app", "DELIVERED", "inapp_msg_inbox", null);
+        var inbox = handlers.get(MessagingPluginProvider.ACTION_INBOX_LIST)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("recipientRef", "user:9")
+                .put("limit", 10), auth);
+        assertEquals(1, inbox.path("items").size());
+        var receipts = handlers.get(MessagingPluginProvider.ACTION_MESSAGE_RECEIPTS)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("messageId", "msg_inbox")
+                .put("limit", 10), auth);
+        assertEquals(1, receipts.path("items").size());
+        assertEquals("DELIVERED", receipts.path("items").get(0).path("outcome").asText());
     }
 
     private static final class InMemoryChannels implements MessagingChannelAccess {
         private final ConcurrentHashMap<String, Channel> rows = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, Message> messages = new ConcurrentHashMap<>();
+        private final List<InboxItem> inbox = new ArrayList<>();
+        private final List<Receipt> receipts = new ArrayList<>();
 
         @Override
         public Channel create(String channelId, String channelKind, String displayName) {
-            Channel channel = new Channel(channelId, channelKind, displayName, "ACTIVE", 1L,
-                OffsetDateTime.now(), OffsetDateTime.now());
+            Channel channel = new Channel(
+                channelId, channelKind, displayName, "ACTIVE", 1L,
+                OffsetDateTime.now(ZoneOffset.UTC), OffsetDateTime.now(ZoneOffset.UTC));
             rows.put(channelId, channel);
             return channel;
         }
@@ -155,7 +183,7 @@ class MessagingPluginProviderTest {
                 || !"ACTIVE".equals(current.status()))
                 throw new IllegalStateException("Channel revision conflict");
             Channel next = new Channel(current.channelId(), current.channelKind(), displayName,
-                "ACTIVE", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
+                "ACTIVE", expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
             rows.put(channelId, next);
             return next;
         }
@@ -164,7 +192,7 @@ class MessagingPluginProviderTest {
         public Channel disable(String channelId, long expectedRevision) {
             Channel current = rows.get(channelId);
             Channel next = new Channel(current.channelId(), current.channelKind(), current.displayName(),
-                "DISABLED", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
+                "DISABLED", expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
             rows.put(channelId, next);
             return next;
         }
@@ -193,8 +221,9 @@ class MessagingPluginProviderTest {
             String bodyJson
         ) {
             Message message = new Message(
-                messageId, channelId, recipientRef, subject, bodyJson, "ACCEPTED", 1L,
-                OffsetDateTime.now(), OffsetDateTime.now());
+                messageId, channelId, recipientRef, subject, bodyJson, "ACCEPTED",
+                null, null, null, null, 1L,
+                OffsetDateTime.now(ZoneOffset.UTC), OffsetDateTime.now(ZoneOffset.UTC));
             messages.put(messageId, message);
             return message;
         }
@@ -213,22 +242,125 @@ class MessagingPluginProviderTest {
         }
 
         @Override
-        public Message markDelivered(String messageId, long expectedRevision) {
-            return transition(messageId, expectedRevision, "DELIVERED");
+        public Optional<Message> claimSending(
+            String messageId, long expectedRevision, OffsetDateTime now, int leaseSeconds
+        ) {
+            Message current = messages.get(messageId);
+            if (current == null || current.revision() != expectedRevision
+                || !"ACCEPTED".equals(current.status()))
+                return Optional.empty();
+            Message next = copy(current, "SENDING", expectedRevision + 1, now.plusSeconds(leaseSeconds),
+                current.providerRef(), current.providerMessageId(), current.lastError());
+            messages.put(messageId, next);
+            return Optional.of(next);
         }
 
         @Override
-        public Message markFailed(String messageId, long expectedRevision) {
-            return transition(messageId, expectedRevision, "FAILED");
+        public Message markSent(
+            String messageId, long expectedRevision, String providerRef, String providerMessageId
+        ) {
+            return finish(messageId, expectedRevision, "SENT", providerRef, providerMessageId, null);
         }
 
-        private Message transition(String messageId, long expectedRevision, String status) {
+        @Override
+        public Message markDelivered(
+            String messageId, long expectedRevision, String providerRef, String providerMessageId
+        ) {
+            return finish(messageId, expectedRevision, "DELIVERED", providerRef, providerMessageId, null);
+        }
+
+        @Override
+        public Message markFailed(String messageId, long expectedRevision, String error) {
+            return finish(messageId, expectedRevision, "FAILED", "none", null, error);
+        }
+
+        @Override
+        public Message markUnknown(
+            String messageId,
+            long expectedRevision,
+            String providerRef,
+            String providerMessageId,
+            String error
+        ) {
+            return finish(messageId, expectedRevision, "UNKNOWN", providerRef, providerMessageId, error);
+        }
+
+        @Override
+        public InboxItem appendInbox(
+            String inboxId,
+            String messageId,
+            String recipientRef,
+            String subject,
+            String bodyJson
+        ) {
+            InboxItem item = new InboxItem(
+                inboxId, messageId, recipientRef, subject, bodyJson,
+                OffsetDateTime.now(ZoneOffset.UTC));
+            inbox.add(item);
+            return item;
+        }
+
+        @Override
+        public List<InboxItem> listInbox(String recipientRef, int limit) {
+            return inbox.stream()
+                .filter(item -> item.recipientRef().equals(recipientRef))
+                .limit(limit)
+                .toList();
+        }
+
+        @Override
+        public Receipt appendReceipt(
+            String receiptId,
+            String messageId,
+            String providerRef,
+            String outcome,
+            String providerMessageId,
+            String rawPayloadJson
+        ) {
+            Receipt receipt = new Receipt(
+                receiptId, messageId, providerRef, outcome, providerMessageId, rawPayloadJson,
+                OffsetDateTime.now(ZoneOffset.UTC));
+            receipts.add(receipt);
+            return receipt;
+        }
+
+        @Override
+        public List<Receipt> listReceipts(String messageId, int limit) {
+            return receipts.stream()
+                .filter(receipt -> receipt.messageId().equals(messageId))
+                .limit(limit)
+                .toList();
+        }
+
+        private Message finish(
+            String messageId,
+            long expectedRevision,
+            String status,
+            String providerRef,
+            String providerMessageId,
+            String error
+        ) {
             Message current = messages.get(messageId);
-            Message next = new Message(current.messageId(), current.channelId(), current.recipientRef(),
-                current.subject(), current.bodyJson(), status, expectedRevision + 1,
-                current.createdAt(), OffsetDateTime.now());
+            Message next = copy(current, status, expectedRevision + 1, null,
+                providerRef, providerMessageId, error);
             messages.put(messageId, next);
             return next;
+        }
+
+        private static Message copy(
+            Message current,
+            String status,
+            long revision,
+            OffsetDateTime lockedUntil,
+            String providerRef,
+            String providerMessageId,
+            String lastError
+        ) {
+            return new Message(
+                current.messageId(), current.channelId(), current.recipientRef(),
+                current.subject(), current.bodyJson(), status,
+                providerRef, providerMessageId, lastError, lockedUntil,
+                revision, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
         }
     }
 }

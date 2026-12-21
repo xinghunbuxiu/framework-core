@@ -10,20 +10,26 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 单实例 LOCAL 投递：ACCEPTED → DELIVERED（ADR-0059）。
+ * 单实例 Provider 投递：ACCEPTED → claim SENDING → Provider.send → SENT/DELIVERED/FAILED/UNKNOWN（ADR-0132）。
  * 仅在 {@code io.framework.messaging} ACTIVE（独占 SPI 已注册）时工作。
  */
 @Component
 public class MessagingDeliveryRunner {
     private static final Logger log = LoggerFactory.getLogger(MessagingDeliveryRunner.class);
     private static final String OWNER_PLUGIN_ID = "io.framework.messaging";
+    private static final int CLAIM_LEASE_SECONDS = 60;
 
     private final MessagingChannelAccess channels;
+    private final MessagingDeliveryProvider provider;
     private final ExclusiveHostStoreSpiLifecycle exclusiveHostStores;
     private final long intervalMillis;
     private final int batchSize;
@@ -36,6 +42,7 @@ public class MessagingDeliveryRunner {
 
     public MessagingDeliveryRunner(
         MessagingChannelService channels,
+        MessagingDeliveryProvider provider,
         ExclusiveHostStoreSpiLifecycle exclusiveHostStores,
         @Value("${framework.messaging.delivery.poll-interval-ms:2000}") long intervalMillis,
         @Value("${framework.messaging.delivery.batch-size:50}") int batchSize
@@ -45,6 +52,7 @@ public class MessagingDeliveryRunner {
         if (batchSize < 1 || batchSize > 500)
             throw new IllegalArgumentException("framework.messaging.delivery.batch-size must be 1..500");
         this.channels = channels;
+        this.provider = provider;
         this.exclusiveHostStores = exclusiveHostStores;
         this.intervalMillis = intervalMillis;
         this.batchSize = batchSize;
@@ -57,28 +65,110 @@ public class MessagingDeliveryRunner {
 
     void drainSafely() {
         try {
-            drainOnce();
+            drainOnce(OffsetDateTime.now(ZoneOffset.UTC));
         } catch (RuntimeException exception) {
             log.warn("Messaging delivery drain failed: {}", exception.toString());
         }
     }
 
-    void drainOnce() {
+    void drainOnce(OffsetDateTime now) {
         if (!exclusiveHostStores.isRegisteredForOwner(OWNER_PLUGIN_ID))
             return;
-        for (MessagingChannelAccess.Message message : channels.listAccepted(batchSize)) {
+        for (MessagingChannelAccess.Message accepted : channels.listAccepted(batchSize)) {
+            Optional<MessagingChannelAccess.Message> claimed = channels.claimSending(
+                accepted.messageId(), accepted.revision(), now, CLAIM_LEASE_SECONDS);
+            if (claimed.isEmpty())
+                continue;
+            MessagingChannelAccess.Message sending = claimed.get();
             try {
-                channels.markDelivered(message.messageId(), message.revision());
+                MessagingChannelAccess.Channel channel = channels.findActive(sending.channelId())
+                    .orElseThrow(() -> new IllegalStateException(
+                        "channel inactive: " + sending.channelId()));
+                MessagingDeliveryProvider.SendResult result = provider.send(sending, channel);
+                applyResult(sending, result);
             } catch (RuntimeException exception) {
                 try {
-                    channels.markFailed(message.messageId(), message.revision());
+                    channels.markFailed(sending.messageId(), sending.revision(), exception.toString());
+                    channels.appendReceipt(
+                        "rcpt_" + UUID.randomUUID(),
+                        sending.messageId(),
+                        MessagingCodes.PROVIDER_NONE,
+                        MessagingCodes.RECEIPT_FAILED,
+                        null,
+                        "{\"error\":" + quote(exception.toString()) + "}");
                 } catch (RuntimeException markFailure) {
                     exception.addSuppressed(markFailure);
                 }
-                log.warn("Messaging LOCAL delivery failed for {}: {}",
-                    message.messageId(), exception.toString());
+                log.warn("Messaging delivery failed for {}: {}",
+                    sending.messageId(), exception.toString());
             }
         }
+    }
+
+    private void applyResult(
+        MessagingChannelAccess.Message sending,
+        MessagingDeliveryProvider.SendResult result
+    ) {
+        if (result == null || result.outcome() == null)
+            throw new IllegalStateException("Provider returned null outcome");
+        String providerRef = result.providerRef() == null || result.providerRef().isBlank()
+            ? MessagingCodes.PROVIDER_NONE
+            : result.providerRef();
+        switch (result.outcome()) {
+            case DELIVERED -> {
+                channels.markDelivered(
+                    sending.messageId(), sending.revision(), providerRef, result.providerMessageId());
+                channels.appendReceipt(
+                    "rcpt_" + UUID.randomUUID(),
+                    sending.messageId(),
+                    providerRef,
+                    MessagingCodes.RECEIPT_DELIVERED,
+                    result.providerMessageId(),
+                    null);
+            }
+            case SENT -> {
+                channels.markSent(
+                    sending.messageId(), sending.revision(), providerRef, result.providerMessageId());
+                channels.appendReceipt(
+                    "rcpt_" + UUID.randomUUID(),
+                    sending.messageId(),
+                    providerRef,
+                    MessagingCodes.RECEIPT_SENT,
+                    result.providerMessageId(),
+                    null);
+            }
+            case FAILED -> {
+                channels.markFailed(
+                    sending.messageId(), sending.revision(),
+                    result.error() == null ? "provider failed" : result.error());
+                channels.appendReceipt(
+                    "rcpt_" + UUID.randomUUID(),
+                    sending.messageId(),
+                    providerRef,
+                    MessagingCodes.RECEIPT_FAILED,
+                    result.providerMessageId(),
+                    result.error() == null ? null
+                        : "{\"error\":" + quote(result.error()) + "}");
+            }
+            case UNKNOWN -> {
+                channels.markUnknown(
+                    sending.messageId(), sending.revision(),
+                    providerRef, result.providerMessageId(),
+                    result.error() == null ? "provider result unknown" : result.error());
+                channels.appendReceipt(
+                    "rcpt_" + UUID.randomUUID(),
+                    sending.messageId(),
+                    providerRef,
+                    MessagingCodes.RECEIPT_UNKNOWN,
+                    result.providerMessageId(),
+                    result.error() == null ? null
+                        : "{\"error\":" + quote(result.error()) + "}");
+            }
+        }
+    }
+
+    private static String quote(String value) {
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
     @PreDestroy

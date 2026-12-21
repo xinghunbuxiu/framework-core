@@ -2,11 +2,11 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Batch B1 Scheduler real-fire (ADR-0131) on main after Batch A `e0e7094`.
+- Reconciled against code: Batch B1–B2 (ADR-0131/0132) on main after Batch A `e0e7094`.
 - Reconciled on: 2026-12-21
-- Latest documentation decision: ADR-0131 (Scheduler real fire); Batch A also ADR-0127–0130
+- Latest documentation decision: ADR-0132 (Messaging Provider send); also ADR-0131
 - Production deployment: not authorized
-- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — Batch A DONE; **Batch B1 Scheduler DONE (PARTIAL: no timeout/cancel/retry backoff)**; B2–B3 / C–D not done
+- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — Batch A DONE; B1 Scheduler PARTIAL; **B2 Messaging PARTIAL** (IN_APP real; EMAIL/SMS/PUSH BLOCKED); B3 / C–D not done
 
 This is the current implementation ledger. Older checkpoint prose previously appended to this file is superseded by this matrix. Accepted architecture decisions remain in `docs/adr/`; delivery sequencing remains in `docs/DELIVERY_CONTROL.md`.
 
@@ -143,9 +143,10 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Integration Host install covers Sync accept | DONE (code) | IntegrationCenterHostInstallPostgresTest accepts sync after connection create; Docker PG smoke required locally |
 | Event Center durable outbox | DONE (unit + local PG install smoke) | ADR-0035/0129; controlled type catalog (`fw_plugin_event_type` + `event.type.register`); envelope columns; outbox retry/backoff; process-local delivery runner |
 | Event claim-before-invoke delivery | DONE (unit) | ADR-0129; `(eventId,subscriptionId)` unique; CLAIMED→DELIVERED/FAILED; ALREADY_DELIVERED skips side effects; at-least-once |
-| Scheduler jobs + runner | DONE (unit + local PG install smoke) | ADR-0036/0043/0076; job CRUD + update; process-local cron runner; optional fire→outbox |
+| Scheduler jobs + runner | DONE (unit + local PG install smoke) | ADR-0036/0043/0076/0131; job CRUD + update; process-local cron runner |
 | Scheduler job update | DONE (unit) | ADR-0076; Gate `scheduler.job.update`; revision-guarded; preserves last-run history |
 | Scheduler → Event fire publish | DONE (unit) | ADR-0043; optional `fireEventTypeId`; Host ACTIVE-gated outbox append; no plugin JAR dep |
+| Scheduler real fire + recovery | PARTIAL (unit) | ADR-0131; require Event and/or Gate target; `claimDue` lease; run history; timezone + misfire SKIP/FIRE_ONCE; **no** timeout/cancel/retry backoff |
 | Organization Directory | DONE (unit + local PG install smoke) | ADR-0032/0044/0045/0073/0074; units (+ central facilities) + member/DataScope + optional Node bind + parent CONTAINS materialize |
 | Organization central facility kinds | DONE (unit) | ADR-0073; `CENTRAL_WAREHOUSE`/`CENTRAL_KITCHEN`; hierarchy + CHECK + Gate enum |
 | Organization parent CONTAINS materialize | DONE (unit) | ADR-0074/0106; bind-node auto-materialize when both Nodes ready; explicit Gate for repair; clear/disable revoke mirror |

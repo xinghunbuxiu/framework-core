@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**Batch A of `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` is code-complete on main** (ADR-0127–0130): Secret Key Ring/rotation, Integration outbound SSRF + streamed body limits, Event type catalog + claim-before-invoke + Kafka producer-only labeling, PluginReleaseRegistry atomic sync. Honest PARTIALs remain: Event manual replay/DLQ UI; Kafka consumers not implemented; Secret Postgres IT requires Docker/CI; Integration response-header hard limit not separate.
+**Batch A** code-complete (ADR-0127–0130). **Batch B1 Scheduler** code-complete (ADR-0131): forced Event/Gate fire targets, claim lease, run history, timezone/misfire; PARTIAL without timeout/cancel/retry. Do not mark Runner success without a real side effect.
 
-**Next:** Batch B — Scheduler real trigger/recovery, Messaging real Provider send/receipt, Workflow minimal execution engine. Do not mark Runner “success” without a real side effect. Single-instance only; no multi-instance work.
+**Next:** Batch B2 — Messaging real Provider send + receipts (no ACCEPTED→DELIVERED noop). Then B3 Workflow minimal execution engine. Single-instance only.
 
 
 ## 8. Current checkpoint — 2026-12-15

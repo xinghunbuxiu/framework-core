@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -21,13 +22,19 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 消息通道、发送受理与 LOCAL 投递 Host 薄存储（ADR-0046/0052/0059/0078）。
+ * 消息通道、发送受理与 Provider 投递 Host 薄存储（ADR-0046/0052/0059/0078/0132）。
  */
 @Service
 public class MessagingChannelService implements MessagingChannelAccess {
     private static final Pattern CHANNEL_ID =
         Pattern.compile("^[a-z][a-z0-9]*([.][a-z0-9][a-z0-9_-]*)*$");
     private static final Set<String> KINDS = Set.of(KIND_EMAIL, KIND_SMS, KIND_IN_APP, KIND_PUSH);
+    private static final Set<String> RECEIPT_OUTCOMES = Set.of(
+        MessagingCodes.RECEIPT_SENT,
+        MessagingCodes.RECEIPT_DELIVERED,
+        MessagingCodes.RECEIPT_FAILED,
+        MessagingCodes.RECEIPT_UNKNOWN,
+        MessagingCodes.RECEIPT_BOUNCED);
 
     private static final Table<?> CHANNEL = DSL.table(DSL.name("fw_plugin_messaging_channel"));
     private static final Field<String> CHANNEL_ID_COL = DSL.field(DSL.name("channel_id"), String.class);
@@ -45,6 +52,21 @@ public class MessagingChannelService implements MessagingChannelAccess {
     private static final Field<String> RECIPIENT_REF = DSL.field(DSL.name("recipient_ref"), String.class);
     private static final Field<String> SUBJECT = DSL.field(DSL.name("subject"), String.class);
     private static final Field<JSONB> BODY_JSON = DSL.field(DSL.name("body_json"), JSONB.class);
+    private static final Field<String> PROVIDER_REF = DSL.field(DSL.name("provider_ref"), String.class);
+    private static final Field<String> PROVIDER_MESSAGE_ID =
+        DSL.field(DSL.name("provider_message_id"), String.class);
+    private static final Field<String> LAST_ERROR = DSL.field(DSL.name("last_error"), String.class);
+    private static final Field<OffsetDateTime> LOCKED_UNTIL =
+        DSL.field(DSL.name("locked_until"), OffsetDateTime.class);
+
+    private static final Table<?> INBOX = DSL.table(DSL.name("fw_plugin_messaging_inbox"));
+    private static final Field<String> INBOX_ID = DSL.field(DSL.name("inbox_id"), String.class);
+
+    private static final Table<?> RECEIPT = DSL.table(DSL.name("fw_plugin_messaging_receipt"));
+    private static final Field<String> RECEIPT_ID = DSL.field(DSL.name("receipt_id"), String.class);
+    private static final Field<String> OUTCOME = DSL.field(DSL.name("outcome"), String.class);
+    private static final Field<JSONB> RAW_PAYLOAD_JSON =
+        DSL.field(DSL.name("raw_payload_json"), JSONB.class);
 
     private final DSLContext dsl;
 
@@ -60,7 +82,7 @@ public class MessagingChannelService implements MessagingChannelAccess {
         String name = requireDisplayName(displayName);
         if (dsl.fetchExists(dsl.selectOne().from(CHANNEL).where(CHANNEL_ID_COL.eq(id))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Channel already exists");
-        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         dsl.insertInto(CHANNEL)
             .set(CHANNEL_ID_COL, id)
             .set(CHANNEL_KIND, kind)
@@ -153,7 +175,7 @@ public class MessagingChannelService implements MessagingChannelAccess {
         String body = requireBody(bodyJson);
         if (dsl.fetchExists(dsl.selectOne().from(MESSAGE).where(MESSAGE_ID.eq(mid))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Message already exists");
-        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         dsl.insertInto(MESSAGE)
             .set(MESSAGE_ID, mid)
             .set(CHANNEL_ID_COL, channel)
@@ -161,6 +183,10 @@ public class MessagingChannelService implements MessagingChannelAccess {
             .set(SUBJECT, subj)
             .set(BODY_JSON, JSONB.valueOf(body))
             .set(STATUS, MessagingCodes.MESSAGE_ACCEPTED)
+            .setNull(PROVIDER_REF)
+            .setNull(PROVIDER_MESSAGE_ID)
+            .setNull(LAST_ERROR)
+            .setNull(LOCKED_UNTIL)
             .set(REVISION, 1L)
             .set(CREATED_AT, now)
             .set(UPDATED_AT, now)
@@ -190,33 +216,209 @@ public class MessagingChannelService implements MessagingChannelAccess {
 
     @Override
     @Transactional
-    public Message markDelivered(String messageId, long expectedRevision) {
-        return transitionMessage(messageId, expectedRevision,
-            MessagingCodes.MESSAGE_ACCEPTED, MessagingCodes.MESSAGE_DELIVERED);
-    }
-
-    @Override
-    @Transactional
-    public Message markFailed(String messageId, long expectedRevision) {
-        return transitionMessage(messageId, expectedRevision,
-            MessagingCodes.MESSAGE_ACCEPTED, MessagingCodes.MESSAGE_FAILED);
-    }
-
-    private Message transitionMessage(
+    public Optional<Message> claimSending(
         String messageId,
         long expectedRevision,
-        String fromStatus,
-        String toStatus
+        OffsetDateTime now,
+        int leaseSeconds
     ) {
         String mid = requireMessageId(messageId);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
+        if (now == null)
+            throw new IllegalArgumentException("now is required");
+        if (leaseSeconds < 5 || leaseSeconds > 600)
+            throw new IllegalArgumentException("leaseSeconds must be 5..600");
+        OffsetDateTime leaseUntil = now.plusSeconds(leaseSeconds);
         int updated = dsl.update(MESSAGE)
-            .set(STATUS, toStatus)
+            .set(STATUS, MessagingCodes.MESSAGE_SENDING)
+            .set(LOCKED_UNTIL, leaseUntil)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
             .where(MESSAGE_ID.eq(mid)
-                .and(STATUS.eq(fromStatus))
+                .and(STATUS.eq(MessagingCodes.MESSAGE_ACCEPTED))
+                .and(REVISION.eq(expectedRevision))
+                .and(LOCKED_UNTIL.isNull().or(LOCKED_UNTIL.lt(now))))
+            .execute();
+        if (updated != 1)
+            return Optional.empty();
+        return findMessage(mid);
+    }
+
+    @Override
+    @Transactional
+    public Message markSent(
+        String messageId,
+        long expectedRevision,
+        String providerRef,
+        String providerMessageId
+    ) {
+        return finishFromSending(
+            messageId, expectedRevision, MessagingCodes.MESSAGE_SENT, providerRef, providerMessageId, null);
+    }
+
+    @Override
+    @Transactional
+    public Message markDelivered(
+        String messageId,
+        long expectedRevision,
+        String providerRef,
+        String providerMessageId
+    ) {
+        return finishFromSending(
+            messageId, expectedRevision, MessagingCodes.MESSAGE_DELIVERED,
+            providerRef, providerMessageId, null);
+    }
+
+    @Override
+    @Transactional
+    public Message markFailed(String messageId, long expectedRevision, String error) {
+        return finishFromSending(
+            messageId, expectedRevision, MessagingCodes.MESSAGE_FAILED,
+            MessagingCodes.PROVIDER_NONE, null, error);
+    }
+
+    @Override
+    @Transactional
+    public Message markUnknown(
+        String messageId,
+        long expectedRevision,
+        String providerRef,
+        String providerMessageId,
+        String error
+    ) {
+        return finishFromSending(
+            messageId, expectedRevision, MessagingCodes.MESSAGE_UNKNOWN,
+            providerRef, providerMessageId, error);
+    }
+
+    @Override
+    @Transactional
+    public InboxItem appendInbox(
+        String inboxId,
+        String messageId,
+        String recipientRef,
+        String subject,
+        String bodyJson
+    ) {
+        if (inboxId == null || inboxId.isBlank() || inboxId.length() > 64)
+            throw new IllegalArgumentException("inboxId is required (max 64)");
+        String mid = requireMessageId(messageId);
+        String recipient = requireRecipient(recipientRef);
+        String subj = optionalSubject(subject);
+        String body = requireBody(bodyJson);
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        dsl.insertInto(INBOX)
+            .set(INBOX_ID, inboxId.trim())
+            .set(MESSAGE_ID, mid)
+            .set(RECIPIENT_REF, recipient)
+            .set(SUBJECT, subj)
+            .set(BODY_JSON, JSONB.valueOf(body))
+            .set(CREATED_AT, now)
+            .execute();
+        return new InboxItem(inboxId.trim(), mid, recipient, subj, body, now);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<InboxItem> listInbox(String recipientRef, int limit) {
+        String recipient = requireRecipient(recipientRef);
+        if (limit < 1 || limit > 200)
+            throw new IllegalArgumentException("limit must be 1..200");
+        return dsl.selectFrom(INBOX)
+            .where(RECIPIENT_REF.eq(recipient))
+            .orderBy(CREATED_AT.desc())
+            .limit(limit)
+            .fetch(row -> {
+                JSONB body = row.get(BODY_JSON);
+                return new InboxItem(
+                    row.get(INBOX_ID),
+                    row.get(MESSAGE_ID),
+                    row.get(RECIPIENT_REF),
+                    row.get(SUBJECT),
+                    body == null ? "{}" : body.data(),
+                    row.get(CREATED_AT));
+            });
+    }
+
+    @Override
+    @Transactional
+    public Receipt appendReceipt(
+        String receiptId,
+        String messageId,
+        String providerRef,
+        String outcome,
+        String providerMessageId,
+        String rawPayloadJson
+    ) {
+        if (receiptId == null || receiptId.isBlank() || receiptId.length() > 64)
+            throw new IllegalArgumentException("receiptId is required (max 64)");
+        String mid = requireMessageId(messageId);
+        String provider = requireProviderRef(providerRef);
+        if (outcome == null || !RECEIPT_OUTCOMES.contains(outcome))
+            throw new IllegalArgumentException("Invalid receipt outcome");
+        String providerMid = optionalProviderMessageId(providerMessageId);
+        String payload = rawPayloadJson == null || rawPayloadJson.isBlank() ? null : rawPayloadJson;
+        if (payload != null && payload.length() > 1_048_576)
+            throw new IllegalArgumentException("rawPayloadJson exceeds 1MiB");
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        int inserted = dsl.insertInto(RECEIPT)
+            .set(RECEIPT_ID, receiptId.trim())
+            .set(MESSAGE_ID, mid)
+            .set(PROVIDER_REF, provider)
+            .set(OUTCOME, outcome)
+            .set(PROVIDER_MESSAGE_ID, providerMid)
+            .set(RAW_PAYLOAD_JSON, payload == null ? null : JSONB.valueOf(payload))
+            .set(CREATED_AT, now)
+            .onConflict(MESSAGE_ID, PROVIDER_REF, OUTCOME)
+            .doNothing()
+            .execute();
+        if (inserted == 0) {
+            return dsl.selectFrom(RECEIPT)
+                .where(MESSAGE_ID.eq(mid).and(PROVIDER_REF.eq(provider)).and(OUTCOME.eq(outcome)))
+                .fetchOptional(this::mapReceipt)
+                .orElseThrow();
+        }
+        return new Receipt(receiptId.trim(), mid, provider, outcome, providerMid, payload, now);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Receipt> listReceipts(String messageId, int limit) {
+        String mid = requireMessageId(messageId);
+        if (limit < 1 || limit > 200)
+            throw new IllegalArgumentException("limit must be 1..200");
+        return dsl.selectFrom(RECEIPT)
+            .where(MESSAGE_ID.eq(mid))
+            .orderBy(CREATED_AT.desc())
+            .limit(limit)
+            .fetch(this::mapReceipt);
+    }
+
+    private Message finishFromSending(
+        String messageId,
+        long expectedRevision,
+        String toStatus,
+        String providerRef,
+        String providerMessageId,
+        String error
+    ) {
+        String mid = requireMessageId(messageId);
+        if (expectedRevision < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        String provider = requireProviderRef(providerRef);
+        String providerMid = optionalProviderMessageId(providerMessageId);
+        String truncated = truncateError(error);
+        int updated = dsl.update(MESSAGE)
+            .set(STATUS, toStatus)
+            .set(PROVIDER_REF, provider)
+            .set(PROVIDER_MESSAGE_ID, providerMid)
+            .set(LAST_ERROR, truncated)
+            .setNull(LOCKED_UNTIL)
+            .set(REVISION, expectedRevision + 1)
+            .set(UPDATED_AT, currentOffsetDateTime())
+            .where(MESSAGE_ID.eq(mid)
+                .and(STATUS.eq(MessagingCodes.MESSAGE_SENDING))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
@@ -244,9 +446,25 @@ public class MessagingChannelService implements MessagingChannelAccess {
             row.get(SUBJECT),
             body == null ? "{}" : body.data(),
             row.get(STATUS),
+            row.get(PROVIDER_REF),
+            row.get(PROVIDER_MESSAGE_ID),
+            row.get(LAST_ERROR),
+            row.get(LOCKED_UNTIL),
             row.get(REVISION),
             row.get(CREATED_AT),
             row.get(UPDATED_AT));
+    }
+
+    private Receipt mapReceipt(Record row) {
+        JSONB raw = row.get(RAW_PAYLOAD_JSON);
+        return new Receipt(
+            row.get(RECEIPT_ID),
+            row.get(MESSAGE_ID),
+            row.get(PROVIDER_REF),
+            row.get(OUTCOME),
+            row.get(PROVIDER_MESSAGE_ID),
+            raw == null ? null : raw.data(),
+            row.get(CREATED_AT));
     }
 
     private static String requireId(String channelId) {
@@ -279,6 +497,21 @@ public class MessagingChannelService implements MessagingChannelAccess {
         return recipientRef.trim();
     }
 
+    private static String requireProviderRef(String providerRef) {
+        if (providerRef == null || providerRef.isBlank() || providerRef.length() > 64)
+            throw new IllegalArgumentException("providerRef is required (max 64)");
+        return providerRef.trim();
+    }
+
+    private static String optionalProviderMessageId(String providerMessageId) {
+        if (providerMessageId == null || providerMessageId.isBlank())
+            return null;
+        String value = providerMessageId.trim();
+        if (value.length() > 128)
+            throw new IllegalArgumentException("providerMessageId max 128");
+        return value;
+    }
+
     private static String optionalSubject(String subject) {
         if (subject == null || subject.isBlank())
             return null;
@@ -294,5 +527,12 @@ public class MessagingChannelService implements MessagingChannelAccess {
         if (bodyJson.length() > 1_048_576)
             throw new IllegalArgumentException("bodyJson exceeds 1MiB");
         return bodyJson;
+    }
+
+    private static String truncateError(String error) {
+        if (error == null || error.isBlank())
+            return null;
+        String trimmed = error.trim();
+        return trimmed.length() <= 1000 ? trimmed : trimmed.substring(0, 1000);
     }
 }

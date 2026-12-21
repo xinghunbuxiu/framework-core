@@ -104,26 +104,26 @@
 ### 3.4 Scheduler（调度中心 / 时间分发）
 
 **整改任务**
-- [ ] 明确一次性、延迟、Cron/周期任务的时间语义、时区、夏令时、错过触发策略。
-- [ ] 完成任务创建、暂停、恢复、取消、触发、执行历史和下一次触发时间。
-- [ ] Runner 必须调用真实目标 Action/任务处理器并保存结果，不能只生成触发记录。
+- [x] 明确 Cron/周期任务的时间语义、时区、错过触发策略（ADR-0131：`timezone` + `FIRE_ONCE`/`SKIP`；一次性/延迟任务未单列）。
+- [x] 完成任务创建、暂停（disable）、执行历史和下一次触发时间（`next_run_at` + `fw_plugin_scheduler_run`）；恢复=保持 ACTIVE；取消/手动触发未做。
+- [x] Runner 必须调用真实目标：Event outbox 和/或 Gate invoke；禁止无目标空跑 OK。
 - [ ] 定义超时、取消传播、失败重试、退避、最大尝试次数和失败终态。
-- [ ] 进程重启后能恢复应执行任务；对错过的任务按明确策略补跑、跳过或合并。
-- [ ] 同一任务在单实例并发触发下不得重复执行；使用数据库事务/唯一约束/适当锁保证。
-- [ ] 与 Event Center 的边界保持清楚：Scheduler 决定何时触发，Event Center 负责事件投递；不得复制一套事件订阅系统。
+- [x] 进程重启后靠 `next_run_at` + `claimDue` 租约恢复；misfire SKIP/FIRE_ONCE。
+- [x] 同一任务单实例：`claimDue`/`locked_until` 互斥（非分布式）。
+- [x] 与 Event Center 边界清楚：Scheduler 只决定何时触发；投递仍走 Event outbox/bus。
 
 **验收**：覆盖时区边界、错过触发、重启恢复、重复触发、取消、超时、失败重试和执行结果查询。
 
 ### 3.5 Messaging（消息中心）
 
-**已知风险**：此前审计发现 `MessagingDeliveryRunner` 存在将 ACCEPTED 直接转为 DELIVERED、没有真实发送动作的占位风险；必须以最新代码复核。
+**已知风险**：ADR-0059 noop 已由 ADR-0132 取代；EMAIL/SMS/PUSH 无外部 Provider 时 fail-closed。
 
 **整改任务**
-- [ ] 明确支持的消息渠道和每个渠道的真实 Provider；没有可用凭证/外部合同的渠道标为 BLOCKED，不得伪造发送成功。
-- [ ] 完成 Channel、Template、Message、Delivery 的完整关联与状态机。
-- [ ] Runner 调用真实 Provider；区分 ACCEPTED、SENDING、SENT/DELIVERED、FAILED、UNKNOWN 等语义，不能混淆“服务商已接受”和“收件人已送达”。
+- [x] 明确渠道与 Provider：`IN_APP` 写 inbox；EMAIL/SMS/PUSH 无适配器/凭证 → FAILED+BLOCKED，不得伪造 DELIVERED（ADR-0132）。
+- [x] Channel + Message 状态机：`ACCEPTED→SENDING→SENT|DELIVERED|FAILED|UNKNOWN`；Template 未做。
+- [x] Runner 经 `MessagingDeliveryProvider`；区分 SENDING/SENT/DELIVERED/FAILED/UNKNOWN。
 - [ ] 实现模板变量校验、内容长度/编码规则、收件人校验、退订/黑名单（适用渠道）、发送权限和速率限制。
-- [ ] 实现 Provider 回执/Webhook、签名校验、重复回执幂等和状态校正。
+- [x] 回执表幂等 `(messageId,providerRef,outcome)`；Gate receipts/inbox；Webhook 签名/外部回执校正未做。
 - [ ] 对超时结果未知的请求提供查询/对账机制，避免盲目重复发送。
 - [ ] 实现重试策略、死信/人工处理、发送记录和敏感内容脱敏。
 
