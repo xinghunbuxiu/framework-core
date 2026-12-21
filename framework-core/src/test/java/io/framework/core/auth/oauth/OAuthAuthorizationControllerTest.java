@@ -138,13 +138,33 @@ class OAuthAuthorizationControllerTest {
             .thenReturn("https://client.example/callback?code=opaque&state=state-value");
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader(HttpHeaders.ORIGIN, "https://console.example");
+        request.addHeader(HttpHeaders.ACCEPT, "application/json");
 
         var result = controller.decide("valid-access", requestId, "csrf-value", true, request);
 
-        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.SEE_OTHER);
         assertThat(result.getHeaders().getLocation().toString())
             .isEqualTo("https://client.example/callback?code=opaque&state=state-value");
         verify(authorizations).decide(human, requestId, "csrf-value", true);
+    }
+
+    @Test
+    void authorizationDecisionReturnsHtmlContinuePageForBrowserAccept() {
+        UUID requestId = UUID.randomUUID();
+        when(humanTokens.validate("valid-access")).thenReturn(human);
+        when(authorizations.decide(human, requestId, "csrf-value", true))
+            .thenReturn("https://client.example/callback?code=opaque&state=state-value");
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(HttpHeaders.ORIGIN, "https://console.example");
+        request.addHeader(HttpHeaders.ACCEPT, "text/html");
+
+        var result = controller.decide("valid-access", requestId, "csrf-value", true, request);
+
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(String.valueOf(result.getBody()))
+            .contains("Authorization complete")
+            .contains("https://client.example/callback?code=opaque&amp;state=state-value")
+            .contains("http-equiv=\"refresh\"");
     }
 
     @Test
@@ -170,10 +190,11 @@ class OAuthAuthorizationControllerTest {
             .thenReturn("https://client.example/callback?error=access_denied&state=state-value");
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader(HttpHeaders.ORIGIN, "https://console.example");
+        request.addHeader(HttpHeaders.ACCEPT, "application/json");
 
         var result = controller.decide("valid-access", requestId, "csrf-value", false, request);
 
-        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.SEE_OTHER);
         assertThat(result.getHeaders().getLocation().toString())
             .contains("error=access_denied");
         verify(authorizations).decide(human, requestId, "csrf-value", false);
