@@ -2,11 +2,11 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: `e0e7094` (Batch A code; CI `50811886122` success). Ledger tip includes ADR renumber 0127–0130.
+- Reconciled against code: Batch B1 Scheduler real-fire (ADR-0131) on main after Batch A `e0e7094`.
 - Reconciled on: 2026-12-21
-- Latest documentation decision: ADR-0130 (Plugin Release Registry atomic sync); Batch A also ADR-0127–0129
+- Latest documentation decision: ADR-0131 (Scheduler real fire); Batch A also ADR-0127–0130
 - Production deployment: not authorized
-- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — **Batch A DONE (with noted PARTIALs)**; Batches B–D not started
+- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — Batch A DONE; **Batch B1 Scheduler DONE (PARTIAL: no timeout/cancel/retry backoff)**; B2–B3 / C–D not done
 
 This is the current implementation ledger. Older checkpoint prose previously appended to this file is superseded by this matrix. Accepted architecture decisions remain in `docs/adr/`; delivery sequencing remains in `docs/DELIVERY_CONTROL.md`.
 

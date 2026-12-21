@@ -1,7 +1,10 @@
 package io.framework.core.scheduler;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.event.EventOutboxAccess;
 import io.framework.api.scheduler.SchedulerJobAccess;
+import io.framework.core.event.EventGateInvoker;
 import io.framework.core.event.EventOutboxAccessConfiguration;
 import io.framework.core.plugin.ExclusiveHostStoreSpiLifecycle;
 import io.framework.core.plugin.PluginServiceRegistry;
@@ -15,15 +18,17 @@ import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Component;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 单实例进程内任务触发器（ADR-0013 / ADR-0036 / ADR-0043）。
- * 可选 fire_event_type_id：经 Host EventOutboxAccess 追加 outbox（无 Event 插件 JAR 依赖）。
+ * 单实例进程内任务触发器（ADR-0013 / ADR-0036 / ADR-0043 / ADR-0131）。
+ * 到期任务必须配置 Event 和/或 Gate 真实目标；禁止无目标空跑标 OK。
  * 仅在 {@code io.framework.scheduler} ACTIVE 时工作。
  */
 @Component
@@ -31,10 +36,13 @@ public class SchedulerJobRunner {
     private static final Logger log = LoggerFactory.getLogger(SchedulerJobRunner.class);
     private static final String OWNER_PLUGIN_ID = "io.framework.scheduler";
     private static final String EVENT_PLUGIN_ID = "io.framework.event";
+    private static final int CLAIM_LEASE_SECONDS = 60;
 
     private final SchedulerJobAccess jobs;
     private final ExclusiveHostStoreSpiLifecycle exclusiveHostStores;
     private final PluginServiceRegistry services;
+    private final EventGateInvoker gateInvoker;
+    private final ObjectMapper mapper;
     private final long intervalMillis;
     private final ScheduledExecutorService executor =
         Executors.newSingleThreadScheduledExecutor(r -> {
@@ -47,6 +55,8 @@ public class SchedulerJobRunner {
         SchedulerJobService jobs,
         ExclusiveHostStoreSpiLifecycle exclusiveHostStores,
         PluginServiceRegistry services,
+        EventGateInvoker gateInvoker,
+        ObjectMapper mapper,
         @Value("${framework.scheduler.poll-interval-ms:2000}") long intervalMillis
     ) {
         if (intervalMillis < 200)
@@ -54,6 +64,8 @@ public class SchedulerJobRunner {
         this.jobs = jobs;
         this.exclusiveHostStores = exclusiveHostStores;
         this.services = services;
+        this.gateInvoker = gateInvoker;
+        this.mapper = mapper;
         this.intervalMillis = intervalMillis;
     }
 
@@ -76,26 +88,83 @@ public class SchedulerJobRunner {
         for (SchedulerJobAccess.Job job : jobs.listActive()) {
             if (!due(job, now))
                 continue;
+            Optional<SchedulerJobAccess.Job> claimed = jobs.claimDue(
+                job.jobId(), job.revision(), now, CLAIM_LEASE_SECONDS);
+            if (claimed.isEmpty())
+                continue;
+            SchedulerJobAccess.Job locked = claimed.get();
             try {
-                fireOptionalEvent(job);
-                jobs.recordRun(job.jobId(), job.revision(), now, SchedulerCodes.RUN_OK);
-            } catch (RuntimeException exception) {
-                try {
-                    jobs.recordRun(job.jobId(), job.revision(), now, SchedulerCodes.RUN_FAILED);
-                } catch (RuntimeException markFailure) {
-                    exception.addSuppressed(markFailure);
+                if (shouldSkipMisfire(locked, now)) {
+                    OffsetDateTime next = SchedulerJobService.computeNextRun(
+                        locked.cronExpression(), locked.timezone(), now, now);
+                    jobs.reschedule(locked.jobId(), locked.revision(), next);
+                    continue;
                 }
-                log.warn("Scheduler job {} failed: {}", job.jobId(), exception.toString());
+                fireRequiredTargets(locked, now);
+            } catch (RuntimeException exception) {
+                finishFailed(locked, now, exception);
             }
         }
     }
 
-    private void fireOptionalEvent(SchedulerJobAccess.Job job) {
-        String eventTypeId = job.fireEventTypeId();
-        if (eventTypeId == null || eventTypeId.isBlank())
-            return;
+    private void fireRequiredTargets(SchedulerJobAccess.Job job, OffsetDateTime now) {
+        boolean fireEvent = job.fireEventTypeId() != null && !job.fireEventTypeId().isBlank();
+        boolean fireGate = job.fireGateActionId() != null && !job.fireGateActionId().isBlank();
+        if (!fireEvent && !fireGate)
+            throw new IllegalStateException(
+                "Job " + job.jobId() + " has no fire target (event or gate)");
+
+        OffsetDateTime started = now;
+        String fireKind = fireEvent && fireGate
+            ? SchedulerCodes.FIRE_BOTH
+            : (fireEvent ? SchedulerCodes.FIRE_EVENT : SchedulerCodes.FIRE_GATE);
+        if (fireEvent)
+            publishEvent(job);
+        if (fireGate)
+            invokeGate(job);
+        OffsetDateTime finished = OffsetDateTime.now(ZoneOffset.UTC);
+        OffsetDateTime next = SchedulerJobService.computeNextRun(
+            job.cronExpression(), job.timezone(), finished, finished);
+        jobs.recordRun(job.jobId(), job.revision(), finished, SchedulerCodes.RUN_OK, next);
+        jobs.appendRun(
+            "run_" + UUID.randomUUID(),
+            job.jobId(),
+            SchedulerCodes.RUN_OK,
+            fireKind,
+            started,
+            finished,
+            null);
+    }
+
+    private void finishFailed(SchedulerJobAccess.Job job, OffsetDateTime started, RuntimeException exception) {
+        OffsetDateTime finished = OffsetDateTime.now(ZoneOffset.UTC);
+        OffsetDateTime next = SchedulerJobService.computeNextRun(
+            job.cronExpression(), job.timezone(), finished, finished);
+        boolean fireEvent = job.fireEventTypeId() != null && !job.fireEventTypeId().isBlank();
+        boolean fireGate = job.fireGateActionId() != null && !job.fireGateActionId().isBlank();
+        String fireKind = fireEvent && fireGate
+            ? SchedulerCodes.FIRE_BOTH
+            : (fireEvent ? SchedulerCodes.FIRE_EVENT
+                : (fireGate ? SchedulerCodes.FIRE_GATE : SchedulerCodes.FIRE_EVENT));
+        try {
+            jobs.recordRun(job.jobId(), job.revision(), finished, SchedulerCodes.RUN_FAILED, next);
+            jobs.appendRun(
+                "run_" + UUID.randomUUID(),
+                job.jobId(),
+                SchedulerCodes.RUN_FAILED,
+                fireKind,
+                started,
+                finished,
+                exception.toString());
+        } catch (RuntimeException markFailure) {
+            exception.addSuppressed(markFailure);
+        }
+        log.warn("Scheduler job {} failed: {}", job.jobId(), exception.toString());
+    }
+
+    private void publishEvent(SchedulerJobAccess.Job job) {
         if (!exclusiveHostStores.isRegisteredForOwner(EVENT_PLUGIN_ID))
-            throw new IllegalStateException("Event plugin inactive; cannot fire " + eventTypeId);
+            throw new IllegalStateException("Event plugin inactive; cannot fire " + job.fireEventTypeId());
         EventOutboxAccess outbox = services.resolve(
                 EventOutboxAccessConfiguration.SERVICE_ID,
                 EventOutboxAccessConfiguration.CONTRACT_VERSION,
@@ -104,23 +173,59 @@ public class SchedulerJobRunner {
         String payload = job.firePayloadJson() == null || job.firePayloadJson().isBlank()
             ? "{}"
             : job.firePayloadJson();
-        outbox.append("evt_" + UUID.randomUUID(), eventTypeId, payload);
+        outbox.append("evt_" + UUID.randomUUID(), job.fireEventTypeId(), payload);
+    }
+
+    private void invokeGate(SchedulerJobAccess.Job job) {
+        JsonNode input;
+        try {
+            String raw = job.fireGatePayloadJson() == null || job.fireGatePayloadJson().isBlank()
+                ? "{}"
+                : job.fireGatePayloadJson();
+            input = mapper.readTree(raw);
+        } catch (Exception exception) {
+            throw new IllegalStateException("Invalid fireGatePayloadJson", exception);
+        }
+        gateInvoker.invoke(job.fireGateActionId(), input, UUID.randomUUID());
+    }
+
+    /**
+     * SKIP：若调度点之后至少又错过一个完整 cron 间隔，则只推进 next，不触发目标。
+     */
+    private static boolean shouldSkipMisfire(SchedulerJobAccess.Job job, OffsetDateTime now) {
+        if (!SchedulerCodes.MISFIRE_SKIP.equals(job.misfirePolicy()))
+            return false;
+        OffsetDateTime scheduled = job.nextRunAt();
+        if (scheduled == null || !scheduled.isBefore(now))
+            return false;
+        try {
+            CronExpression cron = CronExpression.parse(job.cronExpression());
+            ZoneId zone = ZoneId.of(job.timezone() == null ? "UTC" : job.timezone());
+            var afterScheduled = cron.next(scheduled.toInstant().atZone(zone));
+            return afterScheduled != null && !afterScheduled.toInstant().isAfter(now.toInstant());
+        } catch (RuntimeException exception) {
+            return false;
+        }
     }
 
     private static boolean due(SchedulerJobAccess.Job job, OffsetDateTime now) {
-        CronExpression cron;
+        if (job.lockedUntil() != null && !job.lockedUntil().isBefore(now))
+            return false;
+        if (job.nextRunAt() != null)
+            return !job.nextRunAt().isAfter(now);
         try {
-            cron = CronExpression.parse(job.cronExpression());
-        } catch (IllegalArgumentException exception) {
+            CronExpression cron = CronExpression.parse(job.cronExpression());
+            ZoneId zone = ZoneId.of(job.timezone() == null ? "UTC" : job.timezone());
+            OffsetDateTime anchor = job.lastRunAt() != null ? job.lastRunAt() : job.createdAt();
+            if (anchor == null)
+                return true;
+            var next = cron.next(anchor.toInstant().atZone(zone));
+            if (next == null)
+                return false;
+            return !next.toInstant().isAfter(now.toInstant());
+        } catch (RuntimeException exception) {
             return false;
         }
-        OffsetDateTime anchor = job.lastRunAt() != null ? job.lastRunAt() : job.createdAt();
-        if (anchor == null)
-            return true;
-        var next = cron.next(anchor.toInstant().atZone(ZoneOffset.UTC));
-        if (next == null)
-            return false;
-        return !next.toInstant().isAfter(now.toInstant());
     }
 
     @PreDestroy

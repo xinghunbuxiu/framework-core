@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * 调度中心：持久任务定义（ADR-0036/0043/0076）；进程内 runner 在 Host。
+ * 调度中心：持久任务定义（ADR-0036/0043/0076/0131）；进程内 runner 在 Host。
  */
 public final class SchedulerPluginProvider implements FrameworkPluginProvider {
     public static final String PLUGIN_ID = "io.framework.scheduler";
@@ -26,6 +26,7 @@ public final class SchedulerPluginProvider implements FrameworkPluginProvider {
     public static final String ACTION_JOB_CREATE = "scheduler.job.create";
     public static final String ACTION_JOB_UPDATE = "scheduler.job.update";
     public static final String ACTION_JOB_DISABLE = "scheduler.job.disable";
+    public static final String ACTION_JOB_RUNS = "scheduler.job.runs";
 
     public static final String SERVICE_JOB = "framework.scheduler.job";
 
@@ -45,7 +46,8 @@ public final class SchedulerPluginProvider implements FrameworkPluginProvider {
             ACTION_JOB_GET, this::getJob,
             ACTION_JOB_CREATE, this::createJob,
             ACTION_JOB_UPDATE, this::updateJob,
-            ACTION_JOB_DISABLE, this::disableJob)));
+            ACTION_JOB_DISABLE, this::disableJob,
+            ACTION_JOB_RUNS, this::listRuns)));
     }
 
     private JsonNode listJobs(JsonNode input, AuthenticatedContext context) {
@@ -62,28 +64,30 @@ public final class SchedulerPluginProvider implements FrameworkPluginProvider {
 
     private JsonNode createJob(JsonNode input, AuthenticatedContext context) {
         JobCreateRequest request = read(input, JobCreateRequest.class);
-        String payloadJson = request.firePayload() == null || request.firePayload().isNull()
-            ? null
-            : request.firePayload().toString();
         return mapper.valueToTree(JobView.from(jobs().create(
             request.jobId(),
             request.displayName(),
             request.cronExpression(),
             request.fireEventTypeId(),
-            payloadJson)));
+            jsonOrNull(request.firePayload()),
+            request.fireGateActionId(),
+            jsonOrNull(request.fireGatePayload()),
+            request.timezone(),
+            request.misfirePolicy())));
     }
 
     private JsonNode updateJob(JsonNode input, AuthenticatedContext context) {
         JobUpdateRequest request = read(input, JobUpdateRequest.class);
-        String payloadJson = request.firePayload() == null || request.firePayload().isNull()
-            ? null
-            : request.firePayload().toString();
         return mapper.valueToTree(JobView.from(jobs().update(
             request.jobId(),
             request.displayName(),
             request.cronExpression(),
             request.fireEventTypeId(),
-            payloadJson,
+            jsonOrNull(request.firePayload()),
+            request.fireGateActionId(),
+            jsonOrNull(request.fireGatePayload()),
+            request.timezone(),
+            request.misfirePolicy(),
             request.expectedRevision())));
     }
 
@@ -93,8 +97,21 @@ public final class SchedulerPluginProvider implements FrameworkPluginProvider {
             request.jobId(), request.expectedRevision())));
     }
 
+    private JsonNode listRuns(JsonNode input, AuthenticatedContext context) {
+        JobRunsRequest request = read(input, JobRunsRequest.class);
+        int limit = request.limit() == null ? 50 : request.limit();
+        List<RunView> items = jobs().listRuns(request.jobId(), limit).stream()
+            .map(RunView::from)
+            .toList();
+        return mapper.valueToTree(new JobRunsResponse(items));
+    }
+
     private SchedulerJobAccess jobs() {
         return pluginContext.service(SERVICE_JOB, SchedulerJobAccess.class);
+    }
+
+    private String jsonOrNull(JsonNode node) {
+        return node == null || node.isNull() ? null : node.toString();
     }
 
     private <T> T read(JsonNode input, Class<T> type) {
@@ -112,6 +129,11 @@ public final class SchedulerPluginProvider implements FrameworkPluginProvider {
         String status,
         String fireEventTypeId,
         String firePayloadJson,
+        String fireGateActionId,
+        String fireGatePayloadJson,
+        String timezone,
+        String misfirePolicy,
+        String nextRunAt,
         String lastRunAt,
         String lastRunStatus,
         long revision
@@ -124,14 +146,42 @@ public final class SchedulerPluginProvider implements FrameworkPluginProvider {
                 job.status(),
                 job.fireEventTypeId(),
                 job.firePayloadJson(),
+                job.fireGateActionId(),
+                job.fireGatePayloadJson(),
+                job.timezone(),
+                job.misfirePolicy(),
+                job.nextRunAt() == null ? null : job.nextRunAt().toString(),
                 job.lastRunAt() == null ? null : job.lastRunAt().toString(),
                 job.lastRunStatus(),
                 job.revision());
         }
     }
 
+    private record RunView(
+        String runId,
+        String jobId,
+        String status,
+        String fireKind,
+        String startedAt,
+        String finishedAt,
+        String error
+    ) {
+        static RunView from(SchedulerJobAccess.Run run) {
+            return new RunView(
+                run.runId(),
+                run.jobId(),
+                run.status(),
+                run.fireKind(),
+                run.startedAt() == null ? null : run.startedAt().toString(),
+                run.finishedAt() == null ? null : run.finishedAt().toString(),
+                run.error());
+        }
+    }
+
     private record JobListResponse(List<JobView> items) {}
+    private record JobRunsResponse(List<RunView> items) {}
     private record JobGetRequest(String jobId) {}
+    private record JobRunsRequest(String jobId, Integer limit) {}
     private record JobGetResponse(
         boolean found,
         String jobId,
@@ -140,6 +190,11 @@ public final class SchedulerPluginProvider implements FrameworkPluginProvider {
         String status,
         String fireEventTypeId,
         String firePayloadJson,
+        String fireGateActionId,
+        String fireGatePayloadJson,
+        String timezone,
+        String misfirePolicy,
+        String nextRunAt,
         String lastRunAt,
         String lastRunStatus,
         Long revision
@@ -147,13 +202,17 @@ public final class SchedulerPluginProvider implements FrameworkPluginProvider {
         static JobGetResponse found(SchedulerJobAccess.Job job) {
             return new JobGetResponse(true, job.jobId(), job.displayName(), job.cronExpression(),
                 job.status(), job.fireEventTypeId(), job.firePayloadJson(),
+                job.fireGateActionId(), job.fireGatePayloadJson(),
+                job.timezone(), job.misfirePolicy(),
+                job.nextRunAt() == null ? null : job.nextRunAt().toString(),
                 job.lastRunAt() == null ? null : job.lastRunAt().toString(),
                 job.lastRunStatus(),
                 job.revision());
         }
 
         static JobGetResponse missing() {
-            return new JobGetResponse(false, null, null, null, null, null, null, null, null, null);
+            return new JobGetResponse(
+                false, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
         }
     }
 
@@ -162,7 +221,11 @@ public final class SchedulerPluginProvider implements FrameworkPluginProvider {
         String displayName,
         String cronExpression,
         String fireEventTypeId,
-        JsonNode firePayload
+        JsonNode firePayload,
+        String fireGateActionId,
+        JsonNode fireGatePayload,
+        String timezone,
+        String misfirePolicy
     ) {}
     private record JobUpdateRequest(
         String jobId,
@@ -170,6 +233,10 @@ public final class SchedulerPluginProvider implements FrameworkPluginProvider {
         String cronExpression,
         String fireEventTypeId,
         JsonNode firePayload,
+        String fireGateActionId,
+        JsonNode fireGatePayload,
+        String timezone,
+        String misfirePolicy,
         long expectedRevision
     ) {}
     private record JobDisableRequest(String jobId, long expectedRevision) {}

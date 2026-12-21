@@ -1,7 +1,10 @@
 package io.framework.core.scheduler;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import io.framework.api.event.EventOutboxAccess;
 import io.framework.api.scheduler.SchedulerJobAccess;
+import io.framework.core.event.EventGateInvoker;
 import io.framework.core.event.EventOutboxAccessConfiguration;
 import io.framework.core.plugin.ExclusiveHostStoreSpiLifecycle;
 import io.framework.core.plugin.PluginServiceRegistry;
@@ -11,10 +14,14 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -23,21 +30,25 @@ import static org.mockito.Mockito.when;
 class SchedulerJobRunnerTest {
 
     @Test
-    void recordsRunWhenCronIsDueAndOwnerActive() {
+    void refusesEmptyOkWhenNoFireTarget() {
         SchedulerJobService jobs = mock(SchedulerJobService.class);
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         PluginServiceRegistry services = mock(PluginServiceRegistry.class);
+        EventGateInvoker gateInvoker = mock(EventGateInvoker.class);
         when(lifecycle.isRegisteredForOwner("io.framework.scheduler")).thenReturn(true);
-        OffsetDateTime created = OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(10);
-        SchedulerJobAccess.Job job = new SchedulerJobAccess.Job(
-            "demo.heartbeat", "Heartbeat", "0 */1 * * * *", "ACTIVE",
-            null, null, null, null, 1L, created, created);
-        when(jobs.listActive()).thenReturn(List.of(job));
-        SchedulerJobRunner runner = new SchedulerJobRunner(jobs, lifecycle, services, 200);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        OffsetDateTime nextDue = now.minusMinutes(1);
+        SchedulerJobAccess.Job job = job(
+            "demo.heartbeat", null, null, null, null, "FIRE_ONCE", nextDue, 1L, now.minusHours(1));
+        when(jobs.listActive()).thenReturn(List.of(job));
+        when(jobs.claimDue(eq("demo.heartbeat"), eq(1L), any(), eq(60))).thenReturn(Optional.of(job));
+        SchedulerJobRunner runner = newRunner(jobs, lifecycle, services, gateInvoker);
         runner.tickOnce(now);
-        verify(jobs).recordRun(eq("demo.heartbeat"), eq(1L), any(OffsetDateTime.class), eq(SchedulerCodes.RUN_OK));
+        verify(jobs).recordRun(eq("demo.heartbeat"), eq(1L), any(), eq(SchedulerCodes.RUN_FAILED), any());
+        verify(jobs).appendRun(anyString(), eq("demo.heartbeat"), eq(SchedulerCodes.RUN_FAILED),
+            anyString(), any(), any(), anyString());
         verify(services, never()).resolve(anyString(), anyString(), any());
+        verify(gateInvoker, never()).invoke(anyString(), any(), any());
     }
 
     @Test
@@ -45,6 +56,7 @@ class SchedulerJobRunnerTest {
         SchedulerJobService jobs = mock(SchedulerJobService.class);
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         PluginServiceRegistry services = mock(PluginServiceRegistry.class);
+        EventGateInvoker gateInvoker = mock(EventGateInvoker.class);
         EventOutboxAccess outbox = mock(EventOutboxAccess.class);
         when(lifecycle.isRegisteredForOwner("io.framework.scheduler")).thenReturn(true);
         when(lifecycle.isRegisteredForOwner("io.framework.event")).thenReturn(true);
@@ -52,15 +64,55 @@ class SchedulerJobRunnerTest {
             EventOutboxAccessConfiguration.SERVICE_ID,
             EventOutboxAccessConfiguration.CONTRACT_VERSION,
             EventOutboxAccess.class)).thenReturn(Optional.of(outbox));
-        OffsetDateTime created = OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(10);
-        SchedulerJobAccess.Job job = new SchedulerJobAccess.Job(
-            "demo.fire", "Fire", "0 */1 * * * *", "ACTIVE",
-            "framework.ping", "{\"n\":1}", null, null, 1L, created, created);
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        SchedulerJobAccess.Job job = job(
+            "demo.fire", "framework.ping", "{\"n\":1}", null, null, "FIRE_ONCE",
+            now.minusSeconds(5), 1L, now.minusHours(1));
         when(jobs.listActive()).thenReturn(List.of(job));
-        SchedulerJobRunner runner = new SchedulerJobRunner(jobs, lifecycle, services, 200);
-        runner.tickOnce(OffsetDateTime.now(ZoneOffset.UTC));
+        when(jobs.claimDue(eq("demo.fire"), eq(1L), any(), eq(60))).thenReturn(Optional.of(job));
+        when(jobs.recordRun(anyString(), anyLong(), any(), anyString(), any())).thenReturn(job);
+        when(jobs.appendRun(anyString(), anyString(), anyString(), anyString(), any(), any(), isNull()))
+            .thenAnswer(invocation -> new SchedulerJobAccess.Run(
+                invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
+                invocation.getArgument(3), invocation.getArgument(4), invocation.getArgument(5),
+                invocation.getArgument(6)));
+        SchedulerJobRunner runner = newRunner(jobs, lifecycle, services, gateInvoker);
+        runner.tickOnce(now);
         verify(outbox).append(anyString(), eq("framework.ping"), eq("{\"n\":1}"));
-        verify(jobs).recordRun(eq("demo.fire"), eq(1L), any(OffsetDateTime.class), eq(SchedulerCodes.RUN_OK));
+        verify(jobs).recordRun(eq("demo.fire"), eq(1L), any(), eq(SchedulerCodes.RUN_OK), any());
+        verify(jobs).appendRun(anyString(), eq("demo.fire"), eq(SchedulerCodes.RUN_OK),
+            eq(SchedulerCodes.FIRE_EVENT), any(), any(), isNull());
+        verify(gateInvoker, never()).invoke(anyString(), any(), any());
+    }
+
+    @Test
+    void invokesGateWhenFireGateConfigured() {
+        SchedulerJobService jobs = mock(SchedulerJobService.class);
+        ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
+        PluginServiceRegistry services = mock(PluginServiceRegistry.class);
+        EventGateInvoker gateInvoker = mock(EventGateInvoker.class);
+        when(lifecycle.isRegisteredForOwner("io.framework.scheduler")).thenReturn(true);
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        SchedulerJobAccess.Job job = job(
+            "demo.gate", null, null, "demo.action.run", "{\"x\":1}", "FIRE_ONCE",
+            now.minusSeconds(5), 1L, now.minusHours(1));
+        when(jobs.listActive()).thenReturn(List.of(job));
+        when(jobs.claimDue(eq("demo.gate"), eq(1L), any(), eq(60))).thenReturn(Optional.of(job));
+        when(jobs.recordRun(anyString(), anyLong(), any(), anyString(), any())).thenReturn(job);
+        when(jobs.appendRun(anyString(), anyString(), anyString(), anyString(), any(), any(), isNull()))
+            .thenAnswer(invocation -> new SchedulerJobAccess.Run(
+                invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
+                invocation.getArgument(3), invocation.getArgument(4), invocation.getArgument(5),
+                invocation.getArgument(6)));
+        SchedulerJobRunner runner = newRunner(jobs, lifecycle, services, gateInvoker);
+        runner.tickOnce(now);
+        verify(gateInvoker).invoke(
+            eq("demo.action.run"),
+            eq(JsonNodeFactory.instance.objectNode().put("x", 1)),
+            any(UUID.class));
+        verify(jobs).appendRun(anyString(), eq("demo.gate"), eq(SchedulerCodes.RUN_OK),
+            eq(SchedulerCodes.FIRE_GATE), any(), any(), isNull());
+        verify(services, never()).resolve(anyString(), anyString(), any());
     }
 
     @Test
@@ -68,17 +120,49 @@ class SchedulerJobRunnerTest {
         SchedulerJobService jobs = mock(SchedulerJobService.class);
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         PluginServiceRegistry services = mock(PluginServiceRegistry.class);
+        EventGateInvoker gateInvoker = mock(EventGateInvoker.class);
         when(lifecycle.isRegisteredForOwner("io.framework.scheduler")).thenReturn(true);
         when(lifecycle.isRegisteredForOwner("io.framework.event")).thenReturn(false);
-        OffsetDateTime created = OffsetDateTime.now(ZoneOffset.UTC).minusMinutes(10);
-        SchedulerJobAccess.Job job = new SchedulerJobAccess.Job(
-            "demo.fire", "Fire", "0 */1 * * * *", "ACTIVE",
-            "framework.ping", "{}", null, null, 1L, created, created);
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        SchedulerJobAccess.Job job = job(
+            "demo.fire", "framework.ping", "{}", null, null, "FIRE_ONCE",
+            now.minusSeconds(5), 1L, now.minusHours(1));
         when(jobs.listActive()).thenReturn(List.of(job));
-        SchedulerJobRunner runner = new SchedulerJobRunner(jobs, lifecycle, services, 200);
-        runner.tickOnce(OffsetDateTime.now(ZoneOffset.UTC));
-        verify(jobs).recordRun(eq("demo.fire"), eq(1L), any(OffsetDateTime.class), eq(SchedulerCodes.RUN_FAILED));
+        when(jobs.claimDue(eq("demo.fire"), eq(1L), any(), eq(60))).thenReturn(Optional.of(job));
+        when(jobs.recordRun(anyString(), anyLong(), any(), anyString(), any())).thenReturn(job);
+        when(jobs.appendRun(anyString(), anyString(), anyString(), anyString(), any(), any(), anyString()))
+            .thenAnswer(invocation -> new SchedulerJobAccess.Run(
+                invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
+                invocation.getArgument(3), invocation.getArgument(4), invocation.getArgument(5),
+                invocation.getArgument(6)));
+        SchedulerJobRunner runner = newRunner(jobs, lifecycle, services, gateInvoker);
+        runner.tickOnce(now);
+        verify(jobs).recordRun(eq("demo.fire"), eq(1L), any(), eq(SchedulerCodes.RUN_FAILED), any());
         verify(services, never()).resolve(anyString(), anyString(), any());
+    }
+
+    @Test
+    void skipsFireAndReschedulesWhenMisfireSkipMissedFullInterval() {
+        SchedulerJobService jobs = mock(SchedulerJobService.class);
+        ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
+        PluginServiceRegistry services = mock(PluginServiceRegistry.class);
+        EventGateInvoker gateInvoker = mock(EventGateInvoker.class);
+        when(lifecycle.isRegisteredForOwner("io.framework.scheduler")).thenReturn(true);
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        // every minute; scheduled 3 minutes ago → at least one full interval after scheduled is past
+        OffsetDateTime scheduled = now.minusMinutes(3);
+        SchedulerJobAccess.Job job = job(
+            "demo.skip", "framework.ping", "{}", null, null, "SKIP",
+            scheduled, 1L, now.minusHours(1));
+        when(jobs.listActive()).thenReturn(List.of(job));
+        when(jobs.claimDue(eq("demo.skip"), eq(1L), any(), eq(60))).thenReturn(Optional.of(job));
+        when(jobs.reschedule(eq("demo.skip"), eq(1L), any())).thenReturn(job);
+        SchedulerJobRunner runner = newRunner(jobs, lifecycle, services, gateInvoker);
+        runner.tickOnce(now);
+        verify(jobs).reschedule(eq("demo.skip"), eq(1L), any());
+        verify(jobs, never()).recordRun(anyString(), anyLong(), any(), anyString(), any());
+        verify(services, never()).resolve(anyString(), anyString(), any());
+        verify(gateInvoker, never()).invoke(anyString(), any(), any());
     }
 
     @Test
@@ -86,9 +170,38 @@ class SchedulerJobRunnerTest {
         SchedulerJobService jobs = mock(SchedulerJobService.class);
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         PluginServiceRegistry services = mock(PluginServiceRegistry.class);
+        EventGateInvoker gateInvoker = mock(EventGateInvoker.class);
         when(lifecycle.isRegisteredForOwner("io.framework.scheduler")).thenReturn(false);
-        SchedulerJobRunner runner = new SchedulerJobRunner(jobs, lifecycle, services, 200);
+        SchedulerJobRunner runner = newRunner(jobs, lifecycle, services, gateInvoker);
         runner.tickOnce(OffsetDateTime.now(ZoneOffset.UTC));
         verify(jobs, never()).listActive();
+        verify(jobs, never()).claimDue(anyString(), anyLong(), any(), anyInt());
+    }
+
+    private static SchedulerJobRunner newRunner(
+        SchedulerJobService jobs,
+        ExclusiveHostStoreSpiLifecycle lifecycle,
+        PluginServiceRegistry services,
+        EventGateInvoker gateInvoker
+    ) {
+        return new SchedulerJobRunner(jobs, lifecycle, services, gateInvoker, new ObjectMapper(), 200);
+    }
+
+    private static SchedulerJobAccess.Job job(
+        String jobId,
+        String fireEventTypeId,
+        String firePayloadJson,
+        String fireGateActionId,
+        String fireGatePayloadJson,
+        String misfirePolicy,
+        OffsetDateTime nextRunAt,
+        long revision,
+        OffsetDateTime createdAt
+    ) {
+        return new SchedulerJobAccess.Job(
+            jobId, "Demo", "0 */1 * * * *", "ACTIVE",
+            fireEventTypeId, firePayloadJson, fireGateActionId, fireGatePayloadJson,
+            "UTC", misfirePolicy, nextRunAt, null, null, null,
+            revision, createdAt, createdAt);
     }
 }

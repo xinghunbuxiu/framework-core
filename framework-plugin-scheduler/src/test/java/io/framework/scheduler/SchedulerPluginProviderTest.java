@@ -8,6 +8,8 @@ import io.framework.api.security.AuthenticatedContext;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -44,6 +46,8 @@ class SchedulerPluginProviderTest {
             .containsKey(SchedulerPluginProvider.ACTION_JOB_CREATE));
         assertTrue(byKey.get(SchedulerPluginProvider.JOB_CONTRIBUTION_KEY).handlers()
             .containsKey(SchedulerPluginProvider.ACTION_JOB_UPDATE));
+        assertTrue(byKey.get(SchedulerPluginProvider.JOB_CONTRIBUTION_KEY).handlers()
+            .containsKey(SchedulerPluginProvider.ACTION_JOB_RUNS));
     }
 
     @Test
@@ -53,8 +57,11 @@ class SchedulerPluginProviderTest {
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("jobId", "demo.heartbeat")
                 .put("displayName", "Heartbeat")
-                .put("cronExpression", "0 */5 * * * *"), auth);
+                .put("cronExpression", "0 */5 * * * *")
+                .put("fireEventTypeId", "framework.ping"), auth);
         assertEquals("ACTIVE", created.path("status").asText());
+        assertEquals("framework.ping", created.path("fireEventTypeId").asText());
+        assertEquals("UTC", created.path("timezone").asText());
 
         var listed = handlers.get(SchedulerPluginProvider.ACTION_JOB_LIST)
             .handle(JsonNodeFactory.instance.objectNode(), auth);
@@ -65,9 +72,14 @@ class SchedulerPluginProviderTest {
                 .put("jobId", "demo.heartbeat")
                 .put("displayName", "Heartbeat v2")
                 .put("cronExpression", "0 */10 * * * *")
+                .put("fireEventTypeId", "framework.ping")
+                .put("timezone", "Asia/Shanghai")
+                .put("misfirePolicy", "SKIP")
                 .put("expectedRevision", 1), auth);
         assertEquals("Heartbeat v2", updated.path("displayName").asText());
         assertEquals("0 */10 * * * *", updated.path("cronExpression").asText());
+        assertEquals("Asia/Shanghai", updated.path("timezone").asText());
+        assertEquals("SKIP", updated.path("misfirePolicy").asText());
         assertEquals(2, updated.path("revision").asLong());
 
         var disabled = handlers.get(SchedulerPluginProvider.ACTION_JOB_DISABLE)
@@ -83,22 +95,46 @@ class SchedulerPluginProviderTest {
     }
 
     @Test
-    void createsJobWithOptionalFireEvent() {
+    void createsJobWithOptionalFireEventAndGate() {
         var handlers = provider.contribute(context).iterator().next().handlers();
-        var created = handlers.get(SchedulerPluginProvider.ACTION_JOB_CREATE)
-            .handle(JsonNodeFactory.instance.objectNode()
-                .put("jobId", "demo.fire")
-                .put("displayName", "Fire ping")
-                .put("cronExpression", "0 */5 * * * *")
-                .put("fireEventTypeId", "framework.ping")
-                .set("firePayload", JsonNodeFactory.instance.objectNode().put("from", "scheduler")),
-                auth);
+        var request = JsonNodeFactory.instance.objectNode()
+            .put("jobId", "demo.fire")
+            .put("displayName", "Fire ping")
+            .put("cronExpression", "0 */5 * * * *")
+            .put("fireEventTypeId", "framework.ping")
+            .put("fireGateActionId", "demo.action.run");
+        request.set("firePayload", JsonNodeFactory.instance.objectNode().put("from", "scheduler"));
+        request.set("fireGatePayload", JsonNodeFactory.instance.objectNode().put("x", 1));
+        var created = handlers.get(SchedulerPluginProvider.ACTION_JOB_CREATE).handle(request, auth);
         assertEquals("framework.ping", created.path("fireEventTypeId").asText());
+        assertEquals("demo.action.run", created.path("fireGateActionId").asText());
         assertTrue(created.path("firePayloadJson").asText().contains("scheduler"));
+        assertTrue(created.path("fireGatePayloadJson").asText().contains("x"));
+    }
+
+    @Test
+    void listsRuns() {
+        var handlers = provider.contribute(context).iterator().next().handlers();
+        handlers.get(SchedulerPluginProvider.ACTION_JOB_CREATE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("jobId", "demo.runs")
+                .put("displayName", "Runs")
+                .put("cronExpression", "0 */5 * * * *")
+                .put("fireGateActionId", "demo.action.run"), auth);
+        jobs.appendRun(
+            "run_1", "demo.runs", "OK", "GATE",
+            OffsetDateTime.now(ZoneOffset.UTC), OffsetDateTime.now(ZoneOffset.UTC), null);
+        var listed = handlers.get(SchedulerPluginProvider.ACTION_JOB_RUNS)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("jobId", "demo.runs")
+                .put("limit", 10), auth);
+        assertEquals(1, listed.path("items").size());
+        assertEquals("GATE", listed.path("items").get(0).path("fireKind").asText());
     }
 
     private static final class InMemoryJobs implements SchedulerJobAccess {
         private final ConcurrentHashMap<String, Job> rows = new ConcurrentHashMap<>();
+        private final List<Run> runs = new ArrayList<>();
 
         @Override
         public Job create(
@@ -106,11 +142,26 @@ class SchedulerPluginProviderTest {
             String displayName,
             String cronExpression,
             String fireEventTypeId,
-            String firePayloadJson
+            String firePayloadJson,
+            String fireGateActionId,
+            String fireGatePayloadJson,
+            String timezone,
+            String misfirePolicy
         ) {
+            if ((fireEventTypeId == null || fireEventTypeId.isBlank())
+                && (fireGateActionId == null || fireGateActionId.isBlank()))
+                throw new IllegalArgumentException("At least one fire target is required");
+            OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+            String zone = timezone == null || timezone.isBlank() ? "UTC" : timezone;
+            String misfire = misfirePolicy == null || misfirePolicy.isBlank() ? "FIRE_ONCE" : misfirePolicy;
             Job job = new Job(jobId, displayName, cronExpression, "ACTIVE",
-                fireEventTypeId, firePayloadJson, null, null, 1L,
-                OffsetDateTime.now(), OffsetDateTime.now());
+                blankToNull(fireEventTypeId),
+                blankToNull(fireEventTypeId) == null ? null
+                    : (firePayloadJson == null || firePayloadJson.isBlank() ? "{}" : firePayloadJson),
+                blankToNull(fireGateActionId),
+                blankToNull(fireGateActionId) == null ? null
+                    : (fireGatePayloadJson == null || fireGatePayloadJson.isBlank() ? "{}" : fireGatePayloadJson),
+                zone, misfire, now.plusMinutes(5), null, null, null, 1L, now, now);
             rows.put(jobId, job);
             return job;
         }
@@ -122,19 +173,31 @@ class SchedulerPluginProviderTest {
             String cronExpression,
             String fireEventTypeId,
             String firePayloadJson,
+            String fireGateActionId,
+            String fireGatePayloadJson,
+            String timezone,
+            String misfirePolicy,
             long expectedRevision
         ) {
             Job current = rows.get(jobId);
             if (current == null || current.revision() != expectedRevision
                 || !"ACTIVE".equals(current.status()))
                 throw new IllegalStateException("Job revision conflict");
-            String fireType = fireEventTypeId == null || fireEventTypeId.isBlank()
-                ? null : fireEventTypeId;
-            String firePayload = fireType == null ? null
-                : (firePayloadJson == null || firePayloadJson.isBlank() ? "{}" : firePayloadJson);
+            if ((fireEventTypeId == null || fireEventTypeId.isBlank())
+                && (fireGateActionId == null || fireGateActionId.isBlank()))
+                throw new IllegalArgumentException("At least one fire target is required");
+            String zone = timezone == null || timezone.isBlank() ? "UTC" : timezone;
+            String misfire = misfirePolicy == null || misfirePolicy.isBlank() ? "FIRE_ONCE" : misfirePolicy;
             Job next = new Job(jobId, displayName, cronExpression, "ACTIVE",
-                fireType, firePayload, current.lastRunAt(), current.lastRunStatus(),
-                expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
+                blankToNull(fireEventTypeId),
+                blankToNull(fireEventTypeId) == null ? null
+                    : (firePayloadJson == null || firePayloadJson.isBlank() ? "{}" : firePayloadJson),
+                blankToNull(fireGateActionId),
+                blankToNull(fireGateActionId) == null ? null
+                    : (fireGatePayloadJson == null || fireGatePayloadJson.isBlank() ? "{}" : fireGatePayloadJson),
+                zone, misfire, current.nextRunAt(), current.lockedUntil(),
+                current.lastRunAt(), current.lastRunStatus(),
+                expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
             rows.put(jobId, next);
             return next;
         }
@@ -144,8 +207,10 @@ class SchedulerPluginProviderTest {
             Job current = rows.get(jobId);
             Job next = new Job(current.jobId(), current.displayName(), current.cronExpression(),
                 "DISABLED", current.fireEventTypeId(), current.firePayloadJson(),
-                current.lastRunAt(), current.lastRunStatus(), expectedRevision + 1,
-                current.createdAt(), OffsetDateTime.now());
+                current.fireGateActionId(), current.fireGatePayloadJson(),
+                current.timezone(), current.misfirePolicy(),
+                current.nextRunAt(), null, current.lastRunAt(), current.lastRunStatus(),
+                expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
             rows.put(jobId, next);
             return next;
         }
@@ -161,14 +226,79 @@ class SchedulerPluginProviderTest {
         }
 
         @Override
-        public Job recordRun(String jobId, long expectedRevision, OffsetDateTime ranAt, String runStatus) {
+        public Optional<Job> claimDue(String jobId, long expectedRevision, OffsetDateTime now, int leaseSeconds) {
+            Job current = rows.get(jobId);
+            if (current == null || current.revision() != expectedRevision)
+                return Optional.empty();
+            Job next = new Job(current.jobId(), current.displayName(), current.cronExpression(),
+                current.status(), current.fireEventTypeId(), current.firePayloadJson(),
+                current.fireGateActionId(), current.fireGatePayloadJson(),
+                current.timezone(), current.misfirePolicy(),
+                current.nextRunAt(), now.plusSeconds(leaseSeconds),
+                current.lastRunAt(), current.lastRunStatus(),
+                expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
+            rows.put(jobId, next);
+            return Optional.of(next);
+        }
+
+        @Override
+        public Job recordRun(
+            String jobId,
+            long expectedRevision,
+            OffsetDateTime ranAt,
+            String runStatus,
+            OffsetDateTime nextRunAt
+        ) {
             Job current = rows.get(jobId);
             Job next = new Job(current.jobId(), current.displayName(), current.cronExpression(),
                 current.status(), current.fireEventTypeId(), current.firePayloadJson(),
-                ranAt, runStatus, expectedRevision + 1,
-                current.createdAt(), OffsetDateTime.now());
+                current.fireGateActionId(), current.fireGatePayloadJson(),
+                current.timezone(), current.misfirePolicy(),
+                nextRunAt, null, ranAt, runStatus, expectedRevision + 1,
+                current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
             rows.put(jobId, next);
             return next;
+        }
+
+        @Override
+        public Job reschedule(String jobId, long expectedRevision, OffsetDateTime nextRunAt) {
+            Job current = rows.get(jobId);
+            Job next = new Job(current.jobId(), current.displayName(), current.cronExpression(),
+                current.status(), current.fireEventTypeId(), current.firePayloadJson(),
+                current.fireGateActionId(), current.fireGatePayloadJson(),
+                current.timezone(), current.misfirePolicy(),
+                nextRunAt, null, current.lastRunAt(), current.lastRunStatus(),
+                expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
+            rows.put(jobId, next);
+            return next;
+        }
+
+        @Override
+        public Run appendRun(
+            String runId,
+            String jobId,
+            String status,
+            String fireKind,
+            OffsetDateTime startedAt,
+            OffsetDateTime finishedAt,
+            String error
+        ) {
+            Run run = new Run(runId, jobId, status, fireKind, startedAt, finishedAt, error);
+            runs.add(run);
+            return run;
+        }
+
+        @Override
+        public List<Run> listRuns(String jobId, int limit) {
+            return runs.stream()
+                .filter(run -> run.jobId().equals(jobId))
+                .sorted((a, b) -> b.startedAt().compareTo(a.startedAt()))
+                .limit(limit)
+                .toList();
+        }
+
+        private static String blankToNull(String value) {
+            return value == null || value.isBlank() ? null : value.trim();
         }
     }
 }
