@@ -40,6 +40,7 @@ import io.framework.core.jooq.tables.FwPluginDeviceUse;
 import io.framework.core.jooq.tables.FwPluginEventDelivery;
 import io.framework.core.jooq.tables.FwPluginEventOutbox;
 import io.framework.core.jooq.tables.FwPluginEventSubscription;
+import io.framework.core.jooq.tables.FwPluginEventType;
 import io.framework.core.jooq.tables.FwPluginInstallation;
 import io.framework.core.jooq.tables.FwPluginIntegrationConnection;
 import io.framework.core.jooq.tables.FwPluginIntegrationSyncJob;
@@ -273,6 +274,11 @@ public class DefaultSchema extends SchemaImpl {
     public final FwPluginEventSubscription FW_PLUGIN_EVENT_SUBSCRIPTION = FwPluginEventSubscription.FW_PLUGIN_EVENT_SUBSCRIPTION;
 
     /**
+     * The table <code>fw_plugin_event_type</code>.
+     */
+    public final FwPluginEventType FW_PLUGIN_EVENT_TYPE = FwPluginEventType.FW_PLUGIN_EVENT_TYPE;
+
+    /**
      * The table <code>fw_plugin_installation</code>.
      */
     public final FwPluginInstallation FW_PLUGIN_INSTALLATION = FwPluginInstallation.FW_PLUGIN_INSTALLATION;
@@ -474,6 +480,7 @@ public class DefaultSchema extends SchemaImpl {
             FwPluginEventDelivery.FW_PLUGIN_EVENT_DELIVERY,
             FwPluginEventOutbox.FW_PLUGIN_EVENT_OUTBOX,
             FwPluginEventSubscription.FW_PLUGIN_EVENT_SUBSCRIPTION,
+            FwPluginEventType.FW_PLUGIN_EVENT_TYPE,
             FwPluginInstallation.FW_PLUGIN_INSTALLATION,
             FwPluginIntegrationConnection.FW_PLUGIN_INTEGRATION_CONNECTION,
             FwPluginIntegrationSyncJob.FW_PLUGIN_INTEGRATION_SYNC_JOB,

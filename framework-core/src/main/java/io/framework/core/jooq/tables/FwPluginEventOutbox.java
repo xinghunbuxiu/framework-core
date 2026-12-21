@@ -92,6 +92,41 @@ public class FwPluginEventOutbox extends TableImpl<FwPluginEventOutboxRecord> {
      */
     public final TableField<FwPluginEventOutboxRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_plugin_event_outbox.schema_version</code>.
+     */
+    public final TableField<FwPluginEventOutboxRecord, Integer> SCHEMA_VERSION = createField(DSL.name("schema_version"), SQLDataType.INTEGER.nullable(false).defaultValue(DSL.field(DSL.raw("1"), SQLDataType.INTEGER)), this, "");
+
+    /**
+     * The column <code>fw_plugin_event_outbox.producer_ref</code>.
+     */
+    public final TableField<FwPluginEventOutboxRecord, String> PRODUCER_REF = createField(DSL.name("producer_ref"), SQLDataType.VARCHAR(200), this, "");
+
+    /**
+     * The column <code>fw_plugin_event_outbox.occurred_at</code>.
+     */
+    public final TableField<FwPluginEventOutboxRecord, OffsetDateTime> OCCURRED_AT = createField(DSL.name("occurred_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
+
+    /**
+     * The column <code>fw_plugin_event_outbox.correlation_id</code>.
+     */
+    public final TableField<FwPluginEventOutboxRecord, String> CORRELATION_ID = createField(DSL.name("correlation_id"), SQLDataType.VARCHAR(128), this, "");
+
+    /**
+     * The column <code>fw_plugin_event_outbox.attempt_count</code>.
+     */
+    public final TableField<FwPluginEventOutboxRecord, Integer> ATTEMPT_COUNT = createField(DSL.name("attempt_count"), SQLDataType.INTEGER.nullable(false).defaultValue(DSL.field(DSL.raw("0"), SQLDataType.INTEGER)), this, "");
+
+    /**
+     * The column <code>fw_plugin_event_outbox.next_attempt_at</code>.
+     */
+    public final TableField<FwPluginEventOutboxRecord, OffsetDateTime> NEXT_ATTEMPT_AT = createField(DSL.name("next_attempt_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
+
+    /**
+     * The column <code>fw_plugin_event_outbox.last_error</code>.
+     */
+    public final TableField<FwPluginEventOutboxRecord, String> LAST_ERROR = createField(DSL.name("last_error"), SQLDataType.VARCHAR(1000), this, "");
+
     private FwPluginEventOutbox(Name alias, Table<FwPluginEventOutboxRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -139,7 +174,9 @@ public class FwPluginEventOutbox extends TableImpl<FwPluginEventOutboxRecord> {
     @Override
     public List<Check<FwPluginEventOutboxRecord>> getChecks() {
         return Arrays.asList(
+            Internal.createCheck(this, DSL.name("ck_fw_plugin_event_outbox_attempt"), "((attempt_count >= 0))", true),
             Internal.createCheck(this, DSL.name("ck_fw_plugin_event_outbox_revision"), "((revision > 0))", true),
+            Internal.createCheck(this, DSL.name("ck_fw_plugin_event_outbox_schema_version"), "((schema_version >= 1))", true),
             Internal.createCheck(this, DSL.name("ck_fw_plugin_event_outbox_status"), "(((status)::text = ANY ((ARRAY['PENDING'::character varying, 'DELIVERED'::character varying, 'FAILED'::character varying])::text[])))", true)
         );
     }

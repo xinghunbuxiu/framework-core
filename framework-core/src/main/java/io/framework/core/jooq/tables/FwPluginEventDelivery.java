@@ -96,6 +96,16 @@ public class FwPluginEventDelivery extends TableImpl<FwPluginEventDeliveryRecord
      */
     public final TableField<FwPluginEventDeliveryRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_plugin_event_delivery.attempt_count</code>.
+     */
+    public final TableField<FwPluginEventDeliveryRecord, Integer> ATTEMPT_COUNT = createField(DSL.name("attempt_count"), SQLDataType.INTEGER.nullable(false).defaultValue(DSL.field(DSL.raw("0"), SQLDataType.INTEGER)), this, "");
+
+    /**
+     * The column <code>fw_plugin_event_delivery.last_error</code>.
+     */
+    public final TableField<FwPluginEventDeliveryRecord, String> LAST_ERROR = createField(DSL.name("last_error"), SQLDataType.VARCHAR(1000), this, "");
+
     private FwPluginEventDelivery(Name alias, Table<FwPluginEventDeliveryRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -148,8 +158,9 @@ public class FwPluginEventDelivery extends TableImpl<FwPluginEventDeliveryRecord
     @Override
     public List<Check<FwPluginEventDeliveryRecord>> getChecks() {
         return Arrays.asList(
+            Internal.createCheck(this, DSL.name("ck_fw_plugin_event_delivery_attempt"), "((attempt_count >= 0))", true),
             Internal.createCheck(this, DSL.name("ck_fw_plugin_event_delivery_revision"), "((revision > 0))", true),
-            Internal.createCheck(this, DSL.name("ck_fw_plugin_event_delivery_status"), "(((status)::text = ANY ((ARRAY['DELIVERED'::character varying, 'FAILED'::character varying])::text[])))", true)
+            Internal.createCheck(this, DSL.name("ck_fw_plugin_event_delivery_status"), "(((status)::text = ANY ((ARRAY['CLAIMED'::character varying, 'DELIVERED'::character varying, 'FAILED'::character varying])::text[])))", true)
         );
     }
 

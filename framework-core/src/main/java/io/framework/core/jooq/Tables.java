@@ -40,6 +40,7 @@ import io.framework.core.jooq.tables.FwPluginDeviceUse;
 import io.framework.core.jooq.tables.FwPluginEventDelivery;
 import io.framework.core.jooq.tables.FwPluginEventOutbox;
 import io.framework.core.jooq.tables.FwPluginEventSubscription;
+import io.framework.core.jooq.tables.FwPluginEventType;
 import io.framework.core.jooq.tables.FwPluginInstallation;
 import io.framework.core.jooq.tables.FwPluginIntegrationConnection;
 import io.framework.core.jooq.tables.FwPluginIntegrationSyncJob;
@@ -257,6 +258,11 @@ public class Tables {
      * The table <code>fw_plugin_event_subscription</code>.
      */
     public static final FwPluginEventSubscription FW_PLUGIN_EVENT_SUBSCRIPTION = FwPluginEventSubscription.FW_PLUGIN_EVENT_SUBSCRIPTION;
+
+    /**
+     * The table <code>fw_plugin_event_type</code>.
+     */
+    public static final FwPluginEventType FW_PLUGIN_EVENT_TYPE = FwPluginEventType.FW_PLUGIN_EVENT_TYPE;
 
     /**
      * The table <code>fw_plugin_installation</code>.

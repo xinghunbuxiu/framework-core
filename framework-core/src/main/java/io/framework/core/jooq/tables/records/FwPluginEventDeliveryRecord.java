@@ -140,6 +140,36 @@ public class FwPluginEventDeliveryRecord extends UpdatableRecordImpl<FwPluginEve
         return (OffsetDateTime) get(7);
     }
 
+    /**
+     * Setter for <code>fw_plugin_event_delivery.attempt_count</code>.
+     */
+    public FwPluginEventDeliveryRecord setAttemptCount(Integer value) {
+        set(8, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_event_delivery.attempt_count</code>.
+     */
+    public Integer getAttemptCount() {
+        return (Integer) get(8);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_event_delivery.last_error</code>.
+     */
+    public FwPluginEventDeliveryRecord setLastError(String value) {
+        set(9, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_event_delivery.last_error</code>.
+     */
+    public String getLastError() {
+        return (String) get(9);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -163,7 +193,7 @@ public class FwPluginEventDeliveryRecord extends UpdatableRecordImpl<FwPluginEve
     /**
      * Create a detached, initialised FwPluginEventDeliveryRecord
      */
-    public FwPluginEventDeliveryRecord(String deliveryId, String eventId, String subscriptionId, String consumerRef, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public FwPluginEventDeliveryRecord(String deliveryId, String eventId, String subscriptionId, String consumerRef, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, Integer attemptCount, String lastError) {
         super(FwPluginEventDelivery.FW_PLUGIN_EVENT_DELIVERY);
 
         setDeliveryId(deliveryId);
@@ -174,6 +204,8 @@ public class FwPluginEventDeliveryRecord extends UpdatableRecordImpl<FwPluginEve
         setRevision(revision);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setAttemptCount(attemptCount);
+        setLastError(lastError);
         resetChangedOnNotNull();
     }
 }

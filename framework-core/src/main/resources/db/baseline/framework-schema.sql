@@ -782,8 +782,11 @@ CREATE TABLE public.fw_plugin_event_delivery (
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    attempt_count integer DEFAULT 0 NOT NULL,
+    last_error character varying(1000),
+    CONSTRAINT ck_fw_plugin_event_delivery_attempt CHECK ((attempt_count >= 0)),
     CONSTRAINT ck_fw_plugin_event_delivery_revision CHECK ((revision > 0)),
-    CONSTRAINT ck_fw_plugin_event_delivery_status CHECK (((status)::text = ANY ((ARRAY['DELIVERED'::character varying, 'FAILED'::character varying])::text[])))
+    CONSTRAINT ck_fw_plugin_event_delivery_status CHECK (((status)::text = ANY ((ARRAY['CLAIMED'::character varying, 'DELIVERED'::character varying, 'FAILED'::character varying])::text[])))
 );
 
 
@@ -799,7 +802,16 @@ CREATE TABLE public.fw_plugin_event_outbox (
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    schema_version integer DEFAULT 1 NOT NULL,
+    producer_ref character varying(200),
+    occurred_at timestamp with time zone,
+    correlation_id character varying(128),
+    attempt_count integer DEFAULT 0 NOT NULL,
+    next_attempt_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    last_error character varying(1000),
+    CONSTRAINT ck_fw_plugin_event_outbox_attempt CHECK ((attempt_count >= 0)),
     CONSTRAINT ck_fw_plugin_event_outbox_revision CHECK ((revision > 0)),
+    CONSTRAINT ck_fw_plugin_event_outbox_schema_version CHECK ((schema_version >= 1)),
     CONSTRAINT ck_fw_plugin_event_outbox_status CHECK (((status)::text = ANY ((ARRAY['PENDING'::character varying, 'DELIVERED'::character varying, 'FAILED'::character varying])::text[])))
 );
 
@@ -819,6 +831,24 @@ CREATE TABLE public.fw_plugin_event_subscription (
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT ck_fw_plugin_event_subscription_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_event_subscription_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))
+);
+
+
+--
+-- Name: fw_plugin_event_type; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_plugin_event_type (
+    event_type_id character varying(200) NOT NULL,
+    display_name character varying(200) NOT NULL,
+    schema_version integer DEFAULT 1 NOT NULL,
+    status character varying(16) DEFAULT 'ACTIVE'::character varying NOT NULL,
+    retention_days integer,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_plugin_event_type_retention CHECK (((retention_days IS NULL) OR (retention_days > 0))),
+    CONSTRAINT ck_fw_plugin_event_type_schema_version CHECK ((schema_version >= 1)),
+    CONSTRAINT ck_fw_plugin_event_type_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))
 );
 
 
@@ -1808,6 +1838,14 @@ ALTER TABLE ONLY public.fw_plugin_event_subscription
 
 
 --
+-- Name: fw_plugin_event_type pk_fw_plugin_event_type; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_event_type
+    ADD CONSTRAINT pk_fw_plugin_event_type PRIMARY KEY (event_type_id);
+
+
+--
 -- Name: fw_plugin_integration_connection pk_fw_plugin_integration_connection; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2615,7 +2653,7 @@ CREATE INDEX ix_fw_plugin_event_delivery_event ON public.fw_plugin_event_deliver
 -- Name: ix_fw_plugin_event_outbox_pending; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX ix_fw_plugin_event_outbox_pending ON public.fw_plugin_event_outbox USING btree (status, created_at) WHERE ((status)::text = 'PENDING'::text);
+CREATE INDEX ix_fw_plugin_event_outbox_pending ON public.fw_plugin_event_outbox USING btree (next_attempt_at, created_at) WHERE ((status)::text = 'PENDING'::text);
 
 
 --

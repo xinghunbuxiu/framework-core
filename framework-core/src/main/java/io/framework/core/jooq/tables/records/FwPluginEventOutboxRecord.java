@@ -126,6 +126,111 @@ public class FwPluginEventOutboxRecord extends UpdatableRecordImpl<FwPluginEvent
         return (OffsetDateTime) get(6);
     }
 
+    /**
+     * Setter for <code>fw_plugin_event_outbox.schema_version</code>.
+     */
+    public FwPluginEventOutboxRecord setSchemaVersion(Integer value) {
+        set(7, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_event_outbox.schema_version</code>.
+     */
+    public Integer getSchemaVersion() {
+        return (Integer) get(7);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_event_outbox.producer_ref</code>.
+     */
+    public FwPluginEventOutboxRecord setProducerRef(String value) {
+        set(8, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_event_outbox.producer_ref</code>.
+     */
+    public String getProducerRef() {
+        return (String) get(8);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_event_outbox.occurred_at</code>.
+     */
+    public FwPluginEventOutboxRecord setOccurredAt(OffsetDateTime value) {
+        set(9, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_event_outbox.occurred_at</code>.
+     */
+    public OffsetDateTime getOccurredAt() {
+        return (OffsetDateTime) get(9);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_event_outbox.correlation_id</code>.
+     */
+    public FwPluginEventOutboxRecord setCorrelationId(String value) {
+        set(10, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_event_outbox.correlation_id</code>.
+     */
+    public String getCorrelationId() {
+        return (String) get(10);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_event_outbox.attempt_count</code>.
+     */
+    public FwPluginEventOutboxRecord setAttemptCount(Integer value) {
+        set(11, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_event_outbox.attempt_count</code>.
+     */
+    public Integer getAttemptCount() {
+        return (Integer) get(11);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_event_outbox.next_attempt_at</code>.
+     */
+    public FwPluginEventOutboxRecord setNextAttemptAt(OffsetDateTime value) {
+        set(12, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_event_outbox.next_attempt_at</code>.
+     */
+    public OffsetDateTime getNextAttemptAt() {
+        return (OffsetDateTime) get(12);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_event_outbox.last_error</code>.
+     */
+    public FwPluginEventOutboxRecord setLastError(String value) {
+        set(13, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_event_outbox.last_error</code>.
+     */
+    public String getLastError() {
+        return (String) get(13);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -149,7 +254,7 @@ public class FwPluginEventOutboxRecord extends UpdatableRecordImpl<FwPluginEvent
     /**
      * Create a detached, initialised FwPluginEventOutboxRecord
      */
-    public FwPluginEventOutboxRecord(String eventId, String eventTypeId, JSONB payloadJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public FwPluginEventOutboxRecord(String eventId, String eventTypeId, JSONB payloadJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, Integer schemaVersion, String producerRef, OffsetDateTime occurredAt, String correlationId, Integer attemptCount, OffsetDateTime nextAttemptAt, String lastError) {
         super(FwPluginEventOutbox.FW_PLUGIN_EVENT_OUTBOX);
 
         setEventId(eventId);
@@ -159,6 +264,13 @@ public class FwPluginEventOutboxRecord extends UpdatableRecordImpl<FwPluginEvent
         setRevision(revision);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setSchemaVersion(schemaVersion);
+        setProducerRef(producerRef);
+        setOccurredAt(occurredAt);
+        setCorrelationId(correlationId);
+        setAttemptCount(attemptCount);
+        setNextAttemptAt(nextAttemptAt);
+        setLastError(lastError);
         resetChangedOnNotNull();
     }
 }
