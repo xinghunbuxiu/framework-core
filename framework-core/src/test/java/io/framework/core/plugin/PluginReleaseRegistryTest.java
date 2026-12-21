@@ -72,6 +72,50 @@ class PluginReleaseRegistryTest {
         assertThat(new PluginScanner(mapper).scan(target, "0.1.0-SNAPSHOT").plugins())
             .extracting(p -> p.manifest().pluginId())
             .containsExactly("io.example.base");
+        assertThat(Files.exists(target.resolveSibling(
+            target.getFileName() + PluginReleaseRegistry.STAGING_SUFFIX))).isFalse();
+        assertThat(Files.exists(target.resolveSibling(
+            target.getFileName() + PluginReleaseRegistry.PREVIOUS_SUFFIX))).isFalse();
+    }
+
+    @Test
+    void syncReplacesExistingTargetWithoutLeavingStagingOrPrevious() throws Exception {
+        Path registry = directory.resolve("registry");
+        PluginReleaseRegistry.publish(
+            preparedRoot(), registry, "rel_a", "0.1.0-SNAPSHOT", List.of(), false, true, mapper);
+        Path target = directory.resolve("live-root");
+        PluginReleaseRegistry.syncToReleaseRoot(registry, target, "rel_a");
+        Files.writeString(target.resolve("marker-a.txt"), "a", StandardCharsets.UTF_8);
+
+        PluginReleaseRegistry.publish(
+            preparedRoot(), registry, "rel_b", "0.1.0-SNAPSHOT", List.of(), false, true, mapper);
+        PluginReleaseRegistry.syncToReleaseRoot(registry, target, "rel_b");
+
+        assertThat(Files.exists(target.resolve("marker-a.txt"))).isFalse();
+        assertThat(Files.isRegularFile(PluginReleaseManifest.pathIn(target))).isTrue();
+        assertThat(Files.readString(PluginReleaseRegistry.currentPath(registry), StandardCharsets.UTF_8).trim())
+            .isEqualTo("rel_b");
+        assertThat(Files.exists(target.resolveSibling(
+            target.getFileName() + PluginReleaseRegistry.STAGING_SUFFIX))).isFalse();
+        assertThat(Files.exists(target.resolveSibling(
+            target.getFileName() + PluginReleaseRegistry.PREVIOUS_SUFFIX))).isFalse();
+    }
+
+    @Test
+    void syncFailureLeavesExistingTargetIntact() throws Exception {
+        Path registry = directory.resolve("registry");
+        PluginReleaseRegistry.publish(
+            preparedRoot(), registry, "rel_keep", "0.1.0-SNAPSHOT", List.of(), false, true, mapper);
+        Path target = directory.resolve("keep-root");
+        PluginReleaseRegistry.syncToReleaseRoot(registry, target, "rel_keep");
+        Files.writeString(target.resolve("keep.txt"), "alive", StandardCharsets.UTF_8);
+
+        assertThatThrownBy(() -> PluginReleaseRegistry.syncToReleaseRoot(registry, target, "missing_rel"))
+            .isInstanceOf(PluginScanException.class)
+            .hasMessageContaining("Published release not found");
+        assertThat(Files.readString(target.resolve("keep.txt"), StandardCharsets.UTF_8)).isEqualTo("alive");
+        assertThat(Files.exists(target.resolveSibling(
+            target.getFileName() + PluginReleaseRegistry.STAGING_SUFFIX))).isFalse();
     }
 
     @Test

@@ -262,12 +262,12 @@
 ### 4.2 Plugin Release Registry 发布原子性
 此前审计发现发布流程可能先移动制品目录、再更新 index/current 指针；同步目录可能先删除目标再复制。必须复核最新实现。
 
-- [ ] 采用 staging 目录完成写入、校验、清单/哈希验证。
-- [ ] 激活前验证制品完整性、Manifest、依赖和版本。
-- [ ] 使用同文件系统原子 rename 或等效原子切换更新当前版本指针。
-- [ ] 失败时保留原活动版本，清理未激活 staging；启动时可识别并恢复/清理残留状态。
-- [ ] 并发发布/升级必须有单实例内的互斥与版本冲突保护。
-- [ ] 补充在每个切换步骤注入故障的测试。
+- [x] 采用 staging 目录完成写入、校验、清单/哈希验证。（publish + sync；ADR-0123）
+- [x] 激活前验证制品完整性、Manifest、依赖和版本。（publish 扫描/签名；sync 校验 staged manifest）
+- [x] 使用同文件系统原子 rename 或等效原子切换更新当前版本指针。（index/current + sync staging/previous）
+- [x] 失败时保留原活动版本，清理未激活 staging；启动时可识别并恢复/清理残留状态。（sync 恢复 previous；残留 cleanup best-effort）
+- [x] 并发发布/升级必须有单实例内的互斥与版本冲突保护。（`.publish.lock` + duplicate releaseId fail-closed）
+- [x] 补充在每个切换步骤注入故障的测试。（缺失 release 失败保留 target；替换后无 staging/previous 残留）
 
 ### 4.3 Plugin Runtime / API / Gate
 - [ ] 核实安装、启停、卸载、升级、依赖和 SPI 授权均有明确状态与失败回滚。
@@ -355,7 +355,7 @@
 - Event Center 的事件类型目录可能仅包含 `framework.ping`；Kafka/Redpanda 可能只有 Producer 路径。
 - Secret 加密材料读取可能未按 keyVersion 选择密钥，缺少完整轮换流程。
 - Integration HTTP 响应可能先完整缓冲再截断，出站 DNS/IP 策略可能不足。
-- PluginReleaseRegistry 发布与 release-root 同步可能不是原子切换。
-- `IMPLEMENTATION_STATUS.md` / `DELIVERY_CONTROL.md` 的代码基线日期可能落后于 main。
+- PluginReleaseRegistry 发布与 release-root 同步：已按 ADR-0123 原子 sync（复核通过）。
+- `IMPLEMENTATION_STATUS.md` / `DELIVERY_CONTROL.md`：批次 A 收尾时同步更新。
 
 每项都必须在最新 main 上复核，记录文件路径、具体方法、测试证据和实际风险后再整改。

@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileVisitResult;
@@ -12,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.PublicKey;
@@ -30,6 +33,9 @@ public final class PluginReleaseRegistry {
     public static final String INDEX_FILE = "index.json";
     public static final String CURRENT_FILE = "current";
     public static final String RELEASES_DIR = "releases";
+    public static final String PUBLISH_LOCK_FILE = ".publish.lock";
+    public static final String STAGING_SUFFIX = ".staging";
+    public static final String PREVIOUS_SUFFIX = ".previous";
     public static final int INDEX_SCHEMA_VERSION = 1;
 
     private static final DateTimeFormatter RELEASE_ID_CLOCK =
@@ -126,6 +132,30 @@ public final class PluginReleaseRegistry {
         Objects.requireNonNull(registryRoot, "registryRoot");
         Objects.requireNonNull(frameworkApiVersion, "frameworkApiVersion");
         Objects.requireNonNull(mapper, "mapper");
+        Path root = registryRoot.toAbsolutePath().normalize();
+        Files.createDirectories(root);
+        try (FileChannel channel = FileChannel.open(
+            root.resolve(PUBLISH_LOCK_FILE),
+            StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+             FileLock lock = channel.tryLock()) {
+            if (lock == null)
+                throw new PluginScanException("Another registry publish is in progress under " + root);
+            return publishLocked(
+                sourceReleaseRoot, root, releaseId, frameworkApiVersion,
+                trustedPublicKeys, requireSignature, setCurrent, mapper);
+        }
+    }
+
+    private static PublishResult publishLocked(
+        Path sourceReleaseRoot,
+        Path registryRoot,
+        String releaseId,
+        String frameworkApiVersion,
+        List<PublicKey> trustedPublicKeys,
+        boolean requireSignature,
+        boolean setCurrent,
+        ObjectMapper mapper
+    ) throws IOException {
         String id = requireReleaseId(releaseId);
         Path source = sourceReleaseRoot.toAbsolutePath().normalize();
         if (!Files.isDirectory(source))
@@ -146,15 +176,20 @@ public final class PluginReleaseRegistry {
         if (Files.exists(dest))
             throw new PluginScanException("releaseId already published: " + id);
 
-        Path staging = dest.resolveSibling(id + ".staging");
+        Path staging = dest.resolveSibling(id + STAGING_SUFFIX);
         if (Files.exists(staging))
             deleteRecursively(staging);
         Files.createDirectories(releasesDir(registryRoot));
-        copyDirectory(source, staging);
         try {
-            Files.move(staging, dest, StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException ex) {
-            Files.move(staging, dest);
+            copyDirectory(source, staging);
+            try {
+                Files.move(staging, dest, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(staging, dest);
+            }
+        } catch (IOException | RuntimeException exception) {
+            deleteRecursivelyQuietly(staging);
+            throw exception;
         }
 
         String manifestSha = sha256Hex(PluginReleaseManifest.pathIn(dest));
@@ -191,6 +226,11 @@ public final class PluginReleaseRegistry {
         return requireReleaseId(id);
     }
 
+    /**
+     * 将注册表中的 release 原子切换到目标 release-root：
+     * 先写入 sibling staging，再把旧目录挪到 {@code .previous}，最后把 staging rename 为 target。
+     * 失败时尽量恢复原活动目录并清理未激活 staging。
+     */
     public static void syncToReleaseRoot(
         Path registryRoot,
         Path targetReleaseRoot,
@@ -204,10 +244,52 @@ public final class PluginReleaseRegistry {
             throw new PluginScanException("Published release not found: " + id);
         Path target = Objects.requireNonNull(targetReleaseRoot, "targetReleaseRoot")
             .toAbsolutePath().normalize();
-        if (Files.exists(target))
-            deleteRecursively(target);
-        Files.createDirectories(target.getParent() == null ? target : target.getParent());
-        copyDirectory(source, target);
+        Path parent = target.getParent() == null ? target : target.getParent();
+        Files.createDirectories(parent);
+        Path staging = target.resolveSibling(target.getFileName().toString() + STAGING_SUFFIX);
+        Path previous = target.resolveSibling(target.getFileName().toString() + PREVIOUS_SUFFIX);
+        deleteRecursivelyQuietly(staging);
+        deleteRecursivelyQuietly(previous);
+        try {
+            copyDirectory(source, staging);
+            if (!Files.isRegularFile(PluginReleaseManifest.pathIn(staging)))
+                throw new PluginScanException(
+                    PluginReleaseManifest.FILE_NAME + " missing in staged sync for " + id);
+            if (Files.exists(target))
+                moveReplace(target, previous);
+            try {
+                moveReplace(staging, target);
+            } catch (IOException | RuntimeException switchFailure) {
+                if (Files.exists(previous) && !Files.exists(target)) {
+                    try {
+                        moveReplace(previous, target);
+                    } catch (IOException restoreFailure) {
+                        switchFailure.addSuppressed(restoreFailure);
+                    }
+                }
+                throw switchFailure;
+            }
+            deleteRecursivelyQuietly(previous);
+        } catch (IOException | RuntimeException exception) {
+            deleteRecursivelyQuietly(staging);
+            throw exception;
+        }
+    }
+
+    static void moveReplace(Path source, Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException ex) {
+            Files.move(source, target);
+        }
+    }
+
+    static void deleteRecursivelyQuietly(Path root) {
+        try {
+            deleteRecursively(root);
+        } catch (IOException ignored) {
+            // best-effort cleanup of leftover staging/previous
+        }
     }
 
     static void writeIndex(Path registryRoot, IndexDocument document, ObjectMapper mapper)
