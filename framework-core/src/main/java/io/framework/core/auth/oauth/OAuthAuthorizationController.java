@@ -77,14 +77,14 @@ public class OAuthAuthorizationController {
                 .cacheControl(CacheControl.noStore())
                 .header("X-Frame-Options", "DENY")
                 .header("Content-Security-Policy",
-                    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+                    "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
                 .body((Object) renderConsentPage(pending));
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(pending);
     }
 
     @PostMapping("/authorize/decision")
-    public ResponseEntity<Void> decide(
+    public ResponseEntity<?> decide(
         @CookieValue(name = HumanBrowserSessionController.ACCESS_COOKIE, required = false) String accessToken,
         @RequestParam("request_id") java.util.UUID requestId,
         @RequestParam("csrf_token") String csrfToken,
@@ -92,12 +92,28 @@ public class OAuthAuthorizationController {
         HttpServletRequest httpRequest
     ) {
         requireAllowedOrigin(httpRequest);
-        AuthenticatedContext human = humanTokens.validate(requireAccessToken(accessToken));
-        String redirect = authorizations.decide(human, requestId, csrfToken, approved);
-        return ResponseEntity.status(HttpStatus.FOUND)
-            .cacheControl(CacheControl.noStore())
-            .location(URI.create(redirect))
-            .build();
+        try {
+            AuthenticatedContext human = humanTokens.validate(requireAccessToken(accessToken));
+            String redirect = authorizations.decide(human, requestId, csrfToken, approved);
+            return ResponseEntity.status(HttpStatus.FOUND)
+                .cacheControl(CacheControl.noStore())
+                .location(URI.create(redirect))
+                .build();
+        } catch (ResponseStatusException exception) {
+            if (exception.getStatusCode() == HttpStatus.UNAUTHORIZED
+                || exception.getStatusCode() == HttpStatus.FORBIDDEN
+                || exception.getStatusCode() == HttpStatus.CONFLICT
+                || exception.getStatusCode() == HttpStatus.GONE) {
+                return ResponseEntity.status(exception.getStatusCode())
+                    .contentType(MediaType.TEXT_HTML)
+                    .cacheControl(CacheControl.noStore())
+                    .header("X-Frame-Options", "DENY")
+                    .header("Content-Security-Policy",
+                        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
+                    .body(renderDecisionErrorPage(exception.getReason()));
+            }
+            throw exception;
+        }
     }
 
     private String requireAccessToken(String value) {
@@ -139,7 +155,7 @@ public class OAuthAuthorizationController {
               <p>Requested permissions:</p>
               <p class="scope">%s</p>
               <p class="muted">Only approve if you trust this application. You can revoke access later.</p>
-              <form method="post" action="/oauth/authorize/decision">
+              <form method="post" action="/oauth/authorize/decision" onsubmit="this.querySelectorAll('button').forEach(function(b){b.disabled=true})">
                 <input type="hidden" name="request_id" value="%s">
                 <input type="hidden" name="csrf_token" value="%s">
                 <button type="submit" name="approved" value="false">Deny</button>
@@ -148,6 +164,28 @@ public class OAuthAuthorizationController {
             </main></body></html>
             """.formatted(escapeHtml(pending.clientName()), escapeHtml(pending.resourceUri()),
                 scopes, pending.requestId(), escapeHtml(pending.csrfToken()));
+    }
+
+    private String renderDecisionErrorPage(String reason) {
+        String message = reason == null || reason.isBlank()
+            ? "Authorization could not be completed."
+            : reason;
+        return """
+            <!doctype html>
+            <html lang="en"><head>
+              <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+              <title>Authorization could not continue</title>
+              <style>
+                body{font:16px system-ui,sans-serif;max-width:560px;margin:10vh auto;padding:24px;color:#202124}
+                main{border:1px solid #dadce0;border-radius:12px;padding:28px}
+                .muted{color:#5f6368}
+              </style>
+            </head><body><main>
+              <h1>Authorization could not continue</h1>
+              <p>%s</p>
+              <p class="muted">Close this window and click 「授权 MCP」 again in the test console.</p>
+            </main></body></html>
+            """.formatted(escapeHtml(message));
     }
 
     private String escapeHtml(String value) {

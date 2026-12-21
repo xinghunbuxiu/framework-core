@@ -192,7 +192,7 @@ public class HumanBrowserSessionController {
               <h1>Sign in</h1>
               <p>Sign in to Framework Core to continue authorization. This is not the test-console page login.</p>
               %s
-              <form method="post" action="/auth/human/browser/login">
+              <form method="post" action="/auth/human/browser/login" onsubmit="this.querySelector('button').disabled=true">
                 <input type="hidden" name="return_to" value="%s">
                 <label for="identifier">Account</label>
                 <input id="identifier" name="identifier" autocomplete="username" required>
@@ -200,7 +200,7 @@ public class HumanBrowserSessionController {
                 <input id="password" name="password" type="password" autocomplete="current-password" required>
                 <button type="submit">Sign in</button>
               </form>
-              <p class="hint">Use the same HUMAN administrator account as the test console.</p>
+              <p class="hint">Use the same HUMAN administrator account as the test console (admin).</p>
             </main></body></html>
             """.formatted(errorHtml, escapeHtml(safeReturnTo));
         return ResponseEntity.status(status).contentType(MediaType.TEXT_HTML)

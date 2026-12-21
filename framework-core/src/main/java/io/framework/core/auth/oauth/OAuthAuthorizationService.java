@@ -133,8 +133,18 @@ public class OAuthAuthorizationService {
                 .and(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.HUMAN_SESSION_ID.eq(sessionId)))
             .forUpdate()
             .fetchOne();
-        if (pending == null || !OAuthPendingStatus.PENDING.matches(pending.get(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.STATUS)))
+        if (pending == null)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "OAuth authorization request is no longer pending");
+        String pendingStatus = pending.get(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.STATUS);
+        if (!OAuthPendingStatus.PENDING.matches(pendingStatus)) {
+            // Duplicate Approve/Deny (browser double-submit or Back+resubmit): send the client
+            // home without issuing another code so the UI can recover instead of Whitelabel 409.
+            return redirect(
+                pending.get(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.REDIRECT_URI),
+                "error",
+                "already_processed",
+                pending.get(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.STATE_VALUE));
+        }
         if (!pending.get(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.EXPIRES_AT).isAfter(OffsetDateTime.now())) {
             dsl.update(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION)
                 .set(Tables.FW_AUTH_OAUTH_PENDING_AUTHORIZATION.STATUS, OAuthPendingStatus.EXPIRED.code())

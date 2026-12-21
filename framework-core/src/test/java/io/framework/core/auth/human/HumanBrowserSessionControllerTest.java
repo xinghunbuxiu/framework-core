@@ -142,8 +142,9 @@ class HumanBrowserSessionControllerTest {
             .contains("/oauth/authorize?client_id=client-a&amp;state=o&#39;k&amp;amp=1")
             .doesNotContain("state=o'k&amp=1");
         assertThat(result.getHeaders().getFirst("Content-Security-Policy"))
-            .contains("default-src 'none'", "form-action 'self'", "frame-ancestors 'none'");
+            .contains("default-src 'none'", "script-src 'unsafe-inline'", "form-action 'self'", "frame-ancestors 'none'");
         assertThat(result.getHeaders().getFirst("X-Frame-Options")).isEqualTo("DENY");
+        assertThat(result.getBody()).contains("onsubmit=");
 
         // Angle brackets and quotes make the return_to illegal under URI parsing; reject closed.
         assertThatThrownBy(() -> controller.loginPage(
