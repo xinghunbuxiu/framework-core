@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
-- Latest code-verified baseline: pending CI for `e0e7094` (Batch A: Secret Key Ring ADR-0127, Integration SSRF ADR-0128, Event catalog/claim ADR-0129, Registry atomic sync ADR-0130). Prior green on main: Secret `50778801561`, Event `50784541554`, Integration loopback fix `50784629053`.
+- Latest code-verified baseline: pending CI for `e016cd7` (Batch A closeout docs + ADR renumber). Code SHA `e0e7094` = registry atomic sync. Prior green: Secret `50778801561`, Event `50784541554`, Integration loopback fix `50784629053`.
 - Latest documentation decision: ADR-0130 (registry atomic sync); Batch A also ADR-0127–0129. Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md`.
 - Reconciled: 2026-12-21 (Batch A code landed; status ledgers updated; Batches B–D not started).
 - Production deployment: not authorized.
