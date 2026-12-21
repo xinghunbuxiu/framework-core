@@ -47,7 +47,9 @@ TARGET_JAR="$ROOT/framework-core/target/framework-core-0.1.0-SNAPSHOT.jar"
 target_real="$(manager_canonicalize_jar_path "$TARGET_JAR")"
 current_real="$(manager_canonicalize_jar_path "$current_jar")"
 echo "Building Framework Core from $(git rev-parse HEAD)"
-if ! mvn -pl framework-core -am clean package; then
+# Skip tests on deploy hosts: CI already verified main; -pl framework-core -am
+# does not package sibling plugin modules required by HostInstallPostgresTest.
+if ! mvn -pl framework-core -am clean package -DskipTests; then
   echo "ERROR: Maven build failed." >&2
   if [[ "$target_real" == "$current_real" ]]; then
     echo "Restoring the running JAR removed by the clean build." >&2
