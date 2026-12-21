@@ -15,8 +15,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 单实例 LOCAL 完成：ACCEPTED → COMPLETED（ADR-0061）。
- * 仅在 {@code io.framework.search} ACTIVE（独占 SPI 已注册）时工作。
+ * 单实例查询执行：ACCEPTED → 本地检索 → COMPLETED(+hits) / FAILED（ADR-0134）。
+ * 仅在 {@code io.framework.search} ACTIVE 时工作。
  */
 @Component
 public class SearchCompletionRunner {
@@ -24,6 +24,7 @@ public class SearchCompletionRunner {
     private static final String OWNER_PLUGIN_ID = "io.framework.search";
 
     private final SearchIndexAccess indexes;
+    private final SearchQueryExecutor executorBackend;
     private final ExclusiveHostStoreSpiLifecycle exclusiveHostStores;
     private final long intervalMillis;
     private final int batchSize;
@@ -36,6 +37,7 @@ public class SearchCompletionRunner {
 
     public SearchCompletionRunner(
         SearchIndexService indexes,
+        SearchQueryExecutor executorBackend,
         ExclusiveHostStoreSpiLifecycle exclusiveHostStores,
         @Value("${framework.search.completion.poll-interval-ms:2000}") long intervalMillis,
         @Value("${framework.search.completion.batch-size:50}") int batchSize
@@ -45,6 +47,7 @@ public class SearchCompletionRunner {
         if (batchSize < 1 || batchSize > 500)
             throw new IllegalArgumentException("framework.search.completion.batch-size must be 1..500");
         this.indexes = indexes;
+        this.executorBackend = executorBackend;
         this.exclusiveHostStores = exclusiveHostStores;
         this.intervalMillis = intervalMillis;
         this.batchSize = batchSize;
@@ -68,14 +71,15 @@ public class SearchCompletionRunner {
             return;
         for (SearchIndexAccess.Query query : indexes.listAccepted(batchSize)) {
             try {
-                indexes.markCompleted(query.queryId(), query.revision());
+                String resultJson = executorBackend.execute(query);
+                indexes.markCompleted(query.queryId(), query.revision(), resultJson);
             } catch (RuntimeException exception) {
                 try {
-                    indexes.markFailed(query.queryId(), query.revision());
+                    indexes.markFailed(query.queryId(), query.revision(), exception.toString());
                 } catch (RuntimeException markFailure) {
                     exception.addSuppressed(markFailure);
                 }
-                log.warn("Search LOCAL completion failed for {}: {}",
+                log.warn("Search query execution failed for {}: {}",
                     query.queryId(), exception.toString());
             }
         }

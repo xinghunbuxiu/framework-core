@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 搜索：索引目录 + 查询受理账本 + LOCAL 完成（ADR-0048/0054/0061/0080）。
+ * 搜索：索引目录 + 文档 + 查询执行账本（ADR-0048/0054/0061/0080/0134）。
  *
  * <p>服务标识：{@code framework.search.index} / {@code 1.0.0}。
  */
@@ -20,11 +20,22 @@ public interface SearchIndexAccess {
         OffsetDateTime updatedAt
     ) {}
 
+    record Document(
+        String indexId,
+        String documentId,
+        String bodyJson,
+        long revision,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt
+    ) {}
+
     record Query(
         String queryId,
         String indexId,
         String queryJson,
         String status,
+        String resultJson,
+        String lastError,
         long revision,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt
@@ -42,13 +53,21 @@ public interface SearchIndexAccess {
 
     Optional<Index> findActive(String indexId);
 
+    Document upsertDocument(String indexId, String documentId, String bodyJson);
+
+    boolean deleteDocument(String indexId, String documentId);
+
+    Optional<Document> findDocument(String indexId, String documentId);
+
+    List<Document> listDocuments(String indexId, int limit);
+
     Query appendAccepted(String queryId, String indexId, String queryJson);
 
     Optional<Query> findQuery(String queryId);
 
     List<Query> listAccepted(int limit);
 
-    Query markCompleted(String queryId, long expectedRevision);
+    Query markCompleted(String queryId, long expectedRevision, String resultJson);
 
-    Query markFailed(String queryId, long expectedRevision);
+    Query markFailed(String queryId, long expectedRevision, String error);
 }

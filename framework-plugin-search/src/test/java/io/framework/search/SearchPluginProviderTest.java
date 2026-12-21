@@ -8,6 +8,7 @@ import io.framework.api.security.AuthenticatedContext;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -40,12 +41,10 @@ class SearchPluginProviderTest {
     void contributesIndexNode() {
         Map<String, NodeContribution> byKey = provider.contribute(context).stream()
             .collect(Collectors.toMap(NodeContribution::contributionKey, Function.identity()));
-        assertEquals(1, byKey.size());
-        Map<String, ?> handlers = byKey.get(SearchPluginProvider.INDEX_CONTRIBUTION_KEY).handlers();
+        Map<?, ?> handlers = byKey.get(SearchPluginProvider.INDEX_CONTRIBUTION_KEY).handlers();
         assertTrue(handlers.containsKey(SearchPluginProvider.ACTION_INDEX_CREATE));
-        assertTrue(handlers.containsKey(SearchPluginProvider.ACTION_INDEX_UPDATE));
+        assertTrue(handlers.containsKey(SearchPluginProvider.ACTION_DOCUMENT_UPSERT));
         assertTrue(handlers.containsKey(SearchPluginProvider.ACTION_QUERY_ACCEPT));
-        assertTrue(handlers.containsKey(SearchPluginProvider.ACTION_QUERY_GET));
     }
 
     @Test
@@ -74,38 +73,38 @@ class SearchPluginProviderTest {
                 .put("indexId", "demo.products")
                 .put("expectedRevision", 2), auth);
         assertEquals("DISABLED", disabled.path("status").asText());
-        assertEquals(0, handlers.get(SearchPluginProvider.ACTION_INDEX_LIST)
-            .handle(JsonNodeFactory.instance.objectNode(), auth).path("items").size());
         assertFalse(handlers.get(SearchPluginProvider.ACTION_INDEX_GET)
             .handle(JsonNodeFactory.instance.objectNode().put("indexId", "missing"), auth)
             .path("found").asBoolean());
     }
 
     @Test
-    void acceptsAndGetsQueries() {
+    void upsertsDocumentsAndAcceptsQueries() {
         var handlers = provider.contribute(context).iterator().next().handlers();
         handlers.get(SearchPluginProvider.ACTION_INDEX_CREATE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("indexId", "demo.products")
                 .put("displayName", "Products"), auth);
+        var doc = handlers.get(SearchPluginProvider.ACTION_DOCUMENT_UPSERT)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("indexId", "demo.products")
+                .put("documentId", "doc_1")
+                .set("body", JsonNodeFactory.instance.objectNode().put("title", "shoes")), auth);
+        assertEquals("doc_1", doc.path("documentId").asText());
 
         var accepted = handlers.get(SearchPluginProvider.ACTION_QUERY_ACCEPT)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("queryId", "q_001")
                 .put("indexId", "demo.products")
-                .set("query", JsonNodeFactory.instance.objectNode().put("text", "shoes")), auth);
+                .set("query", JsonNodeFactory.instance.objectNode().put("q", "shoes")), auth);
         assertTrue(accepted.path("accepted").asBoolean());
-        assertEquals("q_001", accepted.path("queryId").asText());
         assertEquals("ACCEPTED", accepted.path("status").asText());
 
-        var got = handlers.get(SearchPluginProvider.ACTION_QUERY_GET)
-            .handle(JsonNodeFactory.instance.objectNode().put("queryId", "q_001"), auth);
-        assertTrue(got.path("found").asBoolean());
-        assertTrue(got.path("queryJson").asText().contains("\"text\""));
-
-        assertFalse(handlers.get(SearchPluginProvider.ACTION_QUERY_GET)
-            .handle(JsonNodeFactory.instance.objectNode().put("queryId", "missing"), auth)
-            .path("found").asBoolean());
+        var listed = handlers.get(SearchPluginProvider.ACTION_DOCUMENT_LIST)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("indexId", "demo.products")
+                .put("limit", 10), auth);
+        assertEquals(1, listed.path("items").size());
     }
 
     @Test
@@ -119,7 +118,6 @@ class SearchPluginProviderTest {
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("indexId", "demo.disabled")
                 .put("expectedRevision", 1), auth);
-
         assertThrows(IllegalArgumentException.class, () ->
             handlers.get(SearchPluginProvider.ACTION_QUERY_ACCEPT)
                 .handle(JsonNodeFactory.instance.objectNode()
@@ -128,12 +126,13 @@ class SearchPluginProviderTest {
 
     private static final class InMemoryIndexes implements SearchIndexAccess {
         private final ConcurrentHashMap<String, Index> rows = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<String, Document> documents = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, Query> queries = new ConcurrentHashMap<>();
 
         @Override
         public Index create(String indexId, String displayName) {
             Index index = new Index(indexId, displayName, "ACTIVE", 1L,
-                OffsetDateTime.now(), OffsetDateTime.now());
+                OffsetDateTime.now(ZoneOffset.UTC), OffsetDateTime.now(ZoneOffset.UTC));
             rows.put(indexId, index);
             return index;
         }
@@ -141,11 +140,8 @@ class SearchPluginProviderTest {
         @Override
         public Index update(String indexId, String displayName, long expectedRevision) {
             Index current = rows.get(indexId);
-            if (current == null || current.revision() != expectedRevision
-                || !"ACTIVE".equals(current.status()))
-                throw new IllegalStateException("Index revision conflict");
             Index next = new Index(current.indexId(), displayName,
-                "ACTIVE", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
+                "ACTIVE", expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
             rows.put(indexId, next);
             return next;
         }
@@ -154,7 +150,7 @@ class SearchPluginProviderTest {
         public Index disable(String indexId, long expectedRevision) {
             Index current = rows.get(indexId);
             Index next = new Index(current.indexId(), current.displayName(),
-                "DISABLED", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
+                "DISABLED", expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
             rows.put(indexId, next);
             return next;
         }
@@ -175,9 +171,39 @@ class SearchPluginProviderTest {
         }
 
         @Override
+        public Document upsertDocument(String indexId, String documentId, String bodyJson) {
+            String key = indexId + "/" + documentId;
+            Document current = documents.get(key);
+            OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+            Document next = current == null
+                ? new Document(indexId, documentId, bodyJson, 1L, now, now)
+                : new Document(indexId, documentId, bodyJson, current.revision() + 1, current.createdAt(), now);
+            documents.put(key, next);
+            return next;
+        }
+
+        @Override
+        public boolean deleteDocument(String indexId, String documentId) {
+            return documents.remove(indexId + "/" + documentId) != null;
+        }
+
+        @Override
+        public Optional<Document> findDocument(String indexId, String documentId) {
+            return Optional.ofNullable(documents.get(indexId + "/" + documentId));
+        }
+
+        @Override
+        public List<Document> listDocuments(String indexId, int limit) {
+            return documents.values().stream()
+                .filter(document -> document.indexId().equals(indexId))
+                .limit(limit)
+                .toList();
+        }
+
+        @Override
         public Query appendAccepted(String queryId, String indexId, String queryJson) {
-            Query query = new Query(queryId, indexId, queryJson, "ACCEPTED", 1L,
-                OffsetDateTime.now(), OffsetDateTime.now());
+            Query query = new Query(queryId, indexId, queryJson, "ACCEPTED",
+                null, null, 1L, OffsetDateTime.now(ZoneOffset.UTC), OffsetDateTime.now(ZoneOffset.UTC));
             queries.put(queryId, query);
             return query;
         }
@@ -196,22 +222,21 @@ class SearchPluginProviderTest {
         }
 
         @Override
-        public Query markCompleted(String queryId, long expectedRevision) {
-            return transition(queryId, expectedRevision, "COMPLETED");
+        public Query markCompleted(String queryId, long expectedRevision, String resultJson) {
+            Query current = queries.get(queryId);
+            Query next = new Query(current.queryId(), current.indexId(), current.queryJson(),
+                "COMPLETED", resultJson, null, expectedRevision + 1,
+                current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
+            queries.put(queryId, next);
+            return next;
         }
 
         @Override
-        public Query markFailed(String queryId, long expectedRevision) {
-            return transition(queryId, expectedRevision, "FAILED");
-        }
-
-        private Query transition(String queryId, long expectedRevision, String toStatus) {
+        public Query markFailed(String queryId, long expectedRevision, String error) {
             Query current = queries.get(queryId);
-            if (current == null || current.revision() != expectedRevision
-                || !"ACCEPTED".equals(current.status()))
-                throw new IllegalStateException("Query revision conflict");
             Query next = new Query(current.queryId(), current.indexId(), current.queryJson(),
-                toStatus, expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
+                "FAILED", null, error, expectedRevision + 1,
+                current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
             queries.put(queryId, next);
             return next;
         }

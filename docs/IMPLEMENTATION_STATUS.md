@@ -2,11 +2,11 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Batch B1–B3 (ADR-0131/0132/0133) on main after Batch A `e0e7094`.
+- Reconciled against code: Batch B + C1 Search (ADR-0131–0134) on main after Batch A `e0e7094`.
 - Reconciled on: 2026-12-21
-- Latest documentation decision: ADR-0133 (Workflow execution engine); also ADR-0131/0132
+- Latest documentation decision: ADR-0134 (Search local index); also ADR-0131–0133
 - Production deployment: not authorized
-- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — Batch A DONE; **Batch B DONE with PARTIALs** (B1–B3); C–D not done
+- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — A/B DONE (PARTIALs); **C1 Search PARTIAL**; C2–C4 / D not done
 
 This is the current implementation ledger. Older checkpoint prose previously appended to this file is superseded by this matrix. Accepted architecture decisions remain in `docs/adr/`; delivery sequencing remains in `docs/DELIVERY_CONTROL.md`.
 
@@ -201,7 +201,8 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Workflow definition plugin | DONE (unit) | ADR-0047/0079; DEFINITION CRUD + update first-slice |
 | Workflow definition update | DONE (unit) | ADR-0079; Gate `workflow.definition.update`; displayName only |
 | Workflow start accept ledger | DONE (unit) | ADR-0053; `workflow.instance.start\|get`; ACCEPTED durable |
-| Workflow LOCAL completion runner | DONE (unit) | ADR-0060; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-instance FAILED |
+| Workflow LOCAL completion runner | SUPERSEDED | ADR-0060 noop replaced by ADR-0133 engine |
+| Workflow minimal execution engine | PARTIAL (unit) | ADR-0133; graph START/END/PASS/HUMAN/XOR; claim+steps+tasks; snapshot graph; Gate task.complete; **no** parallel/timeout/reject/retry |
 | Search index plugin | DONE (unit) | ADR-0048/0080; INDEX CRUD + update first-slice |
 | Search index update | DONE (unit) | ADR-0080; Gate `search.index.update`; displayName only |
 | Search query accept ledger | DONE (unit) | ADR-0054; `search.query.accept\|get`; ACCEPTED durable |

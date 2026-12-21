@@ -15,7 +15,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 搜索：索引目录 + 查询受理（ADR-0048/0054/0080）。
+ * 搜索：索引 + 文档 + 查询受理（ADR-0048/0054/0080/0134）。
  */
 public final class SearchPluginProvider implements FrameworkPluginProvider {
     public static final String PLUGIN_ID = "io.framework.search";
@@ -27,6 +27,9 @@ public final class SearchPluginProvider implements FrameworkPluginProvider {
     public static final String ACTION_INDEX_CREATE = "search.index.create";
     public static final String ACTION_INDEX_UPDATE = "search.index.update";
     public static final String ACTION_INDEX_DISABLE = "search.index.disable";
+    public static final String ACTION_DOCUMENT_UPSERT = "search.document.upsert";
+    public static final String ACTION_DOCUMENT_DELETE = "search.document.delete";
+    public static final String ACTION_DOCUMENT_LIST = "search.document.list";
     public static final String ACTION_QUERY_ACCEPT = "search.query.accept";
     public static final String ACTION_QUERY_GET = "search.query.get";
 
@@ -49,6 +52,9 @@ public final class SearchPluginProvider implements FrameworkPluginProvider {
             ACTION_INDEX_CREATE, this::createIndex,
             ACTION_INDEX_UPDATE, this::updateIndex,
             ACTION_INDEX_DISABLE, this::disableIndex,
+            ACTION_DOCUMENT_UPSERT, this::upsertDocument,
+            ACTION_DOCUMENT_DELETE, this::deleteDocument,
+            ACTION_DOCUMENT_LIST, this::listDocuments,
             ACTION_QUERY_ACCEPT, this::acceptQuery,
             ACTION_QUERY_GET, this::getQuery)));
     }
@@ -81,6 +87,30 @@ public final class SearchPluginProvider implements FrameworkPluginProvider {
         IndexDisableRequest request = read(input, IndexDisableRequest.class);
         return mapper.valueToTree(IndexView.from(indexes().disable(
             request.indexId(), request.expectedRevision())));
+    }
+
+    private JsonNode upsertDocument(JsonNode input, AuthenticatedContext context) {
+        DocumentUpsertRequest request = read(input, DocumentUpsertRequest.class);
+        String bodyJson = request.body() == null || request.body().isNull()
+            ? "{}"
+            : request.body().toString();
+        return mapper.valueToTree(DocumentView.from(indexes().upsertDocument(
+            request.indexId(), request.documentId(), bodyJson)));
+    }
+
+    private JsonNode deleteDocument(JsonNode input, AuthenticatedContext context) {
+        DocumentDeleteRequest request = read(input, DocumentDeleteRequest.class);
+        boolean deleted = indexes().deleteDocument(request.indexId(), request.documentId());
+        return mapper.valueToTree(new DocumentDeleteResponse(deleted));
+    }
+
+    private JsonNode listDocuments(JsonNode input, AuthenticatedContext context) {
+        DocumentListRequest request = read(input, DocumentListRequest.class);
+        int limit = request.limit() == null ? 50 : request.limit();
+        List<DocumentView> items = indexes().listDocuments(request.indexId(), limit).stream()
+            .map(DocumentView::from)
+            .toList();
+        return mapper.valueToTree(new DocumentListResponse(items));
     }
 
     private JsonNode acceptQuery(JsonNode input, AuthenticatedContext context) {
@@ -117,29 +147,27 @@ public final class SearchPluginProvider implements FrameworkPluginProvider {
         }
     }
 
-    private record IndexView(
-        String indexId,
-        String displayName,
-        String status,
-        long revision
-    ) {
+    private record IndexView(String indexId, String displayName, String status, long revision) {
         static IndexView from(SearchIndexAccess.Index index) {
-            return new IndexView(
-                index.indexId(),
-                index.displayName(),
-                index.status(),
-                index.revision());
+            return new IndexView(index.indexId(), index.displayName(), index.status(), index.revision());
+        }
+    }
+
+    private record DocumentView(
+        String indexId, String documentId, String bodyJson, long revision
+    ) {
+        static DocumentView from(SearchIndexAccess.Document document) {
+            return new DocumentView(
+                document.indexId(), document.documentId(), document.bodyJson(), document.revision());
         }
     }
 
     private record IndexListResponse(List<IndexView> items) {}
+    private record DocumentListResponse(List<DocumentView> items) {}
+    private record DocumentDeleteResponse(boolean deleted) {}
     private record IndexGetRequest(String indexId) {}
     private record IndexGetResponse(
-        boolean found,
-        String indexId,
-        String displayName,
-        String status,
-        Long revision
+        boolean found, String indexId, String displayName, String status, Long revision
     ) {
         static IndexGetResponse found(SearchIndexAccess.Index index) {
             return new IndexGetResponse(true, index.indexId(), index.displayName(),
@@ -154,6 +182,9 @@ public final class SearchPluginProvider implements FrameworkPluginProvider {
     private record IndexCreateRequest(String indexId, String displayName) {}
     private record IndexUpdateRequest(String indexId, String displayName, long expectedRevision) {}
     private record IndexDisableRequest(String indexId, long expectedRevision) {}
+    private record DocumentUpsertRequest(String indexId, String documentId, JsonNode body) {}
+    private record DocumentDeleteRequest(String indexId, String documentId) {}
+    private record DocumentListRequest(String indexId, Integer limit) {}
 
     private record QueryAcceptRequest(String queryId, String indexId, JsonNode query) {}
     private record QueryAcceptResponse(
@@ -166,15 +197,18 @@ public final class SearchPluginProvider implements FrameworkPluginProvider {
         String indexId,
         String queryJson,
         String status,
+        String resultJson,
+        String lastError,
         Long revision
     ) {
         static QueryGetResponse found(SearchIndexAccess.Query query) {
             return new QueryGetResponse(true, query.queryId(), query.indexId(),
-                query.queryJson(), query.status(), query.revision());
+                query.queryJson(), query.status(), query.resultJson(), query.lastError(),
+                query.revision());
         }
 
         static QueryGetResponse missing() {
-            return new QueryGetResponse(false, null, null, null, null, null);
+            return new QueryGetResponse(false, null, null, null, null, null, null, null);
         }
     }
 }

@@ -5,8 +5,10 @@ import io.framework.core.plugin.ExclusiveHostStoreSpiLifecycle;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -18,42 +20,61 @@ import static org.mockito.Mockito.when;
 class SearchCompletionRunnerTest {
 
     @Test
-    void marksAcceptedQueriesCompletedWhenOwnerPluginActive() {
+    void executesQueryAndStoresResultHits() {
         SearchIndexService indexes = mock(SearchIndexService.class);
+        SearchQueryExecutor executor = mock(SearchQueryExecutor.class);
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         when(lifecycle.isRegisteredForOwner("io.framework.search")).thenReturn(true);
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         SearchIndexAccess.Query accepted = new SearchIndexAccess.Query(
-            "q_1", "demo.products", "{}", "ACCEPTED", 1L,
-            OffsetDateTime.now(), OffsetDateTime.now());
+            "q_1", "demo.products", "{\"q\":\"apple\"}", "ACCEPTED",
+            null, null, 1L, now, now);
         when(indexes.listAccepted(50)).thenReturn(List.of(accepted));
-        SearchCompletionRunner runner = new SearchCompletionRunner(indexes, lifecycle, 200, 50);
+        when(executor.execute(accepted)).thenReturn(
+            "{\"backend\":\"local\",\"q\":\"apple\",\"total\":1,\"hits\":[{\"documentId\":\"doc_1\"}]}");
+        when(indexes.markCompleted(anyString(), anyLong(), anyString())).thenReturn(accepted);
+
+        SearchCompletionRunner runner = new SearchCompletionRunner(
+            indexes, executor, lifecycle, 200, 50);
         runner.drainOnce();
-        verify(indexes).markCompleted(eq("q_1"), eq(1L));
-        verify(indexes, never()).markFailed(anyString(), anyLong());
+
+        verify(executor).execute(accepted);
+        verify(indexes).markCompleted(eq("q_1"), eq(1L), anyString());
+        verify(indexes, never()).markFailed(anyString(), anyLong(), anyString());
     }
 
     @Test
     void skipsDrainWhenOwnerPluginInactive() {
         SearchIndexService indexes = mock(SearchIndexService.class);
+        SearchQueryExecutor executor = mock(SearchQueryExecutor.class);
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         when(lifecycle.isRegisteredForOwner("io.framework.search")).thenReturn(false);
-        SearchCompletionRunner runner = new SearchCompletionRunner(indexes, lifecycle, 200, 50);
+        SearchCompletionRunner runner = new SearchCompletionRunner(
+            indexes, executor, lifecycle, 200, 50);
         runner.drainOnce();
         verify(indexes, never()).listAccepted(50);
+        verify(executor, never()).execute(any());
     }
 
     @Test
-    void marksFailedWhenCompleteThrows() {
+    void marksFailedWhenExecuteThrows() {
         SearchIndexService indexes = mock(SearchIndexService.class);
+        SearchQueryExecutor executor = mock(SearchQueryExecutor.class);
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         when(lifecycle.isRegisteredForOwner("io.framework.search")).thenReturn(true);
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         SearchIndexAccess.Query accepted = new SearchIndexAccess.Query(
-            "q_2", "demo.products", "{}", "ACCEPTED", 2L,
-            OffsetDateTime.now(), OffsetDateTime.now());
+            "q_2", "demo.products", "{}", "ACCEPTED",
+            null, null, 2L, now, now);
         when(indexes.listAccepted(50)).thenReturn(List.of(accepted));
-        when(indexes.markCompleted("q_2", 2L)).thenThrow(new RuntimeException("boom"));
-        SearchCompletionRunner runner = new SearchCompletionRunner(indexes, lifecycle, 200, 50);
+        when(executor.execute(accepted)).thenThrow(new RuntimeException("boom"));
+        when(indexes.markFailed(anyString(), anyLong(), anyString())).thenReturn(accepted);
+
+        SearchCompletionRunner runner = new SearchCompletionRunner(
+            indexes, executor, lifecycle, 200, 50);
         runner.drainOnce();
-        verify(indexes).markFailed(eq("q_2"), eq(2L));
+
+        verify(indexes).markFailed(eq("q_2"), eq(2L), anyString());
+        verify(indexes, never()).markCompleted(anyString(), anyLong(), anyString());
     }
 }
