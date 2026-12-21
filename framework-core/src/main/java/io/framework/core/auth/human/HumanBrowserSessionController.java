@@ -207,7 +207,7 @@ public class HumanBrowserSessionController {
             .cacheControl(org.springframework.http.CacheControl.noStore())
             .header("X-Frame-Options", "DENY")
             .header("Content-Security-Policy",
-                "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+                "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
             .body(html);
     }
 
