@@ -35,7 +35,7 @@ or Core-owned business APIs.
    - redirect following disabled
    - `path` rejecting `..` segments and absolute URIs
    - only `http` / `https` baseUrl schemes
-   - outbound DNS/IP policy + streamed response body cap: ADR-0121
+   - outbound DNS/IP policy + streamed response body cap: ADR-0128
 7. No durable invoke log table in this slice (ADR-0029 non-goal on monolith invoke logs
    remains). Observability stays in existing runtime diagnostics if needed later.
 

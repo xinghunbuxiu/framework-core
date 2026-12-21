@@ -1,4 +1,4 @@
-# ADR-0122: Event Center — 类型目录、claim 投递与 Kafka 仅生产者
+# ADR-0129: Event Center — 类型目录、claim 投递与 Kafka 仅生产者
 
 - Status: Accepted
 - Date: 2026-12-21

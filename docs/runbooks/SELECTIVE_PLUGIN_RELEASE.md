@@ -60,7 +60,7 @@ framework.plugin.release-root=/var/framework/plugin-releases
 ```
 
 注册表布局：`index.json`、`current`、`releases/<releaseId>/`、`.publish.lock`。
-sync 经 `target.staging` / `target.previous` 原子切换（ADR-0123）；失败时保留原活动目录。
+sync 经 `target.staging` / `target.previous` 原子切换（ADR-0130）；失败时保留原活动目录。
 Core 仍只配置 `framework.plugin.release-root` 指向同步后的目录（不直接挂载整个 registry）。
 
 ## 空选择

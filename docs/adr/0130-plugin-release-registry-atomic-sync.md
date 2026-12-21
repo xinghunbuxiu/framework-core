@@ -1,4 +1,4 @@
-# ADR-0123: Plugin Release Registry — 原子 sync 与单实例发布互斥
+# ADR-0130: Plugin Release Registry — 原子 sync 与单实例发布互斥
 
 - Status: Accepted
 - Date: 2026-12-21

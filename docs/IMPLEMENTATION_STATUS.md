@@ -2,10 +2,11 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: `3d92525c22ba36738571b4e8f04f2e3f49080662`
-- Reconciled on: 2026-12-15
-- Latest documentation decision: ADR-0017 (MCP multi-server connection identity and token isolation)
+- Reconciled against code: `e0e7094` (Batch A remediation through ADR-0130; confirm CI run for this SHA)
+- Reconciled on: 2026-12-21
+- Latest documentation decision: ADR-0130 (Plugin Release Registry atomic sync); Batch A also ADR-0127–0129
 - Production deployment: not authorized
+- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — **Batch A DONE (with noted PARTIALs)**; Batches B–D not started
 
 This is the current implementation ledger. Older checkpoint prose previously appended to this file is superseded by this matrix. Accepted architecture decisions remain in `docs/adr/`; delivery sequencing remains in `docs/DELIVERY_CONTROL.md`.
 
@@ -84,7 +85,7 @@ Status meanings:
 | General plugin release automation | PARTIAL | ADR-0075/0077/0085/0090/0091；文件系统注册表发布已齐；HTTP/OCI 远程协议仍属后续 |
 | Plugin release-manifest publisher signature | DONE (unit) | ADR-0085; `release-manifest.sig` Ed25519 over raw manifest bytes; verify-if-present + sign CLI |
 | Plugin publisher key lifecycle | DONE (unit) | ADR-0090; `fw_plugin_publisher_key` + Gate register/list/revoke；验签合并配置 CSV |
-| Plugin release registry publish | DONE (unit/script) | ADR-0091; 不可变 `releases/<id>` + `index.json`/`current`；publish/sync CLI + CI smoke |
+| Plugin release registry publish | DONE (unit/script) | ADR-0091/0130; 不可变 `releases/<id>` + `index.json`/`current`；publish 文件锁互斥；sync staging/previous 原子切换；CLI + CI smoke |
 | Packaged plugin docs Chinese language | DONE (docs) | ADR-0084; README/AI_CONTRACT/authoring/templates 以简体中文为规范正文 |
 | Selective Core + Plugin deployment | DONE (unit) | ADR-0071; `SelectiveReleasePlanner`/`Assembler` expand JAR deps, copy closure, re-scan fail-closed; `scripts/assemble-selective-release.sh` |
 | Plugin release-manifest provenance | DONE (unit) | ADR-0075; assemble writes `release-manifest.json`; verify-if-present on `FirstPartyPluginReleaseSource` |
@@ -121,9 +122,9 @@ A successful build does not complete a row unless the stated acceptance behavior
 
 | Capability | Status | Verified implementation / remaining boundary |
 |---|---|---|
-| Secret Center `SYS/SECRET` | DONE (code) | ADR-0028; opaque handles; process-local material SPI |
+| Secret Center `SYS/SECRET` | DONE (unit; PG IT needs Docker) | ADR-0028/0127; opaque handles; Key Ring by `keyVersion`; `secret.material.reencrypt` / `secret.key-ring.status`; process-local material SPI |
 | Integration CONNECTOR + CONNECTION CRUD | DONE (code) | ADR-0026/0027/0029; Host store SPI ACTIVE-gated |
-| Integration `http.rest` invoke | DONE (unit) | ADR-0034; Gate `integration.connection.invoke`; credential JSON in Secret; no secret echo |
+| Integration `http.rest` invoke | DONE (unit) | ADR-0034/0128; Gate invoke; Secret credential JSON; outbound SSRF DNS/IP guard; streamed 65_536 body cap; redirects NEVER |
 | Integration inbound webhook accept | DONE (unit) | ADR-0107; Gate `webhook.accept|get|list-accepted`; ACCEPTED ledger |
 | Integration webhook HMAC verify | DONE (unit) | ADR-0108; optional `webhookHmacSecret` in http.rest Secret JSON; fail closed before ledger insert |
 | Integration webhook LOCAL completion | DONE (unit) | ADR-0116; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-event FAILED; list limit hard-required |
@@ -140,7 +141,8 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Integration Sync accept ledger | DONE (unit) | ADR-0114; `fw_plugin_integration_sync_job`; required jobId/direction/resourceType/request + required list limit |
 | Integration Sync LOCAL completion | DONE (unit) | ADR-0115/0121; ACTIVE-gated poll; INBOUND mapping apply → COMPLETED; per-job FAILED |
 | Integration Host install covers Sync accept | DONE (code) | IntegrationCenterHostInstallPostgresTest accepts sync after connection create; Docker PG smoke required locally |
-| Event Center durable outbox | DONE (unit + local PG install smoke) | ADR-0035; `framework.ping`; outbox + process-local delivery runner |
+| Event Center durable outbox | DONE (unit + local PG install smoke) | ADR-0035/0129; controlled type catalog (`fw_plugin_event_type` + `event.type.register`); envelope columns; outbox retry/backoff; process-local delivery runner |
+| Event claim-before-invoke delivery | DONE (unit) | ADR-0129; `(eventId,subscriptionId)` unique; CLAIMED→DELIVERED/FAILED; ALREADY_DELIVERED skips side effects; at-least-once |
 | Scheduler jobs + runner | DONE (unit + local PG install smoke) | ADR-0036/0043/0076; job CRUD + update; process-local cron runner; optional fire→outbox |
 | Scheduler job update | DONE (unit) | ADR-0076; Gate `scheduler.job.update`; revision-guarded; preserves last-run history |
 | Scheduler → Event fire publish | DONE (unit) | ADR-0043; optional `fireEventTypeId`; Host ACTIVE-gated outbox append; no plugin JAR dep |
@@ -149,7 +151,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Organization parent CONTAINS materialize | DONE (unit) | ADR-0074/0106; bind-node auto-materialize when both Nodes ready; explicit Gate for repair; clear/disable revoke mirror |
 | Payment Account + scope USES | DONE (unit + local PG install smoke) | ADR-0038; payment-only account; opaque scopeRefs resolve; exclusive SPI |
 | File & Storage upload | DONE (unit + local PG install smoke) | ADR-0039/0041; OBJECT + PROVIDER; local default + S3/RustFS; presign |
-| Event bus Kafka/Redpanda produce | DONE (unit; broker optional) | ADR-0040; `framework.event.bus.mode=noop\|kafka`; produce-only; no consumers |
+| Event bus Kafka/Redpanda produce | PARTIAL (producer-only) | ADR-0040/0129; `framework.event.bus.mode=noop\|kafka`; **explicitly producer-only** — no consumer group/offset/ack/rebalance; process-local fan-out remains the subscription path |
 | Business SPI ACTIVE registration | DONE (unit) | Exclusive Host store SPIs register only while owning plugin ACTIVE |
 | Event/Scheduler/Storage Host install Postgres smoke | DONE (local PG) | EventCenter/Scheduler/Storage HostInstallPostgresTest mirror org/payment |
 | Event subscriptions / consumer fan-out | DONE (unit + local PG install smoke) | ADR-0042/0083; exact-type subscription CRUD + update; delivery ledger; runner fan-out |

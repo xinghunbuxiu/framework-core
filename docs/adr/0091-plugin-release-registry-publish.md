@@ -35,7 +35,7 @@ Core 的 `framework.plugin.release-root`」的标准路径。本切片不引入 
 ### 3. 同步到 Core
 
 `scripts/sync-plugin-release-from-registry.sh` 将 `current`（或指定 id）
-**原子镜像**到目标 `release-root`（staging → previous 交换；见 ADR-0123）。
+**原子镜像**到目标 `release-root`（staging → previous 交换；见 ADR-0130）。
 Core 仍只读配置的 release-root，不直接挂载整个 registry。
 
 ### 4. CLI / 脚本

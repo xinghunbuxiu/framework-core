@@ -19,7 +19,7 @@ import java.util.Optional;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 事件 outbox / 类型目录 / 订阅 / 投递账本 Host 薄存储（ADR-0035/0042/0122）。
+ * 事件 outbox / 类型目录 / 订阅 / 投递账本 Host 薄存储（ADR-0035/0042/0129）。
  */
 @Service
 public class EventOutboxService implements EventOutboxAccess {

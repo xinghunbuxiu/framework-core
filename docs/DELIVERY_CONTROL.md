@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
-- Latest code-verified baseline: `3d92525c22ba36738571b4e8f04f2e3f49080662` (CI run `49472013635`, #1311: 365 tests, zero failures/errors/skips; 346 Core + 19 MCP). jOOQ Codegen, Flyway fresh-database migration through V49, schema-baseline generation, test-console/shell validation, and diagnostic plugin packaging all passed.
-- Latest documentation decision: ADR-0017, MCP multi-server connection identity and token isolation.
-- Reconciled: 2026-12-15.
+- Latest code-verified baseline: pending CI for `e0e7094` (Batch A: Secret Key Ring ADR-0127, Integration SSRF ADR-0128, Event catalog/claim ADR-0129, Registry atomic sync ADR-0130). Prior green on main: Secret `50778801561`, Event `50784541554`, Integration loopback fix `50784629053`.
+- Latest documentation decision: ADR-0130 (registry atomic sync); Batch A also ADR-0127–0129. Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md`.
+- Reconciled: 2026-12-21 (Batch A code landed; status ledgers updated; Batches B–D not started).
 - Production deployment: not authorized.
 
 This is the single execution and continuity control point. Architecture contracts live in `ARCHITECTURE_BASELINE.md`, accepted decisions in `adr/`, and code/test evidence in `IMPLEMENTATION_STATUS.md`. Do not create another overlapping status document.
@@ -91,7 +91,7 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 | ID | Work item | Status | Acceptance |
 |---|---|---|---|
 | PLUG-01 | Complete multi-instance plugin lifecycle consistent with ADR-0011 | OUT OF V1 SCOPE | v1 is explicitly single-instance; shared artifact storage, per-instance participation, distributed leases, liveness/fencing and two-instance tests are required before horizontal scale-out |
-| PLUG-02 | Establish general independently versioned plugin release automation | PARTIAL | Fixture API-only; ADR-0075/0077/0085/0090/0091 filesystem registry; HTTP/OCI remote protocol remain out of v1 |
+| PLUG-02 | Establish general independently versioned plugin release automation | PARTIAL | Fixture API-only; ADR-0075/0077/0085/0090/0091/0130 filesystem registry (atomic sync + publish lock); HTTP/OCI remote protocol remain out of v1 |
 | REL-01 | Reproducible selective deployment of Core + chosen plugins | DONE (unit) | ADR-0071; planner expands JAR deps; assembler copies + re-scans fail-closed; `scripts/assemble-selective-release.sh`; runtime install/enable still requires ACTIVE deps in-process |
 
 ### P4 — Final acceptance and v1 freeze
@@ -135,7 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-BASE-01, BASE-02, SEC-01, GATE-01/02 and MCP-01/02 are complete. SERVICE credential lifecycle is now exposed through HUMAN Platform-Administrator-protected Auth Gate actions; the test console can log in as HUMAN, create a SERVICE credential, exchange Client Credentials for a SERVICE token, refresh/logout HUMAN sessions, and exercise REST/MCP. Cloudflare Pages deployment is successful at https://framework-test-console.pages.dev. CI run 49000047511 passed 268 tests with zero failures/errors/skips. Remaining acceptance: deploy Core and MCP to an isolated test environment, provision the first Platform Administrator, ensure the APP / APP Instance / SERVICE Identity relation chain exists, and perform browser login, token issuance, Gate echo and MCP echo. TEST-02 live fixture startup and echo acceptance remain pending. The production App Manifest resolver adapter remains external; App actions fail closed until configured. v1 supports one active Core instance; multi-instance plugin lifecycle is deferred. After live REST/MCP acceptance, begin the next business module through the frozen Gate/API contracts. Do not duplicate the external App Manifest registry in Framework.
+**Batch A of `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` is code-complete on main** (ADR-0127–0130): Secret Key Ring/rotation, Integration outbound SSRF + streamed body limits, Event type catalog + claim-before-invoke + Kafka producer-only labeling, PluginReleaseRegistry atomic sync. Honest PARTIALs remain: Event manual replay/DLQ UI; Kafka consumers not implemented; Secret Postgres IT requires Docker/CI; Integration response-header hard limit not separate.
+
+**Next:** Batch B — Scheduler real trigger/recovery, Messaging real Provider send/receipt, Workflow minimal execution engine. Do not mark Runner “success” without a real side effect. Single-instance only; no multi-instance work.
 
 
 ## 8. Current checkpoint — 2026-12-15

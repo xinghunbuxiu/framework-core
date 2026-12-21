@@ -19,7 +19,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 单实例 outbox 投递：总线 publish → claim-before-invoke 扇出 → 标记 DELIVERED（ADR-0035/0042/0070/0122）。
+ * 单实例 outbox 投递：总线 publish → claim-before-invoke 扇出 → 标记 DELIVERED（ADR-0035/0042/0070/0129）。
  * 仅在 {@code io.framework.event} ACTIVE（独占 SPI 已注册）时工作。
  * 语义：至少一次；已 DELIVERED 的 (eventId, subscriptionId) 不会重复副作用。
  */

@@ -7,7 +7,7 @@ import java.util.Optional;
 /**
  * 事件中心一等插件的持久 outbox、订阅与投递账本。
  *
- * <p>服务标识：{@code framework.event.outbox} / {@code 1.0.0}（ADR-0035/0042/0122）。
+ * <p>服务标识：{@code framework.event.outbox} / {@code 1.0.0}（ADR-0035/0042/0129）。
  */
 public interface EventOutboxAccess {
 

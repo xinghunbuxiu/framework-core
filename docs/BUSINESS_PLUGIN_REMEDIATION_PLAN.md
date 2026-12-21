@@ -60,7 +60,7 @@
 
 **整改任务**
 - [ ] 逐条核对 Connector / Connection / Webhook / Sync 的 Action、NodeType、状态机和数据归属，补齐真实调用链文档。
-- [x] 加固出站 HTTP 安全：限制协议；解析并校验 DNS 解析结果；阻止 loopback、private、link-local、保留地址及云元数据地址；连接前后防 DNS rebinding；重定向继续禁用或逐跳重新校验。（ADR-0121；HTTPS IP pinning 仍为残差）
+- [x] 加固出站 HTTP 安全：限制协议；解析并校验 DNS 解析结果；阻止 loopback、private、link-local、保留地址及云元数据地址；连接前后防 DNS rebinding；重定向继续禁用或逐跳重新校验。（ADR-0128；HTTPS IP pinning 仍为残差）
 - [x] 对响应体实施流式硬限制，不能先完整读入内存再截断；限制请求体、响应头、连接/读取超时。（响应头未单独限额；连接/读取超时沿用 10s）
 - [ ] 对错误响应、网络失败、超时、限流和第三方 5xx 定义稳定错误映射与重试策略；非幂等请求不得盲目重试。
 - [ ] 验证凭证只通过 Secret 引用读取；日志、异常和执行记录脱敏。
@@ -83,14 +83,14 @@
 - [x] 对错误密钥、未知 keyVersion、损坏密文、nonce/tag 错误和轮换中断补充测试与运维说明。
 
 **验收**：旧版本密文在轮换前后均可读取；轮换后新写入使用新版本；轮换中断后可安全续跑；错误版本或密钥必须明确失败，不得返回伪成功。
-（证据：ADR-0120；`SecretMaterialKeyRing` / `secret.material.reencrypt`；`SecretMaterialCryptoTest` 本地通过；`SecretCenterPostgresTest` 待 CI/Docker。）
+（证据：ADR-0127；`SecretMaterialKeyRing` / `secret.material.reencrypt`；`SecretMaterialCryptoTest` 本地通过；`SecretCenterPostgresTest` 待 CI/Docker。）
 
 ### 3.3 Event Center（事件中心）
 
 **已有基础**：Outbox、订阅、投递记录、Gate 消费者等已有实现；当前事件目录和 Broker 能力仍需核实。
 
 **整改任务**
-- [x] 建立受控事件类型目录注册机制，不能把仅注册 `framework.ping` 当作通用事件目录完成。（`fw_plugin_event_type` + `event.type.register`；ADR-0122）
+- [x] 建立受控事件类型目录注册机制，不能把仅注册 `framework.ping` 当作通用事件目录完成。（`fw_plugin_event_type` + `event.type.register`；ADR-0129）
 - [x] 明确事件 Schema 版本、生产者身份、事件 ID、发生时间、关联 ID、保留策略和兼容规则。（outbox 列 + 类型 schemaVersion/retentionDays）
 - [x] 完成 Outbox 从业务事务提交到投递的可靠链路，说明轮询、批量、锁定、租约（单实例内部需要时）、重试和停机处理。（单实例轮询 + attempt/backoff；无跨实例租约）
 - [x] 定义投递语义为可验证的至少一次或其他明确语义；下游消费者必须可按 `eventId + subscriptionId` 幂等。（claim-before-invoke）
@@ -262,7 +262,7 @@
 ### 4.2 Plugin Release Registry 发布原子性
 此前审计发现发布流程可能先移动制品目录、再更新 index/current 指针；同步目录可能先删除目标再复制。必须复核最新实现。
 
-- [x] 采用 staging 目录完成写入、校验、清单/哈希验证。（publish + sync；ADR-0123）
+- [x] 采用 staging 目录完成写入、校验、清单/哈希验证。（publish + sync；ADR-0130）
 - [x] 激活前验证制品完整性、Manifest、依赖和版本。（publish 扫描/签名；sync 校验 staged manifest）
 - [x] 使用同文件系统原子 rename 或等效原子切换更新当前版本指针。（index/current + sync staging/previous）
 - [x] 失败时保留原活动版本，清理未激活 staging；启动时可识别并恢复/清理残留状态。（sync 恢复 previous；残留 cleanup best-effort）
@@ -355,7 +355,7 @@
 - Event Center 的事件类型目录可能仅包含 `framework.ping`；Kafka/Redpanda 可能只有 Producer 路径。
 - Secret 加密材料读取可能未按 keyVersion 选择密钥，缺少完整轮换流程。
 - Integration HTTP 响应可能先完整缓冲再截断，出站 DNS/IP 策略可能不足。
-- PluginReleaseRegistry 发布与 release-root 同步：已按 ADR-0123 原子 sync（复核通过）。
+- PluginReleaseRegistry 发布与 release-root 同步：已按 ADR-0130 原子 sync（复核通过）。
 - `IMPLEMENTATION_STATUS.md` / `DELIVERY_CONTROL.md`：批次 A 收尾时同步更新。
 
 每项都必须在最新 main 上复核，记录文件路径、具体方法、测试证据和实际风险后再整改。

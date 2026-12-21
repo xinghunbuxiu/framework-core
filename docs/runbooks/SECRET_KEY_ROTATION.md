@@ -1,4 +1,4 @@
-# Secret Center 密钥轮换（ADR-0120）
+# Secret Center 密钥轮换（ADR-0127）
 
 单实例 Framework 托管密文（AES-256-GCM）的密钥轮换步骤。主密钥只来自部署配置，
 不得写入数据库、日志或普通配置导出。

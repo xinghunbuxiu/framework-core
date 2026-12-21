@@ -33,4 +33,4 @@ Framework-owned credential handle catalog and managed ciphertext store.
 
 Decrypt always selects the key by the row’s stored `keyVersion`. Unknown versions fail closed.
 
-See ADR-0028 and ADR-0120. Rotation runbook: `docs/runbooks/SECRET_KEY_ROTATION.md`.
+See ADR-0028 and ADR-0127. Rotation runbook: `docs/runbooks/SECRET_KEY_ROTATION.md`.

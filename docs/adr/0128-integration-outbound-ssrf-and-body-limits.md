@@ -1,4 +1,4 @@
-# ADR-0121: Integration — 出站 SSRF 防护与响应体流式硬限制
+# ADR-0128: Integration — 出站 SSRF 防护与响应体流式硬限制
 
 - Status: Accepted
 - Date: 2026-12-21

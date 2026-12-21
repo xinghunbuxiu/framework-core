@@ -1,4 +1,4 @@
-# ADR-0120: Secret Center — Key Ring 与密钥轮换
+# ADR-0127: Secret Center — Key Ring 与密钥轮换
 
 - Status: Accepted
 - Date: 2026-12-21
