@@ -200,17 +200,15 @@ async function authorizeMcp() {
     authorize.searchParams.set("code_challenge_method", "S256");
     authorize.searchParams.set("state", oauthState);
 
-    const popup = window.open(authorize.toString(), "framework-mcp-oauth", "width=520,height=720");
-    if (!popup) {
-      window.location.assign(authorize.toString());
-      return;
-    }
-    setStatus("已打开 MCP OAuth 授权窗口", true);
+    // Same-window redirect keeps PKCE verifier in this tab's sessionStorage.
+    // Popups lose opener/sessionStorage across the Core→Pages hop and often miss token exchange.
+    setStatus("正在跳转 Core 授权…", true);
     show("mcpOutput", {
-      message: "请在弹窗中完成 Core 浏览器登录并同意 mcp:tools。授权成功后会自动回填 MCP OAuth Access Token。",
+      message: "即将跳转到 Core 登录/同意页。完成后会自动回到本页并写入 MCP OAuth Access Token。",
       redirectUri,
       resource
     });
+    window.location.assign(authorize.toString());
   } catch (error) {
     show("mcpOutput", error.message);
     setStatus("MCP OAuth 授权启动失败");
@@ -242,8 +240,14 @@ async function completeMcpOAuthFromRedirect() {
 
   if (error) {
     sessionStorage.removeItem(MCP_OAUTH_PENDING_KEY);
-    show("mcpOutput", "MCP OAuth 被拒绝：" + error + (params.get("error_description") ? (" · " + params.get("error_description")) : ""));
-    setStatus("MCP OAuth 授权失败");
+    const detail = params.get("error_description") ? (" · " + params.get("error_description")) : "";
+    if (error === "already_processed") {
+      show("mcpOutput", "授权请求已处理过（可能重复点击了同意）。若下方还没有 MCP Token，请再点一次「授权 MCP」。" + detail);
+      setStatus("请重新授权 MCP");
+    } else {
+      show("mcpOutput", "MCP OAuth 被拒绝：" + error + detail);
+      setStatus("MCP OAuth 授权失败");
+    }
     return true;
   }
   if (!pending || !pending.verifier) {
@@ -289,8 +293,13 @@ window.addEventListener("message", async (event) => {
   const pending = pendingRaw ? JSON.parse(pendingRaw) : state.mcpOAuthPending;
   if (data.error) {
     sessionStorage.removeItem(MCP_OAUTH_PENDING_KEY);
-    show("mcpOutput", "MCP OAuth 被拒绝：" + data.error + (data.errorDescription ? (" · " + data.errorDescription) : ""));
-    setStatus("MCP OAuth 授权失败");
+    if (data.error === "already_processed") {
+      show("mcpOutput", "授权请求已处理过。若还没有 MCP Token，请再点一次「授权 MCP」。");
+      setStatus("请重新授权 MCP");
+    } else {
+      show("mcpOutput", "MCP OAuth 被拒绝：" + data.error + (data.errorDescription ? (" · " + data.errorDescription) : ""));
+      setStatus("MCP OAuth 授权失败");
+    }
     return;
   }
   if (!pending || !pending.verifier) {

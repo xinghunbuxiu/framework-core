@@ -66,8 +66,26 @@ class OAuthAuthorizationControllerTest {
         assertThat(result.getHeaders().getCacheControl()).contains("no-store");
         assertThat(result.getHeaders().getFirst("X-Frame-Options")).isEqualTo("DENY");
         assertThat(result.getHeaders().getFirst("Content-Security-Policy"))
-            .contains("default-src 'none'", "form-action 'self'", "frame-ancestors 'none'");
-        assertThat(result.getBody().toString()).contains("Trusted Client", "csrf-secret");
+            .contains("default-src 'none'", "script-src 'unsafe-inline'", "form-action 'self'", "frame-ancestors 'none'");
+        assertThat(result.getBody().toString())
+            .contains("Trusted Client", "csrf-secret", "onsubmit=");
+    }
+
+    @Test
+    void authorizationDecisionRendersHtmlInsteadOfWhitelabelOnUnauthorized() {
+        when(humanTokens.validate("missing"))
+            .thenThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED, "HUMAN browser session is required"));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(HttpHeaders.ORIGIN, "https://console.example");
+
+        var result = controller.decide("missing", UUID.randomUUID(), "csrf", true, request);
+
+        assertThat(result.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(result.getHeaders().getContentType().toString()).contains("text/html");
+        assertThat(String.valueOf(result.getBody()))
+            .contains("Authorization could not continue")
+            .contains("HUMAN browser session is required");
+        verifyNoInteractions(authorizations);
     }
 
     @Test
