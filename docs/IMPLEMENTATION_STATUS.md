@@ -82,7 +82,7 @@ Status meanings:
 | Independent plugin artifact example | DONE | framework-test-plugin is a separate Maven JAR depending only on framework-api; the package script creates its SHA-256 sidecar |
 | Plugin packaged docs + authoring | DONE (unit) | ADR-0069; scanner requires README.md + AI_CONTRACT.md; `docs/PLUGIN_AUTHORING.md` + templates |
 | Plugin packaged docs Gate read | DONE (unit) | `plugin.docs.list\|get`; SERVICE-auth; content from verified artifact store |
-| General plugin release automation | PARTIAL | ADR-0075/0077/0085/0090/0091；文件系统注册表发布已齐；HTTP/OCI 远程协议仍属后续 |
+| General plugin release automation | PARTIAL | ADR-0075/0077/0085/0090/0091/0130；文件系统注册表发布+原子 sync 已齐；HTTP/OCI 远程协议仍属后续 |
 | Plugin release-manifest publisher signature | DONE (unit) | ADR-0085; `release-manifest.sig` Ed25519 over raw manifest bytes; verify-if-present + sign CLI |
 | Plugin publisher key lifecycle | DONE (unit) | ADR-0090; `fw_plugin_publisher_key` + Gate register/list/revoke；验签合并配置 CSV |
 | Plugin release registry publish | DONE (unit/script) | ADR-0091/0130; 不可变 `releases/<id>` + `index.json`/`current`；publish 文件锁互斥；sync staging/previous 原子切换；CLI + CI smoke |

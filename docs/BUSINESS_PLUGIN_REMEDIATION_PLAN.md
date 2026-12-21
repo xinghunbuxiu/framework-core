@@ -339,7 +339,7 @@
 - [ ] 各 Plugin 的真实执行路径和业务状态机已完成。
 - [ ] 所有声明可用的 Action 都有对应真实行为；未完成项准确标注。
 - [ ] 单实例下的并发、幂等、重试、超时和恢复均有测试证据。
-- [ ] Secret 轮换、Integration 出站安全、Event 投递可靠性、Plugin 发布原子性通过专项验收。
+- [x] Secret 轮换、Integration 出站安全、Event 投递可靠性、Plugin 发布原子性通过专项验收。（Batch A：ADR-0127–0130；Event 人工重放/死信台仍 PARTIAL；Kafka consumer 未实现）
 - [ ] 所有业务插件具备必要的配置、权限、审计、日志和运维查询能力。
 - [ ] `docs/IMPLEMENTATION_STATUS.md` 与代码、测试、CI 状态一致。
 - [ ] `docs/DELIVERY_CONTROL.md` 中的基线信息与实际 main 提交、CI 结果一致。
