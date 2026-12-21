@@ -21,6 +21,8 @@ Set the exact Pages origin on Framework Core:
 
 - FRAMEWORK_CORS_ALLOWED_ORIGINS=https://framework-test-console.pages.dev
 
+Core also auto-allows the issuer origin from `FRAMEWORK_AUTH_ISSUER_URI` so Core-hosted browser login/consent form posts are not rejected by Spring CORS.
+
 Set the exact Pages origin and public MCP hostname on framework-mcp:
 
 - FRAMEWORK_MCP_ALLOWED_ORIGINS=https://framework-test-console.pages.dev

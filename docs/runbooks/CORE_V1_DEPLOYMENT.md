@@ -22,7 +22,7 @@ Required environment:
 - DATABASE_USERNAME and DATABASE_PASSWORD.
 - FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET: high-entropy secret of at least 32 bytes; keep it stable across restarts and never commit it.
 - SERVER_PORT: optional; defaults to 8080.
-- FRAMEWORK_CORS_ALLOWED_ORIGINS: comma-separated exact browser origins when a browser client is used. Do not use wildcard origins.
+- FRAMEWORK_CORS_ALLOWED_ORIGINS: comma-separated exact browser origins when a browser client is used. Do not use wildcard origins. Core always also allows the issuer origin from FRAMEWORK_AUTH_ISSUER_URI so Core-hosted login/consent forms are not rejected.
 - FRAMEWORK_AUTH_ISSUER_URI and FRAMEWORK_AUTH_OAUTH_RESOURCE_URI: canonical OAuth issuer and exact protected-resource URI when OAuth/MCP is enabled.
 - FRAMEWORK_AUTH_OAUTH_INTROSPECTION_ALLOWED_SERVICE_CLIENT_IDS: explicit trusted SERVICE client IDs allowed to introspect OAuth tokens and request delegated HUMAN assertions.
 - FRAMEWORK_AUTH_GATE_AUDIENCE_URI: required exact Gate audience URI for this deployment. Core uses the same value to sign and validate SERVICE access tokens and delegated HUMAN assertions. Missing or blank configuration fails startup. Each independent Core deployment must use its own stable audience; do not share audiences, infer from Host headers, or use wildcards.
