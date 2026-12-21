@@ -29,7 +29,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class IntegrationCenterPluginProviderTest {
-    private final IntegrationCenterPluginProvider provider = new IntegrationCenterPluginProvider();
+    private final IntegrationCenterPluginProvider provider =
+        new IntegrationCenterPluginProvider(HttpRestInvoker.forLocalLoopbackTests());
     private final InMemoryConnections store = new InMemoryConnections();
     private String secretPlaintext = "unused";
     private final PluginContext context = new PluginContext() {
