@@ -1,0 +1,680 @@
+{
+  "schemaVersion": 2,
+  "pluginId": "io.framework.device",
+  "pluginVersion": "0.1.0-SNAPSHOT",
+  "frameworkApi": {
+    "minimumInclusive": "0.1.0-SNAPSHOT",
+    "maximumExclusive": "1.0.0"
+  },
+  "dependencies": [],
+  "requiredServices": [
+    {
+      "serviceId": "framework.device.registry",
+      "contractVersion": "1.0.0"
+    },
+    {
+      "serviceId": "framework.secret.material",
+      "contractVersion": "1.0.0"
+    }
+  ],
+  "nodeContributions": [
+    {
+      "contributionKey": "device",
+      "nodeType": "APP.io.framework.device/DEVICE",
+      "entries": [
+        {
+          "action": "device.list",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "deviceKind": { "type": "string" }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["deviceId", "displayName", "deviceKind", "ownerAppCode", "status", "presence", "revision"],
+                  "properties": {
+                    "deviceId": { "type": "string" },
+                    "displayName": { "type": "string" },
+                    "deviceKind": { "type": "string" },
+                    "externalRef": { "type": ["string", "null"] },
+                    "credentialSecretRef": { "type": ["string", "null"] },
+                    "ownerAppCode": { "type": "string" },
+                    "frameworkNodeId": { "type": ["string", "null"] },
+                    "status": { "type": "string" },
+                    "presence": { "type": "string" },
+                    "lastSeenAt": { "type": ["string", "null"] },
+                    "revision": { "type": "integer", "minimum": 1 }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "device.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["deviceId"],
+            "properties": {
+              "deviceId": { "type": "string", "minLength": 3, "maxLength": 128 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "deviceId": { "type": ["string", "null"] },
+              "displayName": { "type": ["string", "null"] },
+              "deviceKind": { "type": ["string", "null"] },
+              "externalRef": { "type": ["string", "null"] },
+              "credentialSecretRef": { "type": ["string", "null"] },
+              "ownerAppCode": { "type": ["string", "null"] },
+              "frameworkNodeId": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "presence": { "type": ["string", "null"] },
+              "lastSeenAt": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "device.create",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["deviceId", "displayName", "deviceKind", "ownerAppCode"],
+            "properties": {
+              "deviceId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "deviceKind": {
+                "type": "string",
+                "enum": ["TERMINAL", "PRINTER", "SCANNER", "GATEWAY", "OTHER"]
+              },
+              "externalRef": { "type": "string", "maxLength": 128 },
+              "credentialSecretRef": { "type": "string", "maxLength": 256 },
+              "ownerAppCode": { "type": "string", "minLength": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["deviceId", "displayName", "deviceKind", "ownerAppCode", "status", "presence", "revision"],
+            "properties": {
+              "deviceId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "deviceKind": { "type": "string" },
+              "externalRef": { "type": ["string", "null"] },
+              "credentialSecretRef": { "type": ["string", "null"] },
+              "ownerAppCode": { "type": "string" },
+              "frameworkNodeId": { "type": ["string", "null"] },
+              "status": { "type": "string" },
+              "presence": { "type": "string" },
+              "lastSeenAt": { "type": ["string", "null"] },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "device.update",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["deviceId", "displayName", "expectedRevision"],
+            "properties": {
+              "deviceId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "externalRef": { "type": "string", "maxLength": 128 },
+              "credentialSecretRef": { "type": "string", "maxLength": 256 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["deviceId", "displayName", "deviceKind", "ownerAppCode", "status", "presence", "revision"],
+            "properties": {
+              "deviceId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "deviceKind": { "type": "string" },
+              "externalRef": { "type": ["string", "null"] },
+              "credentialSecretRef": { "type": ["string", "null"] },
+              "ownerAppCode": { "type": "string" },
+              "frameworkNodeId": { "type": ["string", "null"] },
+              "status": { "type": "string" },
+              "presence": { "type": "string" },
+              "lastSeenAt": { "type": ["string", "null"] },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "device.disable",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["deviceId", "expectedRevision"],
+            "properties": {
+              "deviceId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["deviceId", "status", "revision"],
+            "properties": {
+              "deviceId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "deviceKind": { "type": "string" },
+              "externalRef": { "type": ["string", "null"] },
+              "credentialSecretRef": { "type": ["string", "null"] },
+              "ownerAppCode": { "type": "string" },
+              "frameworkNodeId": { "type": ["string", "null"] },
+              "status": { "type": "string" },
+              "presence": { "type": "string" },
+              "lastSeenAt": { "type": ["string", "null"] },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "device.bind-node",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["deviceId", "frameworkNodeId", "expectedRevision"],
+            "properties": {
+              "deviceId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "frameworkNodeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["deviceId", "frameworkNodeId", "revision"],
+            "properties": {
+              "deviceId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "deviceKind": { "type": "string" },
+              "externalRef": { "type": ["string", "null"] },
+              "credentialSecretRef": { "type": ["string", "null"] },
+              "ownerAppCode": { "type": "string" },
+              "frameworkNodeId": { "type": ["string", "null"] },
+              "status": { "type": "string" },
+              "presence": { "type": "string" },
+              "lastSeenAt": { "type": ["string", "null"] },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "device.clear-node",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["deviceId", "expectedRevision"],
+            "properties": {
+              "deviceId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["deviceId", "revision"],
+            "properties": {
+              "deviceId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "deviceKind": { "type": "string" },
+              "externalRef": { "type": ["string", "null"] },
+              "credentialSecretRef": { "type": ["string", "null"] },
+              "ownerAppCode": { "type": "string" },
+              "frameworkNodeId": { "type": ["string", "null"] },
+              "status": { "type": "string" },
+              "presence": { "type": "string" },
+              "lastSeenAt": { "type": ["string", "null"] },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "device.bind-scope",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["scopeRef", "deviceId"],
+            "properties": {
+              "scopeRef": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "deviceId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "sourceNodeId": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["scopeRef", "deviceId", "status", "revision"],
+            "properties": {
+              "scopeRef": { "type": "string" },
+              "deviceId": { "type": "string" },
+              "sourceNodeId": { "type": ["string", "null"] },
+              "targetNodeId": { "type": ["string", "null"] },
+              "relationId": { "type": ["string", "null"] },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "device.unbind-scope",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["scopeRef", "deviceId", "expectedRevision"],
+            "properties": {
+              "scopeRef": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "deviceId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["scopeRef", "deviceId", "status", "revision"],
+            "properties": {
+              "scopeRef": { "type": "string" },
+              "deviceId": { "type": "string" },
+              "sourceNodeId": { "type": ["string", "null"] },
+              "targetNodeId": { "type": ["string", "null"] },
+              "relationId": { "type": ["string", "null"] },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "device.reify-scope",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["scopeRef", "deviceId", "sourceNodeId", "expectedRevision"],
+            "properties": {
+              "scopeRef": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "deviceId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "sourceNodeId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["scopeRef", "deviceId", "status", "revision"],
+            "properties": {
+              "scopeRef": { "type": "string" },
+              "deviceId": { "type": "string" },
+              "sourceNodeId": { "type": ["string", "null"] },
+              "targetNodeId": { "type": ["string", "null"] },
+              "relationId": { "type": ["string", "null"] },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "device.materialize-relation",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["scopeRef", "deviceId", "expectedRevision"],
+            "properties": {
+              "scopeRef": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "deviceId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["scopeRef", "deviceId", "status", "revision"],
+            "properties": {
+              "scopeRef": { "type": "string" },
+              "deviceId": { "type": "string" },
+              "sourceNodeId": { "type": ["string", "null"] },
+              "targetNodeId": { "type": ["string", "null"] },
+              "relationId": { "type": ["string", "null"] },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "device.list-bindings",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["scopeRef"],
+            "properties": {
+              "scopeRef": { "type": "string", "minLength": 1, "maxLength": 128 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["scopeRef", "deviceId", "status", "revision"],
+                  "properties": {
+                    "scopeRef": { "type": "string" },
+                    "deviceId": { "type": "string" },
+                    "sourceNodeId": { "type": ["string", "null"] },
+                    "targetNodeId": { "type": ["string", "null"] },
+                    "relationId": { "type": ["string", "null"] },
+                    "status": { "type": "string" },
+                    "revision": { "type": "integer", "minimum": 1 }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "device.resolve",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["deviceKind"],
+            "properties": {
+              "deviceKind": {
+                "type": "string",
+                "enum": ["TERMINAL", "PRINTER", "SCANNER", "GATEWAY", "OTHER"]
+              },
+              "scopeRefs": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["configured", "reasonCode", "device"],
+            "properties": {
+              "configured": { "type": "boolean" },
+              "reasonCode": { "type": "string" },
+              "device": {
+                "type": ["object", "null"],
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        {
+          "action": "device.heartbeat",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["deviceId"],
+            "properties": {
+              "deviceId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "presence": { "type": "string", "enum": ["UNKNOWN", "ONLINE", "OFFLINE"] },
+              "seenAt": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["deviceId", "status", "presence", "revision"],
+            "properties": {
+              "deviceId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "deviceKind": { "type": "string" },
+              "externalRef": { "type": ["string", "null"] },
+              "credentialSecretRef": { "type": ["string", "null"] },
+              "ownerAppCode": { "type": "string" },
+              "frameworkNodeId": { "type": ["string", "null"] },
+              "status": { "type": "string" },
+              "presence": { "type": "string" },
+              "lastSeenAt": { "type": ["string", "null"] },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "device.command.accept",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["deviceId", "commandType"],
+            "properties": {
+              "commandId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "deviceId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "commandType": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "payload": { "type": "object" }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted", "commandId", "deviceId", "status"],
+            "properties": {
+              "accepted": { "type": "boolean" },
+              "commandId": { "type": "string" },
+              "deviceId": { "type": "string" },
+              "status": { "type": "string" }
+            }
+          }
+        },
+        {
+          "action": "device.command.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["commandId"],
+            "properties": {
+              "commandId": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "commandId": { "type": ["string", "null"] },
+              "deviceId": { "type": ["string", "null"] },
+              "commandType": { "type": ["string", "null"] },
+              "payloadJson": { "type": ["string", "null"] },
+              "resultJson": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "device.command.list-accepted",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["deviceId"],
+            "properties": {
+              "deviceId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["commandId", "deviceId", "commandType", "status", "revision"],
+                  "properties": {
+                    "commandId": { "type": "string" },
+                    "deviceId": { "type": "string" },
+                    "commandType": { "type": "string" },
+                    "payloadJson": { "type": "string" },
+                    "resultJson": { "type": ["string", "null"] },
+                    "status": { "type": "string" },
+                    "revision": { "type": "integer", "minimum": 1 }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "device.command.complete",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["commandId", "expectedRevision"],
+            "properties": {
+              "commandId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "expectedRevision": { "type": "integer", "minimum": 1 },
+              "result": { "type": "object" }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["commandId", "status", "revision"],
+            "properties": {
+              "commandId": { "type": "string" },
+              "deviceId": { "type": "string" },
+              "commandType": { "type": "string" },
+              "payloadJson": { "type": "string" },
+              "resultJson": { "type": ["string", "null"] },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "device.command.fail",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["commandId", "expectedRevision"],
+            "properties": {
+              "commandId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "expectedRevision": { "type": "integer", "minimum": 1 },
+              "result": { "type": "object" }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["commandId", "status", "revision"],
+            "properties": {
+              "commandId": { "type": "string" },
+              "deviceId": { "type": "string" },
+              "commandType": { "type": "string" },
+              "payloadJson": { "type": "string" },
+              "resultJson": { "type": ["string", "null"] },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -33,6 +33,8 @@ import java.util.stream.Stream;
 
 public final class PluginScanner {
     public static final String MANIFEST_ENTRY = "META-INF/framework/plugin.json";
+    public static final String README_ENTRY = "META-INF/framework/README.md";
+    public static final String AI_CONTRACT_ENTRY = "META-INF/framework/AI_CONTRACT.md";
     public static final String PROVIDER_ENTRY =
         "META-INF/services/io.framework.api.plugin.FrameworkPluginProvider";
 
@@ -100,6 +102,8 @@ public final class PluginScanner {
             }
 
             validateManifest(manifest, currentApi, path);
+            requirePackagedDoc(jar, README_ENTRY, path);
+            requirePackagedDoc(jar, AI_CONTRACT_ENTRY, path);
             String providerClass = readProviderClass(jar, path);
             return new PluginArtifact(path.toAbsolutePath().normalize(), actualHash, manifest, providerClass);
         } catch (PluginScanException e) {
@@ -151,6 +155,19 @@ public final class PluginScanner {
             SemanticVersion dependencyMaximum = SemanticVersion.parse(dependency.maximumExclusive());
             if (dependencyMinimum.compareTo(dependencyMaximum) >= 0)
                 throw new PluginScanException("Invalid dependency version range in plugin " + manifest.pluginId());
+        }
+    }
+
+    private void requirePackagedDoc(JarFile jar, String entryName, Path path) throws IOException {
+        JarEntry entry = jar.getJarEntry(entryName);
+        if (entry == null || entry.isDirectory())
+            throw new PluginScanException("Missing required packaged doc " + entryName
+                + " in " + path.getFileName());
+        try (InputStream input = jar.getInputStream(entry)) {
+            String text = new String(input.readAllBytes(), StandardCharsets.UTF_8).trim();
+            if (text.isEmpty())
+                throw new PluginScanException("Empty packaged doc " + entryName
+                    + " in " + path.getFileName());
         }
     }
 

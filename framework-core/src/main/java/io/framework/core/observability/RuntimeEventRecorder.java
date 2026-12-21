@@ -96,6 +96,7 @@ public class RuntimeEventRecorder {
                                 Outcome outcome, String reasonCode, UUID humanNodeId,
                                 UUID serviceIdentityNodeId, Integer httpStatus) {
         if (operation == null || operation.isBlank() || outcome == null) return;
+        if (component == null || component.isBlank()) return;
         try {
             dsl.insertInto(FW_RUNTIME_EVENT)
                 .columns(FW_RUNTIME_EVENT.ID, FW_RUNTIME_EVENT.OCCURRED_AT, FW_RUNTIME_EVENT.EVENT_TYPE, FW_RUNTIME_EVENT.SEVERITY, FW_RUNTIME_EVENT.CORRELATION_ID,
@@ -107,7 +108,7 @@ public class RuntimeEventRecorder {
                     outcome == Outcome.SUCCEEDED || outcome == Outcome.OBSERVED
                         ? RuntimeEventSeverity.INFO.code() : RuntimeEventSeverity.WARN.code(),
                     correlationId,
-                    bounded(component == null || component.isBlank() ? COMPONENT_AUTH : component, 100),
+                    bounded(component, 100),
                     bounded(operation, 150),
                     outcome.name(),
                     bounded(reasonCode, 100),

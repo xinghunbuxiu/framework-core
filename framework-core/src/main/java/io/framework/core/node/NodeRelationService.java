@@ -108,6 +108,44 @@ public class NodeRelationService {
             NodeCodes.ACTOR_FRAMEWORK, PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, null, null), true);
     }
 
+    /**
+     * Host first-party stores materialize PLATFORM_ONLY business edges (e.g. payment USES).
+     */
+    @Transactional
+    public NodeRelationDtos.RelationView materializePlatformOnly(NodeRelationDtos.CreateRequest request) {
+        return createPlatformManaged(request);
+    }
+
+    /**
+     * Host first-party stores revoke a previously platform-materialized edge.
+     * Missing or already-terminal relations succeed idempotently.
+     */
+    @Transactional
+    public void revokePlatformManagedIfPresent(UUID id) {
+        if (id == null)
+            return;
+        OffsetDateTime now = now();
+        relations.expireIfDue(id, now);
+        var current = relations.findForUpdate(id);
+        if (current.isEmpty())
+            return;
+        var relation = current.get();
+        if (!PlatformBootstrap.PLATFORM_NODE_ID.equals(relation.declaredByNodeId()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Only platform-declared relations can be revoked by Host materialization");
+        if (NodeRelationStatus.REVOKED.matches(relation.status())
+            || NodeRelationStatus.EXPIRED.matches(relation.status()))
+            return;
+        if (!NodeRelationStatus.ACTIVE.matches(relation.status())
+            && !NodeRelationStatus.SUSPENDED.matches(relation.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Relation cannot be revoked from status " + relation.status());
+        if (relations.transition(id, relation.status(), NodeRelationStatus.REVOKED.code(),
+            relation.revision(), now) == 0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeRelation revision conflict");
+        appendFrameworkAudit(id, relation.declaredByNodeId(), NodeCodes.AUDIT_REVOKE, now);
+    }
+
     @Transactional
     NodeRelationDtos.RelationView createSystem(NodeRelationDtos.CreateRequest request) {
         if (!request.relationType().startsWith("SYS."))
@@ -616,6 +654,24 @@ public class NodeRelationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid relation status");
         OffsetDateTime now = now();
         var result = relations.list(sourceId, targetId, relationType, status, page, size);
+        Set<UUID> endpointIds = new HashSet<>();
+        result.items().forEach(item -> {
+            endpointIds.add(item.sourceNodeId());
+            endpointIds.add(item.targetNodeId());
+        });
+        Set<UUID> activeIds = nodes.activeNodeIds(endpointIds);
+        var items = result.items().stream().map(item -> withEffective(item, activeIds, now)).toList();
+        return new NodeRelationDtos.PageView(items, result.page(), result.size(), result.total());
+    }
+
+    @Transactional(readOnly = true)
+    public NodeRelationDtos.PageView listPendingAppActionRequests(UUID appNodeId, int page, int size) {
+        if (appNodeId == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "appNodeId is required");
+        if (page < 0 || size < 1 || size > 200)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid page or size");
+        OffsetDateTime now = now();
+        var result = relations.listPendingAppActionRequests(appNodeId, page, size);
         Set<UUID> endpointIds = new HashSet<>();
         result.items().forEach(item -> {
             endpointIds.add(item.sourceNodeId());

@@ -7,7 +7,16 @@
     "maximumExclusive": "1.0.0"
   },
   "dependencies": [],
-  "requiredServices": [],
+  "requiredServices": [
+    {
+      "serviceId": "framework.secret.material",
+      "contractVersion": "1.0.0"
+    },
+    {
+      "serviceId": "framework.integration.connection",
+      "contractVersion": "1.0.0"
+    }
+  ],
   "nodeContributions": [
     {
       "contributionKey": "connector",
@@ -27,17 +36,26 @@
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["items"],
+            "required": [
+              "items"
+            ],
             "properties": {
               "items": {
                 "type": "array",
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["connectorId", "displayName"],
+                  "required": [
+                    "connectorId",
+                    "displayName"
+                  ],
                   "properties": {
-                    "connectorId": { "type": "string" },
-                    "displayName": { "type": "string" }
+                    "connectorId": {
+                      "type": "string"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    }
                   }
                 }
               }
@@ -53,19 +71,41 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectorId"],
+            "required": [
+              "connectorId"
+            ],
             "properties": {
-              "connectorId": { "type": "string", "minLength": 1, "maxLength": 128 }
+              "connectorId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["found", "connectorId", "displayName"],
+            "required": [
+              "found",
+              "connectorId",
+              "displayName"
+            ],
             "properties": {
-              "found": { "type": "boolean" },
-              "connectorId": { "type": ["string", "null"] },
-              "displayName": { "type": ["string", "null"] }
+              "found": {
+                "type": "boolean"
+              },
+              "connectorId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "displayName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
             }
           }
         }
@@ -89,19 +129,47 @@
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["items"],
+            "required": [
+              "items"
+            ],
             "properties": {
               "items": {
                 "type": "array",
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["connectionId", "connectorId", "displayName", "secretRef"],
+                  "required": [
+                    "connectionId",
+                    "connectorId",
+                    "displayName",
+                    "secretRef",
+                    "ownerAppCode",
+                    "status",
+                    "revision"
+                  ],
                   "properties": {
-                    "connectionId": { "type": "string" },
-                    "connectorId": { "type": "string" },
-                    "displayName": { "type": "string" },
-                    "secretRef": { "type": "string" }
+                    "connectionId": {
+                      "type": "string"
+                    },
+                    "connectorId": {
+                      "type": "string"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "secretRef": {
+                      "type": "string"
+                    },
+                    "ownerAppCode": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
                   }
                 }
               }
@@ -117,21 +185,1707 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["connectionId"],
+            "required": [
+              "connectionId"
+            ],
             "properties": {
-              "connectionId": { "type": "string", "minLength": 1, "maxLength": 128 }
+              "connectionId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["found", "connectionId", "connectorId", "displayName", "secretRef"],
+            "required": [
+              "found",
+              "connectionId",
+              "connectorId",
+              "displayName",
+              "secretRef",
+              "ownerAppCode",
+              "revision"
+            ],
             "properties": {
-              "found": { "type": "boolean" },
-              "connectionId": { "type": ["string", "null"] },
-              "connectorId": { "type": ["string", "null"] },
-              "displayName": { "type": ["string", "null"] },
-              "secretRef": { "type": ["string", "null"] }
+              "found": {
+                "type": "boolean"
+              },
+              "connectionId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "connectorId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "displayName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "secretRef": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ownerAppCode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.create",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "connectorId",
+              "displayName",
+              "secretRef",
+              "ownerAppCode"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "connectorId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "displayName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "secretRef": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 200
+              },
+              "ownerAppCode": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "connectorId",
+              "displayName",
+              "secretRef",
+              "ownerAppCode",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string"
+              },
+              "connectorId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "secretRef": {
+                "type": "string"
+              },
+              "ownerAppCode": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.update",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "displayName",
+              "secretRef",
+              "expectedRevision"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "displayName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "secretRef": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 200
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "connectorId",
+              "displayName",
+              "secretRef",
+              "ownerAppCode",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string"
+              },
+              "connectorId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "secretRef": {
+                "type": "string"
+              },
+              "ownerAppCode": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.delete",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "expectedRevision"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "connectorId",
+              "displayName",
+              "secretRef",
+              "ownerAppCode",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string"
+              },
+              "connectorId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "secretRef": {
+                "type": "string"
+              },
+              "ownerAppCode": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.invoke",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "method",
+              "path"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "GET",
+                  "POST",
+                  "PUT",
+                  "PATCH",
+                  "DELETE"
+                ]
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048,
+                "pattern": "^/"
+              },
+              "query": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "headers": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "body": {
+                "type": "string",
+                "maxLength": 1048576
+              },
+              "contentType": {
+                "type": "string",
+                "maxLength": 200
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "statusCode",
+              "contentType",
+              "body",
+              "truncated",
+              "elapsedMillis"
+            ],
+            "properties": {
+              "statusCode": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 599
+              },
+              "contentType": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "body": {
+                "type": "string"
+              },
+              "truncated": {
+                "type": "boolean"
+              },
+              "elapsedMillis": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.webhook.accept",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "eventId",
+              "connectionId",
+              "payload",
+              "enqueueSync"
+            ],
+            "properties": {
+              "eventId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "payload": {
+                "type": "object"
+              },
+              "enqueueSync": {
+                "type": "boolean",
+                "description": "When true, atomically enqueue INBOUND Sync with jobId=eventId (ADR-0117)"
+              },
+              "resourceType": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "description": "Required when enqueueSync is true"
+              },
+              "signature": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "HMAC-SHA256 hex or sha256=<hex>; required when credential.webhookHmacSecret is set"
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "accepted",
+              "eventId",
+              "connectionId",
+              "status",
+              "enqueueSync"
+            ],
+            "properties": {
+              "accepted": {
+                "type": "boolean"
+              },
+              "eventId": {
+                "type": "string"
+              },
+              "connectionId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "enqueueSync": {
+                "type": "boolean"
+              },
+              "syncJobId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.webhook.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "eventId"
+            ],
+            "properties": {
+              "eventId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "found"
+            ],
+            "properties": {
+              "found": {
+                "type": "boolean"
+              },
+              "eventId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "connectionId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "payloadJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.webhook.fail",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "eventId",
+              "expectedRevision"
+            ],
+            "properties": {
+              "eventId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "eventId",
+              "connectionId",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "eventId": {
+                "type": "string"
+              },
+              "connectionId": {
+                "type": "string"
+              },
+              "payloadJson": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.webhook.list-accepted",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "limit"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "items"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "eventId",
+                    "connectionId",
+                    "status",
+                    "revision"
+                  ],
+                  "properties": {
+                    "eventId": {
+                      "type": "string"
+                    },
+                    "connectionId": {
+                      "type": "string"
+                    },
+                    "payloadJson": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.accept",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jobId",
+              "connectionId",
+              "direction",
+              "resourceType",
+              "request"
+            ],
+            "properties": {
+              "jobId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "direction": {
+                "type": "string",
+                "enum": [
+                  "INBOUND",
+                  "OUTBOUND"
+                ]
+              },
+              "resourceType": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "request": {
+                "type": "object"
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "accepted",
+              "jobId",
+              "connectionId",
+              "direction",
+              "resourceType",
+              "status"
+            ],
+            "properties": {
+              "accepted": {
+                "type": "boolean"
+              },
+              "jobId": {
+                "type": "string"
+              },
+              "connectionId": {
+                "type": "string"
+              },
+              "direction": {
+                "type": "string"
+              },
+              "resourceType": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jobId"
+            ],
+            "properties": {
+              "jobId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "found"
+            ],
+            "properties": {
+              "found": {
+                "type": "boolean"
+              },
+              "jobId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "connectionId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "direction": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "resourceType": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "requestJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "httpStatus": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "responseJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.fail",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jobId",
+              "expectedRevision"
+            ],
+            "properties": {
+              "jobId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jobId",
+              "connectionId",
+              "direction",
+              "resourceType",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "jobId": {
+                "type": "string"
+              },
+              "connectionId": {
+                "type": "string"
+              },
+              "direction": {
+                "type": "string"
+              },
+              "resourceType": {
+                "type": "string"
+              },
+              "requestJson": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "httpStatus": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "responseJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.list-accepted",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "limit"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "items"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "jobId",
+                    "connectionId",
+                    "direction",
+                    "resourceType",
+                    "status",
+                    "revision"
+                  ],
+                  "properties": {
+                    "jobId": {
+                      "type": "string"
+                    },
+                    "connectionId": {
+                      "type": "string"
+                    },
+                    "direction": {
+                      "type": "string"
+                    },
+                    "resourceType": {
+                      "type": "string"
+                    },
+                    "requestJson": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "httpStatus": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "responseJson": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.resource.create",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "resourceType",
+              "method",
+              "path",
+              "headers",
+              "query"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "resourceType": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "GET",
+                  "POST",
+                  "PUT",
+                  "PATCH",
+                  "DELETE"
+                ]
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "headers": {
+                "type": "object"
+              },
+              "query": {
+                "type": "object"
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "resourceType",
+              "method",
+              "path",
+              "headersJson",
+              "queryJson",
+              "revision"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string"
+              },
+              "resourceType": {
+                "type": "string"
+              },
+              "method": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "headersJson": {
+                "type": "string"
+              },
+              "queryJson": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.resource.update",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "resourceType",
+              "method",
+              "path",
+              "headers",
+              "query",
+              "expectedRevision"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "resourceType": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "method": {
+                "type": "string",
+                "enum": [
+                  "GET",
+                  "POST",
+                  "PUT",
+                  "PATCH",
+                  "DELETE"
+                ]
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "headers": {
+                "type": "object"
+              },
+              "query": {
+                "type": "object"
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "resourceType",
+              "method",
+              "path",
+              "headersJson",
+              "queryJson",
+              "revision"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string"
+              },
+              "resourceType": {
+                "type": "string"
+              },
+              "method": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "headersJson": {
+                "type": "string"
+              },
+              "queryJson": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.resource.delete",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "resourceType",
+              "expectedRevision"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "resourceType": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "deleted"
+            ],
+            "properties": {
+              "deleted": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.resource.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "resourceType"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "resourceType": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "found"
+            ],
+            "properties": {
+              "found": {
+                "type": "boolean"
+              },
+              "connectionId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "resourceType": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "method": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "path": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              },
+              "headersJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "queryJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.resource.list",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "limit"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "items"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "connectionId",
+                    "resourceType",
+                    "method",
+                    "path",
+                    "headersJson",
+                    "queryJson",
+                    "revision"
+                  ],
+                  "properties": {
+                    "connectionId": {
+                      "type": "string"
+                    },
+                    "resourceType": {
+                      "type": "string"
+                    },
+                    "method": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "headersJson": {
+                      "type": "string"
+                    },
+                    "queryJson": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.execute",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jobId"
+            ],
+            "properties": {
+              "jobId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jobId",
+              "status",
+              "httpStatus",
+              "revision"
+            ],
+            "properties": {
+              "jobId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "httpStatus": {
+                "type": "integer"
+              },
+              "responseJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.mapping.create",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "resourceType",
+              "spec"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "resourceType": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "spec": {
+                "type": "object"
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "resourceType",
+              "specJson",
+              "revision"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string"
+              },
+              "resourceType": {
+                "type": "string"
+              },
+              "specJson": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.mapping.update",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "resourceType",
+              "spec",
+              "expectedRevision"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "resourceType": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "spec": {
+                "type": "object"
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "resourceType",
+              "specJson",
+              "revision"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string"
+              },
+              "resourceType": {
+                "type": "string"
+              },
+              "specJson": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.mapping.delete",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "resourceType",
+              "expectedRevision"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "resourceType": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "deleted"
+            ],
+            "properties": {
+              "deleted": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.mapping.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "resourceType"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "resourceType": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "found"
+            ],
+            "properties": {
+              "found": {
+                "type": "boolean"
+              },
+              "connectionId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "resourceType": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "specJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "integration.connection.sync.mapping.list",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "connectionId",
+              "limit"
+            ],
+            "properties": {
+              "connectionId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 200
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "items"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "connectionId",
+                    "resourceType",
+                    "specJson",
+                    "revision"
+                  ],
+                  "properties": {
+                    "connectionId": {
+                      "type": "string"
+                    },
+                    "resourceType": {
+                      "type": "string"
+                    },
+                    "specJson": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
             }
           }
         }

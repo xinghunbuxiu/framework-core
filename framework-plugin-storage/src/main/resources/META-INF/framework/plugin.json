@@ -1,0 +1,389 @@
+{
+  "schemaVersion": 2,
+  "pluginId": "io.framework.storage",
+  "pluginVersion": "0.1.0-SNAPSHOT",
+  "frameworkApi": {
+    "minimumInclusive": "0.1.0-SNAPSHOT",
+    "maximumExclusive": "1.0.0"
+  },
+  "dependencies": [],
+  "requiredServices": [
+    {
+      "serviceId": "framework.secret.material",
+      "contractVersion": "1.0.0"
+    },
+    {
+      "serviceId": "framework.storage.object",
+      "contractVersion": "1.0.0"
+    }
+  ],
+  "nodeContributions": [
+    {
+      "contributionKey": "object",
+      "nodeType": "APP.io.framework.storage/OBJECT",
+      "entries": [
+        {
+          "action": "storage.object.put",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["objectId", "displayName", "contentType", "ownerAppCode", "contentBase64"],
+            "properties": {
+              "objectId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "contentType": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "ownerAppCode": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "providerId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "contentBase64": { "type": "string", "minLength": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["objectId", "providerId", "contentSha256", "sizeBytes", "status", "revision"],
+            "properties": {
+              "objectId": { "type": "string" },
+              "providerId": { "type": "string" },
+              "contentSha256": { "type": "string" },
+              "sizeBytes": { "type": "integer", "minimum": 0 },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "storage.object.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["objectId"],
+            "properties": {
+              "objectId": { "type": "string", "minLength": 3, "maxLength": 128 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found"],
+            "properties": { "found": { "type": "boolean" } }
+          }
+        },
+        {
+          "action": "storage.object.list",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "ownerAppCode": { "type": "string", "minLength": 1, "maxLength": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": { "items": { "type": "array" } }
+          }
+        },
+        {
+          "action": "storage.object.disable",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["objectId", "expectedRevision"],
+            "properties": {
+              "objectId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["objectId", "status", "revision"],
+            "properties": {
+              "objectId": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "storage.object.presign-put",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["objectId", "displayName", "contentType", "ownerAppCode"],
+            "properties": {
+              "objectId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "contentType": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "ownerAppCode": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "providerId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "expireSeconds": { "type": "integer", "minimum": 1, "maximum": 3600 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["url", "method", "objectId", "providerId", "storageKey", "expiresAtEpochSeconds"],
+            "properties": {
+              "url": { "type": "string" },
+              "method": { "type": "string" },
+              "objectId": { "type": "string" },
+              "providerId": { "type": "string" },
+              "storageKey": { "type": "string" },
+              "expiresAtEpochSeconds": { "type": "integer" }
+            }
+          }
+        },
+        {
+          "action": "storage.object.presign-get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["objectId"],
+            "properties": {
+              "objectId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "expireSeconds": { "type": "integer", "minimum": 1, "maximum": 3600 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["url", "method", "objectId", "providerId", "storageKey", "expiresAtEpochSeconds"],
+            "properties": {
+              "url": { "type": "string" },
+              "method": { "type": "string" },
+              "objectId": { "type": "string" },
+              "providerId": { "type": "string" },
+              "storageKey": { "type": "string" },
+              "expiresAtEpochSeconds": { "type": "integer" }
+            }
+          }
+        },
+        {
+          "action": "storage.object.confirm-presign-put",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["objectId", "providerId", "displayName", "contentType", "ownerAppCode", "storageKey", "sizeBytes", "contentSha256"],
+            "properties": {
+              "objectId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "providerId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "contentType": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "ownerAppCode": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "storageKey": { "type": "string", "minLength": 1, "maxLength": 500 },
+              "sizeBytes": { "type": "integer", "minimum": 0 },
+              "contentSha256": { "type": "string", "minLength": 64, "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["objectId", "providerId", "status", "revision"],
+            "properties": {
+              "objectId": { "type": "string" },
+              "providerId": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "contributionKey": "provider",
+      "nodeType": "APP.io.framework.storage/PROVIDER",
+      "entries": [
+        {
+          "action": "storage.provider.create",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["providerId", "displayName", "providerType", "ownerAppCode"],
+            "properties": {
+              "providerId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "providerType": { "type": "string", "enum": ["LOCAL", "S3"] },
+              "endpoint": { "type": "string", "maxLength": 500 },
+              "region": { "type": "string", "maxLength": 128 },
+              "bucketName": { "type": "string", "maxLength": 200 },
+              "prefix": { "type": "string", "maxLength": 200 },
+              "domain": { "type": "string", "maxLength": 500 },
+              "credentialSecretRef": { "type": "string", "minLength": 8, "maxLength": 200 },
+              "ownerAppCode": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "makeDefault": { "type": "boolean" }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["providerId", "providerType", "status", "revision"],
+            "properties": {
+              "providerId": { "type": "string" },
+              "providerType": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "storage.provider.update",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["providerId", "displayName", "expectedRevision"],
+            "properties": {
+              "providerId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "endpoint": { "type": "string", "maxLength": 500 },
+              "region": { "type": "string", "maxLength": 128 },
+              "bucketName": { "type": "string", "maxLength": 200 },
+              "prefix": { "type": "string", "maxLength": 200 },
+              "domain": { "type": "string", "maxLength": 500 },
+              "credentialSecretRef": { "type": "string", "minLength": 8, "maxLength": 200 },
+              "ownerAppCode": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["providerId", "revision"],
+            "properties": {
+              "providerId": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "storage.provider.disable",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["providerId", "expectedRevision"],
+            "properties": {
+              "providerId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["providerId", "status", "revision"],
+            "properties": {
+              "providerId": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "storage.provider.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["providerId"],
+            "properties": {
+              "providerId": { "type": "string", "minLength": 3, "maxLength": 128 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found"],
+            "properties": { "found": { "type": "boolean" } }
+          }
+        },
+        {
+          "action": "storage.provider.list",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": { "items": { "type": "array" } }
+          }
+        },
+        {
+          "action": "storage.provider.set-default",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["providerId", "expectedRevision"],
+            "properties": {
+              "providerId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["providerId", "isDefault", "revision"],
+            "properties": {
+              "providerId": { "type": "string" },
+              "isDefault": { "type": "boolean" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,257 @@
+package io.framework.core.reporting;
+
+import io.framework.api.reporting.ReportingReportAccess;
+import org.jooq.DSLContext;
+import org.jooq.Field;
+import org.jooq.JSONB;
+import org.jooq.Record;
+import org.jooq.Table;
+import org.jooq.impl.DSL;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.regex.Pattern;
+
+import static org.jooq.impl.DSL.currentOffsetDateTime;
+
+/**
+ * 报表、导出受理与 LOCAL 完成 Host 薄存储（ADR-0049/0055/0062/0081）。
+ */
+@Service
+public class ReportingReportService implements ReportingReportAccess {
+    private static final Pattern REPORT_ID =
+        Pattern.compile("^[a-z][a-z0-9]*([.][a-z0-9][a-z0-9_-]*)*$");
+
+    private static final Table<?> REPORT = DSL.table(DSL.name("fw_plugin_reporting_report"));
+    private static final Field<String> REPORT_ID_COL = DSL.field(DSL.name("report_id"), String.class);
+    private static final Field<String> DISPLAY_NAME = DSL.field(DSL.name("display_name"), String.class);
+    private static final Field<String> STATUS = DSL.field(DSL.name("status"), String.class);
+    private static final Field<Long> REVISION = DSL.field(DSL.name("revision"), Long.class);
+    private static final Field<OffsetDateTime> CREATED_AT =
+        DSL.field(DSL.name("created_at"), OffsetDateTime.class);
+    private static final Field<OffsetDateTime> UPDATED_AT =
+        DSL.field(DSL.name("updated_at"), OffsetDateTime.class);
+
+    private static final Table<?> EXPORT = DSL.table(DSL.name("fw_plugin_reporting_export"));
+    private static final Field<String> EXPORT_ID = DSL.field(DSL.name("export_id"), String.class);
+    private static final Field<JSONB> PARAMS_JSON = DSL.field(DSL.name("params_json"), JSONB.class);
+
+    private final DSLContext dsl;
+
+    public ReportingReportService(DSLContext dsl) {
+        this.dsl = dsl;
+    }
+
+    @Override
+    @Transactional
+    public Report create(String reportId, String displayName) {
+        String id = requireId(reportId);
+        String name = requireDisplayName(displayName);
+        if (dsl.fetchExists(dsl.selectOne().from(REPORT).where(REPORT_ID_COL.eq(id))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Report already exists");
+        OffsetDateTime now = OffsetDateTime.now();
+        dsl.insertInto(REPORT)
+            .set(REPORT_ID_COL, id)
+            .set(DISPLAY_NAME, name)
+            .set(STATUS, ReportingCodes.STATUS_ACTIVE)
+            .set(REVISION, 1L)
+            .set(CREATED_AT, now)
+            .set(UPDATED_AT, now)
+            .execute();
+        return find(id).orElseThrow();
+    }
+
+    @Override
+    @Transactional
+    public Report update(String reportId, String displayName, long expectedRevision) {
+        String id = requireId(reportId);
+        if (expectedRevision < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        String name = requireDisplayName(displayName);
+        int updated = dsl.update(REPORT)
+            .set(DISPLAY_NAME, name)
+            .set(REVISION, expectedRevision + 1)
+            .set(UPDATED_AT, currentOffsetDateTime())
+            .where(REPORT_ID_COL.eq(id)
+                .and(STATUS.eq(ReportingCodes.STATUS_ACTIVE))
+                .and(REVISION.eq(expectedRevision)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Report revision conflict");
+        return find(id).orElseThrow();
+    }
+
+    @Override
+    @Transactional
+    public Report disable(String reportId, long expectedRevision) {
+        String id = requireId(reportId);
+        if (expectedRevision < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        int updated = dsl.update(REPORT)
+            .set(STATUS, ReportingCodes.STATUS_DISABLED)
+            .set(REVISION, expectedRevision + 1)
+            .set(UPDATED_AT, currentOffsetDateTime())
+            .where(REPORT_ID_COL.eq(id)
+                .and(STATUS.eq(ReportingCodes.STATUS_ACTIVE))
+                .and(REVISION.eq(expectedRevision)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Report revision conflict");
+        return find(id).orElseThrow();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Report> listActive() {
+        return dsl.selectFrom(REPORT)
+            .where(STATUS.eq(ReportingCodes.STATUS_ACTIVE))
+            .orderBy(REPORT_ID_COL.asc())
+            .fetch(this::mapReport);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Report> find(String reportId) {
+        String id = requireId(reportId);
+        return Optional.ofNullable(dsl.selectFrom(REPORT).where(REPORT_ID_COL.eq(id)).fetchOne())
+            .map(this::mapReport);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Report> findActive(String reportId) {
+        return find(reportId).filter(report -> ReportingCodes.STATUS_ACTIVE.equals(report.status()));
+    }
+
+    @Override
+    @Transactional
+    public Export appendAccepted(String exportId, String reportId, String paramsJson) {
+        String eid = requireExportId(exportId);
+        String report = requireId(reportId);
+        if (findActive(report).isEmpty())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "reportId not found or inactive");
+        String params = requireParams(paramsJson);
+        if (dsl.fetchExists(dsl.selectOne().from(EXPORT).where(EXPORT_ID.eq(eid))))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Export already exists");
+        OffsetDateTime now = OffsetDateTime.now();
+        dsl.insertInto(EXPORT)
+            .set(EXPORT_ID, eid)
+            .set(REPORT_ID_COL, report)
+            .set(PARAMS_JSON, JSONB.valueOf(params))
+            .set(STATUS, ReportingCodes.EXPORT_ACCEPTED)
+            .set(REVISION, 1L)
+            .set(CREATED_AT, now)
+            .set(UPDATED_AT, now)
+            .execute();
+        return findExport(eid).orElseThrow();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Export> findExport(String exportId) {
+        String eid = requireExportId(exportId);
+        return Optional.ofNullable(dsl.selectFrom(EXPORT).where(EXPORT_ID.eq(eid)).fetchOne())
+            .map(this::mapExport);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Export> listAccepted(int limit) {
+        if (limit < 1 || limit > 500)
+            throw new IllegalArgumentException("limit must be 1..500");
+        return dsl.selectFrom(EXPORT)
+            .where(STATUS.eq(ReportingCodes.EXPORT_ACCEPTED))
+            .orderBy(CREATED_AT.asc())
+            .limit(limit)
+            .fetch(this::mapExport);
+    }
+
+    @Override
+    @Transactional
+    public Export markCompleted(String exportId, long expectedRevision) {
+        return transitionExport(exportId, expectedRevision,
+            ReportingCodes.EXPORT_ACCEPTED, ReportingCodes.EXPORT_COMPLETED);
+    }
+
+    @Override
+    @Transactional
+    public Export markFailed(String exportId, long expectedRevision) {
+        return transitionExport(exportId, expectedRevision,
+            ReportingCodes.EXPORT_ACCEPTED, ReportingCodes.EXPORT_FAILED);
+    }
+
+    private Export transitionExport(
+        String exportId,
+        long expectedRevision,
+        String fromStatus,
+        String toStatus
+    ) {
+        String eid = requireExportId(exportId);
+        if (expectedRevision < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        int updated = dsl.update(EXPORT)
+            .set(STATUS, toStatus)
+            .set(REVISION, expectedRevision + 1)
+            .set(UPDATED_AT, currentOffsetDateTime())
+            .where(EXPORT_ID.eq(eid)
+                .and(STATUS.eq(fromStatus))
+                .and(REVISION.eq(expectedRevision)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Export revision conflict");
+        return findExport(eid).orElseThrow();
+    }
+
+    private Report mapReport(Record row) {
+        return new Report(
+            row.get(REPORT_ID_COL),
+            row.get(DISPLAY_NAME),
+            row.get(STATUS),
+            row.get(REVISION),
+            row.get(CREATED_AT),
+            row.get(UPDATED_AT));
+    }
+
+    private Export mapExport(Record row) {
+        JSONB params = row.get(PARAMS_JSON);
+        return new Export(
+            row.get(EXPORT_ID),
+            row.get(REPORT_ID_COL),
+            params == null ? "{}" : params.data(),
+            row.get(STATUS),
+            row.get(REVISION),
+            row.get(CREATED_AT),
+            row.get(UPDATED_AT));
+    }
+
+    private static String requireId(String reportId) {
+        if (reportId == null || !REPORT_ID.matcher(reportId).matches())
+            throw new IllegalArgumentException("Invalid reportId");
+        return reportId;
+    }
+
+    private static String requireDisplayName(String displayName) {
+        if (displayName == null || displayName.isBlank() || displayName.length() > 200)
+            throw new IllegalArgumentException("displayName is required (max 200)");
+        return displayName.trim();
+    }
+
+    private static String requireExportId(String exportId) {
+        if (exportId == null || exportId.isBlank() || exportId.length() > 64)
+            throw new IllegalArgumentException("exportId is required (max 64)");
+        return exportId.trim();
+    }
+
+    private static String requireParams(String paramsJson) {
+        if (paramsJson == null || paramsJson.isBlank())
+            return "{}";
+        if (paramsJson.length() > 1_048_576)
+            throw new IllegalArgumentException("paramsJson exceeds 1MiB");
+        return paramsJson;
+    }
+}

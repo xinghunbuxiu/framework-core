@@ -1,0 +1,330 @@
+{
+  "schemaVersion": 2,
+  "pluginId": "io.framework.event",
+  "pluginVersion": "0.1.0-SNAPSHOT",
+  "frameworkApi": {
+    "minimumInclusive": "0.1.0-SNAPSHOT",
+    "maximumExclusive": "1.0.0"
+  },
+  "dependencies": [],
+  "requiredServices": [
+    {
+      "serviceId": "framework.event.outbox",
+      "contractVersion": "1.0.0"
+    }
+  ],
+  "nodeContributions": [
+    {
+      "contributionKey": "catalog",
+      "nodeType": "APP.io.framework.event/CATALOG",
+      "entries": [
+        {
+          "action": "event.type.list",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["eventTypeId", "displayName"],
+                  "properties": {
+                    "eventTypeId": { "type": "string" },
+                    "displayName": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "event.type.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["eventTypeId"],
+            "properties": {
+              "eventTypeId": { "type": "string", "minLength": 1, "maxLength": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found", "eventTypeId", "displayName"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "eventTypeId": { "type": ["string", "null"] },
+              "displayName": { "type": ["string", "null"] }
+            }
+          }
+        },
+        {
+          "action": "event.publish",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["eventTypeId"],
+            "properties": {
+              "eventTypeId": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "payload": {}
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted", "eventId", "eventTypeId", "status"],
+            "properties": {
+              "accepted": { "type": "boolean" },
+              "eventId": { "type": "string" },
+              "eventTypeId": { "type": "string" },
+              "status": { "type": "string" }
+            }
+          }
+        },
+        {
+          "action": "event.outbox.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["eventId"],
+            "properties": {
+              "eventId": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found", "eventId", "eventTypeId", "payloadJson", "status", "revision"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "eventId": { "type": ["string", "null"] },
+              "eventTypeId": { "type": ["string", "null"] },
+              "payloadJson": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "event.subscription.create",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["eventTypeId", "consumerRef", "displayName"],
+            "properties": {
+              "subscriptionId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "eventTypeId": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "consumerRef": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["subscriptionId", "eventTypeId", "consumerRef", "displayName", "status", "revision"],
+            "properties": {
+              "subscriptionId": { "type": "string" },
+              "eventTypeId": { "type": "string" },
+              "consumerRef": { "type": "string" },
+              "displayName": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "event.subscription.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["subscriptionId"],
+            "properties": {
+              "subscriptionId": { "type": "string", "minLength": 1, "maxLength": 128 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found", "subscriptionId", "eventTypeId", "consumerRef", "displayName", "status", "revision"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "subscriptionId": { "type": ["string", "null"] },
+              "eventTypeId": { "type": ["string", "null"] },
+              "consumerRef": { "type": ["string", "null"] },
+              "displayName": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "event.subscription.list",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "eventTypeId": { "type": "string", "minLength": 1, "maxLength": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["subscriptionId", "eventTypeId", "consumerRef", "displayName", "status", "revision"],
+                  "properties": {
+                    "subscriptionId": { "type": "string" },
+                    "eventTypeId": { "type": "string" },
+                    "consumerRef": { "type": "string" },
+                    "displayName": { "type": "string" },
+                    "status": { "type": "string" },
+                    "revision": { "type": "integer", "minimum": 1 }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "event.subscription.update",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["subscriptionId", "consumerRef", "displayName", "expectedRevision"],
+            "properties": {
+              "subscriptionId": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "consumerRef": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["subscriptionId", "eventTypeId", "consumerRef", "displayName", "status", "revision"],
+            "properties": {
+              "subscriptionId": { "type": "string" },
+              "eventTypeId": { "type": "string" },
+              "consumerRef": { "type": "string" },
+              "displayName": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "event.subscription.disable",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["subscriptionId", "expectedRevision"],
+            "properties": {
+              "subscriptionId": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["subscriptionId", "eventTypeId", "consumerRef", "displayName", "status", "revision"],
+            "properties": {
+              "subscriptionId": { "type": "string" },
+              "eventTypeId": { "type": "string" },
+              "consumerRef": { "type": "string" },
+              "displayName": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "event.delivery.list",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["eventId"],
+            "properties": {
+              "eventId": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["deliveryId", "eventId", "subscriptionId", "consumerRef", "status", "revision"],
+                  "properties": {
+                    "deliveryId": { "type": "string" },
+                    "eventId": { "type": "string" },
+                    "subscriptionId": { "type": "string" },
+                    "consumerRef": { "type": "string" },
+                    "status": { "type": "string" },
+                    "revision": { "type": "integer", "minimum": 1 }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,7 +1,10 @@
 "use strict";
 
 const MCP_PROTOCOL_VERSION = "2026-07-28";
-const state = { actions: [], tools: [], rpcId: 0 };
+const SUBMIT_PACK_ACTION = "auth.app-action-request.submit-pack";
+const LIST_PENDING_ACTION = "auth.app-action-request.list-pending";
+const REVIEW_BATCH_ACTION = "auth.app-action-request.review-batch";
+const state = { actions: [], packs: [], pendingRequests: [], tools: [], rpcId: 0 };
 
 const byId = (id) => document.getElementById(id);
 const serviceToken = () => bearer(byId("serviceToken").value);
@@ -93,6 +96,100 @@ function requireServiceToken() {
   return token;
 }
 
+function selectedPack() {
+  const packId = byId("packSelect").value;
+  if (!packId) return null;
+  return state.packs.find((pack) => pack.id === packId) || null;
+}
+
+function renderPackTable() {
+  const body = byId("packTableBody");
+  body.replaceChildren();
+  if (!state.packs.length) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 4;
+    cell.textContent = "Catalog 未返回 packs。";
+    row.appendChild(cell);
+    body.appendChild(row);
+    return;
+  }
+  for (const pack of state.packs) {
+    const row = document.createElement("tr");
+    const id = document.createElement("td");
+    id.innerHTML = "<code></code>";
+    id.querySelector("code").textContent = pack.id;
+    const status = document.createElement("td");
+    status.className = pack.complete ? "pack-complete" : "pack-incomplete";
+    status.textContent = pack.complete ? "complete" : "incomplete";
+    const caps = document.createElement("td");
+    caps.textContent = Array.isArray(pack.capabilities) ? pack.capabilities.join(", ") : "";
+    const actions = document.createElement("td");
+    if (pack.complete) {
+      actions.textContent = String((pack.actions || []).length);
+    } else {
+      const missing = Array.isArray(pack.missingCapabilities) ? pack.missingCapabilities.join(", ") : "";
+      actions.textContent = "missing: " + missing;
+    }
+    row.append(id, status, caps, actions);
+    body.appendChild(row);
+  }
+}
+
+function renderPackSelect() {
+  const select = byId("packSelect");
+  const previous = select.value;
+  select.replaceChildren(new Option("全部 Actions（不筛选）", ""));
+  for (const pack of state.packs) {
+    const label = pack.id + (pack.complete ? " · complete" : " · incomplete");
+    select.add(new Option(label, pack.id));
+  }
+  if ([...select.options].some((option) => option.value === previous))
+    select.value = previous;
+  updatePackControls();
+}
+
+function visibleActions() {
+  const pack = selectedPack();
+  if (!pack) return state.actions;
+  if (!pack.complete) return [];
+  const allowed = new Set(pack.actions || []);
+  return state.actions.filter((action) => allowed.has(action.action));
+}
+
+function renderActionSelect() {
+  const select = byId("restAction");
+  const previous = select.value;
+  const actions = visibleActions();
+  select.replaceChildren(new Option(actions.length ? "选择一个 Gate Action" : "当前 Pack 无可用 Action", ""));
+  for (const action of actions) {
+    const capability = action.capability || "?";
+    select.add(new Option(capability + " · " + action.action, action.action));
+  }
+  if ([...select.options].some((option) => option.value === previous))
+    select.value = previous;
+  select.dispatchEvent(new Event("change"));
+}
+
+function updatePackControls() {
+  const pack = selectedPack();
+  const submit = byId("submitPack");
+  if (!pack) {
+    byId("packStatus").textContent = "未筛选 Pack；可浏览全部 Actions。submit-pack 需要先选择完整 Pack。";
+    submit.disabled = true;
+    return;
+  }
+  if (!pack.complete) {
+    const missing = Array.isArray(pack.missingCapabilities) ? pack.missingCapabilities.join(", ") : "";
+    byId("packStatus").textContent = pack.id + " 不完整，缺少：" + missing + "。不能 submit-pack。";
+    submit.disabled = true;
+    return;
+  }
+  byId("packStatus").textContent = pack.id + " 完整，含 "
+    + (pack.actions || []).length + " 个 catalog actions。填写 Manifest version 后可 submit-pack。";
+  submit.disabled = false;
+}
+
 async function loadCatalog() {
   try {
     requireTestEnvironment();
@@ -108,15 +205,16 @@ async function loadCatalog() {
     });
     const body = await readBody(response);
     if (!response.ok) throw new Error("Gate Catalog HTTP " + response.status + ": " + JSON.stringify(body));
-    if (!body || body.schemaVersion !== 1 || !Array.isArray(body.actions))
-      throw new Error("Gate Catalog schemaVersion 或 actions 不符合当前契约");
+    if (!body || body.schemaVersion !== 2 || !Array.isArray(body.actions) || !Array.isArray(body.packs))
+      throw new Error("Gate Catalog schemaVersion 或 actions/packs 不符合当前契约 (需要 schemaVersion=2)");
 
     state.actions = body.actions;
-    const select = byId("restAction");
-    select.replaceChildren(new Option("选择一个 Gate Action", ""));
-    for (const action of state.actions) select.add(new Option(action.action, action.action));
-    select.dispatchEvent(new Event("change"));
-    setStatus("Gate Catalog 已加载：" + state.actions.length + " 个 Action", true);
+    state.packs = body.packs;
+    renderPackTable();
+    renderPackSelect();
+    renderActionSelect();
+    setStatus("Gate Catalog 已加载：" + state.actions.length + " 个 Action / "
+      + state.packs.length + " 个 Pack", true);
     logEntry("GET", "/gate/catalog", response.status, "—");
     show("restOutput", body);
   } catch (error) {
@@ -127,6 +225,145 @@ async function loadCatalog() {
 
 function selectedAction() {
   return state.actions.find((action) => action.action === byId("restAction").value);
+}
+
+async function submitPack() {
+  try {
+    requireTestEnvironment();
+    const pack = selectedPack();
+    if (!pack) throw new Error("请先选择 Pack");
+    if (!pack.complete) throw new Error("不能对不完整 Pack 执行 submit-pack");
+    const manifestVersion = byId("packManifestVersion").value.trim();
+    if (!manifestVersion) throw new Error("必须显式填写 Manifest version（控制台不会默认填写）");
+    const correlation = correlationId();
+    const headers = {
+      "Authorization": requireServiceToken(),
+      "X-Human-Authorization": requireHumanToken(),
+      "Content-Type": "application/json",
+      "Accept": "application/json",
+      "X-Correlation-ID": correlation
+    };
+    const response = await fetch(coreUrl("/gate/invoke"), {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        action: SUBMIT_PACK_ACTION,
+        input: { packId: pack.id, manifestVersion }
+      }),
+      credentials: "omit",
+      cache: "no-store"
+    });
+    const body = await readBody(response);
+    logEntry("POST", "/gate/invoke · " + SUBMIT_PACK_ACTION, response.status, correlation);
+    show("restOutput", body);
+    if (!response.ok) throw new Error("submit-pack HTTP " + response.status + ": " + JSON.stringify(body));
+    setStatus("submit-pack 已提交：" + pack.id, true);
+  } catch (error) {
+    show("restOutput", error.message);
+    setStatus("submit-pack 失败");
+  }
+}
+
+function renderPendingTable(items) {
+  const body = byId("pendingTableBody");
+  body.replaceChildren();
+  state.pendingRequests = Array.isArray(items) ? items : [];
+  if (!state.pendingRequests.length) {
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 4;
+    cell.textContent = "没有 pending 请求。";
+    row.appendChild(cell);
+    body.appendChild(row);
+    return;
+  }
+  for (const item of state.pendingRequests) {
+    const row = document.createElement("tr");
+    const check = document.createElement("td");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.className = "pending-check";
+    input.value = item.id;
+    input.checked = true;
+    check.appendChild(input);
+    const id = document.createElement("td");
+    id.innerHTML = "<code></code>";
+    id.querySelector("code").textContent = item.id;
+    const action = document.createElement("td");
+    action.textContent = item.attributes && item.attributes.actionId ? item.attributes.actionId : "";
+    const effective = document.createElement("td");
+    effective.textContent = item.effective ? "yes" : "no";
+    row.append(check, id, action, effective);
+    body.appendChild(row);
+  }
+}
+
+async function listPending() {
+  try {
+    requireTestEnvironment();
+    const appNodeId = byId("pendingAppNodeId").value.trim();
+    if (!appNodeId) throw new Error("必须显式填写 App Node ID");
+    const correlation = correlationId();
+    const response = await fetch(coreUrl("/gate/invoke"), {
+      method: "POST",
+      headers: {
+        "X-Human-Authorization": requireHumanToken(),
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "X-Correlation-ID": correlation
+      },
+      body: JSON.stringify({
+        action: LIST_PENDING_ACTION,
+        input: { appNodeId, page: 0, size: 100 }
+      }),
+      credentials: "omit",
+      cache: "no-store"
+    });
+    const body = await readBody(response);
+    logEntry("POST", "/gate/invoke · " + LIST_PENDING_ACTION, response.status, correlation);
+    show("restOutput", body);
+    if (!response.ok) throw new Error("list-pending HTTP " + response.status + ": " + JSON.stringify(body));
+    renderPendingTable(body.items || []);
+    setStatus("list-pending：" + (body.items ? body.items.length : 0) + " / total=" + body.total, true);
+  } catch (error) {
+    show("restOutput", error.message);
+    setStatus("list-pending 失败");
+  }
+}
+
+async function reviewBatch() {
+  try {
+    requireTestEnvironment();
+    const decision = byId("reviewBatchDecision").value;
+    if (!decision) throw new Error("必须显式选择 Decision");
+    const ids = [...document.querySelectorAll(".pending-check:checked")].map((el) => el.value);
+    if (!ids.length) throw new Error("请至少勾选一个 pending request");
+    const reason = byId("reviewBatchReason").value.trim();
+    const input = { requestRelationIds: ids, decision };
+    if (reason) input.reason = reason;
+    const correlation = correlationId();
+    const response = await fetch(coreUrl("/gate/invoke"), {
+      method: "POST",
+      headers: {
+        "X-Human-Authorization": requireHumanToken(),
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "X-Correlation-ID": correlation
+      },
+      body: JSON.stringify({ action: REVIEW_BATCH_ACTION, input }),
+      credentials: "omit",
+      cache: "no-store"
+    });
+    const body = await readBody(response);
+    logEntry("POST", "/gate/invoke · " + REVIEW_BATCH_ACTION, response.status, correlation);
+    show("restOutput", body);
+    if (!response.ok) throw new Error("review-batch HTTP " + response.status + ": " + JSON.stringify(body));
+    setStatus("review-batch 完成：" + ids.length + " 条", true);
+    await listPending();
+  } catch (error) {
+    show("restOutput", error.message);
+    setStatus("review-batch 失败");
+  }
 }
 
 async function invokeRest() {
@@ -251,13 +488,27 @@ byId("restAction").addEventListener("change", () => {
   const action = selectedAction();
   if (!action) {
     byId("restRequirements").textContent = "尚未选择 Action。";
+    byId("restSchema").textContent = "尚未加载 Action Schema。";
     return;
   }
   const requirements = [];
   if (action.requiresService) requirements.push("SERVICE");
   if (action.requiresHuman) requirements.push("HUMAN");
-  byId("restRequirements").textContent = "需要身份：" + (requirements.join(" + ") || "无");
-  if (action.inputSchema) show("restInput", action.inputSchema);
+  const capability = action.capability ? ("capability=" + action.capability + " · ") : "";
+  byId("restRequirements").textContent = capability + "需要身份：" + (requirements.join(" + ") || "无");
+  show("restSchema", {
+    action: action.action,
+    capability: action.capability,
+    nodeType: action.nodeType,
+    inputSchema: action.inputSchema,
+    outputSchema: action.outputSchema
+  });
+  if (action.inputSchema) byId("restInput").value = JSON.stringify(action.inputSchema, null, 2);
+});
+
+byId("packSelect").addEventListener("change", () => {
+  updatePackControls();
+  renderActionSelect();
 });
 
 byId("mcpTool").addEventListener("change", () => {
@@ -428,6 +679,7 @@ async function registerApp() {
     lastAppRegistration = result;
     byId("serviceInstanceNodeId").value = result.instanceNodeId || "";
     byId("serviceIdentityNodeId").value = result.identityNodeId || "";
+    if (result.appNodeId) byId("pendingAppNodeId").value = result.appNodeId;
     byId("useRegisteredAppIds").disabled = !result.instanceNodeId || !result.identityNodeId;
     show("appRegistrationResult", {
       status: "REGISTERED",
@@ -548,6 +800,9 @@ byId("useRegisteredAppIds").addEventListener("click", () => {
 });
 byId("serviceIssue").addEventListener("click", serviceIssue);
 byId("loadCatalog").addEventListener("click", loadCatalog);
+byId("submitPack").addEventListener("click", submitPack);
+byId("listPending").addEventListener("click", listPending);
+byId("reviewBatch").addEventListener("click", reviewBatch);
 byId("invokeRest").addEventListener("click", invokeRest);
 byId("discoverMcp").addEventListener("click", discoverMcp);
 byId("listTools").addEventListener("click", listTools);

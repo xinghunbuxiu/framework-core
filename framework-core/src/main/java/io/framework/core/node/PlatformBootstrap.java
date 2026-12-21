@@ -29,6 +29,8 @@ public class PlatformBootstrap implements ApplicationRunner {
     public static final UUID AUTH_NODE_ID = UUID.fromString("00000000-0000-4000-8000-00000000000a");
     public static final UUID PLUGIN_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-00000000000b");
     public static final UUID PLUGIN_NODE_ID = UUID.fromString("00000000-0000-4000-8000-00000000000c");
+    public static final UUID SECRET_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-00000000000d");
+    public static final UUID SECRET_NODE_ID = UUID.fromString("00000000-0000-4000-8000-00000000000e");
 
     private static final JSONB EMPTY_OBJECT_SCHEMA =
         JSONB.valueOf("{\"type\":\"object\",\"additionalProperties\":false}");
@@ -155,6 +157,9 @@ public class PlatformBootstrap implements ApplicationRunner {
         insertSystemType(PLUGIN_TYPE_ID, NodeCodes.TYPE_PLUGIN, "Framework Plugin Administration", """
             {"schemaVersion":2,"outgoing":[]}
             """, "Framework-owned plugin administration Node type");
+        insertSystemType(SECRET_TYPE_ID, NodeCodes.TYPE_SECRET, "Framework Secret Center", """
+            {"schemaVersion":2,"outgoing":[]}
+            """, "Framework-owned Secret Center administration Node type");
         insertSystemType(AUTH_ROLE_TYPE_ID, NodeCodes.TYPE_AUTH_ROLE, "Authorization Role", """
             {"schemaVersion":2,"outgoing":[
               {"type":"AUTH.GRANTS_ACTION","targetTypes":[],
@@ -210,11 +215,33 @@ public class PlatformBootstrap implements ApplicationRunner {
             throw new IllegalStateException("Reserved Framework Plugin Administration Node conflicts with existing identity");
         }
 
+        dsl.insertInto(Tables.FW_NODE)
+            .columns(Tables.FW_NODE.ID, Tables.FW_NODE.TYPE_ID, Tables.FW_NODE.NAME, Tables.FW_NODE.STATUS,
+                Tables.FW_NODE.OWNER_NODE_ID, Tables.FW_NODE.PARENT_NODE_ID, Tables.FW_NODE.DESCRIPTION)
+            .values(SECRET_NODE_ID, SECRET_TYPE_ID, "Framework Secret Center", NodeStatus.ACTIVE.code(),
+                PLATFORM_NODE_ID, PLATFORM_NODE_ID, "Framework-owned Secret Center administration Node")
+            .onConflict(Tables.FW_NODE.ID)
+            .doNothing()
+            .execute();
+
+        int secretNodeCount = dsl.fetchCount(Tables.FW_NODE,
+            Tables.FW_NODE.ID.eq(SECRET_NODE_ID)
+                .and(Tables.FW_NODE.TYPE_ID.eq(SECRET_TYPE_ID))
+                .and(Tables.FW_NODE.NAME.eq("Framework Secret Center"))
+                .and(Tables.FW_NODE.STATUS.eq(NodeStatus.ACTIVE.code()))
+                .and(Tables.FW_NODE.OWNER_NODE_ID.eq(PLATFORM_NODE_ID))
+                .and(Tables.FW_NODE.PARENT_NODE_ID.eq(PLATFORM_NODE_ID)));
+        if (secretNodeCount != 1) {
+            throw new IllegalStateException("Reserved Framework Secret Center Node conflicts with existing identity");
+        }
+
         roleCatalog.reconcile();
         for (String action : CoreNodeRegistrar.administrativeActionIds())
             relations.ensurePlatformAdministratorActionGrant(PLATFORM_NODE_ID, action);
         for (String action : NodeCodes.pluginAdministrationActionIds())
             relations.ensurePlatformAdministratorActionGrant(PLUGIN_NODE_ID, action);
+        for (String action : NodeCodes.secretAdministrationActionIds())
+            relations.ensurePlatformAdministratorActionGrant(SECRET_NODE_ID, action);
         enrollInitialAdministratorIfConfigured();
         assertAdministratorContinuityWhenProvisioned();
 

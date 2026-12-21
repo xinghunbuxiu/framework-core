@@ -1,7 +1,10 @@
 package io.framework.core.plugin;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.PublicKey;
 import java.util.List;
 import java.util.Objects;
 
@@ -13,9 +16,50 @@ public final class FirstPartyPluginReleaseSource {
     private final Path releaseRoot;
     private final PluginArtifactPipeline pipeline;
     private final String frameworkApiVersion;
+    private final ObjectMapper mapper;
+    private final PublisherTrustKeySource trustKeys;
+    private final boolean requirePublisherSignature;
 
     public FirstPartyPluginReleaseSource(Path releaseRoot, PluginArtifactPipeline pipeline,
                                          String frameworkApiVersion) {
+        this(releaseRoot, pipeline, frameworkApiVersion, new ObjectMapper(),
+            PublisherTrustKeySource.of(List.of()), false);
+    }
+
+    public FirstPartyPluginReleaseSource(Path releaseRoot, PluginArtifactPipeline pipeline,
+                                         String frameworkApiVersion,
+                                         List<PublicKey> trustedPublisherKeys,
+                                         boolean requirePublisherSignature) {
+        this(releaseRoot, pipeline, frameworkApiVersion, new ObjectMapper(),
+            PublisherTrustKeySource.of(trustedPublisherKeys), requirePublisherSignature);
+    }
+
+    public FirstPartyPluginReleaseSource(Path releaseRoot, PluginArtifactPipeline pipeline,
+                                         String frameworkApiVersion,
+                                         PublisherTrustKeySource trustKeys,
+                                         boolean requirePublisherSignature) {
+        this(releaseRoot, pipeline, frameworkApiVersion, new ObjectMapper(),
+            trustKeys, requirePublisherSignature);
+    }
+
+    FirstPartyPluginReleaseSource(Path releaseRoot, PluginArtifactPipeline pipeline,
+                                  String frameworkApiVersion, ObjectMapper mapper) {
+        this(releaseRoot, pipeline, frameworkApiVersion, mapper,
+            PublisherTrustKeySource.of(List.of()), false);
+    }
+
+    FirstPartyPluginReleaseSource(Path releaseRoot, PluginArtifactPipeline pipeline,
+                                  String frameworkApiVersion, ObjectMapper mapper,
+                                  List<PublicKey> trustedPublisherKeys,
+                                  boolean requirePublisherSignature) {
+        this(releaseRoot, pipeline, frameworkApiVersion, mapper,
+            PublisherTrustKeySource.of(trustedPublisherKeys), requirePublisherSignature);
+    }
+
+    FirstPartyPluginReleaseSource(Path releaseRoot, PluginArtifactPipeline pipeline,
+                                  String frameworkApiVersion, ObjectMapper mapper,
+                                  PublisherTrustKeySource trustKeys,
+                                  boolean requirePublisherSignature) {
         if (releaseRoot == null)
             throw new IllegalArgumentException("Plugin release root is required");
         if (pipeline == null)
@@ -28,6 +72,9 @@ public final class FirstPartyPluginReleaseSource {
         this.releaseRoot = normalized;
         this.pipeline = pipeline;
         this.frameworkApiVersion = frameworkApiVersion;
+        this.mapper = Objects.requireNonNull(mapper, "mapper");
+        this.trustKeys = Objects.requireNonNull(trustKeys, "trustKeys");
+        this.requirePublisherSignature = requirePublisherSignature;
     }
 
     public Path releaseRoot() {
@@ -49,6 +96,10 @@ public final class FirstPartyPluginReleaseSource {
     public List<ReleaseDescriptor> listReleases() {
         try (PluginArtifactPipeline.ScannedPluginSet scanned =
                  pipeline.scan(releaseRoot, frameworkApiVersion)) {
+            PluginReleaseManifest.verifyIfPresent(
+                releaseRoot, frameworkApiVersion, scanned.plugins(), mapper);
+            PluginReleaseManifestSignature.verifyIfPresent(
+                releaseRoot, trustKeys.activePublicKeys(), requirePublisherSignature);
             return scanned.plugins().stream()
                 .map(plugin -> new ReleaseDescriptor(
                     plugin.manifest().pluginId(),
@@ -59,7 +110,22 @@ public final class FirstPartyPluginReleaseSource {
     }
 
     public PluginArtifactPipeline.ScannedPluginSet openScan() {
-        return pipeline.scan(releaseRoot, frameworkApiVersion);
+        PluginArtifactPipeline.ScannedPluginSet scanned =
+            pipeline.scan(releaseRoot, frameworkApiVersion);
+        try {
+            PluginReleaseManifest.verifyIfPresent(
+                releaseRoot, frameworkApiVersion, scanned.plugins(), mapper);
+            PluginReleaseManifestSignature.verifyIfPresent(
+                releaseRoot, trustKeys.activePublicKeys(), requirePublisherSignature);
+            return scanned;
+        } catch (RuntimeException failure) {
+            try {
+                scanned.close();
+            } catch (RuntimeException cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
+        }
     }
 
     public PluginArtifact requireRelease(PluginArtifactPipeline.ScannedPluginSet scanned,

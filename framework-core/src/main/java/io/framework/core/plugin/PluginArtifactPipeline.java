@@ -41,6 +41,10 @@ public final class PluginArtifactPipeline {
         this.artifactStoreRoot = artifactStoreRoot;
     }
 
+    public PluginArtifactStore artifactStore() {
+        return artifactStore;
+    }
+
     public ScannedPluginSet scan(Path sourceDirectory, String frameworkApiVersion) {
         PluginArtifactStager.StagedPluginSet staged = stager.stage(sourceDirectory);
         try {

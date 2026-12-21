@@ -18,14 +18,22 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+/**
+ * 通过预留的 Authorization Node 暴露鉴权与身份管理 Gate Action。
+ * Handler 入参经 record 的 {@code treeToValue} 映射，禁止离散字段名字面量读取。
+ */
 @Component
 public class AuthNodeRegistrar {
     private static final String SUBMIT = "auth.app-action-request.submit";
+    private static final String SUBMIT_PACK = "auth.app-action-request.submit-pack";
+    private static final String LIST_PENDING = "auth.app-action-request.list-pending";
     private static final String REVIEW = "auth.app-action-request.review";
+    private static final String REVIEW_BATCH = "auth.app-action-request.review-batch";
     private static final String REVOKE = "auth.app-action-grant.revoke";
     private static final String GET_REVIEW = "auth.app-action-request.get-review";
     private static final String APP_SUSPEND = "auth.app.suspend";
@@ -98,12 +106,39 @@ public class AuthNodeRegistrar {
                  "properties":{"actionId":{"type":"string","minLength":1},
                                "manifestVersion":{"type":"string","minLength":1}}}
                 """),
+            entry(SUBMIT_PACK, NodeManifest.Requirement.REQUIRED, NodeManifest.Requirement.NOT_REQUIRED,
+                NodeManifest.Requirement.NOT_REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["packId","manifestVersion"],
+                 "properties":{"packId":{"type":"string","minLength":1},
+                               "manifestVersion":{"type":"string","minLength":1}}}
+                """),
+            entry(LIST_PENDING, NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
+                NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["appNodeId","page","size"],
+                 "properties":{"appNodeId":{"type":"string","format":"uuid"},
+                               "page":{"type":"integer","minimum":0},
+                               "size":{"type":"integer","minimum":1,"maximum":200}}}
+                """),
             entry(REVIEW, NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
                 NodeManifest.Requirement.REQUIRED,
                 """
                 {"type":"object","additionalProperties":false,
                  "required":["requestRelationId","decision"],
                  "properties":{"requestRelationId":{"type":"string","format":"uuid"},
+                               "decision":{"type":"string","enum":["APPROVED","REJECTED"]},
+                               "reason":{"type":"string","maxLength":1000}}}
+                """),
+            entry(REVIEW_BATCH, NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
+                NodeManifest.Requirement.REQUIRED,
+                """
+                {"type":"object","additionalProperties":false,
+                 "required":["requestRelationIds","decision"],
+                 "properties":{"requestRelationIds":{"type":"array","minItems":1,"maxItems":200,
+                               "items":{"type":"string","format":"uuid"}},
                                "decision":{"type":"string","enum":["APPROVED","REJECTED"]},
                                "reason":{"type":"string","maxLength":1000}}}
                 """),
@@ -289,80 +324,147 @@ public class AuthNodeRegistrar {
                 """)
         );
         Map<String, NodeHandler> handlers = Map.ofEntries(
-            Map.entry(SUBMIT, (NodeHandler) (input, context) -> mapper.valueToTree(authorization.submitRequest(
-                requiredText(input, "actionId"), requiredText(input, "manifestVersion"), context))),
-            Map.entry(REVIEW, (NodeHandler) (input, context) -> mapper.valueToTree(authorization.review(
-                requiredUuid(input, "requestRelationId"),
-                AppAuthorizationService.Decision.valueOf(requiredText(input, "decision")),
-                optionalText(input, "reason"), context))),
-            Map.entry(REVOKE, (NodeHandler) (input, context) -> mapper.valueToTree(authorization.revokeGrant(
-                requiredUuid(input, "grantRelationId"), requiredLong(input, "expectedRevision"), context))),
-            Map.entry(GET_REVIEW, (NodeHandler) (input, context) -> mapper.valueToTree(authorization.findReview(
-                requiredUuid(input, "requestRelationId"), context))),
-            Map.entry(APP_SUSPEND, (NodeHandler) (input, context) -> mapper.valueToTree(appLifecycle.suspend(
-                requiredUuid(input, "appNodeId"), requiredText(input, "reason"), context))),
-            Map.entry(APP_RESUME, (NodeHandler) (input, context) -> mapper.valueToTree(appLifecycle.resume(
-                requiredUuid(input, "suspensionRelationId"), requiredLong(input, "expectedRevision"), context))),
-            Map.entry(AUDIT_READ_HUMAN, (NodeHandler) (input, context) -> mapper.valueToTree(
-                audit.readHuman(auditFilter(input), requiredInt(input, "page"), requiredInt(input, "size"), context))),
-            Map.entry(AUDIT_READ_APP, (NodeHandler) (input, context) -> mapper.valueToTree(
-                audit.readApp(auditFilter(input), requiredInt(input, "page"), requiredInt(input, "size"), context))),
-            Map.entry(ROLE_CREATE, (NodeHandler) (input, context) -> mapper.valueToTree(roles.createRole(
-                requiredText(input, "name"), optionalText(input, "description"), context))),
-            Map.entry(ROLE_ASSIGN, (NodeHandler) (input, context) -> mapper.valueToTree(roles.assignRole(
-                requiredUuid(input, "humanNodeId"), requiredUuid(input, "roleNodeId"), context,
-                optionalTimestamp(input, "validUntil")))),
-            Map.entry(ROLE_GRANT, (NodeHandler) (input, context) -> mapper.valueToTree(roles.grantAction(
-                requiredUuid(input, "roleNodeId"), requiredText(input, "action"), context,
-                optionalTimestamp(input, "validUntil")))),
-            Map.entry(ROLE_MEMBERSHIP_REVOKE, (NodeHandler) (input, context) -> mapper.valueToTree(
-                roles.revokeMembership(requiredUuid(input, "membershipId"),
-                    requiredLong(input, "expectedRevision"), context))),
-            Map.entry(ROLE_ACTION_REVOKE, (NodeHandler) (input, context) -> mapper.valueToTree(
-                roles.revokeAction(requiredUuid(input, "permissionId"),
-                    requiredLong(input, "expectedRevision"), context))),
-            Map.entry(ROLE_MEMBERSHIP_GET, (NodeHandler) (input, context) -> mapper.valueToTree(
-                roles.getMembership(requiredUuid(input, "membershipId"), context))),
-            Map.entry(ROLE_ACTION_GET, (NodeHandler) (input, context) -> mapper.valueToTree(
-                roles.getPermission(requiredUuid(input, "permissionId"), context))),
-            Map.entry(SERVICE_CREDENTIAL_CREATE, (NodeHandler) (input, context) ->
-                mapper.valueToTree(serviceCredentials.create(context,
-                    requiredUuid(input, "instanceNodeId"), requiredUuid(input, "identityNodeId"),
-                    optionalTimestamp(input, "expiresAt")))),
-            Map.entry(SERVICE_CREDENTIAL_ROTATE, (NodeHandler) (input, context) ->
-                mapper.valueToTree(serviceCredentials.rotate(context,
-                    requiredUuid(input, "credentialId"), requiredLong(input, "expectedRevision")))),
-            Map.entry(SERVICE_CREDENTIAL_SUSPEND, (NodeHandler) (input, context) ->
-                mapper.valueToTree(serviceCredentials.suspend(context,
-                    requiredUuid(input, "credentialId"), requiredLong(input, "expectedRevision")))),
-            Map.entry(SERVICE_CREDENTIAL_RESUME, (NodeHandler) (input, context) ->
-                mapper.valueToTree(serviceCredentials.resume(context,
-                    requiredUuid(input, "credentialId"), requiredLong(input, "expectedRevision")))),
-            Map.entry(SERVICE_CREDENTIAL_REVOKE, (NodeHandler) (input, context) ->
-                mapper.valueToTree(serviceCredentials.revoke(context,
-                    requiredUuid(input, "credentialId"), requiredLong(input, "expectedRevision")))),
+            Map.entry(SUBMIT, (NodeHandler) (input, context) -> {
+                SubmitRequest request = read(input, SubmitRequest.class);
+                return mapper.valueToTree(authorization.submitRequest(
+                    request.actionId(), request.manifestVersion(), context));
+            }),
+            Map.entry(SUBMIT_PACK, (NodeHandler) (input, context) -> {
+                SubmitPackRequest request = read(input, SubmitPackRequest.class);
+                return mapper.valueToTree(authorization.submitPack(
+                    request.packId(), request.manifestVersion(), context));
+            }),
+            Map.entry(LIST_PENDING, (NodeHandler) (input, context) -> {
+                ListPendingRequest request = read(input, ListPendingRequest.class);
+                return mapper.valueToTree(authorization.listPending(
+                    request.appNodeId(), request.page(), request.size(), context));
+            }),
+            Map.entry(REVIEW, (NodeHandler) (input, context) -> {
+                ReviewRequest request = read(input, ReviewRequest.class);
+                return mapper.valueToTree(authorization.review(
+                    request.requestRelationId(),
+                    AppAuthorizationService.Decision.valueOf(request.decision()),
+                    request.reason(), context));
+            }),
+            Map.entry(REVIEW_BATCH, (NodeHandler) (input, context) -> {
+                ReviewBatchRequest request = read(input, ReviewBatchRequest.class);
+                return mapper.valueToTree(authorization.reviewBatch(
+                    request.requestRelationIds(),
+                    AppAuthorizationService.Decision.valueOf(request.decision()),
+                    request.reason(), context));
+            }),
+            Map.entry(REVOKE, (NodeHandler) (input, context) -> {
+                RevokeGrantRequest request = read(input, RevokeGrantRequest.class);
+                return mapper.valueToTree(authorization.revokeGrant(
+                    request.grantRelationId(), request.expectedRevision(), context));
+            }),
+            Map.entry(GET_REVIEW, (NodeHandler) (input, context) -> {
+                GetReviewRequest request = read(input, GetReviewRequest.class);
+                return mapper.valueToTree(authorization.findReview(
+                    request.requestRelationId(), context));
+            }),
+            Map.entry(APP_SUSPEND, (NodeHandler) (input, context) -> {
+                AppSuspendRequest request = read(input, AppSuspendRequest.class);
+                return mapper.valueToTree(appLifecycle.suspend(
+                    request.appNodeId(), request.reason(), context));
+            }),
+            Map.entry(APP_RESUME, (NodeHandler) (input, context) -> {
+                AppResumeRequest request = read(input, AppResumeRequest.class);
+                return mapper.valueToTree(appLifecycle.resume(
+                    request.suspensionRelationId(), request.expectedRevision(), context));
+            }),
+            Map.entry(AUDIT_READ_HUMAN, (NodeHandler) (input, context) -> {
+                AuditReadRequest request = read(input, AuditReadRequest.class);
+                return mapper.valueToTree(audit.readHuman(
+                    request.toFilter(), request.page(), request.size(), context));
+            }),
+            Map.entry(AUDIT_READ_APP, (NodeHandler) (input, context) -> {
+                AuditReadRequest request = read(input, AuditReadRequest.class);
+                return mapper.valueToTree(audit.readApp(
+                    request.toFilter(), request.page(), request.size(), context));
+            }),
+            Map.entry(ROLE_CREATE, (NodeHandler) (input, context) -> {
+                RoleCreateRequest request = read(input, RoleCreateRequest.class);
+                return mapper.valueToTree(roles.createRole(
+                    request.name(), request.description(), context));
+            }),
+            Map.entry(ROLE_ASSIGN, (NodeHandler) (input, context) -> {
+                RoleAssignRequest request = read(input, RoleAssignRequest.class);
+                return mapper.valueToTree(roles.assignRole(
+                    request.humanNodeId(), request.roleNodeId(), context, request.validUntil()));
+            }),
+            Map.entry(ROLE_GRANT, (NodeHandler) (input, context) -> {
+                RoleGrantRequest request = read(input, RoleGrantRequest.class);
+                return mapper.valueToTree(roles.grantAction(
+                    request.roleNodeId(), request.action(), context, request.validUntil()));
+            }),
+            Map.entry(ROLE_MEMBERSHIP_REVOKE, (NodeHandler) (input, context) -> {
+                MembershipRevisionRequest request = read(input, MembershipRevisionRequest.class);
+                return mapper.valueToTree(roles.revokeMembership(
+                    request.membershipId(), request.expectedRevision(), context));
+            }),
+            Map.entry(ROLE_ACTION_REVOKE, (NodeHandler) (input, context) -> {
+                PermissionRevisionRequest request = read(input, PermissionRevisionRequest.class);
+                return mapper.valueToTree(roles.revokeAction(
+                    request.permissionId(), request.expectedRevision(), context));
+            }),
+            Map.entry(ROLE_MEMBERSHIP_GET, (NodeHandler) (input, context) -> {
+                MembershipIdRequest request = read(input, MembershipIdRequest.class);
+                return mapper.valueToTree(roles.getMembership(request.membershipId(), context));
+            }),
+            Map.entry(ROLE_ACTION_GET, (NodeHandler) (input, context) -> {
+                PermissionIdRequest request = read(input, PermissionIdRequest.class);
+                return mapper.valueToTree(roles.getPermission(request.permissionId(), context));
+            }),
+            Map.entry(SERVICE_CREDENTIAL_CREATE, (NodeHandler) (input, context) -> {
+                ServiceCredentialCreateRequest request = read(input, ServiceCredentialCreateRequest.class);
+                return mapper.valueToTree(serviceCredentials.create(context,
+                    request.instanceNodeId(), request.identityNodeId(), request.expiresAt()));
+            }),
+            Map.entry(SERVICE_CREDENTIAL_ROTATE, (NodeHandler) (input, context) -> {
+                CredentialRevisionRequest request = read(input, CredentialRevisionRequest.class);
+                return mapper.valueToTree(serviceCredentials.rotate(context,
+                    request.credentialId(), request.expectedRevision()));
+            }),
+            Map.entry(SERVICE_CREDENTIAL_SUSPEND, (NodeHandler) (input, context) -> {
+                CredentialRevisionRequest request = read(input, CredentialRevisionRequest.class);
+                return mapper.valueToTree(serviceCredentials.suspend(context,
+                    request.credentialId(), request.expectedRevision()));
+            }),
+            Map.entry(SERVICE_CREDENTIAL_RESUME, (NodeHandler) (input, context) -> {
+                CredentialRevisionRequest request = read(input, CredentialRevisionRequest.class);
+                return mapper.valueToTree(serviceCredentials.resume(context,
+                    request.credentialId(), request.expectedRevision()));
+            }),
+            Map.entry(SERVICE_CREDENTIAL_REVOKE, (NodeHandler) (input, context) -> {
+                CredentialRevisionRequest request = read(input, CredentialRevisionRequest.class);
+                return mapper.valueToTree(serviceCredentials.revoke(context,
+                    request.credentialId(), request.expectedRevision()));
+            }),
             Map.entry(SERVICE_CREDENTIAL_GET, (NodeHandler) (input, context) -> {
                 administrators.requireHumanAdministrator(context);
-                return mapper.valueToTree(serviceCredentials.get(requiredUuid(input, "credentialId")));
+                CredentialIdRequest request = read(input, CredentialIdRequest.class);
+                return mapper.valueToTree(serviceCredentials.get(request.credentialId()));
             }),
             Map.entry(OAUTH_CLIENT_CREATE, (NodeHandler) (input, context) ->
-                mapper.valueToTree(oauthClients.create(context, new OAuthClientDtos.CreateRequest(
-                    requiredText(input, "clientName"), requiredText(input, "clientType"),
-                    textList(input, "redirectUris"), textList(input, "allowedScopes"),
-                    textList(input, "allowedResources"))))),
+                mapper.valueToTree(oauthClients.create(context,
+                    read(input, OAuthClientDtos.CreateRequest.class)))),
             Map.entry(OAUTH_CLIENT_LIST, (NodeHandler) (input, context) ->
                 mapper.valueToTree(oauthClients.list(context))),
-            Map.entry(OAUTH_CLIENT_ROTATE, (NodeHandler) (input, context) ->
-                mapper.valueToTree(oauthClients.rotateSecret(context,
-                    requiredUuid(input, "clientRecordId"), requiredLong(input, "expectedRevision")))),
-            Map.entry(OAUTH_CLIENT_REVOKE, (NodeHandler) (input, context) ->
-                mapper.valueToTree(oauthClients.revoke(context,
-                    requiredUuid(input, "clientRecordId"), requiredLong(input, "expectedRevision"))))
-,
+            Map.entry(OAUTH_CLIENT_ROTATE, (NodeHandler) (input, context) -> {
+                ClientRevisionRequest request = read(input, ClientRevisionRequest.class);
+                return mapper.valueToTree(oauthClients.rotateSecret(context,
+                    request.clientRecordId(), request.expectedRevision()));
+            }),
+            Map.entry(OAUTH_CLIENT_REVOKE, (NodeHandler) (input, context) -> {
+                ClientRevisionRequest request = read(input, ClientRevisionRequest.class);
+                return mapper.valueToTree(oauthClients.revoke(context,
+                    request.clientRecordId(), request.expectedRevision()));
+            }),
             Map.entry(HUMAN_PASSWORD_CHANGE, (NodeHandler) (input, context) -> {
-                humanIdentities.changePassword(context,
-                    requiredText(input, "currentPassword"), requiredText(input, "newPassword"));
-                return mapper.createObjectNode().put("status", "PASSWORD_CHANGED");
+                PasswordChangeRequest request = read(input, PasswordChangeRequest.class);
+                humanIdentities.changePassword(context, request.currentPassword(), request.newPassword());
+                return mapper.valueToTree(new PasswordChangeResponse("PASSWORD_CHANGED"));
             })
         );
         gate.register(new NodeManifest("1", PlatformBootstrap.AUTH_NODE_ID, "SYS/AUTH", entries), handlers);
@@ -376,7 +478,7 @@ public class AuthNodeRegistrar {
     }
 
     static List<String> administrativeActionIds() {
-        return List.of(REVIEW, REVOKE, GET_REVIEW, APP_SUSPEND, APP_RESUME,
+        return List.of(LIST_PENDING, REVIEW, REVIEW_BATCH, REVOKE, GET_REVIEW, APP_SUSPEND, APP_RESUME,
             ROLE_CREATE, ROLE_ASSIGN, ROLE_GRANT,
             ROLE_MEMBERSHIP_REVOKE, ROLE_ACTION_REVOKE, ROLE_MEMBERSHIP_GET, ROLE_ACTION_GET,
             SERVICE_CREDENTIAL_CREATE, SERVICE_CREDENTIAL_ROTATE, SERVICE_CREDENTIAL_SUSPEND,
@@ -402,43 +504,6 @@ public class AuthNodeRegistrar {
         catch (Exception exception) { throw new IllegalStateException("Invalid built-in Auth Manifest schema", exception); }
     }
 
-    private String requiredText(JsonNode input, String field) {
-        JsonNode value = input.get(field);
-        if (value == null || !value.isTextual() || value.asText().isBlank())
-            throw new IllegalArgumentException(field + " is required");
-        return value.asText();
-    }
-
-    private String optionalText(JsonNode input, String field) {
-        JsonNode value = input.get(field);
-        return value == null || value.isNull() ? null : requiredText(input, field);
-    }
-
-    private UUID requiredUuid(JsonNode input, String field) {
-        try { return UUID.fromString(requiredText(input, field)); }
-        catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException(field + " must be a UUID", exception);
-        }
-    }
-
-    private java.time.OffsetDateTime optionalTimestamp(JsonNode input, String field) {
-        String value = optionalText(input, field);
-        return value == null ? null : java.time.OffsetDateTime.parse(value);
-    }
-
-    private List<String> textList(JsonNode input, String field) {
-        JsonNode values = input.get(field);
-        if (values == null || !values.isArray())
-            throw new IllegalArgumentException(field + " must be an array");
-        List<String> result = new java.util.ArrayList<>();
-        for (JsonNode value : values) {
-            if (!value.isTextual() || value.asText().isBlank())
-                throw new IllegalArgumentException(field + " must contain non-empty strings");
-            result.add(value.asText());
-        }
-        return List.copyOf(result);
-    }
-
     private String auditReadInputSchema() {
         return """
             {"type":"object","additionalProperties":false,
@@ -457,43 +522,76 @@ public class AuthNodeRegistrar {
             """;
     }
 
-    private AuthorizationDecisionAuditRepository.AuditFilter auditFilter(JsonNode input) {
-        return new AuthorizationDecisionAuditRepository.AuditFilter(
-            optionalUuid(input, "targetNodeId"),
-            optionalText(input, "actionId"),
-            optionalText(input, "decision"),
-            optionalText(input, "reasonCode"),
-            optionalTimestamp(input, "evaluatedFrom"),
-            optionalTimestamp(input, "evaluatedUntil"),
-            optionalUuid(input, "correlationId"));
-    }
-
-    private UUID optionalUuid(JsonNode input, String field) {
-        JsonNode value = input.get(field);
-        if (value == null || value.isNull()) return null;
-        if (!value.isTextual()) throw new IllegalArgumentException(field + " must be a UUID");
-        try { return UUID.fromString(value.asText()); }
-        catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException(field + " must be a UUID", exception);
+    /** 将 Gate 入参 JsonNode 映射为强类型 record。 */
+    private <T> T read(JsonNode input, Class<T> type) {
+        try {
+            return mapper.treeToValue(input, type);
+        } catch (Exception exception) {
+            throw new IllegalArgumentException("Invalid input for " + type.getSimpleName(), exception);
         }
     }
 
-    private int requiredInt(JsonNode input, String field) {
-        JsonNode value = input.get(field);
-        if (value == null || !value.isIntegralNumber() || !value.canConvertToInt())
-            throw new IllegalArgumentException(field + " must be an integer");
-        int result = value.intValue();
-        if (result < 0 || ("size".equals(field) && result == 0))
-            throw new IllegalArgumentException(field + " is outside its permitted range");
-        if ("size".equals(field) && result > AuthorizationDecisionAuditRepository.MAX_PAGE_SIZE)
-            throw new IllegalArgumentException(field + " exceeds the maximum page size");
-        return result;
+    private record SubmitRequest(String actionId, String manifestVersion) {}
+
+    private record SubmitPackRequest(String packId, String manifestVersion) {}
+
+    private record ListPendingRequest(UUID appNodeId, int page, int size) {}
+
+    private record ReviewRequest(UUID requestRelationId, String decision, String reason) {}
+
+    private record ReviewBatchRequest(List<UUID> requestRelationIds, String decision, String reason) {}
+
+    private record RevokeGrantRequest(UUID grantRelationId, long expectedRevision) {}
+
+    private record GetReviewRequest(UUID requestRelationId) {}
+
+    private record AppSuspendRequest(UUID appNodeId, String reason) {}
+
+    private record AppResumeRequest(UUID suspensionRelationId, long expectedRevision) {}
+
+    /** 审计分页查询入参；过滤条件经 {@link #toFilter()} 转为仓储过滤器。 */
+    private record AuditReadRequest(
+        UUID targetNodeId,
+        String actionId,
+        String decision,
+        String reasonCode,
+        OffsetDateTime evaluatedFrom,
+        OffsetDateTime evaluatedUntil,
+        UUID correlationId,
+        int page,
+        int size
+    ) {
+        AuthorizationDecisionAuditRepository.AuditFilter toFilter() {
+            return new AuthorizationDecisionAuditRepository.AuditFilter(
+                targetNodeId, actionId, decision, reasonCode,
+                evaluatedFrom, evaluatedUntil, correlationId);
+        }
     }
 
-    private long requiredLong(JsonNode input, String field) {
-        JsonNode value = input.get(field);
-        if (value == null || !value.isIntegralNumber() || !value.canConvertToLong() || value.longValue() < 1)
-            throw new IllegalArgumentException(field + " must be a positive integer");
-        return value.longValue();
-    }
+    private record RoleCreateRequest(String name, String description) {}
+
+    private record RoleAssignRequest(UUID humanNodeId, UUID roleNodeId, OffsetDateTime validUntil) {}
+
+    private record RoleGrantRequest(UUID roleNodeId, String action, OffsetDateTime validUntil) {}
+
+    private record MembershipRevisionRequest(UUID membershipId, long expectedRevision) {}
+
+    private record PermissionRevisionRequest(UUID permissionId, long expectedRevision) {}
+
+    private record MembershipIdRequest(UUID membershipId) {}
+
+    private record PermissionIdRequest(UUID permissionId) {}
+
+    private record ServiceCredentialCreateRequest(
+        UUID instanceNodeId, UUID identityNodeId, OffsetDateTime expiresAt) {}
+
+    private record CredentialRevisionRequest(UUID credentialId, long expectedRevision) {}
+
+    private record CredentialIdRequest(UUID credentialId) {}
+
+    private record ClientRevisionRequest(UUID clientRecordId, long expectedRevision) {}
+
+    private record PasswordChangeRequest(String currentPassword, String newPassword) {}
+
+    private record PasswordChangeResponse(String status) {}
 }

@@ -36,7 +36,7 @@ The dedicated `framework.test.echo` action is available only when the Framework 
 2. Sign in with the HUMAN test administrator account. The Access Token is placed in the HUMAN field; the Refresh Token stays in the page's memory.
 3. If the test App already has an active APP Instance and SERVICE Identity connected by the required system relations, enter their Node IDs and create a SERVICE credential through the protected Auth Gate action. The Client Secret is returned once.
 4. Use the Client ID and Client Secret to request a SERVICE Access Token. The console places it in the SERVICE field; the Client Secret is cleared after the token request.
-5. Load the Gate catalog and select an action to test POST /gate/invoke. HUMAN-only actions use the HUMAN token; SERVICE-only actions use the SERVICE token.
+5. Load the Gate catalog (schemaVersion 2). Inspect capability packs (complete vs missingCapabilities). Optionally filter actions by pack and submit `auth.app-action-request.submit-pack` with an **explicit** Manifest version (no console default). As Platform Administrator, list pending requests for an App Node and run `review-batch` (all-or-nothing). Then select an action for POST /gate/invoke.
 6. Run server/discover, tools/list, and tools/call to test MCP.
 7. Compare correlation IDs with Framework audit records where the caller is authorized to read them.
 

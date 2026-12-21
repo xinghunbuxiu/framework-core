@@ -29,6 +29,7 @@ public class PluginRuntimeCoordinator {
     private final PluginNodeLifecycleService nodeLifecycle;
     private final GateRegistry gate;
     private final PluginServiceAccessService serviceAccess;
+    private final ExclusiveHostStoreSpiLifecycle exclusiveHostStores;
     private final Map<String, RuntimeHandle> activeRuntimes = new ConcurrentHashMap<>();
     private final Map<String, RuntimeHandle> pendingCleanup = new ConcurrentHashMap<>();
 
@@ -37,6 +38,7 @@ public class PluginRuntimeCoordinator {
                                     PluginNodeLifecycleService nodeLifecycle,
                                     GateRegistry gate,
                                     PluginServiceAccessService serviceAccess,
+                                    ExclusiveHostStoreSpiLifecycle exclusiveHostStores,
                                     @Value("${framework.plugin.runtime.failure-drain-timeout:PT30S}")
                                     Duration failureDrainTimeout) {
         if (failureDrainTimeout == null || failureDrainTimeout.isNegative())
@@ -47,6 +49,7 @@ public class PluginRuntimeCoordinator {
         this.nodeLifecycle = nodeLifecycle;
         this.gate = gate;
         this.serviceAccess = serviceAccess;
+        this.exclusiveHostStores = exclusiveHostStores;
     }
 
     /**
@@ -103,6 +106,7 @@ public class PluginRuntimeCoordinator {
             nodesActivated = true;
 
             installation = installations.transition(pluginId, PluginInstallationStatus.ACTIVE.code(), installation.revision());
+            exclusiveHostStores.registerForOwner(pluginId);
 
             List<GateRegistry.NodeRegistration> registrations = new ArrayList<>();
             for (var descriptor : manifest.nodeContributions()) {
@@ -166,9 +170,9 @@ public class PluginRuntimeCoordinator {
         try {
             if (!installation.artifactSha256().equals(artifact.sha256()))
                 throw new PluginLoadException("Stored artifact digest does not match installation metadata");
-            PluginContext boundContext = new ManifestBoundPluginContext(pluginId, context, artifact.manifest(), serviceAccess);
-            loaded = storedSet.load(pluginId, boundContext);
             var manifest = artifact.manifest();
+            PluginContext boundContext = new ManifestBoundPluginContext(pluginId, context, manifest, serviceAccess);
+            loaded = storedSet.load(pluginId, boundContext);
 
             Map<String, UUID> declared = new java.util.LinkedHashMap<>();
             for (var descriptor : manifest.nodeContributions()) {
@@ -183,6 +187,7 @@ public class PluginRuntimeCoordinator {
                     "Stored plugin manifest does not match the complete bound Node set");
 
             loaded.start(boundContext);
+            exclusiveHostStores.registerForOwner(pluginId);
             List<GateRegistry.NodeRegistration> registrations = new ArrayList<>();
             for (var descriptor : manifest.nodeContributions()) {
                 NodeContribution contribution = loaded.contributions().get(descriptor.contributionKey());
@@ -205,6 +210,7 @@ public class PluginRuntimeCoordinator {
             return new InstallationResult(pluginId, installation.pluginVersion(),
                 installation.artifactSha256(), List.copyOf(nodeIds), installation.revision());
         } catch (RuntimeException | LinkageError failure) {
+            exclusiveHostStores.unregisterForOwner(pluginId);
             boolean drained = true;
             if (gatePublished) {
                 try {
@@ -315,6 +321,7 @@ public class PluginRuntimeCoordinator {
                 "Plugin runtime is not loaded; runtime recovery is required before disable");
 
         installations.transition(pluginId, PluginInstallationStatus.DISABLING.code(), expectedRevision);
+        exclusiveHostStores.unregisterForOwner(pluginId);
         RuntimeHandle disabling = handle.withOperation(CleanupOperation.DISABLE);
         activeRuntimes.remove(pluginId, handle);
         pendingCleanup.put(pluginId, disabling);
@@ -554,6 +561,7 @@ public class PluginRuntimeCoordinator {
 
             current = installations.transition(pluginId,
                 PluginInstallationStatus.ACTIVE.code(), current.revision());
+            exclusiveHostStores.registerForOwner(pluginId);
 
             List<GateRegistry.NodeRegistration> registrations = new ArrayList<>();
             for (var descriptor : manifest.nodeContributions()) {
@@ -608,6 +616,7 @@ public class PluginRuntimeCoordinator {
     private void compensateEnable(String pluginId, LoadedPlugin loaded, List<UUID> nodeIds,
                                   boolean nodesActivated, boolean gatePublished,
                                   boolean startedTransitioned, Throwable originalFailure) {
+        exclusiveHostStores.unregisterForOwner(pluginId);
         boolean drained = true;
         if (gatePublished) {
             try {
@@ -687,6 +696,7 @@ public class PluginRuntimeCoordinator {
                             boolean nodesActivated,
                             boolean gatePublished,
                             Throwable originalFailure) {
+        exclusiveHostStores.unregisterForOwner(pluginId);
         boolean drained = true;
         if (gatePublished) {
             try {
@@ -764,6 +774,7 @@ public class PluginRuntimeCoordinator {
             } catch (RuntimeException closeFailure) {
                 failure = appendFailure(failure, "Cannot close plugin runtime: " + pluginId, closeFailure);
             } finally {
+                exclusiveHostStores.unregisterForOwner(pluginId);
                 activeRuntimes.remove(pluginId, handle);
             }
         }

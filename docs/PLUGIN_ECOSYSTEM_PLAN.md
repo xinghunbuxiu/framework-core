@@ -41,16 +41,17 @@ Framework 只保留一个插件管理 Node：`SYS/PLUGIN`。插件管理能力�
 
 | 候选 Plugin | 主要使用场景 | 典型贡献能力 / Node |
 |---|---|---|
-| **Integration Center**（集成中心） | 对接第三方系统、API 和 SaaS | 已交付：`CONNECTOR` + `CONNECTION` 只读目录 stub（ADR-0026/0027）；后续可选 Webhook/Sync 等 Node |
-| **Event Center**（事件中心） | 业务事件发布、订阅、路由和消费 | Event Type、Subscription、Route、Delivery、Consumer |
-| **Scheduler**（任务调度 / 时间分发） | 定时、周期、延迟和一次性任务 | Schedule、Trigger、Job、Execution、Retry |
+| **Integration Center**（集成中心） | 对接第三方系统、API 和 SaaS | `CONNECTOR` + `CONNECTION` CRUD/invoke（ADR-0026/0027/0029/0034）+ webhook 受理/可选 HMAC + LOCAL 完成 +→Sync 扇出（ADR-0107/0108/0116/0117）+ Sync 受理 + INBOUND LOCAL / OUTBOUND execute（ADR-0114/0115/0119）+ 资源模板（ADR-0118/0119/0123 method/path/headers/query）；`secretRef`→Secret；字段映射 ADR-0120/0121；accept/delete 目录硬校验 ADR-0122/0124/0126；显式 fail ADR-0125；`http.rest` 基础闭环见 `docs/runbooks/INTEGRATION_THIRD_PARTY_FLOW.md`；不迁入旧单体表 |
+| **Event Center**（事件中心） | 业务事件发布、订阅、路由和消费 | 已交付 stub：`CATALOG` + accept-only `event.publish`（ADR-0030）；订阅/投递后续立项 |
+| **Scheduler**（任务调度 / 时间分发） | 定时、周期、延迟和一次性任务 | 已交付 stub：`JOB` 只读目录（ADR-0031）；执行引擎后续立项 |
 | **Messaging**（消息与通知） | 邮件、短信、站内信、推送及通知规则 | Channel、Template、Message、Notification Rule、Delivery |
 | **Workflow**（工作流） | 审批、条件分支、流程编排和人工任务 | Workflow Definition、Instance、Task、Transition |
-| **File & Storage**（文件与存储） | 文件上传下载、对象存储、存储策略 | File、Object、Bucket、Storage Provider |
+| **File & Storage**（文件与存储） | 文件上传下载、对象存储、存储策略 | 已交付：`OBJECT` + `PROVIDER`（LOCAL/S3·RustFS，`secretRef`，预签名，ADR-0039/0041） |
 | **Search**（搜索） | 全文检索、索引构建和查询 | Index、Document、Query、Rebuild |
 | **Reporting**（报表） | 统计、报表、导出和定时报表 | Report Definition、Dataset、Export、Report Run |
 | **AI Center**（AI 中心） | 模型接入、推理服务和 AI 能力调用 | Model Provider、Model、Prompt/Task、AI Execution |
 | **Payment**（支付） | 支付渠道、退款、支付状态同步 | Payment Provider、Payment、Refund、Webhook |
+| **Device**（设备） | 终端/打印机等设备身份与作用域绑定 | DEVICE 目录 + opaque scope USES + resolve + heartbeat + 指令受理 + Core `USES` 物化（ADR-0101…0105；无 OTA/厂商执行） |
 
 ### 优先级建议
 
@@ -100,10 +101,12 @@ Node 的 Action 必须定义明确的输入输出 Schema、调用主体要求和
 6. **API/SPI 稳定且独立**：插件依赖公开 `framework-api`，不得依赖 `framework-core` 内部实现。
 7. **插件独立交付**：插件可独立构建和版本化；不能要求无关插件随之重建。
 8. **安全失败关闭**：制品、身份、权限或状态无法验证时拒绝执行。
-9. **数据归属清晰**：插件拥有自己的业务数据；Framework Core 不接管插件业务数据。
+9. **数据归属清晰**：插件拥有自己的业务数据与业务规则；Framework Core 可为可信一等插件提供薄 Host store（`fw_plugin_*` + SPI），不把 resolve/层级等产品规则做成 Core 产品面。业务 store SPI 仅可授予归属插件；`framework.secret.material` 等内核 SPI 可共享授予。
 10. **不把技术细节全部变成 Node**：ClassLoader、Provider、SPI、SDK、构建工具是实现机制，不因其存在就建立业务 Node。
 11. **避免过度设计**：没有明确场景、数据所有权和调用契约的能力，不提前创建空壳 Node 或 Plugin。
-12. **能力可选**：一个 Framework 部署只安装实际需要的插件；未安装的可选能力不应阻断 Core 启动。
+12. **能力可选**：一个 Framework 部署只安装实际需要的插件；未安装的可选能力不应阻断 Core 启动。业务 Host store SPI（组织/支付/集成/事件/调度）仅在归属插件进程内 ACTIVE 时注册；内核共享 SPI（如 `framework.secret.material`）可在 Core 启动时常驻。事件 outbox / 调度 runner 仅在对应插件 ACTIVE 时轮询，不得在未安装时当作 Core 常驻业务。
+13. **插件只提供能力、经 Gate 调用**：插件贡献 Node/Action 并声明 requiredServices；安装后由 Host 注册 SPI，管理员 grant 后插件经 `PluginContext.service` 使用。Core 不因插件存在而把业务规则或 Secret 可用性校验做成 Host 产品面，也不在插件之间建立硬依赖或 Node 交叉旁路。
+14. **插件可组合、不硬依赖（系统唤起）**：插件 A 可以使用插件 B 的能力，但不得对 B 的 JAR 做编译依赖，也不得把 B 的领域树嵌进 A 的核心模型。组合方式类似 Android App 互调：声明所需服务 / 经 Gate（或 Host SPI）唤起，由**调用方**传入不透明上下文。产品级回落树、跨域关系扩展放在调用方或自有关系表，而不是塞进被调用插件的账户行（见 ADR-0038；支付仅存支付材料 + opaque `scopeRef` 绑定）。
 
 ## 7. 当前支持边界与规划状态
 
@@ -115,7 +118,19 @@ Node 的 Action 必须定义明确的输入输出 Schema、调用主体要求和
 - Java ClassLoader 隔离不是安全沙箱，不得据此运行不可信第三方代码。
 - 多实例动态插件生命周期协调尚不能视为已支持；遵守 ADR-0011 和 ADR-0013 的拓扑限制及验收要求。
 - 插件签名、发布者信任、第三方插件隔离、分发中心和选择性部署流水线，必须按实际实现与验收结果标注状态，不能仅因列入规划就标记完成。
-- Event Center、Scheduler 等业务插件目前属于候选规划，不应误报为已实现的 Framework Core 原生能力。
+- 新插件必须遵守 `docs/PLUGIN_AUTHORING.md`；说明进 JAR（`README.md` / `AI_CONTRACT.md`，ADR-0069；正文简体中文 ADR-0084）。总 Framework 文档只写发现/接入规则，不维护插件清单大全。
+- PLUG-02：`release-manifest.json`（ADR-0075）+ 可选签名（ADR-0085）+ 公钥生命周期（ADR-0090）+ 文件系统注册表发布/同步（ADR-0091）；HTTP/OCI 远程协议仍属后续。
+- Event Center（ADR-0030/0035/0040/0042/0068/0070/0083）已落地内置 `framework.ping`、持久 outbox、可选 Kafka/Redpanda 投递（默认 noop）、精确类型订阅 CRUD（含 `event.subscription.update`）与进程内投递账本、`consumerRef` 方案（`noop:`/`log:`/`gate:`）；`gate:<actionId>` 经 Host 配置的 Client Credentials 签发 SERVICE token 后进程内 `GateDispatcher` 唤起（未配置或失败则该订阅 FAILED）。
+- File & Storage（ADR-0039/0041）已落地 OBJECT + PROVIDER（默认 LOCAL；S3/RustFS 经 `credentialSecretRef`；presign-put/get + confirm）。
+- Scheduler（ADR-0031/0036/0043/0076）已落地任务 CRUD（含 `scheduler.job.update`）、进程内 cron runner，以及可选 `fireEventTypeId`→Event outbox（无 JAR 硬依赖；Event 未安装则 fail closed）。
+- Integration CONNECTION（ADR-0029/0034）已落地动态 CRUD + `http.rest` live invoke。
+- Organization Directory（`io.framework.organization`，ADR-0032/0044/0045/0073/0074）已落地目录 CRUD（含 `CENTRAL_WAREHOUSE`/`CENTRAL_KITCHEN`）、成员/DataScope resolve、可选 `frameworkNodeId` 绑定、可选父边 `CONTAINS`→`fw_node_relation` 物化（clear/disable 同步 revoke）；支付 USES 仍由 payment 插件负责。
+- Payment Account（`io.framework.payment`，ADR-0033/0037/0038/0051/0057/0058/0064…0067/0072/0086/0087/0088/0089）已落地支付材料 CRUD、scope USES、下单/退款账本；统一执行模型：`mode=channel` 下 Framework 做微信/支付宝预下单、回调验签与退款执行（App 配账户/Secret、展示调起参数并转发回调）；另保留 `local` 冒烟与 `notify` 逃生舱。
+- Messaging（ADR-0046/0052/0059/0078）、Workflow（ADR-0047/0053/0060/0079）、Search（ADR-0048/0054/0061/0080）、Reporting（ADR-0049/0055/0062/0081）、AI（ADR-0050/0056/0063/0082）、Event 订阅（ADR-0083）已落地目录 CRUD（均含 catalog `update`）+ 受理账本 + 进程内 LOCAL 完成/投递，并具备本机 PG HostInstall 冒烟；真实外发/步骤/检索/渲染/推理引擎按业务再立项。
+- Device（ADR-0101…0105）已落地设备登记 + USES + resolve + heartbeat + 指令受理账本 + reify 自动物化 Core `USES`（协议见 ADR-0104）；OTA/厂商协议执行仍属后续或边缘侧。
+- 跨插件 USES→`fw_node_relation` 物化协议（ADR-0104）：插件表为 SoT；reify / bind-with-source 默认自动镜像；unbind 撤销；安装不写实例边。
+- **App 生态（ADR-0109）**：第三方/大量 App 经 Gate 组合能力是目标态；一机构多 App 时组织人员可共用、业务数据与 grants 按 App 隔离。新人路径见 `docs/APP_AUTHORING.md`（能力包 pack.* 为文档索引）。不可信第三方**插件**进程内执行仍不在 v1。
+- Integration CONNECTION 另含 inbound webhook 受理/可选 HMAC + LOCAL 完成 + 显式→Sync 扇出（ADR-0107/0108/0116/0117），Sync 受理 + INBOUND LOCAL（含映射，ADR-0121）/ OUTBOUND `sync.execute`（ADR-0114/0115/0119），以及资源 HTTP 模板（method/path/headers/query，ADR-0118/0119/0123）与字段映射（ADR-0120/0121）、accept/catalog/CONNECTION 硬校验（ADR-0122/0124/0126）及显式 fail（ADR-0125）。`http.rest` 基础闭环；流程：`docs/runbooks/INTEGRATION_THIRD_PARTY_FLOW.md`。
 
 ## 8. 研发与验收约定
 

@@ -10,8 +10,9 @@ import org.springframework.context.annotation.Configuration;
 import java.util.Map;
 
 /**
- * Default host context for trusted first-party plugins that declare no Framework services.
- * Deployments that need service wiring must supply their own {@link PluginContextFactory}.
+ * Default host context for trusted first-party plugins.
+ * Supplies configuration only; declared services resolve through
+ * {@link ManifestBoundPluginContext} + durable grants.
  */
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(prefix = "framework.plugin", name = "enabled", havingValue = "true")
@@ -19,22 +20,17 @@ public class FirstPartyPluginContextConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(PluginContextFactory.class)
-    PluginContextFactory serviceFreeFirstPartyPluginContextFactory() {
+    PluginContextFactory firstPartyPluginContextFactory() {
         return (pluginId, manifest) -> {
             if (pluginId == null || pluginId.isBlank())
                 throw new IllegalArgumentException("pluginId is required");
             if (manifest == null)
                 throw new IllegalArgumentException("Plugin manifest is required");
-            if (!manifest.requiredServices().isEmpty()) {
-                throw new IllegalStateException(
-                    "Default PluginContextFactory only supports first-party plugins with no required services: "
-                        + pluginId);
-            }
             return new PluginContext() {
                 @Override
                 public <T> T service(String serviceId, Class<T> serviceContract) {
                     throw new IllegalStateException(
-                        "Plugin " + pluginId + " declared no required services");
+                        "Plugin services resolve through ManifestBoundPluginContext, not the host factory");
                 }
 
                 @Override

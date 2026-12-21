@@ -32,16 +32,26 @@ import io.framework.core.jooq.tables.FwNodeRelationAuditEvent;
 import io.framework.core.jooq.tables.FwNodeType;
 import io.framework.core.jooq.tables.FwPlatformBootstrapState;
 import io.framework.core.jooq.tables.FwPlatformRoleCatalogEntry;
+import io.framework.core.jooq.tables.FwPluginEventOutbox;
 import io.framework.core.jooq.tables.FwPluginInstallation;
+import io.framework.core.jooq.tables.FwPluginIntegrationConnection;
 import io.framework.core.jooq.tables.FwPluginNodeBinding;
+import io.framework.core.jooq.tables.FwPluginOrganizationUnit;
+import io.framework.core.jooq.tables.FwPluginPaymentAccount;
+import io.framework.core.jooq.tables.FwPluginPaymentAccountUse;
+import io.framework.core.jooq.tables.FwPluginSchedulerJob;
 import io.framework.core.jooq.tables.FwPluginServiceGrant;
+import io.framework.core.jooq.tables.FwPluginStorageObject;
+import io.framework.core.jooq.tables.FwPluginStorageProvider;
 import io.framework.core.jooq.tables.FwRuntimeEvent;
+import io.framework.core.jooq.tables.FwSecretMaterial;
+import io.framework.core.jooq.tables.FwSecretRef;
 
 
 /**
  * Convenience access to all tables in the default schema.
  */
-@SuppressWarnings({ "all", "unchecked", "rawtypes" })
+@SuppressWarnings({ "all", "unchecked", "rawtypes", "this-escape" })
 public class Tables {
 
     /**
@@ -185,9 +195,19 @@ public class Tables {
     public static final FwPlatformRoleCatalogEntry FW_PLATFORM_ROLE_CATALOG_ENTRY = FwPlatformRoleCatalogEntry.FW_PLATFORM_ROLE_CATALOG_ENTRY;
 
     /**
+     * The table <code>fw_plugin_event_outbox</code>.
+     */
+    public static final FwPluginEventOutbox FW_PLUGIN_EVENT_OUTBOX = FwPluginEventOutbox.FW_PLUGIN_EVENT_OUTBOX;
+
+    /**
      * The table <code>fw_plugin_installation</code>.
      */
     public static final FwPluginInstallation FW_PLUGIN_INSTALLATION = FwPluginInstallation.FW_PLUGIN_INSTALLATION;
+
+    /**
+     * The table <code>fw_plugin_integration_connection</code>.
+     */
+    public static final FwPluginIntegrationConnection FW_PLUGIN_INTEGRATION_CONNECTION = FwPluginIntegrationConnection.FW_PLUGIN_INTEGRATION_CONNECTION;
 
     /**
      * The table <code>fw_plugin_node_binding</code>.
@@ -195,12 +215,52 @@ public class Tables {
     public static final FwPluginNodeBinding FW_PLUGIN_NODE_BINDING = FwPluginNodeBinding.FW_PLUGIN_NODE_BINDING;
 
     /**
+     * The table <code>fw_plugin_organization_unit</code>.
+     */
+    public static final FwPluginOrganizationUnit FW_PLUGIN_ORGANIZATION_UNIT = FwPluginOrganizationUnit.FW_PLUGIN_ORGANIZATION_UNIT;
+
+    /**
+     * The table <code>fw_plugin_payment_account</code>.
+     */
+    public static final FwPluginPaymentAccount FW_PLUGIN_PAYMENT_ACCOUNT = FwPluginPaymentAccount.FW_PLUGIN_PAYMENT_ACCOUNT;
+
+    /**
+     * The table <code>fw_plugin_payment_account_use</code>.
+     */
+    public static final FwPluginPaymentAccountUse FW_PLUGIN_PAYMENT_ACCOUNT_USE = FwPluginPaymentAccountUse.FW_PLUGIN_PAYMENT_ACCOUNT_USE;
+
+    /**
+     * The table <code>fw_plugin_scheduler_job</code>.
+     */
+    public static final FwPluginSchedulerJob FW_PLUGIN_SCHEDULER_JOB = FwPluginSchedulerJob.FW_PLUGIN_SCHEDULER_JOB;
+
+    /**
      * The table <code>fw_plugin_service_grant</code>.
      */
     public static final FwPluginServiceGrant FW_PLUGIN_SERVICE_GRANT = FwPluginServiceGrant.FW_PLUGIN_SERVICE_GRANT;
 
     /**
+     * The table <code>fw_plugin_storage_object</code>.
+     */
+    public static final FwPluginStorageObject FW_PLUGIN_STORAGE_OBJECT = FwPluginStorageObject.FW_PLUGIN_STORAGE_OBJECT;
+
+    /**
+     * The table <code>fw_plugin_storage_provider</code>.
+     */
+    public static final FwPluginStorageProvider FW_PLUGIN_STORAGE_PROVIDER = FwPluginStorageProvider.FW_PLUGIN_STORAGE_PROVIDER;
+
+    /**
      * The table <code>fw_runtime_event</code>.
      */
     public static final FwRuntimeEvent FW_RUNTIME_EVENT = FwRuntimeEvent.FW_RUNTIME_EVENT;
+
+    /**
+     * The table <code>fw_secret_material</code>.
+     */
+    public static final FwSecretMaterial FW_SECRET_MATERIAL = FwSecretMaterial.FW_SECRET_MATERIAL;
+
+    /**
+     * The table <code>fw_secret_ref</code>.
+     */
+    public static final FwSecretRef FW_SECRET_REF = FwSecretRef.FW_SECRET_REF;
 }

@@ -32,10 +32,20 @@ import io.framework.core.jooq.tables.FwNodeRelationAuditEvent;
 import io.framework.core.jooq.tables.FwNodeType;
 import io.framework.core.jooq.tables.FwPlatformBootstrapState;
 import io.framework.core.jooq.tables.FwPlatformRoleCatalogEntry;
+import io.framework.core.jooq.tables.FwPluginEventOutbox;
 import io.framework.core.jooq.tables.FwPluginInstallation;
+import io.framework.core.jooq.tables.FwPluginIntegrationConnection;
 import io.framework.core.jooq.tables.FwPluginNodeBinding;
+import io.framework.core.jooq.tables.FwPluginOrganizationUnit;
+import io.framework.core.jooq.tables.FwPluginPaymentAccount;
+import io.framework.core.jooq.tables.FwPluginPaymentAccountUse;
+import io.framework.core.jooq.tables.FwPluginSchedulerJob;
 import io.framework.core.jooq.tables.FwPluginServiceGrant;
+import io.framework.core.jooq.tables.FwPluginStorageObject;
+import io.framework.core.jooq.tables.FwPluginStorageProvider;
 import io.framework.core.jooq.tables.FwRuntimeEvent;
+import io.framework.core.jooq.tables.FwSecretMaterial;
+import io.framework.core.jooq.tables.FwSecretRef;
 import io.framework.core.jooq.tables.records.FwAppActionRequestReviewRecord;
 import io.framework.core.jooq.tables.records.FwAuthClientCredentialRecord;
 import io.framework.core.jooq.tables.records.FwAuthGateDelegatedHumanAssertionRecord;
@@ -64,10 +74,20 @@ import io.framework.core.jooq.tables.records.FwNodeRelationRecord;
 import io.framework.core.jooq.tables.records.FwNodeTypeRecord;
 import io.framework.core.jooq.tables.records.FwPlatformBootstrapStateRecord;
 import io.framework.core.jooq.tables.records.FwPlatformRoleCatalogEntryRecord;
+import io.framework.core.jooq.tables.records.FwPluginEventOutboxRecord;
 import io.framework.core.jooq.tables.records.FwPluginInstallationRecord;
+import io.framework.core.jooq.tables.records.FwPluginIntegrationConnectionRecord;
 import io.framework.core.jooq.tables.records.FwPluginNodeBindingRecord;
+import io.framework.core.jooq.tables.records.FwPluginOrganizationUnitRecord;
+import io.framework.core.jooq.tables.records.FwPluginPaymentAccountRecord;
+import io.framework.core.jooq.tables.records.FwPluginPaymentAccountUseRecord;
+import io.framework.core.jooq.tables.records.FwPluginSchedulerJobRecord;
 import io.framework.core.jooq.tables.records.FwPluginServiceGrantRecord;
+import io.framework.core.jooq.tables.records.FwPluginStorageObjectRecord;
+import io.framework.core.jooq.tables.records.FwPluginStorageProviderRecord;
 import io.framework.core.jooq.tables.records.FwRuntimeEventRecord;
+import io.framework.core.jooq.tables.records.FwSecretMaterialRecord;
+import io.framework.core.jooq.tables.records.FwSecretRefRecord;
 
 import org.jooq.ForeignKey;
 import org.jooq.TableField;
@@ -80,7 +100,7 @@ import org.jooq.impl.Internal;
  * A class modelling foreign key relationships and constraints of tables in the
  * default schema.
  */
-@SuppressWarnings({ "all", "unchecked", "rawtypes" })
+@SuppressWarnings({ "all", "unchecked", "rawtypes", "this-escape" })
 public class Keys {
 
     // -------------------------------------------------------------------------
@@ -129,11 +149,21 @@ public class Keys {
     public static final UniqueKey<FwPlatformBootstrapStateRecord> FW_PLATFORM_BOOTSTRAP_STATE_PKEY = Internal.createUniqueKey(FwPlatformBootstrapState.FW_PLATFORM_BOOTSTRAP_STATE, DSL.name("fw_platform_bootstrap_state_pkey"), new TableField[] { FwPlatformBootstrapState.FW_PLATFORM_BOOTSTRAP_STATE.STATE_KEY }, true);
     public static final UniqueKey<FwPlatformRoleCatalogEntryRecord> FW_PLATFORM_ROLE_CATALOG_ENTRY_PKEY = Internal.createUniqueKey(FwPlatformRoleCatalogEntry.FW_PLATFORM_ROLE_CATALOG_ENTRY, DSL.name("fw_platform_role_catalog_entry_pkey"), new TableField[] { FwPlatformRoleCatalogEntry.FW_PLATFORM_ROLE_CATALOG_ENTRY.ROLE_KEY }, true);
     public static final UniqueKey<FwPlatformRoleCatalogEntryRecord> FW_PLATFORM_ROLE_CATALOG_ENTRY_ROLE_NODE_ID_KEY = Internal.createUniqueKey(FwPlatformRoleCatalogEntry.FW_PLATFORM_ROLE_CATALOG_ENTRY, DSL.name("fw_platform_role_catalog_entry_role_node_id_key"), new TableField[] { FwPlatformRoleCatalogEntry.FW_PLATFORM_ROLE_CATALOG_ENTRY.ROLE_NODE_ID }, true);
+    public static final UniqueKey<FwPluginEventOutboxRecord> PK_FW_PLUGIN_EVENT_OUTBOX = Internal.createUniqueKey(FwPluginEventOutbox.FW_PLUGIN_EVENT_OUTBOX, DSL.name("pk_fw_plugin_event_outbox"), new TableField[] { FwPluginEventOutbox.FW_PLUGIN_EVENT_OUTBOX.EVENT_ID }, true);
     public static final UniqueKey<FwPluginInstallationRecord> FW_PLUGIN_INSTALLATION_PKEY = Internal.createUniqueKey(FwPluginInstallation.FW_PLUGIN_INSTALLATION, DSL.name("fw_plugin_installation_pkey"), new TableField[] { FwPluginInstallation.FW_PLUGIN_INSTALLATION.PLUGIN_ID }, true);
+    public static final UniqueKey<FwPluginIntegrationConnectionRecord> PK_FW_PLUGIN_INTEGRATION_CONNECTION = Internal.createUniqueKey(FwPluginIntegrationConnection.FW_PLUGIN_INTEGRATION_CONNECTION, DSL.name("pk_fw_plugin_integration_connection"), new TableField[] { FwPluginIntegrationConnection.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID }, true);
     public static final UniqueKey<FwPluginNodeBindingRecord> PK_FW_PLUGIN_NODE_BINDING = Internal.createUniqueKey(FwPluginNodeBinding.FW_PLUGIN_NODE_BINDING, DSL.name("pk_fw_plugin_node_binding"), new TableField[] { FwPluginNodeBinding.FW_PLUGIN_NODE_BINDING.PLUGIN_ID, FwPluginNodeBinding.FW_PLUGIN_NODE_BINDING.CONTRIBUTION_KEY }, true);
     public static final UniqueKey<FwPluginNodeBindingRecord> UQ_FW_PLUGIN_NODE_BINDING_NODE = Internal.createUniqueKey(FwPluginNodeBinding.FW_PLUGIN_NODE_BINDING, DSL.name("uq_fw_plugin_node_binding_node"), new TableField[] { FwPluginNodeBinding.FW_PLUGIN_NODE_BINDING.NODE_ID }, true);
+    public static final UniqueKey<FwPluginOrganizationUnitRecord> PK_FW_PLUGIN_ORGANIZATION_UNIT = Internal.createUniqueKey(FwPluginOrganizationUnit.FW_PLUGIN_ORGANIZATION_UNIT, DSL.name("pk_fw_plugin_organization_unit"), new TableField[] { FwPluginOrganizationUnit.FW_PLUGIN_ORGANIZATION_UNIT.UNIT_ID }, true);
+    public static final UniqueKey<FwPluginPaymentAccountRecord> PK_FW_PLUGIN_PAYMENT_ACCOUNT = Internal.createUniqueKey(FwPluginPaymentAccount.FW_PLUGIN_PAYMENT_ACCOUNT, DSL.name("pk_fw_plugin_payment_account"), new TableField[] { FwPluginPaymentAccount.FW_PLUGIN_PAYMENT_ACCOUNT.ACCOUNT_ID }, true);
+    public static final UniqueKey<FwPluginPaymentAccountUseRecord> PK_FW_PLUGIN_PAYMENT_ACCOUNT_USE = Internal.createUniqueKey(FwPluginPaymentAccountUse.FW_PLUGIN_PAYMENT_ACCOUNT_USE, DSL.name("pk_fw_plugin_payment_account_use"), new TableField[] { FwPluginPaymentAccountUse.FW_PLUGIN_PAYMENT_ACCOUNT_USE.SCOPE_REF, FwPluginPaymentAccountUse.FW_PLUGIN_PAYMENT_ACCOUNT_USE.ACCOUNT_ID }, true);
+    public static final UniqueKey<FwPluginSchedulerJobRecord> PK_FW_PLUGIN_SCHEDULER_JOB = Internal.createUniqueKey(FwPluginSchedulerJob.FW_PLUGIN_SCHEDULER_JOB, DSL.name("pk_fw_plugin_scheduler_job"), new TableField[] { FwPluginSchedulerJob.FW_PLUGIN_SCHEDULER_JOB.JOB_ID }, true);
     public static final UniqueKey<FwPluginServiceGrantRecord> FW_PLUGIN_SERVICE_GRANT_PKEY = Internal.createUniqueKey(FwPluginServiceGrant.FW_PLUGIN_SERVICE_GRANT, DSL.name("fw_plugin_service_grant_pkey"), new TableField[] { FwPluginServiceGrant.FW_PLUGIN_SERVICE_GRANT.PLUGIN_ID, FwPluginServiceGrant.FW_PLUGIN_SERVICE_GRANT.SERVICE_ID }, true);
+    public static final UniqueKey<FwPluginStorageObjectRecord> PK_FW_PLUGIN_STORAGE_OBJECT = Internal.createUniqueKey(FwPluginStorageObject.FW_PLUGIN_STORAGE_OBJECT, DSL.name("pk_fw_plugin_storage_object"), new TableField[] { FwPluginStorageObject.FW_PLUGIN_STORAGE_OBJECT.OBJECT_ID }, true);
+    public static final UniqueKey<FwPluginStorageProviderRecord> PK_FW_PLUGIN_STORAGE_PROVIDER = Internal.createUniqueKey(FwPluginStorageProvider.FW_PLUGIN_STORAGE_PROVIDER, DSL.name("pk_fw_plugin_storage_provider"), new TableField[] { FwPluginStorageProvider.FW_PLUGIN_STORAGE_PROVIDER.PROVIDER_ID }, true);
     public static final UniqueKey<FwRuntimeEventRecord> FW_RUNTIME_EVENT_PKEY = Internal.createUniqueKey(FwRuntimeEvent.FW_RUNTIME_EVENT, DSL.name("fw_runtime_event_pkey"), new TableField[] { FwRuntimeEvent.FW_RUNTIME_EVENT.ID }, true);
+    public static final UniqueKey<FwSecretMaterialRecord> PK_FW_SECRET_MATERIAL = Internal.createUniqueKey(FwSecretMaterial.FW_SECRET_MATERIAL, DSL.name("pk_fw_secret_material"), new TableField[] { FwSecretMaterial.FW_SECRET_MATERIAL.REF_ID }, true);
+    public static final UniqueKey<FwSecretRefRecord> PK_FW_SECRET_REF = Internal.createUniqueKey(FwSecretRef.FW_SECRET_REF, DSL.name("pk_fw_secret_ref"), new TableField[] { FwSecretRef.FW_SECRET_REF.REF_ID }, true);
 
     // -------------------------------------------------------------------------
     // FOREIGN KEY definitions
@@ -206,7 +236,9 @@ public class Keys {
     public static final ForeignKey<FwNodeRelationAuditEventRecord, FwNodeRelationRecord> FW_NODE_RELATION_AUDIT_EVENT__FW_NODE_RELATION_AUDIT_EVENT_RELATION_ID_FKEY = Internal.createForeignKey(FwNodeRelationAuditEvent.FW_NODE_RELATION_AUDIT_EVENT, DSL.name("fw_node_relation_audit_event_relation_id_fkey"), new TableField[] { FwNodeRelationAuditEvent.FW_NODE_RELATION_AUDIT_EVENT.RELATION_ID }, Keys.FW_NODE_RELATION_PKEY, new TableField[] { FwNodeRelation.FW_NODE_RELATION.ID }, true);
     public static final ForeignKey<FwPlatformBootstrapStateRecord, FwNodeRecord> FW_PLATFORM_BOOTSTRAP_STATE__FW_PLATFORM_BOOTSTRAP_STATE_HUMAN_NODE_ID_FKEY = Internal.createForeignKey(FwPlatformBootstrapState.FW_PLATFORM_BOOTSTRAP_STATE, DSL.name("fw_platform_bootstrap_state_human_node_id_fkey"), new TableField[] { FwPlatformBootstrapState.FW_PLATFORM_BOOTSTRAP_STATE.HUMAN_NODE_ID }, Keys.FW_NODE_PKEY, new TableField[] { FwNode.FW_NODE.ID }, true);
     public static final ForeignKey<FwPlatformRoleCatalogEntryRecord, FwNodeRecord> FW_PLATFORM_ROLE_CATALOG_ENTRY__FK_FW_PLATFORM_ROLE_CATALOG_NODE = Internal.createForeignKey(FwPlatformRoleCatalogEntry.FW_PLATFORM_ROLE_CATALOG_ENTRY, DSL.name("fk_fw_platform_role_catalog_node"), new TableField[] { FwPlatformRoleCatalogEntry.FW_PLATFORM_ROLE_CATALOG_ENTRY.ROLE_NODE_ID }, Keys.FW_NODE_PKEY, new TableField[] { FwNode.FW_NODE.ID }, true);
+    public static final ForeignKey<FwPluginOrganizationUnitRecord, FwPluginOrganizationUnitRecord> FW_PLUGIN_ORGANIZATION_UNIT__FK_FW_PLUGIN_ORGANIZATION_UNIT_PARENT = Internal.createForeignKey(FwPluginOrganizationUnit.FW_PLUGIN_ORGANIZATION_UNIT, DSL.name("fk_fw_plugin_organization_unit_parent"), new TableField[] { FwPluginOrganizationUnit.FW_PLUGIN_ORGANIZATION_UNIT.PARENT_UNIT_ID }, Keys.PK_FW_PLUGIN_ORGANIZATION_UNIT, new TableField[] { FwPluginOrganizationUnit.FW_PLUGIN_ORGANIZATION_UNIT.UNIT_ID }, true);
     public static final ForeignKey<FwRuntimeEventRecord, FwNodeRecord> FW_RUNTIME_EVENT__FW_RUNTIME_EVENT_APP_NODE_ID_FKEY = Internal.createForeignKey(FwRuntimeEvent.FW_RUNTIME_EVENT, DSL.name("fw_runtime_event_app_node_id_fkey"), new TableField[] { FwRuntimeEvent.FW_RUNTIME_EVENT.APP_NODE_ID }, Keys.FW_NODE_PKEY, new TableField[] { FwNode.FW_NODE.ID }, true);
     public static final ForeignKey<FwRuntimeEventRecord, FwNodeRecord> FW_RUNTIME_EVENT__FW_RUNTIME_EVENT_HUMAN_NODE_ID_FKEY = Internal.createForeignKey(FwRuntimeEvent.FW_RUNTIME_EVENT, DSL.name("fw_runtime_event_human_node_id_fkey"), new TableField[] { FwRuntimeEvent.FW_RUNTIME_EVENT.HUMAN_NODE_ID }, Keys.FW_NODE_PKEY, new TableField[] { FwNode.FW_NODE.ID }, true);
     public static final ForeignKey<FwRuntimeEventRecord, FwNodeRecord> FW_RUNTIME_EVENT__FW_RUNTIME_EVENT_SERVICE_IDENTITY_NODE_ID_FKEY = Internal.createForeignKey(FwRuntimeEvent.FW_RUNTIME_EVENT, DSL.name("fw_runtime_event_service_identity_node_id_fkey"), new TableField[] { FwRuntimeEvent.FW_RUNTIME_EVENT.SERVICE_IDENTITY_NODE_ID }, Keys.FW_NODE_PKEY, new TableField[] { FwNode.FW_NODE.ID }, true);
+    public static final ForeignKey<FwSecretMaterialRecord, FwSecretRefRecord> FW_SECRET_MATERIAL__FK_FW_SECRET_MATERIAL_REF = Internal.createForeignKey(FwSecretMaterial.FW_SECRET_MATERIAL, DSL.name("fk_fw_secret_material_ref"), new TableField[] { FwSecretMaterial.FW_SECRET_MATERIAL.REF_ID }, Keys.PK_FW_SECRET_REF, new TableField[] { FwSecretRef.FW_SECRET_REF.REF_ID }, true);
 }

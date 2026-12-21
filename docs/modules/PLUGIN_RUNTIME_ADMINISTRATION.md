@@ -4,7 +4,7 @@
 - Date: 2026-12-16
 - Repository: `xinghunbuxiu/framework-core`
 - Owning Node: `SYS/PLUGIN`
-- Related decisions: ADR-0004, ADR-0011, ADR-0013, ADR-0024, ADR-0025
+- Related decisions: ADR-0004, ADR-0011, ADR-0013, ADR-0024, ADR-0025, ADR-0085, ADR-0090
 
 ## 1. Purpose and scope
 
@@ -19,8 +19,9 @@ The module owns:
 - restart reconciliation for interrupted lifecycle operations;
 - stable action contracts, operational outcomes, and AI-maintainable module documentation.
 
-The module does **not** own:
-- publisher identity, signatures, signing-key lifecycle, marketplace or third-party trust;
+The module owns first-party publisher **public** key trust registration (ADR-0090)
+alongside install/lifecycle Gates. It does **not** own:
+- private key custody, marketplace or third-party trust models;
 - arbitrary JAR upload, caller-supplied path/URL/artifact key, or remote artifact fetching;
 - upgrade/rollback orchestration or artifact garbage collection;
 - multi-instance runtime coordination;
@@ -121,6 +122,8 @@ Implemented actions:
 - `plugin.runtime.enable`: pluginId + expectedRevision. Only DISABLED; dependency-aware durable artifact scan; DISABLED → STARTED → ACTIVE with atomic Gate publication. Requires `framework.plugin.enabled` artifact pipeline configuration.
 - `plugin.installation.releases.list`: lists verified first-party releases from `framework.plugin.release-root` (pluginId, pluginVersion, artifactSha256 only).
 - `plugin.installation.install`: pluginId + pluginVersion. Installs from the configured release root; never accepts path/URL/JAR/artifactKey from the caller. Dependencies must already be ACTIVE in-process.
+- `plugin.docs.list`: SERVICE + Framework authorization; installed pluginId → packaged doc names (`README.md`, `AI_CONTRACT.md`).
+- `plugin.docs.get`: SERVICE + Framework authorization; returns UTF-8 content from the verified artifact (max 256KiB); no filesystem paths.
 
 All actions:
 - use strict JSON schemas with `additionalProperties:false`;

@@ -1,0 +1,197 @@
+package io.framework.messaging;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.messaging.MessagingChannelAccess;
+import io.framework.api.plugin.FrameworkPluginProvider;
+import io.framework.api.plugin.NodeContribution;
+import io.framework.api.plugin.PluginContext;
+import io.framework.api.security.AuthenticatedContext;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * 消息中心：通道目录 + 发送受理（ADR-0046/0052/0078）。
+ */
+public final class MessagingPluginProvider implements FrameworkPluginProvider {
+    public static final String PLUGIN_ID = "io.framework.messaging";
+
+    public static final String CHANNEL_CONTRIBUTION_KEY = "channel";
+    public static final String CHANNEL_NODE_TYPE = "APP.io.framework.messaging/CHANNEL";
+    public static final String ACTION_CHANNEL_LIST = "messaging.channel.list";
+    public static final String ACTION_CHANNEL_GET = "messaging.channel.get";
+    public static final String ACTION_CHANNEL_CREATE = "messaging.channel.create";
+    public static final String ACTION_CHANNEL_UPDATE = "messaging.channel.update";
+    public static final String ACTION_CHANNEL_DISABLE = "messaging.channel.disable";
+    public static final String ACTION_MESSAGE_SEND = "messaging.message.send";
+    public static final String ACTION_MESSAGE_GET = "messaging.message.get";
+
+    public static final String SERVICE_CHANNEL = "framework.messaging.channel";
+
+    private final ObjectMapper mapper = new ObjectMapper();
+    private PluginContext pluginContext;
+
+    @Override
+    public String pluginId() {
+        return PLUGIN_ID;
+    }
+
+    @Override
+    public Collection<NodeContribution> contribute(PluginContext context) {
+        this.pluginContext = Objects.requireNonNull(context, "context");
+        return List.of(new NodeContribution(CHANNEL_CONTRIBUTION_KEY, Map.of(
+            ACTION_CHANNEL_LIST, this::listChannels,
+            ACTION_CHANNEL_GET, this::getChannel,
+            ACTION_CHANNEL_CREATE, this::createChannel,
+            ACTION_CHANNEL_UPDATE, this::updateChannel,
+            ACTION_CHANNEL_DISABLE, this::disableChannel,
+            ACTION_MESSAGE_SEND, this::sendMessage,
+            ACTION_MESSAGE_GET, this::getMessage)));
+    }
+
+    private JsonNode listChannels(JsonNode input, AuthenticatedContext context) {
+        List<ChannelView> items = channels().listActive().stream().map(ChannelView::from).toList();
+        return mapper.valueToTree(new ChannelListResponse(items));
+    }
+
+    private JsonNode getChannel(JsonNode input, AuthenticatedContext context) {
+        ChannelGetRequest request = read(input, ChannelGetRequest.class);
+        return channels().find(request.channelId())
+            .<JsonNode>map(channel -> mapper.valueToTree(ChannelGetResponse.found(channel)))
+            .orElseGet(() -> mapper.valueToTree(ChannelGetResponse.missing()));
+    }
+
+    private JsonNode createChannel(JsonNode input, AuthenticatedContext context) {
+        ChannelCreateRequest request = read(input, ChannelCreateRequest.class);
+        return mapper.valueToTree(ChannelView.from(channels().create(
+            request.channelId(), request.channelKind(), request.displayName())));
+    }
+
+    private JsonNode updateChannel(JsonNode input, AuthenticatedContext context) {
+        ChannelUpdateRequest request = read(input, ChannelUpdateRequest.class);
+        return mapper.valueToTree(ChannelView.from(channels().update(
+            request.channelId(), request.displayName(), request.expectedRevision())));
+    }
+
+    private JsonNode disableChannel(JsonNode input, AuthenticatedContext context) {
+        ChannelDisableRequest request = read(input, ChannelDisableRequest.class);
+        return mapper.valueToTree(ChannelView.from(channels().disable(
+            request.channelId(), request.expectedRevision())));
+    }
+
+    private JsonNode sendMessage(JsonNode input, AuthenticatedContext context) {
+        MessageSendRequest request = read(input, MessageSendRequest.class);
+        if (channels().findActive(request.channelId()).isEmpty())
+            throw new IllegalArgumentException("channelId not found or inactive");
+        String messageId = request.messageId() == null || request.messageId().isBlank()
+            ? "msg_" + UUID.randomUUID()
+            : request.messageId();
+        String bodyJson = request.body() == null || request.body().isNull()
+            ? "{}"
+            : request.body().toString();
+        MessagingChannelAccess.Message stored = channels().appendAccepted(
+            messageId,
+            request.channelId(),
+            request.recipientRef(),
+            request.subject(),
+            bodyJson);
+        return mapper.valueToTree(new MessageSendResponse(
+            true, stored.messageId(), stored.channelId(), stored.status()));
+    }
+
+    private JsonNode getMessage(JsonNode input, AuthenticatedContext context) {
+        MessageGetRequest request = read(input, MessageGetRequest.class);
+        return channels().findMessage(request.messageId())
+            .<JsonNode>map(message -> mapper.valueToTree(MessageGetResponse.found(message)))
+            .orElseGet(() -> mapper.valueToTree(MessageGetResponse.missing()));
+    }
+
+    private MessagingChannelAccess channels() {
+        return pluginContext.service(SERVICE_CHANNEL, MessagingChannelAccess.class);
+    }
+
+    private <T> T read(JsonNode input, Class<T> type) {
+        try {
+            return mapper.treeToValue(input, type);
+        } catch (Exception exception) {
+            throw new IllegalArgumentException("Invalid input for " + type.getSimpleName(), exception);
+        }
+    }
+
+    private record ChannelView(
+        String channelId,
+        String channelKind,
+        String displayName,
+        String status,
+        long revision
+    ) {
+        static ChannelView from(MessagingChannelAccess.Channel channel) {
+            return new ChannelView(
+                channel.channelId(),
+                channel.channelKind(),
+                channel.displayName(),
+                channel.status(),
+                channel.revision());
+        }
+    }
+
+    private record ChannelListResponse(List<ChannelView> items) {}
+    private record ChannelGetRequest(String channelId) {}
+    private record ChannelGetResponse(
+        boolean found,
+        String channelId,
+        String channelKind,
+        String displayName,
+        String status,
+        Long revision
+    ) {
+        static ChannelGetResponse found(MessagingChannelAccess.Channel channel) {
+            return new ChannelGetResponse(true, channel.channelId(), channel.channelKind(),
+                channel.displayName(), channel.status(), channel.revision());
+        }
+
+        static ChannelGetResponse missing() {
+            return new ChannelGetResponse(false, null, null, null, null, null);
+        }
+    }
+
+    private record ChannelCreateRequest(String channelId, String channelKind, String displayName) {}
+    private record ChannelUpdateRequest(String channelId, String displayName, long expectedRevision) {}
+    private record ChannelDisableRequest(String channelId, long expectedRevision) {}
+
+    private record MessageSendRequest(
+        String messageId,
+        String channelId,
+        String recipientRef,
+        String subject,
+        JsonNode body
+    ) {}
+    private record MessageSendResponse(
+        boolean accepted, String messageId, String channelId, String status
+    ) {}
+    private record MessageGetRequest(String messageId) {}
+    private record MessageGetResponse(
+        boolean found,
+        String messageId,
+        String channelId,
+        String recipientRef,
+        String subject,
+        String bodyJson,
+        String status,
+        Long revision
+    ) {
+        static MessageGetResponse found(MessagingChannelAccess.Message message) {
+            return new MessageGetResponse(true, message.messageId(), message.channelId(),
+                message.recipientRef(), message.subject(), message.bodyJson(),
+                message.status(), message.revision());
+        }
+
+        static MessageGetResponse missing() {
+            return new MessageGetResponse(false, null, null, null, null, null, null, null);
+        }
+    }
+}

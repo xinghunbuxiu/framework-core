@@ -1,0 +1,1685 @@
+{
+  "schemaVersion": 2,
+  "pluginId": "io.framework.payment",
+  "pluginVersion": "0.1.0-SNAPSHOT",
+  "frameworkApi": {
+    "minimumInclusive": "0.1.0-SNAPSHOT",
+    "maximumExclusive": "1.0.0"
+  },
+  "dependencies": [],
+  "requiredServices": [
+    {
+      "serviceId": "framework.payment.account",
+      "contractVersion": "1.0.0"
+    },
+    {
+      "serviceId": "framework.secret.material",
+      "contractVersion": "1.0.0"
+    }
+  ],
+  "nodeContributions": [
+    {
+      "contributionKey": "account",
+      "nodeType": "APP.io.framework.payment/ACCOUNT",
+      "entries": [
+        {
+          "action": "payment.account.list",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "channel": {
+                "type": "string"
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "items"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "accountId",
+                    "displayName",
+                    "channel",
+                    "merchantNo",
+                    "apiSecretRef",
+                    "ownerAppCode",
+                    "status",
+                    "revision"
+                  ],
+                  "properties": {
+                    "accountId": {
+                      "type": "string"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "channel": {
+                      "type": "string"
+                    },
+                    "merchantNo": {
+                      "type": "string"
+                    },
+                    "channelAppId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "notifyUrl": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "apiSecretRef": {
+                      "type": "string"
+                    },
+                    "certificateSecretRef": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ownerAppCode": {
+                      "type": "string"
+                    },
+                    "frameworkNodeId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "payment.account.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "accountId"
+            ],
+            "properties": {
+              "accountId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "found",
+              "accountId",
+              "displayName",
+              "channel",
+              "merchantNo",
+              "channelAppId",
+              "notifyUrl",
+              "apiSecretRef",
+              "certificateSecretRef",
+              "ownerAppCode",
+              "frameworkNodeId",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "found": {
+                "type": "boolean"
+              },
+              "accountId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "displayName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "channel": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "merchantNo": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "channelAppId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "notifyUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "apiSecretRef": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "certificateSecretRef": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ownerAppCode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "frameworkNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "action": "payment.account.create",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "accountId",
+              "displayName",
+              "channel",
+              "merchantNo",
+              "apiSecretRef",
+              "ownerAppCode"
+            ],
+            "properties": {
+              "accountId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "displayName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "channel": {
+                "type": "string"
+              },
+              "merchantNo": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "channelAppId": {
+                "type": "string",
+                "maxLength": 128
+              },
+              "notifyUrl": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "apiSecretRef": {
+                "type": "string",
+                "minLength": 1
+              },
+              "certificateSecretRef": {
+                "type": "string"
+              },
+              "ownerAppCode": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "accountId",
+              "displayName",
+              "channel",
+              "merchantNo",
+              "apiSecretRef",
+              "ownerAppCode",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "accountId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "channel": {
+                "type": "string"
+              },
+              "merchantNo": {
+                "type": "string"
+              },
+              "channelAppId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "notifyUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "apiSecretRef": {
+                "type": "string"
+              },
+              "certificateSecretRef": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ownerAppCode": {
+                "type": "string"
+              },
+              "frameworkNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "payment.account.update",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "accountId",
+              "displayName",
+              "merchantNo",
+              "apiSecretRef",
+              "expectedRevision"
+            ],
+            "properties": {
+              "accountId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "displayName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "merchantNo": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "channelAppId": {
+                "type": "string",
+                "maxLength": 128
+              },
+              "notifyUrl": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "apiSecretRef": {
+                "type": "string",
+                "minLength": 1
+              },
+              "certificateSecretRef": {
+                "type": "string"
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "accountId",
+              "displayName",
+              "channel",
+              "merchantNo",
+              "apiSecretRef",
+              "ownerAppCode",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "accountId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "channel": {
+                "type": "string"
+              },
+              "merchantNo": {
+                "type": "string"
+              },
+              "channelAppId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "notifyUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "apiSecretRef": {
+                "type": "string"
+              },
+              "certificateSecretRef": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ownerAppCode": {
+                "type": "string"
+              },
+              "frameworkNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "payment.account.disable",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "accountId",
+              "expectedRevision"
+            ],
+            "properties": {
+              "accountId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "accountId",
+              "displayName",
+              "channel",
+              "merchantNo",
+              "apiSecretRef",
+              "ownerAppCode",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "accountId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "channel": {
+                "type": "string"
+              },
+              "merchantNo": {
+                "type": "string"
+              },
+              "channelAppId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "notifyUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "apiSecretRef": {
+                "type": "string"
+              },
+              "certificateSecretRef": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ownerAppCode": {
+                "type": "string"
+              },
+              "frameworkNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "payment.account.bind-node",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "accountId",
+              "frameworkNodeId",
+              "expectedRevision"
+            ],
+            "properties": {
+              "accountId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "frameworkNodeId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "accountId",
+              "displayName",
+              "channel",
+              "merchantNo",
+              "apiSecretRef",
+              "ownerAppCode",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "accountId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "channel": {
+                "type": "string"
+              },
+              "merchantNo": {
+                "type": "string"
+              },
+              "channelAppId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "notifyUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "apiSecretRef": {
+                "type": "string"
+              },
+              "certificateSecretRef": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ownerAppCode": {
+                "type": "string"
+              },
+              "frameworkNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "payment.account.clear-node",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "accountId",
+              "expectedRevision"
+            ],
+            "properties": {
+              "accountId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "accountId",
+              "displayName",
+              "channel",
+              "merchantNo",
+              "apiSecretRef",
+              "ownerAppCode",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "accountId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "channel": {
+                "type": "string"
+              },
+              "merchantNo": {
+                "type": "string"
+              },
+              "channelAppId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "notifyUrl": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "apiSecretRef": {
+                "type": "string"
+              },
+              "certificateSecretRef": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ownerAppCode": {
+                "type": "string"
+              },
+              "frameworkNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "payment.account.resolve",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "channel"
+            ],
+            "properties": {
+              "channel": {
+                "type": "string"
+              },
+              "channelAppId": {
+                "type": "string"
+              },
+              "scopeRefs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "configured",
+              "reasonCode",
+              "account"
+            ],
+            "properties": {
+              "configured": {
+                "type": "boolean"
+              },
+              "reasonCode": {
+                "type": "string"
+              },
+              "account": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": true
+              }
+            }
+          }
+        },
+        {
+          "action": "payment.account.bind-scope",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scopeRef",
+              "accountId"
+            ],
+            "properties": {
+              "scopeRef": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "accountId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "sourceNodeId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scopeRef",
+              "accountId",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "scopeRef": {
+                "type": "string"
+              },
+              "accountId": {
+                "type": "string"
+              },
+              "sourceNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "targetNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "relationId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "payment.account.unbind-scope",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scopeRef",
+              "accountId",
+              "expectedRevision"
+            ],
+            "properties": {
+              "scopeRef": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "accountId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scopeRef",
+              "accountId",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "scopeRef": {
+                "type": "string"
+              },
+              "accountId": {
+                "type": "string"
+              },
+              "sourceNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "targetNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "relationId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "payment.account.reify-scope",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scopeRef",
+              "accountId",
+              "sourceNodeId",
+              "expectedRevision"
+            ],
+            "properties": {
+              "scopeRef": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "accountId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "sourceNodeId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scopeRef",
+              "accountId",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "scopeRef": {
+                "type": "string"
+              },
+              "accountId": {
+                "type": "string"
+              },
+              "sourceNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "targetNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "relationId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "payment.account.materialize-relation",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scopeRef",
+              "accountId",
+              "expectedRevision"
+            ],
+            "properties": {
+              "scopeRef": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "accountId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scopeRef",
+              "accountId",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "scopeRef": {
+                "type": "string"
+              },
+              "accountId": {
+                "type": "string"
+              },
+              "sourceNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "targetNodeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "relationId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "payment.account.list-bindings",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scopeRef"
+            ],
+            "properties": {
+              "scopeRef": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "items"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "scopeRef",
+                    "accountId",
+                    "status",
+                    "revision"
+                  ],
+                  "properties": {
+                    "scopeRef": {
+                      "type": "string"
+                    },
+                    "accountId": {
+                      "type": "string"
+                    },
+                    "sourceNodeId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "targetNodeId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "relationId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "payment.order.accept",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accountId", "amountMinor", "currency"],
+            "properties": {
+              "orderId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "accountId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "amountMinor": { "type": "integer", "minimum": 1 },
+              "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+              "subject": { "type": "string", "maxLength": 200 },
+              "bizRef": { "type": "string", "maxLength": 128 },
+              "payload": { "type": "object" }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted", "orderId", "accountId", "status"],
+            "properties": {
+              "accepted": { "type": "boolean" },
+              "orderId": { "type": "string" },
+              "accountId": { "type": "string" },
+              "status": { "type": "string" }
+            }
+          }
+        },
+        {
+          "action": "payment.order.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["orderId"],
+            "properties": {
+              "orderId": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "orderId": { "type": ["string", "null"] },
+              "accountId": { "type": ["string", "null"] },
+              "amountMinor": { "type": ["integer", "null"] },
+              "currency": { "type": ["string", "null"] },
+              "subject": { "type": ["string", "null"] },
+              "bizRef": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "channelTradeId": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "payment.order.prepay",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["orderId"],
+            "properties": {
+              "orderId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "buyerRef": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "clientIp": { "type": "string", "maxLength": 64 },
+              "payMode": { "type": "string", "enum": ["JSAPI", "QR", "H5", "APP"] }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted", "orderId", "prepayId", "clientParamsJson", "status", "revision"],
+            "properties": {
+              "accepted": { "type": "boolean" },
+              "orderId": { "type": "string" },
+              "prepayId": { "type": "string" },
+              "clientParamsJson": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "payment.order.charge-code",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["orderId", "authCode"],
+            "properties": {
+              "orderId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "authCode": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "clientIp": { "type": "string", "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted", "orderId", "paid", "pending", "status", "revision"],
+            "properties": {
+              "accepted": { "type": "boolean" },
+              "orderId": { "type": "string" },
+              "paid": { "type": "boolean" },
+              "pending": { "type": "boolean" },
+              "channelTradeId": { "type": ["string", "null"] },
+              "pendingCode": { "type": ["string", "null"] },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "payment.order.sync-channel",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["orderId"],
+            "properties": {
+              "orderId": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted", "orderId", "paid", "pending", "status", "revision"],
+            "properties": {
+              "accepted": { "type": "boolean" },
+              "orderId": { "type": "string" },
+              "paid": { "type": "boolean" },
+              "pending": { "type": "boolean" },
+              "channelTradeId": { "type": ["string", "null"] },
+              "tradeState": { "type": ["string", "null"] },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "payment.order.close-channel",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["orderId"],
+            "properties": {
+              "orderId": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted", "orderId", "closed", "status", "revision"],
+            "properties": {
+              "accepted": { "type": "boolean" },
+              "orderId": { "type": "string" },
+              "closed": { "type": "boolean" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "payment.order.cancel-channel",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["orderId"],
+            "properties": {
+              "orderId": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted", "orderId", "cancelled", "status", "revision"],
+            "properties": {
+              "accepted": { "type": "boolean" },
+              "orderId": { "type": "string" },
+              "cancelled": { "type": "boolean" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "payment.order.notify-complete",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["orderId", "channelTradeId", "expectedRevision"],
+            "properties": {
+              "orderId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "channelTradeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "orderId": { "type": ["string", "null"] },
+              "accountId": { "type": ["string", "null"] },
+              "amountMinor": { "type": ["integer", "null"] },
+              "currency": { "type": ["string", "null"] },
+              "subject": { "type": ["string", "null"] },
+              "bizRef": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "channelTradeId": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "payment.channel.ingest-notify",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accountId", "rawBody"],
+            "properties": {
+              "accountId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "rawBody": { "type": "string", "minLength": 1, "maxLength": 65536 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "orderId": { "type": ["string", "null"] },
+              "accountId": { "type": ["string", "null"] },
+              "amountMinor": { "type": ["integer", "null"] },
+              "currency": { "type": ["string", "null"] },
+              "subject": { "type": ["string", "null"] },
+              "bizRef": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "channelTradeId": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "payment.refund.accept",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["orderId", "amountMinor"],
+            "properties": {
+              "refundId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "orderId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "amountMinor": { "type": "integer", "minimum": 1 },
+              "reason": { "type": "string", "maxLength": 500 },
+              "payload": { "type": "object" }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted", "refundId", "orderId", "status"],
+            "properties": {
+              "accepted": { "type": "boolean" },
+              "refundId": { "type": "string" },
+              "orderId": { "type": "string" },
+              "status": { "type": "string" }
+            }
+          }
+        },
+        {
+          "action": "payment.refund.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["refundId"],
+            "properties": {
+              "refundId": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "refundId": { "type": ["string", "null"] },
+              "orderId": { "type": ["string", "null"] },
+              "amountMinor": { "type": ["integer", "null"] },
+              "reason": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "channelRefundId": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "payment.refund.execute",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["refundId"],
+            "properties": {
+              "refundId": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "refundId": { "type": ["string", "null"] },
+              "orderId": { "type": ["string", "null"] },
+              "amountMinor": { "type": ["integer", "null"] },
+              "reason": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "channelRefundId": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "payment.refund.sync-channel",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["refundId"],
+            "properties": {
+              "refundId": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted", "refundId", "refunded", "pending", "status", "revision"],
+            "properties": {
+              "accepted": { "type": "boolean" },
+              "refundId": { "type": "string" },
+              "refunded": { "type": "boolean" },
+              "pending": { "type": "boolean" },
+              "channelRefundId": { "type": ["string", "null"] },
+              "refundState": { "type": ["string", "null"] },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "payment.refund.notify-complete",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["refundId", "channelRefundId", "expectedRevision"],
+            "properties": {
+              "refundId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "channelRefundId": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "refundId": { "type": ["string", "null"] },
+              "orderId": { "type": ["string", "null"] },
+              "amountMinor": { "type": ["integer", "null"] },
+              "reason": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "channelRefundId": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "payment.account.download-bill",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accountId", "billDate"],
+            "properties": {
+              "accountId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "billDate": { "type": "string", "minLength": 8, "maxLength": 10 },
+              "billType": { "type": "string", "minLength": 1, "maxLength": 32 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted", "accountId", "billDate", "billType", "delivery"],
+            "properties": {
+              "accepted": { "type": "boolean" },
+              "accountId": { "type": "string" },
+              "billDate": { "type": "string" },
+              "billType": { "type": "string" },
+              "delivery": { "type": "string" },
+              "content": { "type": ["string", "null"] },
+              "downloadUrl": { "type": ["string", "null"] }
+            }
+          }
+        },
+        {
+          "action": "payment.account.download-fund-flow",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accountId", "billDate"],
+            "properties": {
+              "accountId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "billDate": { "type": "string", "minLength": 8, "maxLength": 10 },
+              "billType": { "type": "string", "minLength": 1, "maxLength": 32 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted", "accountId", "billDate", "billType", "delivery"],
+            "properties": {
+              "accepted": { "type": "boolean" },
+              "accountId": { "type": "string" },
+              "billDate": { "type": "string" },
+              "billType": { "type": "string" },
+              "delivery": { "type": "string" },
+              "content": { "type": ["string", "null"] },
+              "downloadUrl": { "type": ["string", "null"] }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -4,10 +4,15 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.framework.api.app.AppManifestSnapshot;
 import io.framework.api.node.NodeManifest;
 import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.gate.CapabilityPackCatalog;
 import io.framework.core.gate.GateRegistry;
 import io.framework.core.node.AppAuthorizationRelationStore;
+import io.framework.core.node.NodeAvailability;
+import io.framework.core.node.NodeDtos;
 import io.framework.core.node.NodeRelationDtos;
 import io.framework.core.node.NodeRelationService;
+import io.framework.core.node.NodeService;
+import io.framework.core.node.PlatformBootstrap;
 import io.framework.core.node.RelationActorResolver;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -16,6 +21,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -28,6 +37,8 @@ public class AppAuthorizationService {
     private final AppAuthorizationRelationStore relations;
     private final AppAuthorizationReviewRepository reviews;
     private final GateRegistry gate;
+    private final NodeAvailability nodes;
+    private final NodeService nodeService;
     private final AppManifestAuthorization manifestAuthorization;
     private final NodeRelationService nodeRelations;
     private final RelationActorResolver actorResolver;
@@ -36,13 +47,16 @@ public class AppAuthorizationService {
     public AppAuthorizationService(PlatformAdministratorGuard administratorGuard,
                                    AppAuthorizationRelationStore relations,
                                    AppAuthorizationReviewRepository reviews,
-                                   GateRegistry gate, AppManifestAuthorization manifestAuthorization,
+                                   GateRegistry gate, NodeAvailability nodes, NodeService nodeService,
+                                   AppManifestAuthorization manifestAuthorization,
                                    NodeRelationService nodeRelations, RelationActorResolver actorResolver,
                                    Clock clock) {
         this.administratorGuard = administratorGuard;
         this.relations = relations;
         this.reviews = reviews;
         this.gate = gate;
+        this.nodes = nodes;
+        this.nodeService = nodeService;
         this.manifestAuthorization = manifestAuthorization;
         this.nodeRelations = nodeRelations;
         this.actorResolver = actorResolver;
@@ -78,6 +92,40 @@ public class AppAuthorizationService {
         return nodeRelations.create(new NodeRelationDtos.CreateRequest(
             actor.declarerNodeId(), AuthorizationCodes.APP_REQUESTS_ACTION, entry.nodeId(),
             actor.declarerNodeId(), null, null, attributes), appContext);
+    }
+
+    /**
+     * Batch-submit App action requests for a complete capability pack (ADR-0111).
+     * Incomplete packs and empty requestable sets fail closed; no partial submit.
+     */
+    @Transactional
+    public PackSubmitResult submitPack(String packId, String manifestVersion,
+                                       AuthenticatedContext appContext) {
+        if (packId == null || packId.isBlank() || manifestVersion == null || manifestVersion.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "A capability pack id and App Manifest version are required");
+        CapabilityPackCatalog.PackDefinition definition = CapabilityPackCatalog.find(packId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                "Unknown capability pack: " + packId.trim()));
+
+        List<GateRegistry.RegisteredEntry> active = gate.externalEntries().stream()
+            .filter(entry -> nodes.isActive(entry.nodeId()))
+            .toList();
+        CapabilityPackCatalog.PackProjection projection =
+            CapabilityPackCatalog.project(definition, active);
+        if (!projection.complete())
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Capability pack is incomplete; missing capabilities: "
+                    + String.join(",", projection.missingCapabilities()));
+        if (projection.requestableActions().isEmpty())
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "Capability pack has no App-requestable EXTERNAL actions: " + projection.id());
+
+        List<NodeRelationDtos.RelationView> requests = new ArrayList<>();
+        for (String actionId : projection.requestableActions())
+            requests.add(submitRequest(actionId, manifestVersion, appContext));
+        return new PackSubmitResult(projection.id(), List.copyOf(projection.requestableActions()),
+            List.copyOf(requests));
     }
 
     @Transactional
@@ -160,6 +208,49 @@ public class AppAuthorizationService {
                 "App action request has not been reviewed"));
     }
 
+    /**
+     * Lists ACTIVE App action requests for an App that still lack a review decision (ADR-0113).
+     */
+    @Transactional(readOnly = true)
+    public NodeRelationDtos.PageView listPending(UUID appNodeId, int page, int size,
+                                                 AuthenticatedContext actorContext) {
+        administratorGuard.requireHumanAdministrator(actorContext);
+        if (appNodeId == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "appNodeId is required");
+        NodeDtos.NodeView app = nodeService.get(appNodeId);
+        if (!PlatformBootstrap.APP_TYPE_ID.equals(app.typeId()))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "App Node not found");
+        return nodeRelations.listPendingAppActionRequests(appNodeId, page, size);
+    }
+
+    /**
+     * Reviews every request id in one transaction. Empty/duplicate ids fail closed;
+     * any single failure rolls back the whole batch (ADR-0113).
+     */
+    @Transactional
+    public List<Review> reviewBatch(List<UUID> requestRelationIds, Decision decision, String reason,
+                                    AuthenticatedContext actorContext) {
+        administratorGuard.requireHumanAdministrator(actorContext);
+        if (requestRelationIds == null || requestRelationIds.isEmpty())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "requestRelationIds must be a non-empty list");
+        if (decision == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "decision is required");
+        Set<UUID> seen = new HashSet<>();
+        for (UUID requestRelationId : requestRelationIds) {
+            if (requestRelationId == null)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "requestRelationIds must not contain null");
+            if (!seen.add(requestRelationId))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "requestRelationIds must not contain duplicates");
+        }
+        List<Review> results = new ArrayList<>(requestRelationIds.size());
+        for (UUID requestRelationId : requestRelationIds)
+            results.add(review(requestRelationId, decision, reason, actorContext));
+        return List.copyOf(results);
+    }
+
     private String requiredText(JsonNode attributes, String field) {
         JsonNode value = attributes == null ? null : attributes.get(field);
         if (value == null || !value.isTextual() || value.asText().isBlank())
@@ -192,4 +283,10 @@ public class AppAuthorizationService {
 
     public record Review(UUID requestRelationId, Decision decision, UUID reviewerHumanNodeId,
                          String reason, UUID grantRelationId, OffsetDateTime reviewedAt) {}
+
+    public record PackSubmitResult(
+        String packId,
+        List<String> actionIds,
+        List<NodeRelationDtos.RelationView> requests
+    ) {}
 }

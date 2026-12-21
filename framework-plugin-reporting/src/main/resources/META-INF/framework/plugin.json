@@ -1,0 +1,222 @@
+{
+  "schemaVersion": 2,
+  "pluginId": "io.framework.reporting",
+  "pluginVersion": "0.1.0-SNAPSHOT",
+  "frameworkApi": {
+    "minimumInclusive": "0.1.0-SNAPSHOT",
+    "maximumExclusive": "1.0.0"
+  },
+  "dependencies": [],
+  "requiredServices": [
+    {
+      "serviceId": "framework.reporting.report",
+      "contractVersion": "1.0.0"
+    }
+  ],
+  "nodeContributions": [
+    {
+      "contributionKey": "report",
+      "nodeType": "APP.io.framework.reporting/REPORT",
+      "entries": [
+        {
+          "action": "reporting.report.list",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["reportId", "displayName", "status", "revision"],
+                  "properties": {
+                    "reportId": { "type": "string" },
+                    "displayName": { "type": "string" },
+                    "status": { "type": "string" },
+                    "revision": { "type": "integer", "minimum": 1 }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "reporting.report.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["reportId"],
+            "properties": {
+              "reportId": { "type": "string", "minLength": 1, "maxLength": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found", "reportId", "displayName", "status", "revision"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "reportId": { "type": ["string", "null"] },
+              "displayName": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "reporting.report.create",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["reportId", "displayName"],
+            "properties": {
+              "reportId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["reportId", "displayName", "status", "revision"],
+            "properties": {
+              "reportId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "reporting.report.update",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["reportId", "displayName", "expectedRevision"],
+            "properties": {
+              "reportId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["reportId", "displayName", "status", "revision"],
+            "properties": {
+              "reportId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "reporting.report.disable",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["reportId", "expectedRevision"],
+            "properties": {
+              "reportId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["reportId", "displayName", "status", "revision"],
+            "properties": {
+              "reportId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "reporting.export.accept",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["reportId"],
+            "properties": {
+              "exportId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "reportId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "params": { "type": "object" }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted", "exportId", "reportId", "status"],
+            "properties": {
+              "accepted": { "type": "boolean" },
+              "exportId": { "type": "string" },
+              "reportId": { "type": "string" },
+              "status": { "type": "string" }
+            }
+          }
+        },
+        {
+          "action": "reporting.export.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["exportId"],
+            "properties": {
+              "exportId": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found", "exportId", "reportId", "paramsJson", "status", "revision"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "exportId": { "type": ["string", "null"] },
+              "reportId": { "type": ["string", "null"] },
+              "paramsJson": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

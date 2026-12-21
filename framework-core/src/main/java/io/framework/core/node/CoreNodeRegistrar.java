@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.node.NodeHandler;
 import io.framework.api.node.NodeManifest;
-import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.auth.authorization.PlatformAdministratorGuard;
 import io.framework.core.observability.RuntimeEventRepository;
 import io.framework.core.observability.DatabaseDiagnosticsService;
@@ -13,14 +12,16 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 /**
- * Exposes platform registry administration only through the protected Gate boundary.
- * The Platform Administrator check is repeated in each handler after Gate's exact-action
- * authorization so a grant to another role can never confer platform administration.
+ * 通过受保护的 Gate 边界暴露平台注册表管理能力。
+ * 每个 Handler 在 Gate 精确 Action 授权之后再次校验平台管理员身份，
+ * 避免其他角色的授权授予平台管理权。
+ * Handler 入参经 record 的 {@code treeToValue} 映射，禁止离散字段名字面量读取。
  */
 @Component
 public class CoreNodeRegistrar {
@@ -218,78 +219,110 @@ public class CoreNodeRegistrar {
         );
 
         Map<String, NodeHandler> handlers = Map.ofEntries(
-            Map.entry(NODE_CREATE, admin((input, context) -> mapper.valueToTree(nodes.create(
-                new NodeDtos.CreateRequest(requiredUuid(input, "typeId"),
-                    requiredUuid(input, "ownerNodeId"), requiredUuid(input, "parentNodeId"),
-                    requiredText(input, "name"), optionalText(input, "description"),
-                    optionalObject(input, "attributes")))))),
-            Map.entry(NODE_GET, admin((input, context) -> mapper.valueToTree(
-                nodes.get(requiredUuid(input, "id"))))),
-            Map.entry(NODE_UPDATE, admin((input, context) -> mapper.valueToTree(nodes.update(
-                requiredUuid(input, "id"),
-                new NodeDtos.UpdateRequest(requiredText(input, "name"), optionalText(input, "description"),
-                    requiredLong(input, "expectedRevision")))))),
-            Map.entry(NODE_ACTIVATE, admin((input, context) -> mapper.valueToTree(
-                nodes.activatePending(requiredUuid(input, "id"), requiredLong(input, "expectedRevision"))))),
-            Map.entry(NODE_ARCHIVE, admin((input, context) -> mapper.valueToTree(
-                nodes.archive(requiredUuid(input, "id"), requiredLong(input, "expectedRevision"))))),
-            Map.entry(NODE_DELETE, admin((input, context) -> {
-                nodes.delete(requiredUuid(input, "id"), requiredLong(input, "expectedRevision"));
-                return flag("deleted");
+            Map.entry(NODE_CREATE, admin((input, context) -> mapper.valueToTree(
+                nodes.create(read(input, NodeDtos.CreateRequest.class))))),
+            Map.entry(NODE_GET, admin((input, context) -> {
+                IdRequest request = read(input, IdRequest.class);
+                return mapper.valueToTree(nodes.get(request.id()));
             })),
-            Map.entry(NODE_LIST, admin((input, context) -> mapper.valueToTree(nodes.list(
-                optionalUuid(input, "parentId"), optionalUuid(input, "typeId"),
-                optionalText(input, "status"), requiredInt(input, "page"), requiredInt(input, "size"))))),
-            Map.entry(APP_REGISTER, admin((input, context) -> mapper.valueToTree(apps.register(
-                requiredText(input, "appName"), requiredText(input, "instanceName"),
-                requiredText(input, "identityName"), optionalText(input, "description"))))),
-            Map.entry(APP_LIST, admin((input, context) -> mapper.valueToTree(
-                apps.list(requiredInt(input, "page"), requiredInt(input, "size"))))),
-            Map.entry(RUNTIME_EVENT_LIST, admin((input, context) -> mapper.valueToTree(
-                runtimeEvents.findAll(new RuntimeEventRepository.EventFilter(
-                    optionalUuid(input, "correlationId"), optionalText(input, "eventType"),
-                    optionalText(input, "severity"), optionalText(input, "outcome"),
-                    optionalDateTime(input, "occurredFrom"), optionalDateTime(input, "occurredUntil")),
-                    requiredInt(input, "page"), requiredInt(input, "size"))))),
+            Map.entry(NODE_UPDATE, admin((input, context) -> {
+                NodeUpdateInput request = read(input, NodeUpdateInput.class);
+                return mapper.valueToTree(nodes.update(request.id(),
+                    new NodeDtos.UpdateRequest(request.name(), request.description(),
+                        request.expectedRevision())));
+            })),
+            Map.entry(NODE_ACTIVATE, admin((input, context) -> {
+                IdRevisionRequest request = read(input, IdRevisionRequest.class);
+                return mapper.valueToTree(nodes.activatePending(request.id(), request.expectedRevision()));
+            })),
+            Map.entry(NODE_ARCHIVE, admin((input, context) -> {
+                IdRevisionRequest request = read(input, IdRevisionRequest.class);
+                return mapper.valueToTree(nodes.archive(request.id(), request.expectedRevision()));
+            })),
+            Map.entry(NODE_DELETE, admin((input, context) -> {
+                IdRevisionRequest request = read(input, IdRevisionRequest.class);
+                nodes.delete(request.id(), request.expectedRevision());
+                return mapper.valueToTree(new NodeDeleteResponse(true));
+            })),
+            Map.entry(NODE_LIST, admin((input, context) -> {
+                NodeListRequest request = read(input, NodeListRequest.class);
+                return mapper.valueToTree(nodes.list(
+                    request.parentId(), request.typeId(), request.status(),
+                    request.page(), request.size()));
+            })),
+            Map.entry(APP_REGISTER, admin((input, context) -> {
+                AppRegisterRequest request = read(input, AppRegisterRequest.class);
+                return mapper.valueToTree(apps.register(
+                    request.appName(), request.instanceName(),
+                    request.identityName(), request.description()));
+            })),
+            Map.entry(APP_LIST, admin((input, context) -> {
+                PageRequest request = read(input, PageRequest.class);
+                return mapper.valueToTree(apps.list(request.page(), request.size()));
+            })),
+            Map.entry(RUNTIME_EVENT_LIST, admin((input, context) -> {
+                RuntimeEventListRequest request = read(input, RuntimeEventListRequest.class);
+                return mapper.valueToTree(runtimeEvents.findAll(
+                    request.toFilter(), request.page(), request.size()));
+            })),
             Map.entry(DATABASE_DIAGNOSTICS, admin((input, context) ->
                 mapper.valueToTree(databaseDiagnostics.inspect()))),
 
-            Map.entry(TYPE_CREATE, admin((input, context) -> mapper.valueToTree(nodeTypes.create(
-                new NodeTypeDtos.CreateRequest(requiredText(input, "namespace"), requiredText(input, "code"),
-                    requiredText(input, "name"), PlatformBootstrap.PLATFORM_NODE_ID,
-                    requiredObject(input, "attributesSchema"), requiredObject(input, "relationRules"),
-                    requiredObject(input, "lifecycleRules"), requiredObject(input, "parentRules"),
-                    optionalText(input, "description")))))),
-            Map.entry(TYPE_GET, admin((input, context) -> mapper.valueToTree(
-                nodeTypes.get(requiredUuid(input, "id"))))),
-            Map.entry(TYPE_UPDATE, admin((input, context) -> mapper.valueToTree(nodeTypes.update(
-                requiredUuid(input, "id"),
-                new NodeTypeDtos.UpdateRequest(requiredText(input, "name"),
-                    requiredObject(input, "attributesSchema"), requiredObject(input, "relationRules"),
-                    requiredObject(input, "lifecycleRules"), requiredObject(input, "parentRules"),
-                    optionalText(input, "description"), requiredLong(input, "expectedRevision")))))),
-            Map.entry(TYPE_RETIRE, admin((input, context) -> {
-                nodeTypes.retire(requiredUuid(input, "id"), requiredLong(input, "expectedRevision"));
-                return flag("retired");
+            Map.entry(TYPE_CREATE, admin((input, context) -> {
+                NodeTypeCreateInput request = read(input, NodeTypeCreateInput.class);
+                return mapper.valueToTree(nodeTypes.create(new NodeTypeDtos.CreateRequest(
+                    request.namespace(), request.code(), request.name(),
+                    PlatformBootstrap.PLATFORM_NODE_ID,
+                    request.attributesSchema(), request.relationRules(),
+                    request.lifecycleRules(), request.parentRules(),
+                    request.description())));
             })),
-            Map.entry(TYPE_LIST, admin((input, context) -> mapper.valueToTree(nodeTypes.list(
-                optionalText(input, "namespace"), optionalText(input, "status"),
-                requiredInt(input, "page"), requiredInt(input, "size"))))),
+            Map.entry(TYPE_GET, admin((input, context) -> {
+                IdRequest request = read(input, IdRequest.class);
+                return mapper.valueToTree(nodeTypes.get(request.id()));
+            })),
+            Map.entry(TYPE_UPDATE, admin((input, context) -> {
+                NodeTypeUpdateInput request = read(input, NodeTypeUpdateInput.class);
+                return mapper.valueToTree(nodeTypes.update(request.id(),
+                    new NodeTypeDtos.UpdateRequest(request.name(),
+                        request.attributesSchema(), request.relationRules(),
+                        request.lifecycleRules(), request.parentRules(),
+                        request.description(), request.expectedRevision())));
+            })),
+            Map.entry(TYPE_RETIRE, admin((input, context) -> {
+                IdRevisionRequest request = read(input, IdRevisionRequest.class);
+                nodeTypes.retire(request.id(), request.expectedRevision());
+                return mapper.valueToTree(new NodeTypeRetireResponse(true));
+            })),
+            Map.entry(TYPE_LIST, admin((input, context) -> {
+                NodeTypeListRequest request = read(input, NodeTypeListRequest.class);
+                return mapper.valueToTree(nodeTypes.list(
+                    request.namespace(), request.status(), request.page(), request.size()));
+            })),
 
-            Map.entry(ATTR_GET, admin((input, context) -> mapper.valueToTree(
-                attributes.get(requiredUuid(input, "nodeId"))))),
-            Map.entry(ATTR_REPLACE, admin((input, context) -> mapper.valueToTree(attributes.replace(
-                requiredUuid(input, "nodeId"),
-                new NodeAttrDtos.ReplaceRequest(requiredObject(input, "attributes"),
-                    requiredLong(input, "expectedVersion")))))),
-            Map.entry(ATTR_PATCH, admin((input, context) -> mapper.valueToTree(attributes.patch(
-                requiredUuid(input, "nodeId"),
-                new NodeAttrDtos.PatchRequest(requiredObject(input, "patch"),
-                    requiredLong(input, "expectedVersion")))))),
-            Map.entry(ATTR_CLEAR, admin((input, context) -> mapper.valueToTree(
-                attributes.clear(requiredUuid(input, "nodeId"), requiredLong(input, "expectedVersion"))))),
-            Map.entry(ATTR_BATCH_GET, admin((input, context) -> mapper.valueToTree(attributes.batchGet(
-                requiredUuidList(input, "nodeIds")))))
+            Map.entry(ATTR_GET, admin((input, context) -> {
+                NodeIdRequest request = read(input, NodeIdRequest.class);
+                return mapper.valueToTree(attributes.get(request.nodeId()));
+            })),
+            Map.entry(ATTR_REPLACE, admin((input, context) -> {
+                AttrReplaceInput request = read(input, AttrReplaceInput.class);
+                return mapper.valueToTree(attributes.replace(request.nodeId(),
+                    new NodeAttrDtos.ReplaceRequest(request.attributes(), request.expectedVersion())));
+            })),
+            Map.entry(ATTR_PATCH, admin((input, context) -> {
+                AttrPatchInput request = read(input, AttrPatchInput.class);
+                return mapper.valueToTree(attributes.patch(request.nodeId(),
+                    new NodeAttrDtos.PatchRequest(request.patch(), request.expectedVersion())));
+            })),
+            Map.entry(ATTR_CLEAR, admin((input, context) -> {
+                AttrClearInput request = read(input, AttrClearInput.class);
+                return mapper.valueToTree(attributes.clear(
+                    request.nodeId(), request.expectedVersion()));
+            })),
+            Map.entry(ATTR_BATCH_GET, admin((input, context) -> {
+                NodeAttrDtos.BatchGetRequest request = read(input, NodeAttrDtos.BatchGetRequest.class);
+                return mapper.valueToTree(attributes.batchGet(request.nodeIds()));
+            }))
         );
 
         gate.register(new NodeManifest("1", PlatformBootstrap.PLATFORM_NODE_ID, "SYS/PLATFORM", entries), handlers);
@@ -476,89 +509,79 @@ public class CoreNodeRegistrar {
             """.formatted(field, field);
     }
 
-    private JsonNode flag(String field) {
-        return mapper.createObjectNode().put(field, true);
-    }
-
-    private String requiredText(JsonNode input, String field) {
-        JsonNode value = input.get(field);
-        if (value == null || !value.isTextual() || value.asText().isBlank())
-            throw new IllegalArgumentException(field + " is required");
-        return value.asText();
-    }
-
-    private String optionalText(JsonNode input, String field) {
-        JsonNode value = input.get(field);
-        if (value == null || value.isNull()) return null;
-        if (!value.isTextual()) throw new IllegalArgumentException(field + " must be text");
-        return value.asText();
-    }
-
-    private UUID requiredUuid(JsonNode input, String field) {
-        try { return UUID.fromString(requiredText(input, field)); }
-        catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException(field + " must be a UUID", exception);
+    /** 将 Gate 入参 JsonNode 映射为强类型 record。 */
+    private <T> T read(JsonNode input, Class<T> type) {
+        try {
+            return mapper.treeToValue(input, type);
+        } catch (Exception exception) {
+            throw new IllegalArgumentException("Invalid input for " + type.getSimpleName(), exception);
         }
     }
 
-    private UUID optionalUuid(JsonNode input, String field) {
-        JsonNode value = input.get(field);
-        if (value == null || value.isNull()) return null;
-        if (!value.isTextual()) throw new IllegalArgumentException(field + " must be a UUID");
-        try { return UUID.fromString(value.asText()); }
-        catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException(field + " must be a UUID", exception);
+    private record IdRequest(UUID id) {}
+
+    private record IdRevisionRequest(UUID id, long expectedRevision) {}
+
+    private record NodeIdRequest(UUID nodeId) {}
+
+    private record NodeUpdateInput(UUID id, String name, String description, Long expectedRevision) {}
+
+    private record NodeListRequest(UUID parentId, UUID typeId, String status, int page, int size) {}
+
+    private record AppRegisterRequest(
+        String appName, String instanceName, String identityName, String description) {}
+
+    private record PageRequest(int page, int size) {}
+
+    /** 运行时事件分页查询入参。 */
+    private record RuntimeEventListRequest(
+        UUID correlationId,
+        String eventType,
+        String severity,
+        String outcome,
+        OffsetDateTime occurredFrom,
+        OffsetDateTime occurredUntil,
+        int page,
+        int size
+    ) {
+        RuntimeEventRepository.EventFilter toFilter() {
+            return new RuntimeEventRepository.EventFilter(
+                correlationId, eventType, severity, outcome, occurredFrom, occurredUntil);
         }
     }
 
-    private long requiredLong(JsonNode input, String field) {
-        JsonNode value = input.get(field);
-        if (value == null || !value.isIntegralNumber() || !value.canConvertToLong() || value.longValue() < 1)
-            throw new IllegalArgumentException(field + " must be a positive integer");
-        return value.longValue();
-    }
+    /** Gate 入参：创建 NodeType（registeredBy 由平台常量注入）。 */
+    private record NodeTypeCreateInput(
+        String namespace,
+        String code,
+        String name,
+        JsonNode attributesSchema,
+        JsonNode relationRules,
+        JsonNode lifecycleRules,
+        JsonNode parentRules,
+        String description
+    ) {}
 
-    private java.time.OffsetDateTime optionalDateTime(JsonNode input, String field) {
-        String value = optionalText(input, field);
-        if (value == null) return null;
-        try { return java.time.OffsetDateTime.parse(value); }
-        catch (java.time.format.DateTimeParseException exception) {
-            throw new IllegalArgumentException(field + " must be an ISO-8601 date-time", exception);
-        }
-    }
+    private record NodeTypeUpdateInput(
+        UUID id,
+        String name,
+        JsonNode attributesSchema,
+        JsonNode relationRules,
+        JsonNode lifecycleRules,
+        JsonNode parentRules,
+        String description,
+        Long expectedRevision
+    ) {}
 
-    private int requiredInt(JsonNode input, String field) {
-        JsonNode value = input.get(field);
-        if (value == null || !value.isIntegralNumber() || !value.canConvertToInt() || value.intValue() < 0)
-            throw new IllegalArgumentException(field + " must be a non-negative integer");
-        return value.intValue();
-    }
+    private record NodeTypeListRequest(String namespace, String status, int page, int size) {}
 
-    private JsonNode requiredObject(JsonNode input, String field) {
-        JsonNode value = input.get(field);
-        if (value == null || !value.isObject())
-            throw new IllegalArgumentException(field + " must be a JSON object");
-        return value;
-    }
+    private record AttrReplaceInput(UUID nodeId, JsonNode attributes, Long expectedVersion) {}
 
-    private JsonNode optionalObject(JsonNode input, String field) {
-        JsonNode value = input.get(field);
-        if (value == null || value.isNull()) return null;
-        if (!value.isObject()) throw new IllegalArgumentException(field + " must be a JSON object");
-        return value;
-    }
+    private record AttrPatchInput(UUID nodeId, JsonNode patch, Long expectedVersion) {}
 
-    private List<UUID> requiredUuidList(JsonNode input, String field) {
-        JsonNode values = input.get(field);
-        if (values == null || !values.isArray() || values.isEmpty() || values.size() > 200)
-            throw new IllegalArgumentException(field + " must contain 1 to 200 UUID values");
-        return java.util.stream.StreamSupport.stream(values.spliterator(), false)
-            .map(value -> {
-                if (!value.isTextual()) throw new IllegalArgumentException(field + " entries must be UUID strings");
-                try { return UUID.fromString(value.asText()); }
-                catch (IllegalArgumentException exception) {
-                    throw new IllegalArgumentException(field + " entries must be UUID strings", exception);
-                }
-            }).toList();
-    }
+    private record AttrClearInput(UUID nodeId, long expectedVersion) {}
+
+    private record NodeDeleteResponse(boolean deleted) {}
+
+    private record NodeTypeRetireResponse(boolean retired) {}
 }

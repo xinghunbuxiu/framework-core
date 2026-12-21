@@ -17,6 +17,8 @@ public final class NodeCodes {
     public static final String TYPE_AUTH = "AUTH";
     public static final String TYPE_PLUGIN = "PLUGIN";
     public static final String PLUGIN_NODE_TYPE_PATH = NAMESPACE_SYS + "/" + TYPE_PLUGIN;
+    public static final String TYPE_SECRET = "SECRET";
+    public static final String SECRET_NODE_TYPE_PATH = NAMESPACE_SYS + "/" + TYPE_SECRET;
     public static final String TYPE_AUTH_ROLE = "AUTH_ROLE";
 
     public static final String SYS_APP_SERVICE_IDENTITY = "SYS.APP_SERVICE_IDENTITY";
@@ -42,6 +44,20 @@ public final class NodeCodes {
     public static final String PLUGIN_RUNTIME_ENABLE = "plugin.runtime.enable";
     public static final String PLUGIN_INSTALLATION_INSTALL = "plugin.installation.install";
     public static final String PLUGIN_INSTALLATION_RELEASES_LIST = "plugin.installation.releases.list";
+    public static final String PLUGIN_PUBLISHER_KEY_REGISTER = "plugin.publisher-key.register";
+    public static final String PLUGIN_PUBLISHER_KEY_LIST = "plugin.publisher-key.list";
+    public static final String PLUGIN_PUBLISHER_KEY_REVOKE = "plugin.publisher-key.revoke";
+    public static final String PLUGIN_DOCS_LIST = "plugin.docs.list";
+    public static final String PLUGIN_DOCS_GET = "plugin.docs.get";
+
+    public static final String SECRET_REF_REGISTER = "secret.ref.register";
+    public static final String SECRET_REF_LIST = "secret.ref.list";
+    public static final String SECRET_REF_GET = "secret.ref.get";
+    public static final String SECRET_MATERIAL_PUT = "secret.material.put";
+
+    public static java.util.List<String> secretAdministrationActionIds() {
+        return java.util.List.of(SECRET_REF_REGISTER, SECRET_REF_LIST, SECRET_REF_GET, SECRET_MATERIAL_PUT);
+    }
 
     public static java.util.List<String> pluginServiceGrantActionIds() {
         return java.util.List.of(PLUGIN_SERVICE_GRANT_CREATE, PLUGIN_SERVICE_GRANT_REVOKE,
@@ -50,6 +66,10 @@ public final class NodeCodes {
 
     public static java.util.List<String> pluginInstallationReadActionIds() {
         return java.util.List.of(PLUGIN_INSTALLATION_LIST, PLUGIN_INSTALLATION_GET);
+    }
+
+    public static java.util.List<String> pluginDocsActionIds() {
+        return java.util.List.of(PLUGIN_DOCS_LIST, PLUGIN_DOCS_GET);
     }
 
     public static java.util.List<String> pluginRuntimeLifecycleActionIds() {
@@ -61,12 +81,19 @@ public final class NodeCodes {
         return java.util.List.of(PLUGIN_INSTALLATION_INSTALL, PLUGIN_INSTALLATION_RELEASES_LIST);
     }
 
+    public static java.util.List<String> pluginPublisherKeyActionIds() {
+        return java.util.List.of(
+            PLUGIN_PUBLISHER_KEY_REGISTER, PLUGIN_PUBLISHER_KEY_LIST, PLUGIN_PUBLISHER_KEY_REVOKE);
+    }
+
     public static java.util.List<String> pluginAdministrationActionIds() {
         return java.util.stream.Stream.of(
             pluginServiceGrantActionIds().stream(),
             pluginInstallationReadActionIds().stream(),
+            pluginDocsActionIds().stream(),
             pluginRuntimeLifecycleActionIds().stream(),
-            pluginInstallationWriteActionIds().stream())
+            pluginInstallationWriteActionIds().stream(),
+            pluginPublisherKeyActionIds().stream())
             .flatMap(java.util.function.Function.identity())
             .toList();
     }

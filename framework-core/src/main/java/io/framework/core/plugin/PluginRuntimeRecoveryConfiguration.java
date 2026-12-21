@@ -1,12 +1,20 @@
 package io.framework.core.plugin;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+
+import java.security.PublicKey;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * Enables durable plugin recovery only when the deployment explicitly supplies
@@ -29,10 +37,44 @@ public class PluginRuntimeRecoveryConfiguration {
     @ConditionalOnProperty(prefix = "framework.plugin", name = "release-root")
     FirstPartyPluginReleaseSource firstPartyPluginReleaseSource(
         PluginArtifactPipeline pipeline,
+        ObjectProvider<PluginPublisherKeyService> publisherKeys,
         @Value("${framework.plugin.release-root}") java.nio.file.Path releaseRoot,
-        @Value("${framework.plugin.framework-api-version}") String frameworkApiVersion
+        @Value("${framework.plugin.framework-api-version}") String frameworkApiVersion,
+        @Value("${framework.plugin.release.trusted-ed25519-public-keys:}") String trustedKeysCsv,
+        @Value("${framework.plugin.release.require-publisher-signature:false}") boolean requirePublisherSignature
     ) {
-        return new FirstPartyPluginReleaseSource(releaseRoot, pipeline, frameworkApiVersion);
+        List<PublicKey> configKeys = PluginReleaseManifestSignature.parsePublicKeys(
+            Arrays.stream(trustedKeysCsv.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList());
+        PublisherTrustKeySource trust = () -> mergeTrustKeys(configKeys, publisherKeys);
+        return new FirstPartyPluginReleaseSource(
+            releaseRoot, pipeline, frameworkApiVersion, trust, requirePublisherSignature);
+    }
+
+    static List<PublicKey> mergeTrustKeys(
+        List<PublicKey> configKeys,
+        ObjectProvider<PluginPublisherKeyService> publisherKeys
+    ) {
+        List<PublicKey> merged = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        if (configKeys != null) {
+            for (PublicKey key : configKeys) {
+                String encoded = PluginReleaseManifestSignature.publicKeyBase64(key);
+                if (seen.add(encoded))
+                    merged.add(key);
+            }
+        }
+        PluginPublisherKeyService service = publisherKeys == null ? null : publisherKeys.getIfAvailable();
+        if (service != null) {
+            for (PublicKey key : service.listActivePublicKeys()) {
+                String encoded = PluginReleaseManifestSignature.publicKeyBase64(key);
+                if (seen.add(encoded))
+                    merged.add(key);
+            }
+        }
+        return List.copyOf(merged);
     }
 
     @Bean

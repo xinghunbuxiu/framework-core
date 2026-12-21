@@ -38,7 +38,7 @@ Status meanings:
 | OAuth Authorization Code + PKCE | DONE | Auth-owned client registry, exact redirect/resource binding, HUMAN consent/session binding, PKCE S256, one-time authorization-code exchange and opaque hashed access/refresh tokens |
 | OAuth token introspection | DONE | Online validation checks token, grant, client, HUMAN session, credential/identity status and revisions, expiry, revocation, and exact protected-resource URI |
 | OAuth token revocation (RFC 7009) | DONE | `POST /oauth/revoke` accepts token, optional client authentication and token-type hint; response is no-store and revocation is client/grant bound. Controller and PostgreSQL service behavior are covered by the current CI run |
-| OAuth delegated HUMAN for MCP | PARTIAL | MCP validates OAuth access tokens and obtains delegated HUMAN context through trusted Core endpoints; the delegated assertion remains a short-lived `human_access` JWT rather than a dedicated Gate-audience-bound assertion type. |
+| OAuth delegated HUMAN for MCP | DONE (unit) | Gate-audience-bound one-time `delegated_human` assertions (`fw_auth_gate_delegated_human_assertion`); MCP uses `X-Delegated-Human-Authorization` for SERVICE+HUMAN actions |
 | SERVICE credentials and tokens | DONE (runtime and credential lifecycle audit) | Platform-Administrator-only Auth Gate actions create/rotate/suspend/resume/revoke/get credentials; Client Credentials token issuance; signed 300-second SERVICE access token with online credential and identity validation. Secret is returned only on create/rotate. Create/rotate/suspend/resume/revoke and persisted expiry transitions have dedicated audit records with the validated HUMAN administrator or constrained SYSTEM actor. Failed authentication is not a credential-state mutation and remains in security/runtime evidence rather than the credential lifecycle table. |
 | Dual-principal Gate authentication | DONE | SERVICE and HUMAN tokens remain independent; required principals are enforced separately and cannot substitute for one another |
 | AUTH_ROLE Nodes and memberships | DONE | Protected role catalog; HUMAN membership and exact action grants use the shared Relation model |
@@ -47,6 +47,10 @@ Status meanings:
 | App action request/review/grant/revoke | DONE | Gate-protected submission and administrator review; submission/review resolve the current App Manifest; request records immutable version + SHA-256; approval creates an exact action grant; rejection creates no grant; revoke closes the effective grant |
 | App suspension/resume | DONE | Platform Administrator actions; suspended Apps cannot use SERVICE tokens or grants; credentials/grants are not silently destroyed |
 | Canonical App Manifest version binding | PARTIAL | `framework-api` defines `AppManifestResolver`; Framework checks App identity, current version, exact action declaration and SHA-256 at request, review and runtime. Grants are ineffective when the current version/hash differs from the approved request. The production adapter to the authoritative external App registry remains unconfigured; without it App actions fail closed. |
+| App Manifest sandbox resolver (App DX) | DONE | ADR-0110; `DevSandboxAppManifestResolver` open/file modes behind `framework.auth.app-manifest-sandbox.enabled` only; startup WARN; documented in `APP_AUTHORING.md` / `FRAMEWORK_TEST_ENVIRONMENT.md`. Not a production registry. |
+| Gate catalog packs + submit-pack | DONE | ADR-0111; catalog schemaVersion 2 with `capability`/`packs`; incomplete packs expose no actions; `auth.app-action-request.submit-pack` fails closed on incomplete/empty packs; MCP/console require v2. |
+| App action list-pending + review-batch | DONE | ADR-0113; admin `list-pending` requires appNodeId/page/size; `review-batch` rejects empty/duplicate ids and rolls back on any failure; console pending table wired. |
+| App authoring + multi-App tenancy contract | DONE (docs) | ADR-0109; `docs/APP_AUTHORING.md`; packs as doc index; shared org / isolated business+grants; third-party Apps vs first-party plugins clarified |
 | Legacy V13 role-permission conversion | PARTIAL | Legacy records are staged and a relation-backed conversion service exists; operator-triggered execution and full source/target reconciliation remain. This is only required when importing a database containing legacy V13 permission rows; fresh installations do not create such business grants. |
 
 ## 3. Gate and audit
@@ -75,8 +79,16 @@ Status meanings:
 | Plugin startup recovery | DONE (single instance) | Active installations recover from verified stored artifacts; recovery fails startup rather than exposing a partial active set |
 | Cross-instance plugin lifecycle | OUT OF V1 SCOPE | v1 supports one active Core instance; ADR-0013 requires distributed artifact/lifecycle/drain acceptance before horizontal scale-out |
 | Independent plugin artifact example | DONE | framework-test-plugin is a separate Maven JAR depending only on framework-api; the package script creates its SHA-256 sidecar |
-| General plugin release automation | PARTIAL | Production plugin release provenance and automated independent release pipeline remain |
-| Selective Core + Plugin deployment | NOT STARTED | No reproducible deployment assembly and dependency-resolution acceptance suite |
+| Plugin packaged docs + authoring | DONE (unit) | ADR-0069; scanner requires README.md + AI_CONTRACT.md; `docs/PLUGIN_AUTHORING.md` + templates |
+| Plugin packaged docs Gate read | DONE (unit) | `plugin.docs.list\|get`; SERVICE-auth; content from verified artifact store |
+| General plugin release automation | PARTIAL | ADR-0075/0077/0085/0090/0091；文件系统注册表发布已齐；HTTP/OCI 远程协议仍属后续 |
+| Plugin release-manifest publisher signature | DONE (unit) | ADR-0085; `release-manifest.sig` Ed25519 over raw manifest bytes; verify-if-present + sign CLI |
+| Plugin publisher key lifecycle | DONE (unit) | ADR-0090; `fw_plugin_publisher_key` + Gate register/list/revoke；验签合并配置 CSV |
+| Plugin release registry publish | DONE (unit/script) | ADR-0091; 不可变 `releases/<id>` + `index.json`/`current`；publish/sync CLI + CI smoke |
+| Packaged plugin docs Chinese language | DONE (docs) | ADR-0084; README/AI_CONTRACT/authoring/templates 以简体中文为规范正文 |
+| Selective Core + Plugin deployment | DONE (unit) | ADR-0071; `SelectiveReleasePlanner`/`Assembler` expand JAR deps, copy closure, re-scan fail-closed; `scripts/assemble-selective-release.sh` |
+| Plugin release-manifest provenance | DONE (unit) | ADR-0075; assemble writes `release-manifest.json`; verify-if-present on `FirstPartyPluginReleaseSource` |
+| CI first-party release assemble smoke | DONE (unit/script) | ADR-0077/0091; assemble+verify+registry publish/sync smoke; CI artifact upload |
 | Third-party/untrusted plugin execution | OUT OF V1 SCOPE | In-process classloaders are not a security sandbox. v1 is first-party/trusted only; arbitrary third-party code requires a separate process boundary and protocol. |
 
 ## 5. Agent integration and developer verification
@@ -84,12 +96,12 @@ Status meanings:
 | Capability | Status | Verified implementation / remaining boundary |
 |---|---|---|
 | REST Gate invocation | DONE | `POST /gate/invoke` is the canonical protected invocation boundary; optional UUID `X-Correlation-ID` is validated and propagated into the authorization audit record |
-| Authenticated external Gate action catalog | DONE | `GET /gate/catalog` validates a SERVICE token and returns stable-sorted active EXTERNAL action IDs and schemas only; response is `no-store`; INTERNAL actions and inactive Nodes are excluded |
+| Authenticated external Gate action catalog | DONE | `GET /gate/catalog` schemaVersion 2: SERVICE token; active EXTERNAL actions with capability/nodeType/schemas; frozen `packs[]` projection (ADR-0111); `no-store`; INTERNAL/inactive excluded |
 | Direct Core management HTTP boundary | DONE | Direct Node/NodeType/Node-attribute management controllers are removed. The only supported management path is the protected Gate action set; unauthenticated direct-route regression tests return 404. |
 | Platform administrator continuity | DONE (code; live deployment acceptance pending) | Main commit `572b882e19e5f07e5280d1391ada50f8b21d3aa4` enforces serialized last-administrator protection, permanent-only administrator memberships, permanent retention of any HUMAN identity with administrator history, persistent one-shot bootstrap state shared by both bootstrap paths, and startup fail-closed validation. PostgreSQL concurrency and lifecycle acceptance tests pass. Production deployment remains unauthorized pending isolated live acceptance. |
 | MCP Streamable HTTP adapter | DONE (server code; live acceptance pending) | Separate framework-mcp Spring Boot module uses Java MCP SDK 2.2.1, stateless Streamable HTTP, explicit origin/host validation, exact-resource OAuth introspection, `mcp:tools` scope enforcement, server-side SERVICE identity, and one-time Gate-audience-bound `delegated_human` assertions through `X-Delegated-Human-Authorization` for actions requiring both SERVICE and HUMAN. Direct HUMAN Gate authentication remains unchanged. Live deployed browser/MCP smoke remains pending. |
 | MCP protocol/security acceptance | DONE | SDK-client tests cover discovery/list/call, Gate 403 mapping to MCP tool error, invalid input rejected before Gate dispatch, correlation and principal forwarding; invalid Host/SERVICE token filter tests pass |
-| Static integration test console | PARTIAL | Cloudflare Pages production deployment is successful. Console supports HUMAN login/refresh/logout, Platform-Administrator SERVICE credential provisioning, SERVICE token issuance, REST Gate and MCP calls; credentials remain in page memory and test-environment confirmation is required. Live browser smoke against the user's deployed Core/MCP remains. |
+| Static integration test console | PARTIAL | Cloudflare Pages production deployment is successful. Console supports HUMAN login/refresh/logout, Platform-Administrator SERVICE credential provisioning, SERVICE token issuance, REST Gate and MCP calls; catalog packs + submit-pack (ADR-0112); pending list + review-batch (ADR-0113); credentials remain in page memory and test-environment confirmation is required. Live browser smoke against the user's deployed Core/MCP remains. |
 | Dedicated test Node/plugin | PARTIAL | framework-test-plugin is a separate API-only Maven artifact and the framework-test-fixture profile creates its NodeType and installs framework.test.echo at startup. Package/checksum generation is CI-verified; live profile startup and echo invocation remain for isolated deployment acceptance. |
 | CORS origin policy for test console | DONE | Core CORS uses an explicit configured HTTP(S) origin allowlist with wildcard origins rejected; MCP requires explicit origins and allowed hosts, validates Host/Origin before calling Core, and exposes correlation IDs. Core preflight allow/deny integration tests pass. |
 
@@ -104,3 +116,97 @@ Status meanings:
 - ADR-0012 records the MCP and test-console integration boundary.
 
 A successful build does not complete a row unless the stated acceptance behavior is tested. An ADR or interface definition alone is not implementation evidence.
+
+## 7. First-party capability plugins (2026-12-17)
+
+| Capability | Status | Verified implementation / remaining boundary |
+|---|---|---|
+| Secret Center `SYS/SECRET` | DONE (code) | ADR-0028; opaque handles; process-local material SPI |
+| Integration CONNECTOR + CONNECTION CRUD | DONE (code) | ADR-0026/0027/0029; Host store SPI ACTIVE-gated |
+| Integration `http.rest` invoke | DONE (unit) | ADR-0034; Gate `integration.connection.invoke`; credential JSON in Secret; no secret echo |
+| Integration inbound webhook accept | DONE (unit) | ADR-0107; Gate `webhook.accept|get|list-accepted`; ACCEPTED ledger |
+| Integration webhook HMAC verify | DONE (unit) | ADR-0108; optional `webhookHmacSecret` in http.rest Secret JSON; fail closed before ledger insert |
+| Integration webhook LOCAL completion | DONE (unit) | ADR-0116; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-event FAILED; list limit hard-required |
+| Integration webhook→Sync fan-out | DONE (unit) | ADR-0117; required eventId/payload/enqueueSync; atomic INBOUND Sync same id; no id mint |
+| Integration Sync resource templates | DONE (unit) | ADR-0118/0119/0123; method/path/headers/query catalog; required list limit |
+| Integration Sync OUTBOUND execute | DONE (unit) | ADR-0119; Gate sync.execute; LOCAL runner INBOUND-only; HTTP evidence on job |
+| Integration Sync field mapping | DONE (unit) | ADR-0120; mapping catalog; OUTBOUND execute requires mapping; copy/const/coalesce |
+| Integration Sync INBOUND mapping | DONE (unit) | ADR-0121; LOCAL runner requires mapping; apply response rules; finishInboundSyncMapped |
+| Integration Sync accept catalog guards | DONE (unit) | ADR-0122; sync.accept + webhook fan-out require mapping; OUTBOUND also requires template |
+| Integration CONNECTION delete ACCEPTED guard | DONE (unit) | ADR-0124; soft-disable blocked while ACCEPTED webhook/Sync remain |
+| Integration ledger explicit fail | DONE (unit) | ADR-0125; Gate webhook.fail + sync.fail ACCEPTED→FAILED |
+| Integration catalog delete ACCEPTED guard | DONE (unit) | ADR-0126; mapping/resource delete blocked while ACCEPTED Sync for resourceType |
+| Integration http.rest foundation | DONE (unit) | ADR-0026…0126; see INTEGRATION_THIRD_PARTY_FLOW.md; OUTBOUND auto-runner/retries/other connectors post-foundation |
+| Integration Sync accept ledger | DONE (unit) | ADR-0114; `fw_plugin_integration_sync_job`; required jobId/direction/resourceType/request + required list limit |
+| Integration Sync LOCAL completion | DONE (unit) | ADR-0115/0121; ACTIVE-gated poll; INBOUND mapping apply → COMPLETED; per-job FAILED |
+| Integration Host install covers Sync accept | DONE (code) | IntegrationCenterHostInstallPostgresTest accepts sync after connection create; Docker PG smoke required locally |
+| Event Center durable outbox | DONE (unit + local PG install smoke) | ADR-0035; `framework.ping`; outbox + process-local delivery runner |
+| Scheduler jobs + runner | DONE (unit + local PG install smoke) | ADR-0036/0043/0076; job CRUD + update; process-local cron runner; optional fire→outbox |
+| Scheduler job update | DONE (unit) | ADR-0076; Gate `scheduler.job.update`; revision-guarded; preserves last-run history |
+| Scheduler → Event fire publish | DONE (unit) | ADR-0043; optional `fireEventTypeId`; Host ACTIVE-gated outbox append; no plugin JAR dep |
+| Organization Directory | DONE (unit + local PG install smoke) | ADR-0032/0044/0045/0073/0074; units (+ central facilities) + member/DataScope + optional Node bind + parent CONTAINS materialize |
+| Organization central facility kinds | DONE (unit) | ADR-0073; `CENTRAL_WAREHOUSE`/`CENTRAL_KITCHEN`; hierarchy + CHECK + Gate enum |
+| Organization parent CONTAINS materialize | DONE (unit) | ADR-0074/0106; bind-node auto-materialize when both Nodes ready; explicit Gate for repair; clear/disable revoke mirror |
+| Payment Account + scope USES | DONE (unit + local PG install smoke) | ADR-0038; payment-only account; opaque scopeRefs resolve; exclusive SPI |
+| File & Storage upload | DONE (unit + local PG install smoke) | ADR-0039/0041; OBJECT + PROVIDER; local default + S3/RustFS; presign |
+| Event bus Kafka/Redpanda produce | DONE (unit; broker optional) | ADR-0040; `framework.event.bus.mode=noop\|kafka`; produce-only; no consumers |
+| Business SPI ACTIVE registration | DONE (unit) | Exclusive Host store SPIs register only while owning plugin ACTIVE |
+| Event/Scheduler/Storage Host install Postgres smoke | DONE (local PG) | EventCenter/Scheduler/Storage HostInstallPostgresTest mirror org/payment |
+| Event subscriptions / consumer fan-out | DONE (unit + local PG install smoke) | ADR-0042/0083; exact-type subscription CRUD + update; delivery ledger; runner fan-out |
+| Event subscription update | DONE (unit) | ADR-0083; Gate `event.subscription.update`; displayName + consumerRef; eventTypeId immutable |
+| Event consumerRef schemes | DONE (unit) | ADR-0068; `noop:`/`log:` → DELIVERED; `gate:` fail-closed until ADR-0070 |
+| Event `gate:` Gate invoke | DONE (unit) | ADR-0070; Host Client Credentials → SERVICE token → `GateDispatcher`; per-sub FAILED keeps outbox DELIVERED |
+| Messaging Host install Postgres smoke | DONE (local PG) | MessagingHostInstallPostgresTest; channel create + message send accept |
+| Workflow Host install Postgres smoke | DONE (local PG) | WorkflowHostInstallPostgresTest; definition create + instance start |
+| Search Host install Postgres smoke | DONE (local PG) | SearchHostInstallPostgresTest; index create + query accept |
+| Reporting Host install Postgres smoke | DONE (local PG) | ReportingHostInstallPostgresTest; report create + export accept |
+| AI Host install Postgres smoke | DONE (local PG) | AiHostInstallPostgresTest; model create + invocation accept |
+| Org member + DataScope | DONE (unit) | ADR-0044; member bind/list/disable; SELF_UNIT\|UNIT_SUBTREE\|UNIT_LIST; resolve Gate |
+| Per-unit Framework Node bind | DONE (unit) | ADR-0045; optional `framework_node_id` bind/clear; no auto Node provision |
+| Payment account Node bind + USES node projection | DONE (unit) | ADR-0051; `bind-node`/`reify-scope`; UUID scopeRef; use-row source/target node ids |
+| `fw_node_relation` payment USES reify | DONE (unit) | ADR-0057/0104; reify/bind-with-source auto-materialize; explicit `materialize-relation` for repair; UNIT USES→ACCOUNT rules at install |
+| Payment USES unbind revokes Core relation | DONE (unit) | ADR-0058; unbind-scope revokes platform mirror idempotently; relation_id kept as audit pointer |
+| Plugin USES materialize protocol | DONE (docs) | ADR-0104; SoT/trigger/idempotent/revoke/install boundaries for all plugins |
+| Payment order accept ledger | DONE (unit) | ADR-0064; `payment.order.accept\|get`; ACCEPTED durable |
+| Payment refund accept ledger | DONE (unit) | ADR-0065; `payment.refund.accept\|get`; ACCEPTED durable |
+| Payment order LOCAL completion | DONE (unit) | ADR-0066/0072; ACTIVE-gated; channel adapter → COMPLETED + `channel_trade_id`; per-order FAILED |
+| Payment refund LOCAL completion | DONE (unit) | ADR-0067/0072; ACTIVE-gated; channel adapter → COMPLETED + `channel_refund_id`; per-refund FAILED |
+| Payment LOCAL channel evidence | DONE (unit) | ADR-0072; `PaymentChannelAdapter` default `local_*` ids; Gate get exposes evidence |
+| Payment notify-driven completion | DONE (unit) | ADR-0086; `mode=notify` 停 runner；Gate `payment.order|refund.notify-complete` |
+| Payment unified channel execution | DONE (unit) | ADR-0087; `mode=channel`；Gate `prepay` + `ingest-notify`；微信 v2 JSAPI Host 执行；App 配账户 |
+| Payment Alipay channel adapter | DONE (unit) | ADR-0088; `ALIPAY` → `alipay.trade.create` + RSA2 异步通知验签；`certificateSecretRef`=支付宝公钥 |
+| Payment channel refund execute | DONE (unit) | ADR-0089; Gate `payment.refund.execute`；微信 secapi mTLS / 支付宝 `trade.refund` |
+| Payment channel QR prepay | DONE (unit) | ADR-0092; `payMode=QR` → 微信 NATIVE `codeUrl` / 支付宝 `trade.precreate` `qrCode` |
+| Payment channel charge-code | DONE (unit) | ADR-0093; Gate `payment.order.charge-code`；微信 micropay / 支付宝 trade.pay；pending 保持 ACCEPTED |
+| Payment channel order sync | DONE (unit) | ADR-0094; Gate `payment.order.sync-channel`；微信 orderquery / 支付宝 trade.query；一次 reconcile |
+| Payment channel order close | DONE (unit) | ADR-0095; Gate `payment.order.close-channel`；微信 closeorder / 支付宝 trade.close → FAILED |
+| Payment channel order cancel | DONE (unit) | ADR-0096; Gate `payment.order.cancel-channel`；微信 reverse（secapi）/ 支付宝 trade.cancel → FAILED |
+| Payment channel H5/APP prepay | DONE (unit) | ADR-0097; `payMode=H5|APP` → 微信 MWEB/APP / 支付宝 wap.pay/app.pay |
+| Payment channel refund sync | DONE (unit) | ADR-0098; Gate `payment.refund.sync-channel`；微信 refundquery / 支付宝 refund.query |
+| Payment channel bill download | DONE (unit) | ADR-0099; Gate `payment.account.download-bill`；微信 downloadbill CSV / 支付宝 bill.downloadurl.query |
+| Payment channel fund-flow download | DONE (unit) | ADR-0100; Gate `payment.account.download-fund-flow`；微信 downloadfundflow / 支付宝 signcustomer |
+| Device registry catalog + scope USES | DONE (unit) | ADR-0101; 插件 `io.framework.device`；Gate CRUD/bind/resolve；无 OTA/指令 |
+| Device heartbeat / presence | DONE (unit) | ADR-0102; Gate `device.heartbeat`；presence + lastSeenAt；不递增 revision |
+| Device command accept ledger | DONE (unit) | ADR-0103; Gate `device.command.accept|list-accepted|complete|fail`；不执行外设 |
+| Device USES reify + Core relation mirror | DONE (unit) | ADR-0105/0104; `reify-scope` auto-materialize; `relation_id`; unbind revokes; UNIT USES→DEVICE rules at install |
+| Payment Host install covers order/refund | DONE (local PG) | PaymentAccountHostInstallPostgresTest accepts order+refund after account bind |
+| Messaging channel plugin | DONE (unit) | ADR-0046/0078; CHANNEL CRUD + update first-slice |
+| Messaging channel update | DONE (unit) | ADR-0078; Gate `messaging.channel.update`; displayName only; kind immutable |
+| Messaging send accept ledger | DONE (unit) | ADR-0052; `messaging.message.send\|get`; ACCEPTED durable |
+| Messaging LOCAL delivery runner | DONE (unit) | ADR-0059; ACTIVE-gated poll; ACCEPTED→DELIVERED noop; per-message FAILED |
+| Workflow definition plugin | DONE (unit) | ADR-0047/0079; DEFINITION CRUD + update first-slice |
+| Workflow definition update | DONE (unit) | ADR-0079; Gate `workflow.definition.update`; displayName only |
+| Workflow start accept ledger | DONE (unit) | ADR-0053; `workflow.instance.start\|get`; ACCEPTED durable |
+| Workflow LOCAL completion runner | DONE (unit) | ADR-0060; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-instance FAILED |
+| Search index plugin | DONE (unit) | ADR-0048/0080; INDEX CRUD + update first-slice |
+| Search index update | DONE (unit) | ADR-0080; Gate `search.index.update`; displayName only |
+| Search query accept ledger | DONE (unit) | ADR-0054; `search.query.accept\|get`; ACCEPTED durable |
+| Search LOCAL completion runner | DONE (unit) | ADR-0061; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-query FAILED |
+| Reporting report plugin | DONE (unit) | ADR-0049/0081; REPORT CRUD + update first-slice |
+| Reporting report update | DONE (unit) | ADR-0081; Gate `reporting.report.update`; displayName only |
+| Reporting export accept ledger | DONE (unit) | ADR-0055; `reporting.export.accept\|get`; ACCEPTED durable |
+| Reporting LOCAL completion runner | DONE (unit) | ADR-0062; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-export FAILED |
+| AI model plugin | DONE (unit) | ADR-0050/0082; MODEL CRUD + update first-slice |
+| AI model update | DONE (unit) | ADR-0082; Gate `ai.model.update`; displayName + providerRef |
+| AI invoke accept ledger | DONE (unit) | ADR-0056; `ai.invocation.accept\|get`; ACCEPTED durable |
+| AI LOCAL completion runner | DONE (unit) | ADR-0063; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-invocation FAILED |

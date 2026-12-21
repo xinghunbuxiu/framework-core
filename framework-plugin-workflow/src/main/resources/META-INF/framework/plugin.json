@@ -1,0 +1,232 @@
+{
+  "schemaVersion": 2,
+  "pluginId": "io.framework.workflow",
+  "pluginVersion": "0.1.0-SNAPSHOT",
+  "frameworkApi": {
+    "minimumInclusive": "0.1.0-SNAPSHOT",
+    "maximumExclusive": "1.0.0"
+  },
+  "dependencies": [],
+  "requiredServices": [
+    {
+      "serviceId": "framework.workflow.definition",
+      "contractVersion": "1.0.0"
+    }
+  ],
+  "nodeContributions": [
+    {
+      "contributionKey": "definition",
+      "nodeType": "APP.io.framework.workflow/DEFINITION",
+      "entries": [
+        {
+          "action": "workflow.definition.list",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["definitionId", "displayName", "status", "revision"],
+                  "properties": {
+                    "definitionId": { "type": "string" },
+                    "displayName": { "type": "string" },
+                    "status": { "type": "string" },
+                    "revision": { "type": "integer", "minimum": 1 }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "workflow.definition.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["definitionId"],
+            "properties": {
+              "definitionId": { "type": "string", "minLength": 1, "maxLength": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found", "definitionId", "displayName", "status", "revision"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "definitionId": { "type": ["string", "null"] },
+              "displayName": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "workflow.definition.create",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["definitionId", "displayName"],
+            "properties": {
+              "definitionId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["definitionId", "displayName", "status", "revision"],
+            "properties": {
+              "definitionId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "workflow.definition.update",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["definitionId", "displayName", "expectedRevision"],
+            "properties": {
+              "definitionId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["definitionId", "displayName", "status", "revision"],
+            "properties": {
+              "definitionId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "workflow.definition.disable",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["definitionId", "expectedRevision"],
+            "properties": {
+              "definitionId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["definitionId", "displayName", "status", "revision"],
+            "properties": {
+              "definitionId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "status": { "type": "string" },
+              "revision": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        {
+          "action": "workflow.instance.start",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["definitionId"],
+            "properties": {
+              "instanceId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "definitionId": { "type": "string", "minLength": 3, "maxLength": 128 },
+              "businessKey": { "type": "string", "maxLength": 200 },
+              "input": { "type": "object" }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted", "instanceId", "definitionId", "status"],
+            "properties": {
+              "accepted": { "type": "boolean" },
+              "instanceId": { "type": "string" },
+              "definitionId": { "type": "string" },
+              "status": { "type": "string" }
+            }
+          }
+        },
+        {
+          "action": "workflow.instance.get",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["instanceId"],
+            "properties": {
+              "instanceId": { "type": "string", "minLength": 1, "maxLength": 64 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "found",
+              "instanceId",
+              "definitionId",
+              "businessKey",
+              "inputJson",
+              "status",
+              "revision"
+            ],
+            "properties": {
+              "found": { "type": "boolean" },
+              "instanceId": { "type": ["string", "null"] },
+              "definitionId": { "type": ["string", "null"] },
+              "businessKey": { "type": ["string", "null"] },
+              "inputJson": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -53,7 +53,7 @@ Completion means implementation + acceptance tests + CI on `main`, not an ADR, D
 | Gate | Action registration, schema validation, invocation, authenticated action catalog and external/internal boundary | Protected Core administration actions and active EXTERNAL action catalog implemented; distributed consistency remains partial |
 | Audit | Authorization decision and relation mutation evidence | Current scoped ALLOW/DENY reads and relation mutation audit implemented; general retention/export policy not implemented |
 | Plugin runtime | Package scan, provider loading, install/recovery/disable/uninstall | Single-process lifecycle implemented; distributed lifecycle remains incomplete |
-| Plugin release | Independent plugin artifact build/release and selective deployment | Not started |
+| Plugin release | Independent plugin artifact build/release and selective deployment | Selective assembly DONE (ADR-0071); release-manifest DONE (ADR-0075); CI assemble smoke DONE (ADR-0077); Ed25519 publisher signature DONE (ADR-0085); publisher key lifecycle DONE (ADR-0090); filesystem registry publish/sync DONE (ADR-0091); HTTP/OCI registry protocol remains out of v1 |
 | MCP adapter | Agent protocol transport mapping to Gate | Separate `framework-mcp` module implemented with MCP Java SDK 2.2.1; stateless Streamable HTTP, Gate-only invocation, independent SERVICE/HUMAN forwarding and origin/host validation tested |
 | Test console | Separate static REST/MCP integration client | Cloudflare Pages production deployment successful; HUMAN login/refresh/logout, SERVICE credential provisioning/token issuance, REST/MCP calls and memory-only credential handling implemented; live browser smoke against deployed Core/MCP remains |
 
@@ -73,8 +73,8 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 
 | ID | Work item | Status | Acceptance |
 |---|---|---|---|
-| APP-01 | Bind App action requests and runtime grants to the authoritative current Manifest version and content | PARTIAL | `AppManifestResolver` and runtime enforcement are implemented. Requests and grants are bound to exact version + SHA-256; new versions make old grants ineffective. Production adapter to the authoritative external App registry is not configured; App actions fail closed until it is. |
-| GATE-01 | Provide authenticated read-only catalog of active EXTERNAL Gate actions | DONE | Only EXTERNAL actions and public schemas are returned to a validated SERVICE principal; INTERNAL actions and provider internals are never exposed |
+| APP-01 | Bind App action requests and runtime grants to the authoritative current Manifest version and content | PARTIAL | `AppManifestResolver` and runtime enforcement are implemented. Requests and grants are bound to exact version + SHA-256; new versions make old grants ineffective. Production adapter to the authoritative external App registry is not configured; App actions fail closed until it is. Isolated/dev sandbox resolver shipped (ADR-0110) so App DX is unblocked without a production registry. |
+| GATE-01 | Provide authenticated read-only catalog of active EXTERNAL Gate actions | DONE | schemaVersion 2: EXTERNAL actions + capability/nodeType + packs projection (ADR-0111); INTERNAL/provider internals never exposed; incomplete packs return empty actions |
 | GATE-02 | Preserve existing external/internal invocation boundary | DONE | Gate rejects INTERNAL actions before authentication; regression tests remain green |
 
 ### P2 — Agent and developer integration path
@@ -83,7 +83,7 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 |---|---|---|---|
 | MCP-01 | Implement independent `framework-mcp` Streamable HTTP adapter | DONE | MCP `2026-07-28` stateless Streamable HTTP; optional `server/discover`, `tools/list`, `tools/call`; no initialize handshake/session; validate protocol/routing headers; SERVICE and optional HUMAN credentials forwarded independently; all calls invoke `/gate/invoke`; no duplicate authorization; do not claim OAuth 2.1 discovery without a real AS flow |
 | MCP-02 | Add MCP protocol and security acceptance tests | DONE | SDK-client tests cover server/discover, tools/list, tools/call, Gate denial mapped to MCP tool error, invalid input rejected before Gate dispatch, correlation and independent principals; filter tests reject invalid Host and SERVICE token |
-| TEST-01 | Build static `framework-test-console` for Cloudflare Pages | PARTIAL | Production Pages deployment is successful at `https://framework-test-console.pages.dev`; HUMAN login and SERVICE credential/token workflows are implemented; live browser smoke against the user's isolated Core/MCP deployment remains |
+| TEST-01 | Build static `framework-test-console` for Cloudflare Pages | PARTIAL | Production Pages deployment is successful at `https://framework-test-console.pages.dev`; HUMAN login and SERVICE credential/token workflows are implemented; catalog packs + submit-pack UI (ADR-0112); pending list + review-batch UI (ADR-0113); live browser smoke against the user's isolated Core/MCP deployment remains |
 | TEST-02 | Add a harmless test Node/plugin and environment setup guide | PARTIAL | Separate framework-test-plugin builds against framework-api only; the explicit framework-test-fixture profile creates its NodeType and installs the echo action; default production profile does not register it. Startup installation and REST/MCP echo remain to be verified in the user's isolated test deployment |
 
 ### P3 — Post-v1 scale-out and release automation (not a v1 deployment blocker)
@@ -91,8 +91,8 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 | ID | Work item | Status | Acceptance |
 |---|---|---|---|
 | PLUG-01 | Complete multi-instance plugin lifecycle consistent with ADR-0011 | OUT OF V1 SCOPE | v1 is explicitly single-instance; shared artifact storage, per-instance participation, distributed leases, liveness/fencing and two-instance tests are required before horizontal scale-out |
-| PLUG-02 | Establish general independently versioned plugin release automation | PARTIAL | The test fixture is a separate versioned Maven artifact depending only on framework-api; production plugin release provenance and automated release pipeline remain |
-| REL-01 | Reproducible selective deployment of Core + chosen plugins | NOT STARTED | Minimal deployment resolves declared plugin dependencies and starts/recoveries deterministically; missing/incompatible artifacts fail closed |
+| PLUG-02 | Establish general independently versioned plugin release automation | PARTIAL | Fixture API-only; ADR-0075/0077/0085/0090/0091 filesystem registry; HTTP/OCI remote protocol remain out of v1 |
+| REL-01 | Reproducible selective deployment of Core + chosen plugins | DONE (unit) | ADR-0071; planner expands JAR deps; assembler copies + re-scans fail-closed; `scripts/assemble-selective-release.sh`; runtime install/enable still requires ACTIVE deps in-process |
 
 ### P4 — Final acceptance and v1 freeze
 

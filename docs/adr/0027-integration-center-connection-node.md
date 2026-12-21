@@ -40,3 +40,5 @@ without that store would encourage unsafe attribute storage.
   holding credentials.
 - Later slices that mutate connections must introduce Secret-backed storage and must
   not place credentials in Node attributes.
+- ADR-0028 delivers Core `SYS/SECRET` (handle register + managed material + in-process
+  resolve). Mutable CONNECTION CRUD is the next Integration Center slice after that.

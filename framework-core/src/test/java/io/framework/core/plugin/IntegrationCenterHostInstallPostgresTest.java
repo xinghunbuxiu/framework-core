@@ -7,9 +7,15 @@ import io.framework.api.plugin.PluginManifest;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.gate.GateRegistry;
+import io.framework.core.node.AuthRoleRelationStore;
+import io.framework.core.node.NodeDtos;
+import io.framework.core.node.NodeService;
 import io.framework.core.node.NodeTypeDtos;
 import io.framework.core.node.NodeTypeService;
 import io.framework.core.node.PlatformBootstrap;
+import io.framework.core.integration.IntegrationConnectionAccessConfiguration;
+import io.framework.core.secret.SecretCenterService;
+import io.framework.core.secret.SecretMaterialAccessConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -33,8 +39,8 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Verifies Integration Center installs from its packaged JAR (not the test classpath)
- * and contributes Host Nodes whose Gate actions are callable after install.
+ * 验证集成中心从已打包 JAR（非测试 classpath）安装，
+ * 并贡献安装后可在 Gate 调用的 Host Node。
  */
 @Testcontainers
 @SpringBootTest(classes = FrameworkCoreApplication.class)
@@ -48,6 +54,13 @@ class IntegrationCenterHostInstallPostgresTest {
     private static final String CONNECTOR_GET = "integration.connector.get";
     private static final String CONNECTION_LIST = "integration.connection.list";
     private static final String CONNECTION_GET = "integration.connection.get";
+    private static final String CONNECTION_CREATE = "integration.connection.create";
+    private static final String CONNECTION_DELETE = "integration.connection.delete";
+    private static final String SYNC_ACCEPT = "integration.connection.sync.accept";
+    private static final String SYNC_GET = "integration.connection.sync.get";
+    private static final String SYNC_LIST_ACCEPTED = "integration.connection.sync.list-accepted";
+    private static final String SYNC_RESOURCE_CREATE = "integration.connection.sync.resource.create";
+    private static final String SYNC_MAPPING_CREATE = "integration.connection.sync.mapping.create";
 
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
@@ -62,6 +75,8 @@ class IntegrationCenterHostInstallPostgresTest {
         registry.add("framework.auth.service-token-signing-secret",
             () -> "test-only-signing-secret-at-least-32-bytes-long");
         registry.add("framework.auth.gate-audience-uri", () -> "https://framework.example.test/gate");
+        // Keep LOCAL Sync runner from racing accept→list in this smoke.
+        registry.add("framework.integration.sync.completion.poll-interval-ms", () -> "3600000");
     }
 
     @TempDir Path directory;
@@ -69,10 +84,16 @@ class IntegrationCenterHostInstallPostgresTest {
     @Autowired PluginRuntimeCoordinator coordinator;
     @Autowired PluginInstallationService installations;
     @Autowired NodeTypeService nodeTypes;
+    @Autowired NodeService nodes;
+    @Autowired AuthRoleRelationStore roleRelations;
+    @Autowired SecretCenterService secrets;
+    @Autowired PluginServiceGrantService grants;
     @Autowired GateRegistry gate;
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformBootstrap bootstrap;
     @Autowired ObjectMapper mapper;
+
+    private AuthenticatedContext administrator;
 
     @BeforeEach
     void setUp() {
@@ -81,6 +102,14 @@ class IntegrationCenterHostInstallPostgresTest {
             coordinator.shutdown();
         } catch (RuntimeException ignored) {
         }
+        jdbc.update("DELETE FROM fw_plugin_integration_sync_job");
+        jdbc.update("DELETE FROM fw_plugin_integration_sync_resource");
+        jdbc.update("DELETE FROM fw_plugin_integration_sync_mapping");
+        jdbc.update("DELETE FROM fw_plugin_integration_webhook_event");
+        jdbc.update("DELETE FROM fw_plugin_integration_connection");
+        jdbc.update("DELETE FROM fw_secret_material");
+        jdbc.update("DELETE FROM fw_secret_ref");
+        jdbc.update("DELETE FROM fw_plugin_service_grant WHERE plugin_id=?", PLUGIN_ID);
         jdbc.update("DELETE FROM fw_plugin_installation WHERE plugin_id=?", PLUGIN_ID);
         jdbc.update("DELETE FROM fw_plugin_node_binding WHERE plugin_id=?", PLUGIN_ID);
         jdbc.update("""
@@ -96,6 +125,13 @@ class IntegrationCenterHostInstallPostgresTest {
         nodeTypes.create(new NodeTypeDtos.CreateRequest(
             NAMESPACE, "CONNECTION", "Integration Connection Catalog",
             PlatformBootstrap.PLATFORM_NODE_ID, null, null, null, null, null));
+        var pendingAdmin = nodes.create(new NodeDtos.CreateRequest(
+            PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, PlatformBootstrap.PLATFORM_NODE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID, "Integration host admin", null));
+        var admin = nodes.activatePending(pendingAdmin.id(), pendingAdmin.revision());
+        roleRelations.createMembership(admin.id(), PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
+            admin.id(), null);
+        administrator = new AuthenticatedContext(null, null, admin.id(), Map.of());
     }
 
     @Test
@@ -128,13 +164,83 @@ class IntegrationCenterHostInstallPostgresTest {
         var connectionList = gate.find(CONNECTION_LIST);
         assertThat(connectionList).isNotNull();
         assertThat(connectionList.nodeType()).isEqualTo(CONNECTION_NODE_TYPE);
-        var listed = connectionList.handler().handle(JsonNodeFactory.instance.objectNode(), auth());
-        assertThat(listed.path("items")).hasSize(1);
-        assertThat(listed.path("items").get(0).path("connectionId").asText()).isEqualTo("demo.http.rest");
-        assertThat(listed.path("items").get(0).path("secretRef").asText()).isEqualTo("secret:demo-http-rest");
+        assertThat(connectionList.handler().handle(JsonNodeFactory.instance.objectNode(), auth())
+            .path("items")).isEmpty();
+        assertThat(gate.find(CONNECTION_CREATE)).isNotNull();
+
+        grants.grant(PLUGIN_ID, SecretMaterialAccessConfiguration.SERVICE_ID,
+            SecretMaterialAccessConfiguration.CONTRACT_VERSION, administrator);
+        grants.grant(PLUGIN_ID, IntegrationConnectionAccessConfiguration.SERVICE_ID,
+            IntegrationConnectionAccessConfiguration.CONTRACT_VERSION, administrator);
+
+        secrets.register("secret:demo-http-rest", "INTEGRATION", "MANAGED",
+            "managed://secret:demo-http-rest", "demo.app", "host install demo", administrator);
+        var created = gate.find(CONNECTION_CREATE).handler().handle(JsonNodeFactory.instance.objectNode()
+            .put("connectionId", "demo.http.rest")
+            .put("connectorId", "http.rest")
+            .put("displayName", "Demo HTTP REST")
+            .put("secretRef", "secret:demo-http-rest")
+            .put("ownerAppCode", "demo.app"), auth());
+        assertThat(created.path("secretRef").asText()).isEqualTo("secret:demo-http-rest");
+        assertThat(created.path("revision").asLong()).isEqualTo(1L);
         assertThat(gate.find(CONNECTION_GET).handler()
             .handle(JsonNodeFactory.instance.objectNode().put("connectionId", "demo.http.rest"), auth())
             .path("found").asBoolean()).isTrue();
+
+        var mappingSpec = JsonNodeFactory.instance.objectNode();
+        mappingSpec.putArray("request");
+        mappingSpec.putArray("response");
+        assertThat(gate.find(SYNC_MAPPING_CREATE).handler().handle(JsonNodeFactory.instance.objectNode()
+            .put("connectionId", "demo.http.rest")
+            .put("resourceType", "order")
+            .set("spec", mappingSpec), auth())
+            .path("revision").asLong()).isEqualTo(1L);
+        com.fasterxml.jackson.databind.node.ObjectNode resourceCreate =
+            JsonNodeFactory.instance.objectNode();
+        resourceCreate.put("connectionId", "demo.http.rest");
+        resourceCreate.put("resourceType", "order");
+        resourceCreate.put("method", "POST");
+        resourceCreate.put("path", "/v1/orders");
+        resourceCreate.set("headers", JsonNodeFactory.instance.objectNode());
+        resourceCreate.set("query", JsonNodeFactory.instance.objectNode());
+        assertThat(gate.find(SYNC_RESOURCE_CREATE).handler().handle(resourceCreate, auth())
+            .path("method").asText()).isEqualTo("POST");
+
+        var syncAccepted = gate.find(SYNC_ACCEPT).handler().handle(JsonNodeFactory.instance.objectNode()
+            .put("jobId", "sync_host_1")
+            .put("connectionId", "demo.http.rest")
+            .put("direction", "OUTBOUND")
+            .put("resourceType", "order")
+            .set("request", JsonNodeFactory.instance.objectNode().put("cursor", "0")), auth());
+        assertThat(syncAccepted.path("accepted").asBoolean()).isTrue();
+        assertThat(syncAccepted.path("status").asText()).isEqualTo("ACCEPTED");
+        assertThat(gate.find(SYNC_GET).handler()
+            .handle(JsonNodeFactory.instance.objectNode().put("jobId", "sync_host_1"), auth())
+            .path("resourceType").asText()).isEqualTo("order");
+        assertThat(gate.find(SYNC_LIST_ACCEPTED).handler()
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("connectionId", "demo.http.rest")
+                .put("limit", 20), auth())
+            .path("items")).hasSize(1);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                gate.find(CONNECTION_DELETE).handler()
+                    .handle(JsonNodeFactory.instance.objectNode()
+                        .put("connectionId", "demo.http.rest")
+                        .put("expectedRevision", 1), auth()))
+            .hasMessageContaining("ACCEPTED");
+
+        assertThat(jdbc.update("""
+            UPDATE fw_plugin_integration_sync_job
+               SET status = 'FAILED', revision = revision + 1, updated_at = CURRENT_TIMESTAMP
+             WHERE job_id = ?
+            """, "sync_host_1")).isEqualTo(1);
+
+        assertThat(gate.find(CONNECTION_DELETE).handler()
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("connectionId", "demo.http.rest")
+                .put("expectedRevision", 1), auth())
+            .path("status").asText()).isEqualTo("DISABLED");
 
         assertThat(coordinator.disable(PLUGIN_ID, installations.findRequired(PLUGIN_ID).revision()).completed())
             .isTrue();
