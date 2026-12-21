@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: `e016cd7` (Batch A remediation through ADR-0127–0130; confirm CI for this SHA)
+- Reconciled against code: `e0e7094` (Batch A code; CI `50811886122` success). Ledger tip includes ADR renumber 0127–0130.
 - Reconciled on: 2026-12-21
 - Latest documentation decision: ADR-0130 (Plugin Release Registry atomic sync); Batch A also ADR-0127–0129
 - Production deployment: not authorized
