@@ -96,7 +96,19 @@ public class OAuthAuthorizationController {
         try {
             AuthenticatedContext human = humanTokens.validate(requireAccessToken(accessToken));
             String redirect = authorizations.decide(human, requestId, csrfToken, approved);
-            return ResponseEntity.status(HttpStatus.FOUND)
+            String accept = httpRequest.getHeader(HttpHeaders.ACCEPT);
+            // Browser form posts always prefer an HTML continue page: some clients show the bare
+            // 302 decision URL in DevTools and appear stuck even when Location is correct.
+            if (accept != null && accept.contains(MediaType.TEXT_HTML_VALUE)) {
+                return ResponseEntity.ok()
+                    .contentType(MediaType.TEXT_HTML)
+                    .cacheControl(CacheControl.noStore())
+                    .header("X-Frame-Options", "DENY")
+                    .header("Content-Security-Policy",
+                        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
+                    .body(renderRedirectContinuePage(redirect));
+            }
+            return ResponseEntity.status(HttpStatus.SEE_OTHER)
                 .cacheControl(CacheControl.noStore())
                 .location(URI.create(redirect))
                 .build();
@@ -174,6 +186,29 @@ public class OAuthAuthorizationController {
                 scopes, pending.requestId(), escapeHtml(pending.csrfToken()));
     }
 
+    private String renderRedirectContinuePage(String redirect) {
+        String safe = escapeHtml(redirect);
+        return """
+            <!doctype html>
+            <html lang="en"><head>
+              <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+              <meta http-equiv="refresh" content="0;url=%s">
+              <title>Returning to application</title>
+              <style>
+                body{font:16px system-ui,sans-serif;max-width:560px;margin:10vh auto;padding:24px;color:#202124}
+                main{border:1px solid #dadce0;border-radius:12px;padding:28px}
+                a{color:#1a73e8}
+                .muted{color:#5f6368;overflow-wrap:anywhere}
+              </style>
+            </head><body><main>
+              <h1>Authorization complete</h1>
+              <p>Returning to the application.</p>
+              <p><a href="%s">Continue</a></p>
+              <p class="muted">If nothing happens, click Continue.</p>
+            </main></body></html>
+            """.formatted(safe, safe);
+    }
+
     private String renderDecisionErrorPage(String reason) {
         String message = reason == null || reason.isBlank()
             ? "Authorization could not be completed."
@@ -191,7 +226,7 @@ public class OAuthAuthorizationController {
             </head><body><main>
               <h1>Authorization could not continue</h1>
               <p>%s</p>
-              <p class="muted">Close this window and click 「授权 MCP」 again in the test console.</p>
+              <p class="muted">Return to the test console and click 「授权 MCP」 again.</p>
             </main></body></html>
             """.formatted(escapeHtml(message));
     }

@@ -1057,6 +1057,15 @@ byId("clearLog").addEventListener("click", () => { byId("requestLog").textConten
     setStatus("MCP OAuth 已就绪；请按需登录 HUMAN 使用 Gate。", true);
     return;
   }
+  if (handledOAuth) {
+    const detail = byId("pageStatus").textContent || "授权回调未完成";
+    byId("loginGate").hidden = false;
+    document.querySelector(".workspace").hidden = true;
+    byId("loginMessage").textContent =
+      "MCP 授权已返回，但未拿到 Access Token（" + detail + "）。请登录后到「服务连接」再点一次「授权 MCP」。";
+    setStatus(detail);
+    return;
+  }
   lockConsole();
 })();
 
