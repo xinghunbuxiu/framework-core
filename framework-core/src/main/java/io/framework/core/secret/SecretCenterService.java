@@ -198,7 +198,70 @@ public class SecretCenterService implements SecretMaterialAccess {
             .fetchOne();
         if (material == null)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Managed secret material is missing");
-        return crypto.open(material.getCipherB64(), material.getNonceB64());
+        return crypto.open(material.getCipherB64(), material.getNonceB64(), material.getKeyVersion());
+    }
+
+    /**
+     * 将仍使用历史密钥的托管密文重加密到活动密钥版本。
+     * 可安全重复执行；单条失败不中断其余条目，禁止在未验证可解密前删除旧密钥。
+     */
+    @Transactional
+    public ReencryptResult reencryptToActiveKey(AuthenticatedContext context) {
+        administrators.requireHumanAdministrator(context);
+        String active = crypto.keyVersion();
+        List<FwSecretMaterialRecord> rows = dsl.selectFrom(Tables.FW_SECRET_MATERIAL).fetch();
+        int alreadyActive = 0;
+        int reencrypted = 0;
+        int failed = 0;
+        for (FwSecretMaterialRecord material : rows) {
+            if (active.equals(material.getKeyVersion())) {
+                alreadyActive++;
+                continue;
+            }
+            try {
+                String plaintext = crypto.open(
+                    material.getCipherB64(), material.getNonceB64(), material.getKeyVersion());
+                SecretMaterialCrypto.Sealed sealed = crypto.seal(plaintext);
+                if (!active.equals(sealed.keyVersion()))
+                    throw new IllegalStateException("seal did not use active keyVersion");
+                if (!sealed.contentSha256().equals(material.getContentSha256()))
+                    throw new IllegalStateException("reencrypt content digest mismatch");
+                int updated = dsl.update(Tables.FW_SECRET_MATERIAL)
+                    .set(Tables.FW_SECRET_MATERIAL.CIPHER_B64, sealed.cipherB64())
+                    .set(Tables.FW_SECRET_MATERIAL.NONCE_B64, sealed.nonceB64())
+                    .set(Tables.FW_SECRET_MATERIAL.KEY_VERSION, sealed.keyVersion())
+                    .set(Tables.FW_SECRET_MATERIAL.CONTENT_SHA256, sealed.contentSha256())
+                    .set(Tables.FW_SECRET_MATERIAL.BYTE_LENGTH, sealed.byteLength())
+                    .set(Tables.FW_SECRET_MATERIAL.UPDATED_AT, currentOffsetDateTime())
+                    .where(Tables.FW_SECRET_MATERIAL.REF_ID.eq(material.getRefId())
+                        .and(Tables.FW_SECRET_MATERIAL.KEY_VERSION.eq(material.getKeyVersion()))
+                        .and(Tables.FW_SECRET_MATERIAL.CONTENT_SHA256.eq(material.getContentSha256())))
+                    .execute();
+                if (updated != 1)
+                    throw new IllegalStateException("concurrent material change during reencrypt");
+                dsl.update(Tables.FW_SECRET_REF)
+                    .set(Tables.FW_SECRET_REF.REVISION, Tables.FW_SECRET_REF.REVISION.plus(1))
+                    .set(Tables.FW_SECRET_REF.UPDATED_AT, currentOffsetDateTime())
+                    .where(Tables.FW_SECRET_REF.REF_ID.eq(material.getRefId()))
+                    .execute();
+                reencrypted++;
+            } catch (RuntimeException exception) {
+                failed++;
+            }
+        }
+        return new ReencryptResult(active, crypto.keyRing().knownVersions().stream().sorted().toList(),
+            rows.size(), alreadyActive, reencrypted, failed);
+    }
+
+    @Transactional(readOnly = true)
+    public KeyRingStatus keyRingStatus(AuthenticatedContext context) {
+        administrators.requireHumanAdministrator(context);
+        String active = crypto.keyVersion();
+        long pending = dsl.fetchCount(Tables.FW_SECRET_MATERIAL,
+            Tables.FW_SECRET_MATERIAL.KEY_VERSION.ne(active));
+        return new KeyRingStatus(active,
+            crypto.keyRing().knownVersions().stream().sorted().toList(),
+            pending);
     }
 
     private SecretRefView getRequired(String handle) {
@@ -287,4 +350,17 @@ public class SecretCenterService implements SecretMaterialAccess {
     ) {}
 
     public record SecretRefPage(List<SecretRefView> items) {}
+
+    /** 不含密钥材料；仅暴露版本标签与待重加密计数。 */
+    public record KeyRingStatus(String activeKeyVersion, List<String> knownKeyVersions,
+                                long materialsPendingReencrypt) {}
+
+    public record ReencryptResult(
+        String activeKeyVersion,
+        List<String> knownKeyVersions,
+        int scanned,
+        int alreadyActive,
+        int reencrypted,
+        int failed
+    ) {}
 }

@@ -68,7 +68,13 @@ public final class SecretNodeRegistrar {
                  "properties":{
                    "secretRef":{"type":"string","minLength":8,"maxLength":200},
                    "plaintext":{"type":"string","minLength":1,"maxLength":65536}}}
-                """, refSchema())
+                """, refSchema()),
+            entry(NodeCodes.SECRET_MATERIAL_REENCRYPT, """
+                {"type":"object","additionalProperties":false,"properties":{}}
+                """, reencryptSchema()),
+            entry(NodeCodes.SECRET_KEY_RING_STATUS, """
+                {"type":"object","additionalProperties":false,"properties":{}}
+                """, keyRingStatusSchema())
         );
 
         Map<String, NodeHandler> handlers = new HashMap<>();
@@ -92,6 +98,10 @@ public final class SecretNodeRegistrar {
             return mapper.valueToTree(secrets.putMaterial(
                 request.secretRef(), request.plaintext(), context));
         }));
+        handlers.put(NodeCodes.SECRET_MATERIAL_REENCRYPT, admin((input, context) ->
+            mapper.valueToTree(secrets.reencryptToActiveKey(context))));
+        handlers.put(NodeCodes.SECRET_KEY_RING_STATUS, admin((input, context) ->
+            mapper.valueToTree(secrets.keyRingStatus(context))));
 
         gate.register(new NodeManifest("1", PlatformBootstrap.SECRET_NODE_ID,
             NodeCodes.SECRET_NODE_TYPE_PATH, entries), handlers);
@@ -144,6 +154,31 @@ public final class SecretNodeRegistrar {
         ((com.fasterxml.jackson.databind.node.ObjectNode) page.path("properties").path("items"))
             .set("items", refSchema());
         return page;
+    }
+
+    private JsonNode reencryptSchema() {
+        return schema("""
+            {"type":"object","additionalProperties":false,
+             "required":["activeKeyVersion","knownKeyVersions","scanned","alreadyActive","reencrypted","failed"],
+             "properties":{
+               "activeKeyVersion":{"type":"string"},
+               "knownKeyVersions":{"type":"array","items":{"type":"string"}},
+               "scanned":{"type":"integer","minimum":0},
+               "alreadyActive":{"type":"integer","minimum":0},
+               "reencrypted":{"type":"integer","minimum":0},
+               "failed":{"type":"integer","minimum":0}}}
+            """);
+    }
+
+    private JsonNode keyRingStatusSchema() {
+        return schema("""
+            {"type":"object","additionalProperties":false,
+             "required":["activeKeyVersion","knownKeyVersions","materialsPendingReencrypt"],
+             "properties":{
+               "activeKeyVersion":{"type":"string"},
+               "knownKeyVersions":{"type":"array","items":{"type":"string"}},
+               "materialsPendingReencrypt":{"type":"integer","minimum":0}}}
+            """);
     }
 
     private JsonNode schema(String value) {

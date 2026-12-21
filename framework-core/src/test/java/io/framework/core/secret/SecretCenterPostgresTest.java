@@ -98,7 +98,8 @@ class SecretCenterPostgresTest {
         assertThat(registeredAction).isNotNull();
         assertThat(registeredAction.nodeId()).isEqualTo(PlatformBootstrap.SECRET_NODE_ID);
         assertThat(NodeCodes.secretAdministrationActionIds()).contains(
-            NodeCodes.SECRET_REF_REGISTER, NodeCodes.SECRET_MATERIAL_PUT);
+            NodeCodes.SECRET_REF_REGISTER, NodeCodes.SECRET_MATERIAL_PUT,
+            NodeCodes.SECRET_MATERIAL_REENCRYPT, NodeCodes.SECRET_KEY_RING_STATUS);
         assertThat(serviceRegistry.isRegistered(
             SecretMaterialAccessConfiguration.SERVICE_ID,
             SecretMaterialAccessConfiguration.CONTRACT_VERSION)).isTrue();
@@ -109,5 +110,65 @@ class SecretCenterPostgresTest {
         String cipher = jdbc.queryForObject(
             "SELECT cipher_b64 FROM fw_secret_material WHERE ref_id = ?", String.class, HANDLE);
         assertThat(cipher).doesNotContain("super-secret-token");
+        String keyVersion = jdbc.queryForObject(
+            "SELECT key_version FROM fw_secret_material WHERE ref_id = ?", String.class, HANDLE);
+        assertThat(keyVersion).isEqualTo("v1");
+    }
+
+    @Test
+    void reencryptMigratesHistoricalKeyVersionAndKeepsPlaintextReadable() {
+        String handle = "secret:rotate-legacy";
+        secrets.register(handle, "INTEGRATION", "MANAGED", "managed://" + handle,
+            null, "legacy ciphertext", administratorContext);
+
+        byte[] keyV0 = new byte[32];
+        java.util.Arrays.fill(keyV0, (byte) 0x02);
+        SecretMaterialCrypto legacy = new SecretMaterialCrypto(
+            SecretMaterialKeyRing.of("v0", keyV0, Map.of()));
+        SecretMaterialCrypto.Sealed sealed = legacy.seal("rotate-me-plaintext");
+        jdbc.update("""
+            INSERT INTO fw_secret_material
+              (ref_id, cipher_b64, nonce_b64, key_version, content_sha256, byte_length)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """, handle, sealed.cipherB64(), sealed.nonceB64(), sealed.keyVersion(),
+            sealed.contentSha256(), sealed.byteLength());
+
+        assertThat(secrets.resolvePlaintext(handle)).isEqualTo("rotate-me-plaintext");
+        var pending = secrets.keyRingStatus(administratorContext);
+        assertThat(pending.activeKeyVersion()).isEqualTo("v1");
+        assertThat(pending.knownKeyVersions()).containsExactly("v0", "v1");
+        assertThat(pending.materialsPendingReencrypt()).isEqualTo(1);
+
+        var first = secrets.reencryptToActiveKey(administratorContext);
+        assertThat(first.scanned()).isEqualTo(1);
+        assertThat(first.reencrypted()).isEqualTo(1);
+        assertThat(first.failed()).isEqualTo(0);
+        assertThat(first.alreadyActive()).isEqualTo(0);
+
+        String keyVersion = jdbc.queryForObject(
+            "SELECT key_version FROM fw_secret_material WHERE ref_id = ?", String.class, handle);
+        assertThat(keyVersion).isEqualTo("v1");
+        assertThat(secrets.resolvePlaintext(handle)).isEqualTo("rotate-me-plaintext");
+
+        var second = secrets.reencryptToActiveKey(administratorContext);
+        assertThat(second.reencrypted()).isEqualTo(0);
+        assertThat(second.alreadyActive()).isEqualTo(1);
+        assertThat(secrets.keyRingStatus(administratorContext).materialsPendingReencrypt()).isZero();
+
+        assertThat(gate.find(NodeCodes.SECRET_MATERIAL_REENCRYPT)).isNotNull();
+        assertThat(gate.find(NodeCodes.SECRET_KEY_RING_STATUS)).isNotNull();
+    }
+
+    @Test
+    void unknownStoredKeyVersionFailsClosedOnResolve() {
+        String handle = "secret:unknown-version";
+        secrets.register(handle, "OTHER", "MANAGED", "managed://" + handle,
+            null, null, administratorContext);
+        secrets.putMaterial(handle, "still-sealed", administratorContext);
+        jdbc.update("UPDATE fw_secret_material SET key_version = ? WHERE ref_id = ?",
+            "v99", handle);
+        assertThatThrownBy(() -> secrets.resolvePlaintext(handle))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasMessageContaining("Unknown secret material keyVersion");
     }
 }

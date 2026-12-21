@@ -37,5 +37,8 @@ framework:
   secret-material:
     master-key: ${FRAMEWORK_SECRET_MATERIAL_MASTER_KEY}
     key-version: ${FRAMEWORK_SECRET_MATERIAL_KEY_VERSION}
+    # Optional map of historical key-version -> base64 AES-256 key (decrypt-only).
+    # previous-keys:
+    #   v1: ${FRAMEWORK_SECRET_MATERIAL_PREVIOUS_KEY_V1:}
 server:
   port: ${SERVER_PORT:8080}

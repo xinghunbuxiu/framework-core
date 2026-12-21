@@ -44,7 +44,7 @@ return secret material. Credentials must never live in Node attributes.
 - Merchant/store multi-tenant columns from the monolith
 - Gate-exposed resolve or any HTTP response containing plaintext
 - Third-party plugin access to `SecretMaterialAccess` without an explicit service grant
-- Automatic rotation, certificate lifecycle, or external KMS
+- Certificate lifecycle or external KMS（密钥环与显式重加密轮换见 ADR-0120）
 
 ## Consequences
 

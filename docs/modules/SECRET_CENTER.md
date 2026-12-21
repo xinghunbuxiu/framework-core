@@ -17,7 +17,9 @@ Framework-owned credential handle catalog and managed ciphertext store.
 | `secret.ref.register` | Register/upsert opaque handle metadata |
 | `secret.ref.list` | List metadata (`hasMaterial` flag only) |
 | `secret.ref.get` | Get one handle metadata |
-| `secret.material.put` | Upload plaintext; persist AES-GCM ciphertext |
+| `secret.material.put` | Upload plaintext; persist AES-GCM ciphertext under the **active** key version |
+| `secret.key-ring.status` | Active / known key-version labels + pending reencrypt count (no key material) |
+| `secret.material.reencrypt` | Re-encrypt historical ciphertext to the active key version (resumable) |
 
 ## Handle format
 
@@ -25,7 +27,10 @@ Framework-owned credential handle catalog and managed ciphertext store.
 
 ## Configuration
 
-- `framework.secret-material.master-key` — **required** base64 32-byte AES key (no local substitute)
-- `framework.secret-material.key-version` — **required** key version label
+- `framework.secret-material.master-key` — **required** base64 32-byte AES key (active; no local substitute)
+- `framework.secret-material.key-version` — **required** active key version label (new writes)
+- `framework.secret-material.previous-keys.<version>` — optional historical keys for decrypt-only
 
-See ADR-0028.
+Decrypt always selects the key by the row’s stored `keyVersion`. Unknown versions fail closed.
+
+See ADR-0028 and ADR-0120. Rotation runbook: `docs/runbooks/SECRET_KEY_ROTATION.md`.

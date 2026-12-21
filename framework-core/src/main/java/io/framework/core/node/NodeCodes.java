@@ -54,9 +54,12 @@ public final class NodeCodes {
     public static final String SECRET_REF_LIST = "secret.ref.list";
     public static final String SECRET_REF_GET = "secret.ref.get";
     public static final String SECRET_MATERIAL_PUT = "secret.material.put";
+    public static final String SECRET_MATERIAL_REENCRYPT = "secret.material.reencrypt";
+    public static final String SECRET_KEY_RING_STATUS = "secret.key-ring.status";
 
     public static java.util.List<String> secretAdministrationActionIds() {
-        return java.util.List.of(SECRET_REF_REGISTER, SECRET_REF_LIST, SECRET_REF_GET, SECRET_MATERIAL_PUT);
+        return java.util.List.of(SECRET_REF_REGISTER, SECRET_REF_LIST, SECRET_REF_GET,
+            SECRET_MATERIAL_PUT, SECRET_MATERIAL_REENCRYPT, SECRET_KEY_RING_STATUS);
     }
 
     public static java.util.List<String> pluginServiceGrantActionIds() {
