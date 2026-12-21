@@ -55,7 +55,10 @@ class AuthNodeRegistrarTest {
         verify(gate).register(manifest.capture(), anyMap());
         assertThat(manifest.getValue().nodeId()).isEqualTo(PlatformBootstrap.AUTH_NODE_ID);
         assertThat(manifest.getValue().nodeType()).isEqualTo("SYS/AUTH");
-        assertThat(manifest.getValue().entries()).hasSize(26);
+        assertThat(manifest.getValue().entries()).hasSize(29);
+        assertThat(entry(manifest.getValue(), "auth.app-action-request.submit-pack")).isNotNull();
+        assertThat(entry(manifest.getValue(), "auth.app-action-request.list-pending")).isNotNull();
+        assertThat(entry(manifest.getValue(), "auth.app-action-request.review-batch")).isNotNull();
 
         NodeManifest.Entry submit = entry(manifest.getValue(), "auth.app-action-request.submit");
         assertThat(submit.clientAuthentication()).isEqualTo(NodeManifest.Requirement.REQUIRED);
