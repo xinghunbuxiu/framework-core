@@ -43,6 +43,7 @@ Framework 一等能力插件 `io.framework.event`。
 - `event.subscription.update`
 - `event.type.get`
 - `event.type.list`
+- `event.type.register`
 
 Schema：本包 `plugin.json`。运行时目录：`GET /gate/catalog`。
 打包文档（已安装产物）：Gate `plugin.docs.list` / `plugin.docs.get`。

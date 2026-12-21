@@ -39,10 +39,13 @@
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["eventTypeId", "displayName"],
+                  "required": ["eventTypeId", "displayName", "schemaVersion", "status"],
                   "properties": {
                     "eventTypeId": { "type": "string" },
-                    "displayName": { "type": "string" }
+                    "displayName": { "type": "string" },
+                    "schemaVersion": { "type": "integer", "minimum": 1 },
+                    "status": { "type": "string" },
+                    "retentionDays": { "type": ["integer", "null"] }
                   }
                 }
               }
@@ -66,11 +69,43 @@
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["found", "eventTypeId", "displayName"],
+            "required": ["found", "eventTypeId", "displayName", "schemaVersion", "status"],
             "properties": {
               "found": { "type": "boolean" },
               "eventTypeId": { "type": ["string", "null"] },
-              "displayName": { "type": ["string", "null"] }
+              "displayName": { "type": ["string", "null"] },
+              "schemaVersion": { "type": ["integer", "null"] },
+              "status": { "type": ["string", "null"] }
+            }
+          }
+        },
+        {
+          "action": "event.type.register",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["eventTypeId", "displayName"],
+            "properties": {
+              "eventTypeId": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "schemaVersion": { "type": "integer", "minimum": 1 },
+              "retentionDays": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["eventTypeId", "displayName", "schemaVersion", "status"],
+            "properties": {
+              "eventTypeId": { "type": "string" },
+              "displayName": { "type": "string" },
+              "schemaVersion": { "type": "integer", "minimum": 1 },
+              "status": { "type": "string" },
+              "retentionDays": { "type": ["integer", "null"] }
             }
           }
         },
@@ -86,7 +121,11 @@
             "required": ["eventTypeId"],
             "properties": {
               "eventTypeId": { "type": "string", "minLength": 1, "maxLength": 200 },
-              "payload": {}
+              "payload": {},
+              "schemaVersion": { "type": "integer", "minimum": 1 },
+              "producerRef": { "type": "string", "maxLength": 200 },
+              "occurredAt": { "type": "string", "maxLength": 64 },
+              "correlationId": { "type": "string", "maxLength": 128 }
             }
           },
           "outputSchema": {

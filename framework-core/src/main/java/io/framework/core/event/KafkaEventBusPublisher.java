@@ -15,7 +15,8 @@ import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Kafka API 兼容总线（含 Redpanda）投递（ADR-0040）。
+ * Kafka API 兼容总线（含 Redpanda）<strong>仅生产者</strong>投递（ADR-0040/0122）。
+ * 不实现 consumer group / offset ack / 重平衡；完整消费路径未交付。
  */
 public final class KafkaEventBusPublisher implements EventBusPublisher, AutoCloseable {
     private final String topic;

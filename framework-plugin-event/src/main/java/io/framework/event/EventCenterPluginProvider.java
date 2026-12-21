@@ -8,7 +8,10 @@ import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.security.AuthenticatedContext;
 
+import io.framework.api.node.NodeHandler;
+
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -25,6 +28,7 @@ public final class EventCenterPluginProvider implements FrameworkPluginProvider 
     public static final String CATALOG_NODE_TYPE = "APP.io.framework.event/CATALOG";
     public static final String ACTION_TYPE_LIST = "event.type.list";
     public static final String ACTION_TYPE_GET = "event.type.get";
+    public static final String ACTION_TYPE_REGISTER = "event.type.register";
     public static final String ACTION_PUBLISH = "event.publish";
     public static final String ACTION_OUTBOX_GET = "event.outbox.get";
     public static final String ACTION_SUBSCRIPTION_CREATE = "event.subscription.create";
@@ -38,9 +42,6 @@ public final class EventCenterPluginProvider implements FrameworkPluginProvider 
     public static final String TYPE_FRAMEWORK_PING = "framework.ping";
 
     private final ObjectMapper mapper = new ObjectMapper();
-    private final List<EventTypeView> catalog = List.of(
-        new EventTypeView(TYPE_FRAMEWORK_PING, "Framework ping")
-    );
     private PluginContext pluginContext;
 
     @Override
@@ -51,45 +52,72 @@ public final class EventCenterPluginProvider implements FrameworkPluginProvider 
     @Override
     public Collection<NodeContribution> contribute(PluginContext context) {
         this.pluginContext = Objects.requireNonNull(context, "context");
-        return List.of(new NodeContribution(CATALOG_CONTRIBUTION_KEY, Map.of(
-            ACTION_TYPE_LIST, this::listTypes,
-            ACTION_TYPE_GET, this::getType,
-            ACTION_PUBLISH, this::publish,
-            ACTION_OUTBOX_GET, this::getOutbox,
-            ACTION_SUBSCRIPTION_CREATE, this::createSubscription,
-            ACTION_SUBSCRIPTION_UPDATE, this::updateSubscription,
-            ACTION_SUBSCRIPTION_GET, this::getSubscription,
-            ACTION_SUBSCRIPTION_LIST, this::listSubscriptions,
-            ACTION_SUBSCRIPTION_DISABLE, this::disableSubscription,
-            ACTION_DELIVERY_LIST, this::listDeliveries)));
+        Map<String, NodeHandler> handlers = new LinkedHashMap<>();
+        handlers.put(ACTION_TYPE_LIST, this::listTypes);
+        handlers.put(ACTION_TYPE_GET, this::getType);
+        handlers.put(ACTION_TYPE_REGISTER, this::registerType);
+        handlers.put(ACTION_PUBLISH, this::publish);
+        handlers.put(ACTION_OUTBOX_GET, this::getOutbox);
+        handlers.put(ACTION_SUBSCRIPTION_CREATE, this::createSubscription);
+        handlers.put(ACTION_SUBSCRIPTION_UPDATE, this::updateSubscription);
+        handlers.put(ACTION_SUBSCRIPTION_GET, this::getSubscription);
+        handlers.put(ACTION_SUBSCRIPTION_LIST, this::listSubscriptions);
+        handlers.put(ACTION_SUBSCRIPTION_DISABLE, this::disableSubscription);
+        handlers.put(ACTION_DELIVERY_LIST, this::listDeliveries);
+        return List.of(new NodeContribution(CATALOG_CONTRIBUTION_KEY, Map.copyOf(handlers)));
     }
 
     private JsonNode listTypes(JsonNode input, AuthenticatedContext context) {
-        return mapper.valueToTree(new TypeListResponse(catalog));
+        List<EventTypeView> items = outbox().listEventTypes().stream()
+            .map(EventTypeView::from)
+            .toList();
+        return mapper.valueToTree(new TypeListResponse(items));
     }
 
     private JsonNode getType(JsonNode input, AuthenticatedContext context) {
         TypeGetRequest request = read(input, TypeGetRequest.class);
-        Optional<EventTypeView> match = catalog.stream()
-            .filter(type -> type.eventTypeId().equals(request.eventTypeId()))
-            .findFirst();
-        return match
-            .<JsonNode>map(type -> mapper.valueToTree(new TypeGetResponse(true, type.eventTypeId(), type.displayName())))
-            .orElseGet(() -> mapper.valueToTree(new TypeGetResponse(false, null, null)));
+        return outbox().findEventType(request.eventTypeId())
+            .<JsonNode>map(type -> mapper.valueToTree(new TypeGetResponse(
+                true, type.eventTypeId(), type.displayName(), type.schemaVersion(), type.status())))
+            .orElseGet(() -> mapper.valueToTree(new TypeGetResponse(false, null, null, null, null)));
+    }
+
+    private JsonNode registerType(JsonNode input, AuthenticatedContext context) {
+        TypeRegisterRequest request = read(input, TypeRegisterRequest.class);
+        if (request.eventTypeId() == null || request.eventTypeId().isBlank())
+            throw new IllegalArgumentException("eventTypeId is required");
+        if (request.displayName() == null || request.displayName().isBlank())
+            throw new IllegalArgumentException("displayName is required");
+        int schemaVersion = request.schemaVersion() == null ? 1 : request.schemaVersion();
+        EventOutboxAccess.EventType stored = outbox().registerEventType(
+            request.eventTypeId(), request.displayName(), schemaVersion, request.retentionDays());
+        return mapper.valueToTree(EventTypeView.from(stored));
     }
 
     private JsonNode publish(JsonNode input, AuthenticatedContext context) {
         PublishRequest request = read(input, PublishRequest.class);
         if (request.eventTypeId() == null || request.eventTypeId().isBlank())
             throw new IllegalArgumentException("eventTypeId is required");
-        boolean known = catalog.stream().anyMatch(type -> type.eventTypeId().equals(request.eventTypeId()));
-        if (!known)
-            throw new IllegalArgumentException("Unknown eventTypeId");
+        EventOutboxAccess.EventType type = outbox().findEventType(request.eventTypeId())
+            .orElseThrow(() -> new IllegalArgumentException("Unknown eventTypeId"));
+        if (!"ACTIVE".equals(type.status()))
+            throw new IllegalArgumentException("eventTypeId is not ACTIVE");
         String eventId = "evt_" + UUID.randomUUID();
         String payloadJson = request.payload() == null || request.payload().isNull()
             ? "{}"
             : request.payload().toString();
-        EventOutboxAccess.OutboxEvent stored = outbox().append(eventId, request.eventTypeId(), payloadJson);
+        int schemaVersion = request.schemaVersion() == null ? type.schemaVersion() : request.schemaVersion();
+        java.time.OffsetDateTime occurredAt = null;
+        if (request.occurredAt() != null && !request.occurredAt().isBlank())
+            occurredAt = java.time.OffsetDateTime.parse(request.occurredAt());
+        EventOutboxAccess.OutboxEvent stored = outbox().append(
+            eventId,
+            request.eventTypeId(),
+            payloadJson,
+            schemaVersion,
+            request.producerRef(),
+            occurredAt,
+            request.correlationId());
         return mapper.valueToTree(new PublishResponse(
             true,
             stored.eventId(),
@@ -108,9 +136,10 @@ public final class EventCenterPluginProvider implements FrameworkPluginProvider 
         SubscriptionCreateRequest request = read(input, SubscriptionCreateRequest.class);
         if (request.eventTypeId() == null || request.eventTypeId().isBlank())
             throw new IllegalArgumentException("eventTypeId is required");
-        boolean known = catalog.stream().anyMatch(type -> type.eventTypeId().equals(request.eventTypeId()));
-        if (!known)
-            throw new IllegalArgumentException("Unknown eventTypeId");
+        EventOutboxAccess.EventType type = outbox().findEventType(request.eventTypeId())
+            .orElseThrow(() -> new IllegalArgumentException("Unknown eventTypeId"));
+        if (!"ACTIVE".equals(type.status()))
+            throw new IllegalArgumentException("eventTypeId is not ACTIVE");
         String subscriptionId = request.subscriptionId() == null || request.subscriptionId().isBlank()
             ? "sub_" + UUID.randomUUID()
             : request.subscriptionId();
@@ -171,11 +200,45 @@ public final class EventCenterPluginProvider implements FrameworkPluginProvider 
         }
     }
 
-    private record EventTypeView(String eventTypeId, String displayName) {}
+    private record EventTypeView(
+        String eventTypeId,
+        String displayName,
+        int schemaVersion,
+        String status,
+        Integer retentionDays
+    ) {
+        static EventTypeView from(EventOutboxAccess.EventType type) {
+            return new EventTypeView(
+                type.eventTypeId(),
+                type.displayName(),
+                type.schemaVersion(),
+                type.status(),
+                type.retentionDays());
+        }
+    }
     private record TypeListResponse(List<EventTypeView> items) {}
     private record TypeGetRequest(String eventTypeId) {}
-    private record TypeGetResponse(boolean found, String eventTypeId, String displayName) {}
-    private record PublishRequest(String eventTypeId, JsonNode payload) {}
+    private record TypeGetResponse(
+        boolean found,
+        String eventTypeId,
+        String displayName,
+        Integer schemaVersion,
+        String status
+    ) {}
+    private record TypeRegisterRequest(
+        String eventTypeId,
+        String displayName,
+        Integer schemaVersion,
+        Integer retentionDays
+    ) {}
+    private record PublishRequest(
+        String eventTypeId,
+        JsonNode payload,
+        Integer schemaVersion,
+        String producerRef,
+        String occurredAt,
+        String correlationId
+    ) {}
     private record PublishResponse(boolean accepted, String eventId, String eventTypeId, String status) {}
     private record OutboxGetRequest(String eventId) {}
     private record OutboxGetResponse(

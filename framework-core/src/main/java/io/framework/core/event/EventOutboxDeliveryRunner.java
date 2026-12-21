@@ -19,8 +19,9 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 单实例 outbox 投递：总线 publish → 订阅扇出账本 → 标记 DELIVERED（ADR-0035/0040/0042/0068/0070）。
+ * 单实例 outbox 投递：总线 publish → claim-before-invoke 扇出 → 标记 DELIVERED（ADR-0035/0042/0070/0122）。
  * 仅在 {@code io.framework.event} ACTIVE（独占 SPI 已注册）时工作。
+ * 语义：至少一次；已 DELIVERED 的 (eventId, subscriptionId) 不会重复副作用。
  */
 @Component
 public class EventOutboxDeliveryRunner {
@@ -35,6 +36,7 @@ public class EventOutboxDeliveryRunner {
     private final ObjectMapper mapper;
     private final long intervalMillis;
     private final int batchSize;
+    private final int maxAttempts;
     private final ScheduledExecutorService executor =
         Executors.newSingleThreadScheduledExecutor(r -> {
             Thread thread = new Thread(r, "framework-event-outbox");
@@ -49,12 +51,15 @@ public class EventOutboxDeliveryRunner {
         EventGateInvoker gateInvoker,
         ObjectMapper mapper,
         @Value("${framework.event.outbox.poll-interval-ms:2000}") long intervalMillis,
-        @Value("${framework.event.outbox.batch-size:50}") int batchSize
+        @Value("${framework.event.outbox.batch-size:50}") int batchSize,
+        @Value("${framework.event.outbox.max-attempts:5}") int maxAttempts
     ) {
         if (intervalMillis < 200)
             throw new IllegalArgumentException("framework.event.outbox.poll-interval-ms must be >= 200");
         if (batchSize < 1 || batchSize > 500)
             throw new IllegalArgumentException("framework.event.outbox.batch-size must be 1..500");
+        if (maxAttempts < 1 || maxAttempts > 50)
+            throw new IllegalArgumentException("framework.event.outbox.max-attempts must be 1..50");
         this.outbox = outbox;
         this.bus = bus;
         this.exclusiveHostStores = exclusiveHostStores;
@@ -62,6 +67,7 @@ public class EventOutboxDeliveryRunner {
         this.mapper = mapper;
         this.intervalMillis = intervalMillis;
         this.batchSize = batchSize;
+        this.maxAttempts = maxAttempts;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -87,7 +93,8 @@ public class EventOutboxDeliveryRunner {
                 outbox.markDelivered(event.eventId(), event.revision());
             } catch (RuntimeException exception) {
                 try {
-                    outbox.markFailed(event.eventId(), event.revision());
+                    outbox.scheduleRetryOrFail(
+                        event.eventId(), event.revision(), exception.toString(), maxAttempts);
                 } catch (RuntimeException markFailure) {
                     exception.addSuppressed(markFailure);
                 }
@@ -99,17 +106,23 @@ public class EventOutboxDeliveryRunner {
     private void fanOut(EventOutboxAccess.OutboxEvent event) {
         for (EventOutboxAccess.Subscription subscription :
             outbox.listActiveSubscriptions(event.eventTypeId())) {
-            String status = deliveryStatusFor(subscription.consumerRef(), event);
-            outbox.recordDelivery(
+            EventOutboxAccess.DeliveryClaim claim = outbox.claimDelivery(
                 "dlv_" + UUID.randomUUID(),
                 event.eventId(),
                 subscription.subscriptionId(),
-                subscription.consumerRef(),
-                status);
+                subscription.consumerRef());
+            if (claim.outcome() == EventOutboxAccess.DeliveryClaimOutcome.ALREADY_DELIVERED)
+                continue;
+            DeliveryAttempt attempt = deliveryAttempt(subscription.consumerRef(), event);
+            outbox.completeDelivery(
+                claim.delivery().deliveryId(),
+                claim.delivery().revision(),
+                attempt.status(),
+                attempt.error());
         }
     }
 
-    private String deliveryStatusFor(String consumerRef, EventOutboxAccess.OutboxEvent event) {
+    private DeliveryAttempt deliveryAttempt(String consumerRef, EventOutboxAccess.OutboxEvent event) {
         EventConsumerRef.Scheme scheme = EventConsumerRef.schemeOf(consumerRef);
         return switch (scheme) {
             case GATE -> invokeGate(consumerRef, event);
@@ -119,29 +132,29 @@ public class EventOutboxDeliveryRunner {
                     event.eventId(),
                     event.eventTypeId(),
                     EventConsumerRef.remainder(consumerRef));
-                yield EventCodes.STATUS_DELIVERED;
+                yield new DeliveryAttempt(EventCodes.STATUS_DELIVERED, null);
             }
-            case NOOP, OPAQUE -> EventCodes.STATUS_DELIVERED;
+            case NOOP, OPAQUE -> new DeliveryAttempt(EventCodes.STATUS_DELIVERED, null);
         };
     }
 
-    private String invokeGate(String consumerRef, EventOutboxAccess.OutboxEvent event) {
+    private DeliveryAttempt invokeGate(String consumerRef, EventOutboxAccess.OutboxEvent event) {
         String actionId = EventConsumerRef.remainder(consumerRef);
         if (actionId.isBlank() || actionId.length() > MAX_ACTION_ID_LENGTH) {
             log.warn(
                 "Event consumerRef gate: invalid actionId event={} consumerRef={}",
                 event.eventId(), consumerRef);
-            return EventCodes.STATUS_FAILED;
+            return new DeliveryAttempt(EventCodes.STATUS_FAILED, "invalid gate actionId");
         }
         try {
             JsonNode input = parsePayloadObject(event.payloadJson());
             gateInvoker.invoke(actionId, input, UUID.randomUUID());
-            return EventCodes.STATUS_DELIVERED;
+            return new DeliveryAttempt(EventCodes.STATUS_DELIVERED, null);
         } catch (RuntimeException exception) {
             log.warn(
                 "Event consumerRef gate: invoke failed event={} action={} cause={}",
                 event.eventId(), actionId, exception.toString());
-            return EventCodes.STATUS_FAILED;
+            return new DeliveryAttempt(EventCodes.STATUS_FAILED, exception.toString());
         }
     }
 
@@ -164,4 +177,6 @@ public class EventOutboxDeliveryRunner {
     public void stop() {
         executor.shutdownNow();
     }
+
+    private record DeliveryAttempt(String status, String error) {}
 }

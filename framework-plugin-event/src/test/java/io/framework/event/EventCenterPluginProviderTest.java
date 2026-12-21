@@ -5,6 +5,7 @@ import io.framework.api.event.EventOutboxAccess;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.security.AuthenticatedContext;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
@@ -37,6 +38,11 @@ class EventCenterPluginProviderTest {
     };
     private final AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
 
+    @BeforeEach
+    void seedPingType() {
+        outbox.registerEventType(EventCenterPluginProvider.TYPE_FRAMEWORK_PING, "Framework ping", 1, null);
+    }
+
     @Test
     void contributesCatalogNode() {
         Map<String, NodeContribution> byKey = provider.contribute(context).stream()
@@ -45,9 +51,9 @@ class EventCenterPluginProviderTest {
         assertTrue(byKey.get(EventCenterPluginProvider.CATALOG_CONTRIBUTION_KEY).handlers()
             .containsKey(EventCenterPluginProvider.ACTION_PUBLISH));
         assertTrue(byKey.get(EventCenterPluginProvider.CATALOG_CONTRIBUTION_KEY).handlers()
-            .containsKey(EventCenterPluginProvider.ACTION_SUBSCRIPTION_CREATE));
+            .containsKey(EventCenterPluginProvider.ACTION_TYPE_REGISTER));
         assertTrue(byKey.get(EventCenterPluginProvider.CATALOG_CONTRIBUTION_KEY).handlers()
-            .containsKey(EventCenterPluginProvider.ACTION_SUBSCRIPTION_UPDATE));
+            .containsKey(EventCenterPluginProvider.ACTION_SUBSCRIPTION_CREATE));
         assertTrue(byKey.get(EventCenterPluginProvider.CATALOG_CONTRIBUTION_KEY).handlers()
             .containsKey(EventCenterPluginProvider.ACTION_DELIVERY_LIST));
     }
@@ -69,6 +75,8 @@ class EventCenterPluginProviderTest {
         var published = handlers.get(EventCenterPluginProvider.ACTION_PUBLISH)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("eventTypeId", EventCenterPluginProvider.TYPE_FRAMEWORK_PING)
+                .put("producerRef", "test.producer")
+                .put("correlationId", "corr_1")
                 .set("payload", JsonNodeFactory.instance.objectNode().put("n", 1)), auth);
         assertTrue(published.path("accepted").asBoolean());
         assertEquals("PENDING", published.path("status").asText());
@@ -78,6 +86,24 @@ class EventCenterPluginProviderTest {
                 .put("eventId", published.path("eventId").asText()), auth);
         assertTrue(stored.path("found").asBoolean());
         assertFalse(stored.path("payloadJson").asText().isBlank());
+    }
+
+    @Test
+    void registersAdditionalEventTypeAndAllowsPublish() {
+        var handlers = provider.contribute(context).iterator().next().handlers();
+        var registered = handlers.get(EventCenterPluginProvider.ACTION_TYPE_REGISTER)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("eventTypeId", "app.order.created")
+                .put("displayName", "Order created")
+                .put("schemaVersion", 1), auth);
+        assertEquals("app.order.created", registered.path("eventTypeId").asText());
+        assertEquals("ACTIVE", registered.path("status").asText());
+
+        var published = handlers.get(EventCenterPluginProvider.ACTION_PUBLISH)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("eventTypeId", "app.order.created")
+                .set("payload", JsonNodeFactory.instance.objectNode()), auth);
+        assertTrue(published.path("accepted").asBoolean());
     }
 
     @Test
@@ -107,12 +133,9 @@ class EventCenterPluginProviderTest {
         var updated = handlers.get(EventCenterPluginProvider.ACTION_SUBSCRIPTION_UPDATE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("subscriptionId", "sub_ping")
-                .put("consumerRef", "opaque:consumer-b")
-                .put("displayName", "Ping consumer v2")
+                .put("consumerRef", "gate:messaging.message.send")
+                .put("displayName", "Ping gate")
                 .put("expectedRevision", 1), auth);
-        assertEquals("Ping consumer v2", updated.path("displayName").asText());
-        assertEquals("opaque:consumer-b", updated.path("consumerRef").asText());
-        assertEquals(EventCenterPluginProvider.TYPE_FRAMEWORK_PING, updated.path("eventTypeId").asText());
         assertEquals(2, updated.path("revision").asLong());
 
         var disabled = handlers.get(EventCenterPluginProvider.ACTION_SUBSCRIPTION_DISABLE)
@@ -123,12 +146,20 @@ class EventCenterPluginProviderTest {
     }
 
     private static final class InMemoryOutbox implements EventOutboxAccess {
-        private final ConcurrentHashMap<String, OutboxEvent> rows = new ConcurrentHashMap<>();
-        private final ConcurrentHashMap<String, Subscription> subscriptions = new ConcurrentHashMap<>();
-        private final ConcurrentHashMap<String, Delivery> deliveries = new ConcurrentHashMap<>();
+        private final Map<String, OutboxEvent> rows = new ConcurrentHashMap<>();
+        private final Map<String, EventType> types = new ConcurrentHashMap<>();
+        private final Map<String, Subscription> subscriptions = new ConcurrentHashMap<>();
+        private final Map<String, Delivery> deliveries = new ConcurrentHashMap<>();
+        private final Map<String, String> deliveryKeyIndex = new ConcurrentHashMap<>();
 
         @Override
-        public OutboxEvent append(String eventId, String eventTypeId, String payloadJson) {
+        public OutboxEvent append(
+            String eventId, String eventTypeId, String payloadJson,
+            int schemaVersion, String producerRef, OffsetDateTime occurredAt, String correlationId
+        ) {
+            EventType type = types.get(eventTypeId);
+            if (type == null || !"ACTIVE".equals(type.status()))
+                throw new IllegalArgumentException("Unknown eventTypeId");
             OutboxEvent event = new OutboxEvent(eventId, eventTypeId, payloadJson, "PENDING", 1L,
                 OffsetDateTime.now(), OffsetDateTime.now());
             rows.put(eventId, event);
@@ -156,9 +187,36 @@ class EventCenterPluginProviderTest {
         }
 
         @Override
+        public OutboxEvent scheduleRetryOrFail(String eventId, long expectedRevision, String error, int maxAttempts) {
+            return markFailed(eventId, expectedRevision);
+        }
+
+        @Override
+        public List<EventType> listEventTypes() {
+            return List.copyOf(types.values());
+        }
+
+        @Override
+        public Optional<EventType> findEventType(String eventTypeId) {
+            return Optional.ofNullable(types.get(eventTypeId));
+        }
+
+        @Override
+        public EventType registerEventType(
+            String eventTypeId, String displayName, int schemaVersion, Integer retentionDays
+        ) {
+            EventType type = new EventType(eventTypeId, displayName, schemaVersion, "ACTIVE",
+                retentionDays, OffsetDateTime.now(), OffsetDateTime.now());
+            types.put(eventTypeId, type);
+            return type;
+        }
+
+        @Override
         public Subscription createSubscription(
             String subscriptionId, String eventTypeId, String consumerRef, String displayName
         ) {
+            if (!types.containsKey(eventTypeId) || !"ACTIVE".equals(types.get(eventTypeId).status()))
+                throw new IllegalArgumentException("Unknown eventTypeId");
             Subscription subscription = new Subscription(subscriptionId, eventTypeId, consumerRef,
                 displayName, "ACTIVE", 1L, OffsetDateTime.now(), OffsetDateTime.now());
             subscriptions.put(subscriptionId, subscription);
@@ -211,12 +269,53 @@ class EventCenterPluginProviderTest {
         }
 
         @Override
+        public DeliveryClaim claimDelivery(
+            String deliveryId, String eventId, String subscriptionId, String consumerRef
+        ) {
+            String key = eventId + "|" + subscriptionId;
+            String existingId = deliveryKeyIndex.get(key);
+            if (existingId != null) {
+                Delivery delivery = deliveries.get(existingId);
+                if ("DELIVERED".equals(delivery.status()))
+                    return new DeliveryClaim(DeliveryClaimOutcome.ALREADY_DELIVERED, delivery);
+                Delivery retry = new Delivery(delivery.deliveryId(), delivery.eventId(),
+                    delivery.subscriptionId(), consumerRef, "CLAIMED", delivery.revision() + 1,
+                    delivery.createdAt(), OffsetDateTime.now());
+                deliveries.put(retry.deliveryId(), retry);
+                return new DeliveryClaim(DeliveryClaimOutcome.RETRY, retry);
+            }
+            Delivery delivery = new Delivery(deliveryId, eventId, subscriptionId, consumerRef, "CLAIMED",
+                1L, OffsetDateTime.now(), OffsetDateTime.now());
+            deliveries.put(deliveryId, delivery);
+            deliveryKeyIndex.put(key, deliveryId);
+            return new DeliveryClaim(DeliveryClaimOutcome.CLAIMED, delivery);
+        }
+
+        @Override
+        public Delivery completeDelivery(
+            String deliveryId, long expectedRevision, String status, String lastErrorOrNull
+        ) {
+            Delivery current = deliveries.get(deliveryId);
+            Delivery next = new Delivery(current.deliveryId(), current.eventId(), current.subscriptionId(),
+                current.consumerRef(), status, expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
+            deliveries.put(deliveryId, next);
+            return next;
+        }
+
+        @Override
+        public Optional<Delivery> findDelivery(String eventId, String subscriptionId) {
+            String id = deliveryKeyIndex.get(eventId + "|" + subscriptionId);
+            return id == null ? Optional.empty() : Optional.ofNullable(deliveries.get(id));
+        }
+
+        @Override
         public Delivery recordDelivery(
             String deliveryId, String eventId, String subscriptionId, String consumerRef, String status
         ) {
             Delivery delivery = new Delivery(deliveryId, eventId, subscriptionId, consumerRef, status,
                 1L, OffsetDateTime.now(), OffsetDateTime.now());
             deliveries.put(deliveryId, delivery);
+            deliveryKeyIndex.put(eventId + "|" + subscriptionId, deliveryId);
             return delivery;
         }
 

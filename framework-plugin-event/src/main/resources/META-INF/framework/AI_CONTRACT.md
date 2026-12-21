@@ -48,6 +48,7 @@ Gate/Auth 引擎、Secret 明文产品 API、其他插件领域、App 业务流�
 - `event.subscription.update`
 - `event.type.get`
 - `event.type.list`
+- `event.type.register`
 
 ## 测试策略
 
