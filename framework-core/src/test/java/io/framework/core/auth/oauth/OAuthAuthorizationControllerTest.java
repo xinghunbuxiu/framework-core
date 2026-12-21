@@ -68,7 +68,7 @@ class OAuthAuthorizationControllerTest {
         assertThat(result.getHeaders().getFirst("Content-Security-Policy"))
             .contains("default-src 'none'", "script-src 'unsafe-inline'", "form-action 'self'", "frame-ancestors 'none'");
         assertThat(result.getBody().toString())
-            .contains("Trusted Client", "csrf-secret", "onsubmit=");
+            .contains("Trusted Client", "csrf-secret", "onsubmit=", "name=\"approved\"", "oauth-approved");
     }
 
     @Test

@@ -8,6 +8,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
@@ -100,20 +101,27 @@ public class OAuthAuthorizationController {
                 .location(URI.create(redirect))
                 .build();
         } catch (ResponseStatusException exception) {
-            if (exception.getStatusCode() == HttpStatus.UNAUTHORIZED
-                || exception.getStatusCode() == HttpStatus.FORBIDDEN
-                || exception.getStatusCode() == HttpStatus.CONFLICT
-                || exception.getStatusCode() == HttpStatus.GONE) {
-                return ResponseEntity.status(exception.getStatusCode())
-                    .contentType(MediaType.TEXT_HTML)
-                    .cacheControl(CacheControl.noStore())
-                    .header("X-Frame-Options", "DENY")
-                    .header("Content-Security-Policy",
-                        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
-                    .body(renderDecisionErrorPage(exception.getReason()));
-            }
-            throw exception;
+            return decisionErrorResponse(exception.getStatusCode(), exception.getReason());
         }
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<String> missingDecisionParameter(MissingServletRequestParameterException exception) {
+        return decisionErrorResponse(HttpStatus.BAD_REQUEST,
+            "Authorization form was incomplete (" + exception.getParameterName()
+                + "). Go back and click Approve or Deny once.");
+    }
+
+    private ResponseEntity<String> decisionErrorResponse(org.springframework.http.HttpStatusCode status, String reason) {
+        HttpStatus httpStatus = HttpStatus.resolve(status.value());
+        if (httpStatus == null) httpStatus = HttpStatus.BAD_REQUEST;
+        return ResponseEntity.status(httpStatus)
+            .contentType(MediaType.TEXT_HTML)
+            .cacheControl(CacheControl.noStore())
+            .header("X-Frame-Options", "DENY")
+            .header("Content-Security-Policy",
+                "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
+            .body(renderDecisionErrorPage(reason));
     }
 
     private String requireAccessToken(String value) {
@@ -145,7 +153,7 @@ public class OAuthAuthorizationController {
                 .scope{padding:12px;background:#f5f6f7;border-radius:8px}
                 form{display:flex;gap:12px;margin-top:24px}
                 button{padding:10px 18px;border:0;border-radius:7px;cursor:pointer}
-                button[name=approved][value=true]{background:#1a73e8;color:white}
+                button[data-approved=true]{background:#1a73e8;color:white}
               </style>
             </head>
             <body><main>
@@ -155,11 +163,12 @@ public class OAuthAuthorizationController {
               <p>Requested permissions:</p>
               <p class="scope">%s</p>
               <p class="muted">Only approve if you trust this application. You can revoke access later.</p>
-              <form method="post" action="/oauth/authorize/decision" onsubmit="this.querySelectorAll('button').forEach(function(b){b.disabled=true})">
+              <form method="post" action="/oauth/authorize/decision" onsubmit="if(this.dataset.done)return false;this.dataset.done='1';this.querySelectorAll('button').forEach(function(b){b.disabled=true})">
                 <input type="hidden" name="request_id" value="%s">
                 <input type="hidden" name="csrf_token" value="%s">
-                <button type="submit" name="approved" value="false">Deny</button>
-                <button type="submit" name="approved" value="true">Approve</button>
+                <input type="hidden" name="approved" id="oauth-approved" value="">
+                <button type="submit" data-approved="false" onclick="document.getElementById('oauth-approved').value='false'">Deny</button>
+                <button type="submit" data-approved="true" onclick="document.getElementById('oauth-approved').value='true'">Approve</button>
               </form>
             </main></body></html>
             """.formatted(escapeHtml(pending.clientName()), escapeHtml(pending.resourceUri()),
