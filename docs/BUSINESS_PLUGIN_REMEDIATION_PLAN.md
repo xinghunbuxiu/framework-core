@@ -131,17 +131,17 @@
 
 ### 3.6 Workflow（工作流）
 
-**已知风险**：此前审计发现 `WorkflowCompletionRunner` 可能只把实例标记完成，没有实际节点执行；必须复核。
+**已知风险**：ADR-0060 noop 已由 ADR-0133 取代。
 
 **整改任务**
-- [ ] 明确 v1 支持的流程模型范围，不追求一次实现所有 BPMN 能力。
-- [ ] 实现版本化 Definition、发布/停用、Instance、Task、Transition 和运行上下文。
-- [ ] 至少实现可验证的顺序节点、条件分支和人工任务；未支持的并行/子流程/补偿等明确列出。
-- [ ] Runner 根据当前节点执行真实 Action/节点处理器，并依据输出决定下一状态。
-- [ ] 实现任务领取/完成/拒绝、超时、取消、失败重试和实例挂起/恢复。
-- [ ] 保证实例使用启动时绑定的 Definition 版本；新版本发布不能改变运行中实例语义。
-- [ ] 记录每次节点输入输出摘要、执行主体、时间、错误和审计证据，敏感数据脱敏。
-- [ ] 防止循环流程无限运行，设置节点/时间/重试预算。
+- [x] 明确 v1 范围：START/END/PASS/HUMAN/XOR；并行/子流程/补偿 OUT OF V1（ADR-0133）。
+- [x] Definition 图 + graph_version；Instance/Task/Step/上下文；停用=disable。
+- [x] 顺序 PASS、XOR 条件边、HUMAN 人工任务可验证。
+- [x] Runner claim → Engine 走图；PASS 可 Gate invoke；HUMAN→WAITING；complete 续跑。
+- [ ] 任务拒绝、超时、取消、失败重试、实例挂起/恢复（仅有 WAITING + complete）。
+- [x] 启动时快照 `graph_json`/`graph_version`，运行用快照。
+- [x] `fw_plugin_workflow_step` 记录节点访问；敏感脱敏未做。
+- [x] 单次推进最多 50 节点访问预算。
 
 **验收**：顺序流程、条件分支、人工审批、失败节点、超时、取消、版本升级隔离、重复执行和恢复场景均有集成测试。
 

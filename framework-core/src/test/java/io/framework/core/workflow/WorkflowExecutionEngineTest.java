@@ -1,0 +1,269 @@
+package io.framework.core.workflow;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.workflow.WorkflowDefinitionAccess;
+import io.framework.core.event.EventGateInvoker;
+import org.junit.jupiter.api.Test;
+
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+
+class WorkflowExecutionEngineTest {
+
+    @Test
+    void walksDefaultStartToEndAndCompletes() {
+        InMemoryDefinitions definitions = new InMemoryDefinitions(
+            WorkflowDefinitionAccess.DEFAULT_GRAPH_JSON);
+        EventGateInvoker gate = mock(EventGateInvoker.class);
+        WorkflowExecutionEngine engine = new WorkflowExecutionEngine(
+            definitions, gate, new ObjectMapper());
+        WorkflowDefinitionAccess.Instance running = definitions.seedRunning("wf_1", "{}");
+
+        WorkflowDefinitionAccess.Instance done = engine.runUntilWaitOrEnd(running);
+
+        assertEquals(WorkflowCodes.INSTANCE_COMPLETED, done.status());
+        assertEquals(2, definitions.steps.size());
+        assertEquals(WorkflowCodes.NODE_START, definitions.steps.get(0).nodeType());
+        assertEquals(WorkflowCodes.NODE_END, definitions.steps.get(1).nodeType());
+    }
+
+    @Test
+    void xorChoosesMatchingEdge() {
+        String graph = """
+            {"nodes":[
+              {"id":"start","type":"START"},
+              {"id":"gate","type":"XOR"},
+              {"id":"yes","type":"PASS"},
+              {"id":"no","type":"PASS"},
+              {"id":"end","type":"END"}
+            ],"edges":[
+              {"from":"start","to":"gate"},
+              {"from":"gate","to":"yes","when":{"path":"approved","equals":true}},
+              {"from":"gate","to":"no"},
+              {"from":"yes","to":"end"},
+              {"from":"no","to":"end"}
+            ]}
+            """;
+        InMemoryDefinitions definitions = new InMemoryDefinitions(graph);
+        WorkflowExecutionEngine engine = new WorkflowExecutionEngine(
+            definitions, mock(EventGateInvoker.class), new ObjectMapper());
+        WorkflowDefinitionAccess.Instance running = definitions.seedRunning(
+            "wf_xor", "{\"approved\":true}");
+
+        WorkflowDefinitionAccess.Instance done = engine.runUntilWaitOrEnd(running);
+
+        assertEquals(WorkflowCodes.INSTANCE_COMPLETED, done.status());
+        assertEquals(1, definitions.steps.stream().filter(s -> "yes".equals(s.nodeId())).count());
+        assertEquals(0, definitions.steps.stream().filter(s -> "no".equals(s.nodeId())).count());
+    }
+
+    @Test
+    void humanWaitsThenCompletesAfterTask() {
+        String graph = """
+            {"nodes":[
+              {"id":"start","type":"START"},
+              {"id":"approve","type":"HUMAN","assigneeRef":"user:boss"},
+              {"id":"end","type":"END"}
+            ],"edges":[
+              {"from":"start","to":"approve"},
+              {"from":"approve","to":"end"}
+            ]}
+            """;
+        InMemoryDefinitions definitions = new InMemoryDefinitions(graph);
+        WorkflowExecutionEngine engine = new WorkflowExecutionEngine(
+            definitions, mock(EventGateInvoker.class), new ObjectMapper());
+        WorkflowDefinitionAccess.Instance running = definitions.seedRunning("wf_human", "{}");
+
+        WorkflowDefinitionAccess.Instance waiting = engine.runUntilWaitOrEnd(running);
+        assertEquals(WorkflowCodes.INSTANCE_WAITING, waiting.status());
+        assertEquals(1, definitions.tasks.size());
+        String taskId = definitions.tasks.get(0).taskId();
+
+        WorkflowDefinitionAccess.Instance done = engine.completeHumanTask(
+            taskId, JsonNodeFactory.instance.objectNode().put("approved", true).toString());
+        assertEquals(WorkflowCodes.INSTANCE_COMPLETED, done.status());
+    }
+
+    @Test
+    void passWithActionIdInvokesGate() {
+        String graph = """
+            {"nodes":[
+              {"id":"start","type":"START"},
+              {"id":"work","type":"PASS","actionId":"demo.action.run"},
+              {"id":"end","type":"END"}
+            ],"edges":[
+              {"from":"start","to":"work"},
+              {"from":"work","to":"end"}
+            ]}
+            """;
+        InMemoryDefinitions definitions = new InMemoryDefinitions(graph);
+        EventGateInvoker gate = mock(EventGateInvoker.class);
+        WorkflowExecutionEngine engine = new WorkflowExecutionEngine(
+            definitions, gate, new ObjectMapper());
+        WorkflowDefinitionAccess.Instance running = definitions.seedRunning("wf_gate", "{\"n\":1}");
+
+        engine.runUntilWaitOrEnd(running);
+
+        verify(gate).invoke(eq("demo.action.run"), any(), any());
+    }
+
+    private static final class InMemoryDefinitions implements WorkflowDefinitionAccess {
+        private final String graphJson;
+        private Instance instance;
+        private final AtomicLong revision = new AtomicLong(1);
+        final List<Step> steps = new ArrayList<>();
+        final List<Task> tasks = new ArrayList<>();
+
+        InMemoryDefinitions(String graphJson) {
+            this.graphJson = graphJson;
+        }
+
+        Instance seedRunning(String instanceId, String contextJson) {
+            OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+            instance = new Instance(
+                instanceId, "demo.flow", null, contextJson, WorkflowCodes.INSTANCE_RUNNING,
+                "start", contextJson, graphJson, 1, null, 1L, now, now);
+            revision.set(1);
+            return instance;
+        }
+
+        @Override public Definition create(String definitionId, String displayName, String graphJson) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public Definition update(
+            String definitionId, String displayName, String graphJson, long expectedRevision
+        ) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public Definition disable(String definitionId, long expectedRevision) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public List<Definition> listActive() { return List.of(); }
+        @Override public Optional<Definition> find(String definitionId) {
+            OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+            return Optional.of(new Definition(
+                definitionId, "Demo", WorkflowCodes.STATUS_ACTIVE, graphJson, 1, 1L, now, now));
+        }
+        @Override public Optional<Definition> findActive(String definitionId) { return find(definitionId); }
+        @Override public Instance appendAccepted(
+            String instanceId, String definitionId, String businessKey, String inputJson
+        ) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public Optional<Instance> findInstance(String instanceId) {
+            return Optional.ofNullable(instance);
+        }
+        @Override public List<Instance> listAccepted(int limit) { return List.of(); }
+        @Override public Optional<Instance> claimRunning(
+            String instanceId, long expectedRevision, OffsetDateTime now, int leaseSeconds
+        ) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public Instance markFailed(String instanceId, long expectedRevision, String detail) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public List<Step> listSteps(String instanceId, int limit) { return steps; }
+        @Override public Optional<Task> findTask(String taskId) {
+            return tasks.stream().filter(task -> task.taskId().equals(taskId)).findFirst();
+        }
+
+        @Override
+        public Instance advanceNode(
+            String instanceId, long expectedRevision, String currentNodeId, String contextJson
+        ) {
+            return replace(WorkflowCodes.INSTANCE_RUNNING, currentNodeId, contextJson);
+        }
+
+        @Override
+        public Instance markWaiting(
+            String instanceId, long expectedRevision, String currentNodeId, String contextJson
+        ) {
+            return replace(WorkflowCodes.INSTANCE_WAITING, currentNodeId, contextJson);
+        }
+
+        @Override
+        public Instance markCompleted(String instanceId, long expectedRevision, String contextJson) {
+            return replace(WorkflowCodes.INSTANCE_COMPLETED, "end", contextJson);
+        }
+
+        @Override
+        public Instance resumeRunning(
+            String instanceId, long expectedRevision, String currentNodeId, String contextJson
+        ) {
+            return replace(WorkflowCodes.INSTANCE_RUNNING, currentNodeId, contextJson);
+        }
+
+        @Override
+        public Step appendStep(
+            String stepId, String instanceId, String nodeId, String nodeType, String status, String detailJson
+        ) {
+            Step step = new Step(
+                stepId, instanceId, nodeId, nodeType, status, detailJson, OffsetDateTime.now(ZoneOffset.UTC));
+            steps.add(step);
+            return step;
+        }
+
+        @Override
+        public Task appendTask(String taskId, String instanceId, String nodeId, String assigneeRef) {
+            Task task = new Task(
+                taskId, instanceId, nodeId, WorkflowCodes.TASK_OPEN, assigneeRef, null,
+                OffsetDateTime.now(ZoneOffset.UTC), null);
+            tasks.add(task);
+            return task;
+        }
+
+        @Override
+        public Optional<Task> findOpenTask(String instanceId, String nodeId) {
+            return tasks.stream()
+                .filter(task -> task.instanceId().equals(instanceId)
+                    && task.nodeId().equals(nodeId)
+                    && WorkflowCodes.TASK_OPEN.equals(task.status()))
+                .findFirst();
+        }
+
+        @Override
+        public List<Task> listTasks(String instanceId, int limit) {
+            return tasks.stream().filter(task -> task.instanceId().equals(instanceId)).limit(limit).toList();
+        }
+
+        @Override
+        public Task completeTask(String taskId, String outputJson) {
+            for (int i = 0; i < tasks.size(); i++) {
+                Task task = tasks.get(i);
+                if (task.taskId().equals(taskId) && WorkflowCodes.TASK_OPEN.equals(task.status())) {
+                    Task done = new Task(
+                        task.taskId(), task.instanceId(), task.nodeId(), WorkflowCodes.TASK_COMPLETED,
+                        task.assigneeRef(), outputJson, task.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
+                    tasks.set(i, done);
+                    return done;
+                }
+            }
+            throw new IllegalStateException("Task not open");
+        }
+
+        @Override
+        public Instance completeTaskAndContinue(String taskId, String outputJson) {
+            throw new UnsupportedOperationException();
+        }
+
+        private Instance replace(String status, String nodeId, String contextJson) {
+            long next = revision.incrementAndGet();
+            instance = new Instance(
+                instance.instanceId(), instance.definitionId(), instance.businessKey(),
+                instance.inputJson(), status, nodeId, contextJson, instance.graphJson(),
+                instance.graphVersion(), null, next, instance.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
+            return instance;
+        }
+    }
+}

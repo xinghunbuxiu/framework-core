@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
-- Latest code-verified baseline: Batch B1 Scheduler real-fire (ADR-0131 / V105) after Batch A `e0e7094` (CI `50811886122`).
-- Latest documentation decision: ADR-0131 (Scheduler real fire). Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md`.
-- Reconciled: 2026-12-21 (Batch B1 landed; B2 Messaging / B3 Workflow next).
+- Latest code-verified baseline: Batch B1–B2 (ADR-0131/V105, ADR-0132/V106) after Batch A `e0e7094`.
+- Latest documentation decision: ADR-0132 (Messaging Provider). Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md`.
+- Reconciled: 2026-12-21 (B1–B2 landed; B3 Workflow next).
 - Production deployment: not authorized.
 
 This is the single execution and continuity control point. Architecture contracts live in `ARCHITECTURE_BASELINE.md`, accepted decisions in `adr/`, and code/test evidence in `IMPLEMENTATION_STATUS.md`. Do not create another overlapping status document.
@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**Batch A** code-complete (ADR-0127–0130). **Batch B1 Scheduler** code-complete (ADR-0131): forced Event/Gate fire targets, claim lease, run history, timezone/misfire; PARTIAL without timeout/cancel/retry. Do not mark Runner success without a real side effect.
+**Batch A** done (ADR-0127–0130). **B1 Scheduler** (ADR-0131) PARTIAL. **B2 Messaging** (ADR-0132) PARTIAL: Provider path + IN_APP inbox; EMAIL/SMS/PUSH BLOCKED without adapters.
 
-**Next:** Batch B2 — Messaging real Provider send + receipts (no ACCEPTED→DELIVERED noop). Then B3 Workflow minimal execution engine. Single-instance only.
+**Next:** Batch B3 — Workflow minimal execution engine (no ACCEPTED→COMPLETED noop). Single-instance only.
 
 
 ## 8. Current checkpoint — 2026-12-15

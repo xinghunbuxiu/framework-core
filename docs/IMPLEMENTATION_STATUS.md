@@ -2,11 +2,11 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Batch B1–B2 (ADR-0131/0132) on main after Batch A `e0e7094`.
+- Reconciled against code: Batch B1–B3 (ADR-0131/0132/0133) on main after Batch A `e0e7094`.
 - Reconciled on: 2026-12-21
-- Latest documentation decision: ADR-0132 (Messaging Provider send); also ADR-0131
+- Latest documentation decision: ADR-0133 (Workflow execution engine); also ADR-0131/0132
 - Production deployment: not authorized
-- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — Batch A DONE; B1 Scheduler PARTIAL; **B2 Messaging PARTIAL** (IN_APP real; EMAIL/SMS/PUSH BLOCKED); B3 / C–D not done
+- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — Batch A DONE; **Batch B DONE with PARTIALs** (B1–B3); C–D not done
 
 This is the current implementation ledger. Older checkpoint prose previously appended to this file is superseded by this matrix. Accepted architecture decisions remain in `docs/adr/`; delivery sequencing remains in `docs/DELIVERY_CONTROL.md`.
 
@@ -196,7 +196,8 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Messaging channel plugin | DONE (unit) | ADR-0046/0078; CHANNEL CRUD + update first-slice |
 | Messaging channel update | DONE (unit) | ADR-0078; Gate `messaging.channel.update`; displayName only; kind immutable |
 | Messaging send accept ledger | DONE (unit) | ADR-0052; `messaging.message.send\|get`; ACCEPTED durable |
-| Messaging LOCAL delivery runner | DONE (unit) | ADR-0059; ACTIVE-gated poll; ACCEPTED→DELIVERED noop; per-message FAILED |
+| Messaging LOCAL delivery runner | SUPERSEDED | ADR-0059 noop replaced by ADR-0132 Provider path |
+| Messaging Provider send + receipts | PARTIAL (unit) | ADR-0132; claim SENDING; IN_APP→inbox DELIVERED; EMAIL/SMS/PUSH fail-closed BLOCKED; receipt idempotency; **no** SMTP/SMS/Push adapters, webhook, retry |
 | Workflow definition plugin | DONE (unit) | ADR-0047/0079; DEFINITION CRUD + update first-slice |
 | Workflow definition update | DONE (unit) | ADR-0079; Gate `workflow.definition.update`; displayName only |
 | Workflow start accept ledger | DONE (unit) | ADR-0053; `workflow.instance.start\|get`; ACCEPTED durable |

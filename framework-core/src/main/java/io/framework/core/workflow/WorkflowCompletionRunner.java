@@ -10,20 +10,25 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 单实例 LOCAL 完成：ACCEPTED → COMPLETED（ADR-0060）。
- * 仅在 {@code io.framework.workflow} ACTIVE（独占 SPI 已注册）时工作。
+ * 单实例执行引擎驱动：ACCEPTED → claim RUNNING → 走图直至 WAITING/COMPLETED（ADR-0133）。
+ * 仅在 {@code io.framework.workflow} ACTIVE 时工作。
  */
 @Component
 public class WorkflowCompletionRunner {
     private static final Logger log = LoggerFactory.getLogger(WorkflowCompletionRunner.class);
     private static final String OWNER_PLUGIN_ID = "io.framework.workflow";
+    private static final int CLAIM_LEASE_SECONDS = 60;
 
     private final WorkflowDefinitionAccess definitions;
+    private final WorkflowExecutionEngine engine;
     private final ExclusiveHostStoreSpiLifecycle exclusiveHostStores;
     private final long intervalMillis;
     private final int batchSize;
@@ -36,6 +41,7 @@ public class WorkflowCompletionRunner {
 
     public WorkflowCompletionRunner(
         WorkflowDefinitionService definitions,
+        WorkflowExecutionEngine engine,
         ExclusiveHostStoreSpiLifecycle exclusiveHostStores,
         @Value("${framework.workflow.completion.poll-interval-ms:2000}") long intervalMillis,
         @Value("${framework.workflow.completion.batch-size:50}") int batchSize
@@ -45,6 +51,7 @@ public class WorkflowCompletionRunner {
         if (batchSize < 1 || batchSize > 500)
             throw new IllegalArgumentException("framework.workflow.completion.batch-size must be 1..500");
         this.definitions = definitions;
+        this.engine = engine;
         this.exclusiveHostStores = exclusiveHostStores;
         this.intervalMillis = intervalMillis;
         this.batchSize = batchSize;
@@ -57,26 +64,33 @@ public class WorkflowCompletionRunner {
 
     void drainSafely() {
         try {
-            drainOnce();
+            drainOnce(OffsetDateTime.now(ZoneOffset.UTC));
         } catch (RuntimeException exception) {
             log.warn("Workflow completion drain failed: {}", exception.toString());
         }
     }
 
-    void drainOnce() {
+    void drainOnce(OffsetDateTime now) {
         if (!exclusiveHostStores.isRegisteredForOwner(OWNER_PLUGIN_ID))
             return;
-        for (WorkflowDefinitionAccess.Instance instance : definitions.listAccepted(batchSize)) {
+        for (WorkflowDefinitionAccess.Instance accepted : definitions.listAccepted(batchSize)) {
+            Optional<WorkflowDefinitionAccess.Instance> claimed = definitions.claimRunning(
+                accepted.instanceId(), accepted.revision(), now, CLAIM_LEASE_SECONDS);
+            if (claimed.isEmpty())
+                continue;
+            WorkflowDefinitionAccess.Instance running = claimed.get();
             try {
-                definitions.markCompleted(instance.instanceId(), instance.revision());
+                engine.runUntilWaitOrEnd(running);
             } catch (RuntimeException exception) {
                 try {
-                    definitions.markFailed(instance.instanceId(), instance.revision());
+                    WorkflowDefinitionAccess.Instance latest = definitions.findInstance(running.instanceId())
+                        .orElse(running);
+                    definitions.markFailed(latest.instanceId(), latest.revision(), exception.toString());
                 } catch (RuntimeException markFailure) {
                     exception.addSuppressed(markFailure);
                 }
-                log.warn("Workflow LOCAL completion failed for {}: {}",
-                    instance.instanceId(), exception.toString());
+                log.warn("Workflow execution failed for {}: {}",
+                    running.instanceId(), exception.toString());
             }
         }
     }

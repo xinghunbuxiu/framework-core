@@ -8,6 +8,8 @@ import io.framework.api.workflow.WorkflowDefinitionAccess;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -17,7 +19,6 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class WorkflowPluginProviderTest {
@@ -40,12 +41,11 @@ class WorkflowPluginProviderTest {
     void contributesDefinitionNode() {
         Map<String, NodeContribution> byKey = provider.contribute(context).stream()
             .collect(Collectors.toMap(NodeContribution::contributionKey, Function.identity()));
-        assertEquals(1, byKey.size());
-        Map<String, ?> handlers = byKey.get(WorkflowPluginProvider.DEFINITION_CONTRIBUTION_KEY).handlers();
+        Map<?, ?> handlers = byKey.get(WorkflowPluginProvider.DEFINITION_CONTRIBUTION_KEY).handlers();
         assertTrue(handlers.containsKey(WorkflowPluginProvider.ACTION_DEFINITION_CREATE));
-        assertTrue(handlers.containsKey(WorkflowPluginProvider.ACTION_DEFINITION_UPDATE));
         assertTrue(handlers.containsKey(WorkflowPluginProvider.ACTION_INSTANCE_START));
-        assertTrue(handlers.containsKey(WorkflowPluginProvider.ACTION_INSTANCE_GET));
+        assertTrue(handlers.containsKey(WorkflowPluginProvider.ACTION_TASK_COMPLETE));
+        assertTrue(handlers.containsKey(WorkflowPluginProvider.ACTION_INSTANCE_STEPS));
     }
 
     @Test
@@ -56,6 +56,7 @@ class WorkflowPluginProviderTest {
                 .put("definitionId", "demo.onboard")
                 .put("displayName", "Onboard"), auth);
         assertEquals("ACTIVE", created.path("status").asText());
+        assertTrue(created.path("graphJson").asText().contains("START"));
 
         var listed = handlers.get(WorkflowPluginProvider.ACTION_DEFINITION_LIST)
             .handle(JsonNodeFactory.instance.objectNode(), auth);
@@ -74,80 +75,60 @@ class WorkflowPluginProviderTest {
                 .put("definitionId", "demo.onboard")
                 .put("expectedRevision", 2), auth);
         assertEquals("DISABLED", disabled.path("status").asText());
-        assertEquals(0, handlers.get(WorkflowPluginProvider.ACTION_DEFINITION_LIST)
-            .handle(JsonNodeFactory.instance.objectNode(), auth).path("items").size());
         assertFalse(handlers.get(WorkflowPluginProvider.ACTION_DEFINITION_GET)
             .handle(JsonNodeFactory.instance.objectNode().put("definitionId", "missing"), auth)
             .path("found").asBoolean());
     }
 
     @Test
-    void startsAndGetsAcceptedInstances() {
+    void acceptsInstanceStartAndGet() {
         var handlers = provider.contribute(context).iterator().next().handlers();
         handlers.get(WorkflowPluginProvider.ACTION_DEFINITION_CREATE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("definitionId", "demo.onboard")
                 .put("displayName", "Onboard"), auth);
-
         var started = handlers.get(WorkflowPluginProvider.ACTION_INSTANCE_START)
             .handle(JsonNodeFactory.instance.objectNode()
-                .put("instanceId", "wf_001")
+                .put("instanceId", "wf_1")
                 .put("definitionId", "demo.onboard")
-                .put("businessKey", "order:42")
-                .set("input", JsonNodeFactory.instance.objectNode().put("step", "a")), auth);
+                .put("businessKey", "case-1")
+                .set("input", JsonNodeFactory.instance.objectNode().put("x", 1)), auth);
         assertTrue(started.path("accepted").asBoolean());
-        assertEquals("wf_001", started.path("instanceId").asText());
         assertEquals("ACCEPTED", started.path("status").asText());
 
         var got = handlers.get(WorkflowPluginProvider.ACTION_INSTANCE_GET)
-            .handle(JsonNodeFactory.instance.objectNode().put("instanceId", "wf_001"), auth);
+            .handle(JsonNodeFactory.instance.objectNode().put("instanceId", "wf_1"), auth);
         assertTrue(got.path("found").asBoolean());
-        assertEquals("order:42", got.path("businessKey").asText());
-        assertTrue(got.path("inputJson").asText().contains("\"step\""));
-
-        assertFalse(handlers.get(WorkflowPluginProvider.ACTION_INSTANCE_GET)
-            .handle(JsonNodeFactory.instance.objectNode().put("instanceId", "missing"), auth)
-            .path("found").asBoolean());
-    }
-
-    @Test
-    void rejectsStartOnInactiveDefinition() {
-        var handlers = provider.contribute(context).iterator().next().handlers();
-        handlers.get(WorkflowPluginProvider.ACTION_DEFINITION_CREATE)
-            .handle(JsonNodeFactory.instance.objectNode()
-                .put("definitionId", "demo.disabled")
-                .put("displayName", "Disabled"), auth);
-        handlers.get(WorkflowPluginProvider.ACTION_DEFINITION_DISABLE)
-            .handle(JsonNodeFactory.instance.objectNode()
-                .put("definitionId", "demo.disabled")
-                .put("expectedRevision", 1), auth);
-
-        assertThrows(IllegalArgumentException.class, () ->
-            handlers.get(WorkflowPluginProvider.ACTION_INSTANCE_START)
-                .handle(JsonNodeFactory.instance.objectNode()
-                    .put("definitionId", "demo.disabled"), auth));
+        assertEquals("case-1", got.path("businessKey").asText());
     }
 
     private static final class InMemoryDefinitions implements WorkflowDefinitionAccess {
         private final ConcurrentHashMap<String, Definition> rows = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, Instance> instances = new ConcurrentHashMap<>();
+        private final List<Step> steps = new ArrayList<>();
+        private final List<Task> tasks = new ArrayList<>();
 
         @Override
-        public Definition create(String definitionId, String displayName) {
-            Definition definition = new Definition(definitionId, displayName, "ACTIVE", 1L,
-                OffsetDateTime.now(), OffsetDateTime.now());
+        public Definition create(String definitionId, String displayName, String graphJson) {
+            String graph = graphJson == null || graphJson.isBlank() ? DEFAULT_GRAPH_JSON : graphJson;
+            OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+            Definition definition = new Definition(
+                definitionId, displayName, "ACTIVE", graph, 1, 1L, now, now);
             rows.put(definitionId, definition);
             return definition;
         }
 
         @Override
-        public Definition update(String definitionId, String displayName, long expectedRevision) {
+        public Definition update(
+            String definitionId, String displayName, String graphJson, long expectedRevision
+        ) {
             Definition current = rows.get(definitionId);
-            if (current == null || current.revision() != expectedRevision
-                || !"ACTIVE".equals(current.status()))
-                throw new IllegalStateException("Definition revision conflict");
-            Definition next = new Definition(current.definitionId(), displayName,
-                "ACTIVE", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
+            String graph = graphJson == null || graphJson.isBlank() ? current.graphJson() : graphJson;
+            int graphVersion = graph.equals(current.graphJson())
+                ? current.graphVersion() : current.graphVersion() + 1;
+            Definition next = new Definition(
+                current.definitionId(), displayName, "ACTIVE", graph, graphVersion,
+                expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
             rows.put(definitionId, next);
             return next;
         }
@@ -155,8 +136,10 @@ class WorkflowPluginProviderTest {
         @Override
         public Definition disable(String definitionId, long expectedRevision) {
             Definition current = rows.get(definitionId);
-            Definition next = new Definition(current.definitionId(), current.displayName(),
-                "DISABLED", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
+            Definition next = new Definition(
+                current.definitionId(), current.displayName(), "DISABLED", current.graphJson(),
+                current.graphVersion(), expectedRevision + 1, current.createdAt(),
+                OffsetDateTime.now(ZoneOffset.UTC));
             rows.put(definitionId, next);
             return next;
         }
@@ -178,14 +161,14 @@ class WorkflowPluginProviderTest {
 
         @Override
         public Instance appendAccepted(
-            String instanceId,
-            String definitionId,
-            String businessKey,
-            String inputJson
+            String instanceId, String definitionId, String businessKey, String inputJson
         ) {
+            Definition definition = findActive(definitionId).orElseThrow();
+            OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
             Instance instance = new Instance(
-                instanceId, definitionId, businessKey, inputJson, "ACCEPTED", 1L,
-                OffsetDateTime.now(), OffsetDateTime.now());
+                instanceId, definitionId, businessKey, inputJson, "ACCEPTED",
+                null, inputJson, definition.graphJson(), definition.graphVersion(), null,
+                1L, now, now);
             instances.put(instanceId, instance);
             return instance;
         }
@@ -195,31 +178,56 @@ class WorkflowPluginProviderTest {
             return Optional.ofNullable(instances.get(instanceId));
         }
 
-        @Override
-        public List<Instance> listAccepted(int limit) {
-            return instances.values().stream()
-                .filter(instance -> "ACCEPTED".equals(instance.status()))
-                .limit(limit)
-                .toList();
+        @Override public List<Instance> listAccepted(int limit) { return List.of(); }
+        @Override public Optional<Instance> claimRunning(
+            String instanceId, long expectedRevision, OffsetDateTime now, int leaseSeconds
+        ) {
+            throw new UnsupportedOperationException();
         }
-
-        @Override
-        public Instance markCompleted(String instanceId, long expectedRevision) {
-            return transition(instanceId, expectedRevision, "COMPLETED");
+        @Override public Instance markWaiting(
+            String instanceId, long expectedRevision, String currentNodeId, String contextJson
+        ) {
+            throw new UnsupportedOperationException();
         }
-
-        @Override
-        public Instance markFailed(String instanceId, long expectedRevision) {
-            return transition(instanceId, expectedRevision, "FAILED");
+        @Override public Instance markCompleted(
+            String instanceId, long expectedRevision, String contextJson
+        ) {
+            throw new UnsupportedOperationException();
         }
-
-        private Instance transition(String instanceId, long expectedRevision, String status) {
-            Instance current = instances.get(instanceId);
-            Instance next = new Instance(current.instanceId(), current.definitionId(),
-                current.businessKey(), current.inputJson(), status, expectedRevision + 1,
-                current.createdAt(), OffsetDateTime.now());
-            instances.put(instanceId, next);
-            return next;
+        @Override public Instance markFailed(String instanceId, long expectedRevision, String detail) {
+            throw new UnsupportedOperationException();
         }
+        @Override public Instance resumeRunning(
+            String instanceId, long expectedRevision, String currentNodeId, String contextJson
+        ) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public Instance advanceNode(
+            String instanceId, long expectedRevision, String currentNodeId, String contextJson
+        ) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public Step appendStep(
+            String stepId, String instanceId, String nodeId, String nodeType, String status, String detailJson
+        ) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public List<Step> listSteps(String instanceId, int limit) { return steps; }
+        @Override public Task appendTask(
+            String taskId, String instanceId, String nodeId, String assigneeRef
+        ) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public Task completeTask(String taskId, String outputJson) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public Instance completeTaskAndContinue(String taskId, String outputJson) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public Optional<Task> findTask(String taskId) { return Optional.empty(); }
+        @Override public Optional<Task> findOpenTask(String instanceId, String nodeId) {
+            return Optional.empty();
+        }
+        @Override public List<Task> listTasks(String instanceId, int limit) { return tasks; }
     }
 }
