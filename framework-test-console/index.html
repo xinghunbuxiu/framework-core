@@ -71,11 +71,19 @@
           <div class="form-grid">
             <label>Framework Core<input id="coreBase" type="url" value="https://test.tryfreetoolbox.com" autocomplete="url"></label>
             <label>MCP Endpoint<input id="mcpEndpoint" type="url" value="https://test.tryfreetoolbox.com/mcp"></label>
-            <label>SERVICE Bearer Token<input id="serviceToken" type="password" placeholder="SERVICE access token" autocomplete="off"></label>
+            <label>SERVICE Bearer Token<input id="serviceToken" type="password" placeholder="SERVICE access token（Gate REST）" autocomplete="off"></label>
+            <label>MCP OAuth Access Token<input id="mcpOAuthToken" type="password" placeholder="通过「授权 MCP」获取" autocomplete="off"></label>
+            <label>OAuth Client ID<input id="oauthClientId" type="text" value="fwo_0PIYvIBr1o-U7VFYLl-Wng1gfSdEEt73" autocomplete="off"></label>
             <label class="visually-hidden">HUMAN Bearer Token<input id="humanToken" type="password" autocomplete="off"></label>
           </div>
           <label class="environment-confirmation"><input id="testEnvironmentConfirmed" type="checkbox">我确认目标地址属于专用测试/验收环境，不是生产环境。</label>
-          <div class="settings-footer"><p class="hint">凭据仅保留在当前页面内存中，不写入浏览器存储。</p><button class="button secondary" id="discoverMcp" type="button">检查 MCP 服务</button></div>
+          <div class="settings-footer">
+            <p class="hint">MCP 需 OAuth（scope <code>mcp:tools</code>）。授权弹窗会走 Core 浏览器登录与同意页；PKCE verifier 仅在授权过程短暂使用 sessionStorage。</p>
+            <div class="actions">
+              <button class="button secondary" id="authorizeMcp" type="button">授权 MCP</button>
+              <button class="button secondary" id="discoverMcp" type="button">检查 MCP 服务</button>
+            </div>
+          </div>
         </section>
 
         <section class="panel" id="apps" data-chat-view="apps">
@@ -150,7 +158,8 @@
             <details class="schema-details"><summary>查看 Action Schema</summary><pre class="schema" id="restSchema">尚未加载 Action Schema。</pre></details>
             <label>Input JSON<textarea id="restInput" rows="9" spellcheck="false">{}</textarea></label><button class="button primary" id="invokeRest" type="button">执行 Gate Action</button><pre class="output" id="restOutput">等待调用。</pre>
           </section>
-          <section class="panel" id="mcp" data-chat-view="mcp"><div class="section-heading"><div><span class="step-label">MODEL CONTEXT PROTOCOL</span><h2>MCP 服务</h2><p>验证服务发现、工具列表与工具调用。</p></div><span class="tag">STREAMABLE HTTP</span></div>
+          <section class="panel" id="mcp" data-chat-view="mcp"><div class="section-heading"><div><span class="step-label">MODEL CONTEXT PROTOCOL</span><h2>MCP 服务</h2><p>使用 OAuth Access Token 验证服务发现、工具列表与工具调用。</p></div><span class="tag">STREAMABLE HTTP</span></div>
+            <div class="notice-inline">请先在「服务连接」完成「授权 MCP」。MCP 不再接受 SERVICE token；HUMAN 委托由 MCP 服务端完成。</div>
             <div class="actions"><button class="button secondary" id="listTools" type="button">读取 tools/list</button></div>
             <label>MCP Tool<select id="mcpTool"><option value="">先读取 tools/list</option></select></label>
             <details class="schema-details"><summary>查看 Tool Schema</summary><pre class="schema" id="mcpSchema">尚未加载工具定义。</pre></details>

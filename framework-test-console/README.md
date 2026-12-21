@@ -13,7 +13,7 @@ This repository is connected to the Cloudflare Pages project:
 - Build output directory: .
 - Production branch: main
 
-The console is static and has no build-time secrets. It does not use localStorage or sessionStorage; tokens exist only in the open page's memory.
+The console is static and has no build-time secrets. Tokens exist only in the open page's memory. The MCP OAuth PKCE flow may briefly write a non-secret pending state (verifier/state) to `sessionStorage` for the redirect round-trip.
 
 ## Required server configuration
 
@@ -37,7 +37,7 @@ The dedicated `framework.test.echo` action is available only when the Framework 
 3. If the test App already has an active APP Instance and SERVICE Identity connected by the required system relations, enter their Node IDs and create a SERVICE credential through the protected Auth Gate action. The Client Secret is returned once.
 4. Use the Client ID and Client Secret to request a SERVICE Access Token. The console places it in the SERVICE field; the Client Secret is cleared after the token request.
 5. Load the Gate catalog (schemaVersion 2). Inspect capability packs (complete vs missingCapabilities). Optionally filter actions by pack and submit `auth.app-action-request.submit-pack` with an **explicit** Manifest version (no console default). As Platform Administrator, list pending requests for an App Node and run `review-batch` (all-or-nothing). Then select an action for POST /gate/invoke.
-6. Run server/discover, tools/list, and tools/call to test MCP.
+6. Click **授权 MCP** to complete OAuth Authorization Code + PKCE (`mcp:tools` against the MCP resource). The console stores the resulting OAuth access token and uses it for MCP `Authorization` (not the SERVICE token). Then run server/discover, tools/list, and tools/call.
 7. Compare correlation IDs with Framework audit records where the caller is authorized to read them.
 
 The required active system relation chain is: APP `SYS.APP_SERVICE_IDENTITY` SERVICE Identity; APP Instance `SYS.INSTANCE_OF_APP` APP; and APP Instance `SYS.INSTANCE_USES_IDENTITY` SERVICE Identity. The credential action validates this chain; it does not create or repair App registry data.
