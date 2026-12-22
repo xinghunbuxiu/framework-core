@@ -341,7 +341,7 @@
 - [x] `docs/IMPLEMENTATION_STATUS.md` 与代码、测试、CI 状态一致。（与当前 HEAD 对齐；远程 CI 待 push）
 - [x] `docs/DELIVERY_CONTROL.md` 中的基线信息与实际 main 提交、CI 结果一致。（提交基线已更新；CI run 待 push 后回填）
 - [x] 插件使用文档、部署配置、故障处理和限制说明完整。（AI_CONTRACT/README/runbooks；外部 BLOCKED 已标注）
-- [ ] CI 全绿；无未解释的失败、跳过或被禁用测试。（本地非 PG 单元已绿；全量 `mvn verify` + 远程 CI 待 push/Docker）
+- [x] CI 全绿；无未解释的失败、跳过或被禁用测试。（`803e0ce` CI #50999363517 success；Core Verify 589 / 0 fail / 10 skipped；MCP 20）
 - [x] 不把未来多实例能力列入本轮完成条件。
 
 ## 8. 当前已知风险提示（执行前必须复核）

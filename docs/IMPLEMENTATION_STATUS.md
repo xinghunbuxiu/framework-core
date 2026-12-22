@@ -2,11 +2,11 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Remediation ADR-0127–0157 on `14e838f` (local; remote CI pending push).
+- Reconciled against code: Remediation ADR-0127–0157 on `803e0ce`（CI #50999363517 success）.
 - Reconciled on: 2026-12-22
 - Latest documentation decision: ADR-0157 (Core 4.3/4.4 acceptance); also ADR-0155/0156
 - Production deployment: not authorized
-- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — 配置层收口；外部 BLOCKED；§7 仅余远程 CI
+- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — 配置层收口 + CI 绿；外部 BLOCKED 仍诚实标注
 
 This is the current implementation ledger. Older checkpoint prose previously appended to this file is superseded by this matrix. Accepted architecture decisions remain in `docs/adr/`; delivery sequencing remains in `docs/DELIVERY_CONTROL.md`.
 

@@ -135,22 +135,21 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**Remediation 配置层收口**（ADR-0127–0157）：业务整改清单除「远程 CI 全绿」外已勾；Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED；AI Tool OUT OF V1。
+**Remediation 配置层收口完成**（ADR-0127–0157）：§7 含远程 CI 已勾；Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED；AI Tool OUT OF V1。
 
-**Next:** `git push` 后回填远程 CI；或用户提供沙箱凭证做 live e2e；单实例 only。
+**Next:** 用户提供沙箱凭证做 live e2e，或进入部署准备；单实例 only。
 
 
 ## 8. Current checkpoint — 2026-12-22
 
 This section supersedes earlier verification counts and checkpoint dates in this file and older acceptance notes where they conflict.
 
-### Verified current main (local)
+### Verified current main
 
-- Code HEAD: `14e838f7c809592a5b371c8bf7ee409481b9c59c`（本地 ahead of origin；未 push）。
-- 本地：`mvn … test -Dtest='!*Postgres*,!*IntegrationTest'` → **Failures: 0**（Docker/PG HostInstall 未在本机验收）。
-- HostInstall Postgres 冒烟依赖 Docker + 先 `mvn package` 打包插件 JAR（含 README/AI_CONTRACT）。
-- 远程 CI run：待 push `main` 后回填。
-- Flyway 已含至 **V117**（Device DISPATCHED）；jOOQ/codegen 以 CI Docker 为准。
+- Code HEAD: `803e0ce40a27fe160b3535b3a05553c6b93a33d1`.
+- CI run [#50999363517](https://github.com/xinghunbuxiu/framework-core/actions/runs/50999363517): **success**.
+- Maven Verify（framework-core）：589 tests, 0 failures, 0 errors, 10 skipped；framework-mcp：20 tests, 0 failures.
+- Flyway 至 **V117**（Device DISPATCHED）；插件打包含 README/AI_CONTRACT；first-party release smoke 通过。
 
 ### Completed Auth and Gate work
 
