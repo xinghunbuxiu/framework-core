@@ -529,6 +529,18 @@ public class DeviceRegistryService implements DeviceAccess {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<Command> listAcceptedCommands(int limit) {
+        if (limit < 1 || limit > 500)
+            throw new IllegalArgumentException("limit must be 1..500");
+        return dsl.selectFrom(COMMAND)
+            .where(COMMAND_STATUS.eq(DeviceCodes.COMMAND_ACCEPTED))
+            .orderBy(COMMAND_CREATED_AT.asc())
+            .limit(limit)
+            .fetch(this::mapCommand);
+    }
+
+    @Override
     @Transactional
     public Command markCommandCompleted(String commandId, long expectedRevision, String resultJson) {
         return transitionCommand(commandId, expectedRevision, DeviceCodes.COMMAND_COMPLETED, resultJson);

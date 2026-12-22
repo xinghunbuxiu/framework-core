@@ -1,9 +1,9 @@
 # ADR-0063: AI — process-local LOCAL completion runner
 
-- Status: Accepted
+- Status: Superseded by ADR-0136
 - Date: 2026-12-17
 - Decision owners: Framework Core
-- Relates to: ADR-0056, ADR-0061
+- Relates to: ADR-0056, ADR-0061, ADR-0136
 
 ## Context
 

@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 设备登记目录 + opaque scope USES + 心跳 + 指令受理 + 关系物化（ADR-0101/0102/0103/0104/0105）。
+ * 设备登记目录 + opaque scope USES + 心跳 + 指令受理/投递 + 关系物化（ADR-0101/0102/0103/0104/0105/0137）。
  *
  * <p>服务标识：{@code framework.device.registry} / {@code 1.0.0}。
  */
@@ -133,6 +133,9 @@ public interface DeviceAccess {
     Optional<Command> findCommand(String commandId);
 
     List<Command> listAcceptedCommands(String deviceId, int limit);
+
+    /** Host runner poll：全局 ACCEPTED 队列（ADR-0137）。 */
+    List<Command> listAcceptedCommands(int limit);
 
     Command markCommandCompleted(String commandId, long expectedRevision, String resultJson);
 

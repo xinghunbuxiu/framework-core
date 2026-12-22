@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * AI 模型、调用受理与 LOCAL 完成 Host 薄存储（ADR-0050/0056/0063/0082）。
+ * AI 模型、调用受理与 Provider 完成 Host 薄存储（ADR-0050/0056/0063/0082/0136）。
  */
 @Service
 public class AiModelService implements AiModelAccess {
@@ -41,6 +41,8 @@ public class AiModelService implements AiModelAccess {
     private static final Table<?> INVOCATION = DSL.table(DSL.name("fw_plugin_ai_invocation"));
     private static final Field<String> INVOCATION_ID = DSL.field(DSL.name("invocation_id"), String.class);
     private static final Field<JSONB> INPUT_JSON = DSL.field(DSL.name("input_json"), JSONB.class);
+    private static final Field<JSONB> OUTPUT_JSON = DSL.field(DSL.name("output_json"), JSONB.class);
+    private static final Field<String> LAST_ERROR = DSL.field(DSL.name("last_error"), String.class);
 
     private final DSLContext dsl;
 
@@ -148,6 +150,8 @@ public class AiModelService implements AiModelAccess {
             .set(INVOCATION_ID, iid)
             .set(MODEL_ID_COL, model)
             .set(INPUT_JSON, JSONB.valueOf(input))
+            .setNull(OUTPUT_JSON)
+            .setNull(LAST_ERROR)
             .set(STATUS, AiCodes.INVOCATION_ACCEPTED)
             .set(REVISION, 1L)
             .set(CREATED_AT, now)
@@ -178,33 +182,40 @@ public class AiModelService implements AiModelAccess {
 
     @Override
     @Transactional
-    public Invocation markCompleted(String invocationId, long expectedRevision) {
-        return transitionInvocation(invocationId, expectedRevision,
-            AiCodes.INVOCATION_ACCEPTED, AiCodes.INVOCATION_COMPLETED);
+    public Invocation markCompleted(String invocationId, long expectedRevision, String outputJson) {
+        String iid = requireInvocationId(invocationId);
+        if (expectedRevision < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        String output = requireInput(outputJson);
+        int updated = dsl.update(INVOCATION)
+            .set(STATUS, AiCodes.INVOCATION_COMPLETED)
+            .set(OUTPUT_JSON, JSONB.valueOf(output))
+            .setNull(LAST_ERROR)
+            .set(REVISION, expectedRevision + 1)
+            .set(UPDATED_AT, currentOffsetDateTime())
+            .where(INVOCATION_ID.eq(iid)
+                .and(STATUS.eq(AiCodes.INVOCATION_ACCEPTED))
+                .and(REVISION.eq(expectedRevision)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Invocation revision conflict");
+        return findInvocation(iid).orElseThrow();
     }
 
     @Override
     @Transactional
-    public Invocation markFailed(String invocationId, long expectedRevision) {
-        return transitionInvocation(invocationId, expectedRevision,
-            AiCodes.INVOCATION_ACCEPTED, AiCodes.INVOCATION_FAILED);
-    }
-
-    private Invocation transitionInvocation(
-        String invocationId,
-        long expectedRevision,
-        String fromStatus,
-        String toStatus
-    ) {
+    public Invocation markFailed(String invocationId, long expectedRevision, String error) {
         String iid = requireInvocationId(invocationId);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
+        String detail = truncateError(error);
         int updated = dsl.update(INVOCATION)
-            .set(STATUS, toStatus)
+            .set(STATUS, AiCodes.INVOCATION_FAILED)
+            .set(LAST_ERROR, detail)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
             .where(INVOCATION_ID.eq(iid)
-                .and(STATUS.eq(fromStatus))
+                .and(STATUS.eq(AiCodes.INVOCATION_ACCEPTED))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
@@ -225,11 +236,14 @@ public class AiModelService implements AiModelAccess {
 
     private Invocation mapInvocation(Record row) {
         JSONB input = row.get(INPUT_JSON);
+        JSONB output = row.get(OUTPUT_JSON);
         return new Invocation(
             row.get(INVOCATION_ID),
             row.get(MODEL_ID_COL),
             input == null ? "{}" : input.data(),
             row.get(STATUS),
+            output == null ? null : output.data(),
+            row.get(LAST_ERROR),
             row.get(REVISION),
             row.get(CREATED_AT),
             row.get(UPDATED_AT));
@@ -265,5 +279,12 @@ public class AiModelService implements AiModelAccess {
         if (inputJson.length() > 1_048_576)
             throw new IllegalArgumentException("inputJson exceeds 1MiB");
         return inputJson;
+    }
+
+    private static String truncateError(String error) {
+        if (error == null || error.isBlank())
+            return "unknown";
+        String trimmed = error.trim();
+        return trimmed.length() <= 1000 ? trimmed : trimmed.substring(0, 1000);
     }
 }

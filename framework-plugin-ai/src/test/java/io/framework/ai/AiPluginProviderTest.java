@@ -182,8 +182,8 @@ class AiPluginProviderTest {
 
         @Override
         public Invocation appendAccepted(String invocationId, String modelId, String inputJson) {
-            Invocation invocation = new Invocation(invocationId, modelId, inputJson, "ACCEPTED", 1L,
-                OffsetDateTime.now(), OffsetDateTime.now());
+            Invocation invocation = new Invocation(invocationId, modelId, inputJson, "ACCEPTED",
+                null, null, 1L, OffsetDateTime.now(), OffsetDateTime.now());
             invocations.put(invocationId, invocation);
             return invocation;
         }
@@ -202,22 +202,26 @@ class AiPluginProviderTest {
         }
 
         @Override
-        public Invocation markCompleted(String invocationId, long expectedRevision) {
-            return transition(invocationId, expectedRevision, "COMPLETED");
-        }
-
-        @Override
-        public Invocation markFailed(String invocationId, long expectedRevision) {
-            return transition(invocationId, expectedRevision, "FAILED");
-        }
-
-        private Invocation transition(String invocationId, long expectedRevision, String toStatus) {
+        public Invocation markCompleted(String invocationId, long expectedRevision, String outputJson) {
             Invocation current = invocations.get(invocationId);
             if (current == null || current.revision() != expectedRevision
                 || !"ACCEPTED".equals(current.status()))
                 throw new IllegalStateException("Invocation revision conflict");
             Invocation next = new Invocation(current.invocationId(), current.modelId(),
-                current.inputJson(), toStatus, expectedRevision + 1,
+                current.inputJson(), "COMPLETED", outputJson, null, expectedRevision + 1,
+                current.createdAt(), OffsetDateTime.now());
+            invocations.put(invocationId, next);
+            return next;
+        }
+
+        @Override
+        public Invocation markFailed(String invocationId, long expectedRevision, String error) {
+            Invocation current = invocations.get(invocationId);
+            if (current == null || current.revision() != expectedRevision
+                || !"ACCEPTED".equals(current.status()))
+                throw new IllegalStateException("Invocation revision conflict");
+            Invocation next = new Invocation(current.invocationId(), current.modelId(),
+                current.inputJson(), "FAILED", null, error, expectedRevision + 1,
                 current.createdAt(), OffsetDateTime.now());
             invocations.put(invocationId, next);
             return next;

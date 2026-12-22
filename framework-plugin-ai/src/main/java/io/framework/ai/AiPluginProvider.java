@@ -15,7 +15,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * AI：模型目录 + 调用受理（ADR-0050/0056/0082）。
+ * AI：模型目录 + 调用受理（ADR-0050/0056/0082/0136）。
  */
 public final class AiPluginProvider implements FrameworkPluginProvider {
     public static final String PLUGIN_ID = "io.framework.ai";
@@ -173,15 +173,18 @@ public final class AiPluginProvider implements FrameworkPluginProvider {
         String modelId,
         String inputJson,
         String status,
+        String outputJson,
+        String lastError,
         Long revision
     ) {
         static InvocationGetResponse found(AiModelAccess.Invocation invocation) {
             return new InvocationGetResponse(true, invocation.invocationId(), invocation.modelId(),
-                invocation.inputJson(), invocation.status(), invocation.revision());
+                invocation.inputJson(), invocation.status(), invocation.outputJson(),
+                invocation.lastError(), invocation.revision());
         }
 
         static InvocationGetResponse missing() {
-            return new InvocationGetResponse(false, null, null, null, null, null);
+            return new InvocationGetResponse(false, null, null, null, null, null, null, null);
         }
     }
 }

@@ -162,50 +162,46 @@
 
 ### 3.8 Reporting（报表中心）
 
-**已知风险**：此前审计发现 `ReportingCompletionRunner` 可能只标记完成，没有生成报表/导出；必须复核。
+**已知风险**：ADR-0062 noop 已由 ADR-0135 本地 CSV/JSON 制品取代（非 BI）。
 
 **整改任务**
-- [ ] 明确数据集、报表定义、参数 Schema、输出格式和查询边界。
-- [ ] 实现真实数据查询与报表生成；导出至少明确支持的格式，不用空文件或成功状态代替。
-- [ ] 大型报表采用受控异步任务，具备进度、取消、超时和失败原因。
-- [ ] 导出文件进入 Storage 的受控生命周期，下载链接/凭证短时有效且权限校验。
-- [ ] 报表查询执行调用者授权和业务数据范围过滤，防止越权导出。
-- [ ] 对 SQL/查询模板进行参数化和资源限制，禁止任意拼接执行。
-- [ ] 记录报表定义版本、执行时间、数据范围和产物摘要。
+- [x] v1 输出格式明确为 local CSV/JSON 制品（`params.format`）；非任意 SQL 数据集。
+- [x] Runner 生成带 `contentBase64` 的 `artifact_json`，禁止空转 COMPLETED。
+- [ ] 大型报表进度/取消/超时。
+- [ ] 导出文件进入 Storage 生命周期与短时下载链接。
+- [ ] 调用者授权和业务数据范围过滤。
+- [ ] SQL/查询模板参数化（当前无任意 SQL）。
+- [x] 记录产物摘要（format/contentType/byteLength）；定义版本/数据范围未做。
 
 **验收**：验证实际数据行、导出文件内容、权限隔离、超大任务限制、取消、失败重试和文件过期。
 
 ### 3.9 AI Center（AI 中心）
 
-**已知风险**：此前审计发现 `AiCompletionRunner` 可能只标记完成，没有真实模型调用；必须复核。
+**已知风险**：ADR-0063 noop 已由 ADR-0136 本地 Provider 取代（非外部 LLM）。
 
 **整改任务**
-- [ ] 明确 Provider/Model/credential/endpoint/capability 的配置和版本关系。
-- [ ] 实现至少一个真实模型 Provider Adapter；没有真实凭证时使用 Mock 测试并标记 BLOCKED，不得把 Mock 结果标成生产可用。
-- [ ] 实现同步调用和明确支持的流式调用；正确处理连接中断、超时和取消。
-- [ ] 实现输入/输出 Schema、模型参数校验、上下文长度限制和响应解析。
-- [ ] 密钥只引用 Secret；日志默认不记录完整 Prompt、响应和个人敏感数据。
-- [ ] 记录模型、版本、Token/用量、耗时、成本（如可获取）、错误和调用主体。
-- [ ] 实现预算/配额/并发限制和 Provider 错误分类；重试需考虑非幂等工具调用。
-- [ ] 若支持 Tool Calling，工具必须经过 Gate/Auth 和调用者授权，不能由模型绕过权限直接执行。
+- [x] v1 Provider 明确为 `providerRef` 以 `local:` 开头的 Host echo；非 local → FAILED+BLOCKED（ADR-0136）。
+- [x] Runner 写 `output_json`（含 echo/usage）；禁止空转 COMPLETED。
+- [ ] 外部 LLM Adapter/credential/endpoint/capability 版本关系。
+- [ ] 流式调用、连接中断、超时和取消。
+- [ ] 输入/输出 Schema、上下文长度限制（仅 prompt 截断 4k）。
+- [ ] 密钥只引用 Secret；日志脱敏完整 Prompt/响应。
+- [ ] Token/成本/调用主体审计、预算/配额/并发、Tool Calling via Gate。
 
-**验收**：真实 Provider 或明确隔离的 Mock 覆盖正常、认证失败、限流、超时、流式中断、上下文超限、取消、用量记录和工具越权拒绝。
+**验收**：local echo 可验证；非 local fail-closed；外部 LLM 未接通不得标 DONE。
 
 ### 3.10 Device（设备中心）
 
-**已有基础**：设备注册、在线状态、命令受理和作用域关系等基础能力；不应把“命令已受理”描述为“设备已执行”。
+**已有基础**：设备注册、在线状态、命令受理和作用域关系；ADR-0137 增加本地传输 Runner。不应把“命令已受理”描述为“设备已执行”。
 
 **整改任务**
-- [ ] 明确 v1 设备通信协议、设备身份认证、密钥轮换和设备授权范围。
-- [ ] 实现真实命令传输 Adapter/Transport，并定义设备 ACK、执行结果、超时和离线语义。
-- [ ] 命令使用唯一 ID/幂等键，防止重复下发产生重复设备动作。
-- [ ] 实现命令状态机：受理、排队、下发、设备确认、执行成功/失败、超时/未知、取消（按协议适用）。
-- [ ] 处理设备离线、重连、重复 ACK、迟到响应、设备重启和命令过期。
-- [ ] 实现设备心跳/状态同步与最后在线时间；状态更新需防止旧消息覆盖新状态。
-- [ ] 设备命令权限必须校验调用者、设备归属和 scope；审计命令发起及结果。
-- [ ] OTA、厂商私有协议等没有明确需求的能力不纳入本轮默认范围。
+- [x] v1 传输明确为 `externalRef` 以 `local:` 开头的模拟 ACK；非 local → FAILED+BLOCKED（ADR-0137）。
+- [x] Runner 轮询 ACCEPTED → transport → COMPLETED/FAILED + `result_json`。
+- [x] 命令唯一 ID 受理幂等（已有）；心跳/presence 已有（ADR-0102）。
+- [ ] 真实设备协议、身份认证、密钥轮换；DISPATCHED 中间态、超时/离线重连/迟到 ACK。
+- [ ] OTA、厂商私有协议 OUT OF V1。
 
-**验收**：使用模拟设备和真实可用协议适配器覆盖认证失败、命令发送、ACK、重复命令、离线、超时、迟到结果和越权拒绝。
+**验收**：local 设备可验证 ACK；非 local fail-closed；真实外设协议未接通不得标 DONE。
 
 ### 3.11 Payment（支付中心）
 

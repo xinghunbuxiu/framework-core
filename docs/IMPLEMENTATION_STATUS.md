@@ -2,11 +2,11 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Batch B + C1–C2 (ADR-0131–0135) on main after Batch A `e0e7094`.
+- Reconciled against code: Batch B + C (ADR-0131–0137 / V105–V111) on main after Batch A `e0e7094`.
 - Reconciled on: 2026-12-22
-- Latest documentation decision: ADR-0135 (Reporting local export); also ADR-0131–0134
+- Latest documentation decision: ADR-0137 (Device local transport); also ADR-0131–0136
 - Production deployment: not authorized
-- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — A/B DONE; **C1–C2 PARTIAL**; C3–C4 / D not done
+- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — A/B DONE; **Batch C PARTIAL**; D not done
 
 This is the current implementation ledger. Older checkpoint prose previously appended to this file is superseded by this matrix. Accepted architecture decisions remain in `docs/adr/`; delivery sequencing remains in `docs/DELIVERY_CONTROL.md`.
 
@@ -190,7 +190,8 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Payment channel fund-flow download | DONE (unit) | ADR-0100; Gate `payment.account.download-fund-flow`；微信 downloadfundflow / 支付宝 signcustomer |
 | Device registry catalog + scope USES | DONE (unit) | ADR-0101; 插件 `io.framework.device`；Gate CRUD/bind/resolve；无 OTA/指令 |
 | Device heartbeat / presence | DONE (unit) | ADR-0102; Gate `device.heartbeat`；presence + lastSeenAt；不递增 revision |
-| Device command accept ledger | DONE (unit) | ADR-0103; Gate `device.command.accept|list-accepted|complete|fail`；不执行外设 |
+| Device command accept ledger | DONE (unit) | ADR-0103; Gate `device.command.accept|list-accepted|complete|fail`；受理账本 |
+| Device local command transport | PARTIAL (unit) | ADR-0137; Runner + LocalDeviceTransport; `local:` externalRef ACK; non-local BLOCKED; **not** MQTT/vendor protocol |
 | Device USES reify + Core relation mirror | DONE (unit) | ADR-0105/0104; `reify-scope` auto-materialize; `relation_id`; unbind revokes; UNIT USES→DEVICE rules at install |
 | Payment Host install covers order/refund | DONE (local PG) | PaymentAccountHostInstallPostgresTest accepts order+refund after account bind |
 | Messaging channel plugin | DONE (unit) | ADR-0046/0078; CHANNEL CRUD + update first-slice |
@@ -216,4 +217,5 @@ A successful build does not complete a row unless the stated acceptance behavior
 | AI model plugin | DONE (unit) | ADR-0050/0082; MODEL CRUD + update first-slice |
 | AI model update | DONE (unit) | ADR-0082; Gate `ai.model.update`; displayName + providerRef |
 | AI invoke accept ledger | DONE (unit) | ADR-0056; `ai.invocation.accept\|get`; ACCEPTED durable |
-| AI LOCAL completion runner | DONE (unit) | ADR-0063; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-invocation FAILED |
+| AI LOCAL completion runner | SUPERSEDED | ADR-0063 noop replaced by ADR-0136 local provider |
+| AI local provider output | PARTIAL (unit) | ADR-0136; `local:` providerRef echo → output_json; non-local BLOCKED; **not** external LLM |

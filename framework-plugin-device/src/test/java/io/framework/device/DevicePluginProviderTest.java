@@ -485,6 +485,14 @@ class DevicePluginProviderTest {
         }
 
         @Override
+        public List<Command> listAcceptedCommands(int limit) {
+            return commands.values().stream()
+                .filter(c -> COMMAND_ACCEPTED.equals(c.status()))
+                .limit(limit)
+                .toList();
+        }
+
+        @Override
         public Command markCommandCompleted(String commandId, long expectedRevision, String resultJson) {
             return transition(commandId, expectedRevision, COMMAND_COMPLETED, resultJson);
         }

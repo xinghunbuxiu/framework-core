@@ -15,7 +15,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 单实例 LOCAL 完成：ACCEPTED → COMPLETED（ADR-0063）。
+ * 单实例调用执行：ACCEPTED → LocalAiProvider → COMPLETED / FAILED（ADR-0136）。
  * 仅在 {@code io.framework.ai} ACTIVE（独占 SPI 已注册）时工作。
  */
 @Component
@@ -24,6 +24,7 @@ public class AiCompletionRunner {
     private static final String OWNER_PLUGIN_ID = "io.framework.ai";
 
     private final AiModelAccess models;
+    private final LocalAiProvider provider;
     private final ExclusiveHostStoreSpiLifecycle exclusiveHostStores;
     private final long intervalMillis;
     private final int batchSize;
@@ -36,6 +37,7 @@ public class AiCompletionRunner {
 
     public AiCompletionRunner(
         AiModelService models,
+        LocalAiProvider provider,
         ExclusiveHostStoreSpiLifecycle exclusiveHostStores,
         @Value("${framework.ai.completion.poll-interval-ms:2000}") long intervalMillis,
         @Value("${framework.ai.completion.batch-size:50}") int batchSize
@@ -45,6 +47,7 @@ public class AiCompletionRunner {
         if (batchSize < 1 || batchSize > 500)
             throw new IllegalArgumentException("framework.ai.completion.batch-size must be 1..500");
         this.models = models;
+        this.provider = provider;
         this.exclusiveHostStores = exclusiveHostStores;
         this.intervalMillis = intervalMillis;
         this.batchSize = batchSize;
@@ -68,14 +71,15 @@ public class AiCompletionRunner {
             return;
         for (AiModelAccess.Invocation invocation : models.listAccepted(batchSize)) {
             try {
-                models.markCompleted(invocation.invocationId(), invocation.revision());
+                String output = provider.complete(invocation);
+                models.markCompleted(invocation.invocationId(), invocation.revision(), output);
             } catch (RuntimeException exception) {
                 try {
-                    models.markFailed(invocation.invocationId(), invocation.revision());
+                    models.markFailed(invocation.invocationId(), invocation.revision(), exception.toString());
                 } catch (RuntimeException markFailure) {
                     exception.addSuppressed(markFailure);
                 }
-                log.warn("AI LOCAL completion failed for {}: {}",
+                log.warn("AI completion failed for {}: {}",
                     invocation.invocationId(), exception.toString());
             }
         }

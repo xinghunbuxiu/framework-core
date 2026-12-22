@@ -5,8 +5,10 @@ import io.framework.core.plugin.ExclusiveHostStoreSpiLifecycle;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -18,42 +20,55 @@ import static org.mockito.Mockito.when;
 class AiCompletionRunnerTest {
 
     @Test
-    void marksAcceptedInvocationsCompletedWhenOwnerPluginActive() {
+    void completesWithProviderOutputWhenOwnerPluginActive() {
         AiModelService models = mock(AiModelService.class);
+        LocalAiProvider provider = mock(LocalAiProvider.class);
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         when(lifecycle.isRegisteredForOwner("io.framework.ai")).thenReturn(true);
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         AiModelAccess.Invocation accepted = new AiModelAccess.Invocation(
-            "inv_1", "demo.gpt", "{}", "ACCEPTED", 1L,
-            OffsetDateTime.now(), OffsetDateTime.now());
+            "inv_1", "demo.gpt", "{\"prompt\":\"hi\"}", "ACCEPTED", null, null, 1L, now, now);
         when(models.listAccepted(50)).thenReturn(List.of(accepted));
-        AiCompletionRunner runner = new AiCompletionRunner(models, lifecycle, 200, 50);
+        when(provider.complete(accepted)).thenReturn("{\"backend\":\"local\",\"echo\":\"hi\"}");
+        when(models.markCompleted(anyString(), anyLong(), anyString())).thenReturn(accepted);
+
+        AiCompletionRunner runner = new AiCompletionRunner(models, provider, lifecycle, 200, 50);
         runner.drainOnce();
-        verify(models).markCompleted(eq("inv_1"), eq(1L));
-        verify(models, never()).markFailed(anyString(), anyLong());
+
+        verify(provider).complete(accepted);
+        verify(models).markCompleted(eq("inv_1"), eq(1L), anyString());
+        verify(models, never()).markFailed(anyString(), anyLong(), anyString());
     }
 
     @Test
     void skipsDrainWhenOwnerPluginInactive() {
         AiModelService models = mock(AiModelService.class);
+        LocalAiProvider provider = mock(LocalAiProvider.class);
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         when(lifecycle.isRegisteredForOwner("io.framework.ai")).thenReturn(false);
-        AiCompletionRunner runner = new AiCompletionRunner(models, lifecycle, 200, 50);
+        AiCompletionRunner runner = new AiCompletionRunner(models, provider, lifecycle, 200, 50);
         runner.drainOnce();
         verify(models, never()).listAccepted(50);
+        verify(provider, never()).complete(any());
     }
 
     @Test
-    void marksFailedWhenCompleteThrows() {
+    void marksFailedWhenProviderThrows() {
         AiModelService models = mock(AiModelService.class);
+        LocalAiProvider provider = mock(LocalAiProvider.class);
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         when(lifecycle.isRegisteredForOwner("io.framework.ai")).thenReturn(true);
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         AiModelAccess.Invocation accepted = new AiModelAccess.Invocation(
-            "inv_2", "demo.gpt", "{}", "ACCEPTED", 2L,
-            OffsetDateTime.now(), OffsetDateTime.now());
+            "inv_2", "demo.gpt", "{}", "ACCEPTED", null, null, 2L, now, now);
         when(models.listAccepted(50)).thenReturn(List.of(accepted));
-        when(models.markCompleted("inv_2", 2L)).thenThrow(new RuntimeException("boom"));
-        AiCompletionRunner runner = new AiCompletionRunner(models, lifecycle, 200, 50);
+        when(provider.complete(accepted)).thenThrow(new RuntimeException("BLOCKED"));
+        when(models.markFailed(anyString(), anyLong(), anyString())).thenReturn(accepted);
+
+        AiCompletionRunner runner = new AiCompletionRunner(models, provider, lifecycle, 200, 50);
         runner.drainOnce();
-        verify(models).markFailed(eq("inv_2"), eq(2L));
+
+        verify(models).markFailed(eq("inv_2"), eq(2L), anyString());
+        verify(models, never()).markCompleted(anyString(), anyLong(), anyString());
     }
 }
