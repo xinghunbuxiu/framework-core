@@ -18,6 +18,7 @@ import io.framework.core.device.DeviceAccessConfiguration;
 import io.framework.core.device.DeviceRegistryService;
 import io.framework.core.event.EventOutboxAccessConfiguration;
 import io.framework.core.event.EventOutboxService;
+import io.framework.core.integration.FirstPartyConnectorContributionLifecycle;
 import io.framework.core.integration.IntegrationConnectionAccessConfiguration;
 import io.framework.core.integration.IntegrationConnectionService;
 import io.framework.core.messaging.MessagingChannelAccessConfiguration;
@@ -45,14 +46,17 @@ import java.util.Objects;
 
 /**
  * 业务 Host store SPI 仅在归属插件进程内 ACTIVE 时注册。
- * 内核共享 SPI（如 secret.material）仍由各自 Configuration 在启动时注册。
+ * 内核共享 SPI（如 secret.material / connector-catalog）仍由各自 Configuration 在启动时注册；
+ * 一等 Connector 类型贡献随归属插件 ACTIVE 由 {@link FirstPartyConnectorContributionLifecycle} 登记。
  */
 @Component
 public class ExclusiveHostStoreSpiLifecycle {
     private final PluginServiceRegistry registry;
+    private final FirstPartyConnectorContributionLifecycle firstPartyConnectors;
     private final Map<String, Binding<?>> byPluginId;
 
     public ExclusiveHostStoreSpiLifecycle(PluginServiceRegistry registry,
+                                          FirstPartyConnectorContributionLifecycle firstPartyConnectors,
                                           OrganizationDirectoryService organization,
                                           PaymentAccountService payment,
                                           IntegrationConnectionService integration,
@@ -66,6 +70,7 @@ public class ExclusiveHostStoreSpiLifecycle {
                                           AiModelService ai,
                                           DeviceRegistryService device) {
         this.registry = Objects.requireNonNull(registry, "registry");
+        this.firstPartyConnectors = Objects.requireNonNull(firstPartyConnectors, "firstPartyConnectors");
         Map<String, Binding<?>> bindings = new LinkedHashMap<>();
         bindings.put("io.framework.organization", new Binding<>(
             OrganizationDirectoryAccessConfiguration.SERVICE_ID,
@@ -133,13 +138,14 @@ public class ExclusiveHostStoreSpiLifecycle {
     /** 归属插件进入 ACTIVE（安装 / 启用 / 恢复）后调用。 */
     public synchronized void registerForOwner(String pluginId) {
         Binding<?> binding = byPluginId.get(pluginId);
-        if (binding == null)
-            return;
-        binding.register(registry);
+        if (binding != null)
+            binding.register(registry);
+        firstPartyConnectors.registerForOwner(pluginId);
     }
 
     /** 归属插件离开 ACTIVE（禁用 / 安装失败补偿 / 进程关闭）时调用。 */
     public synchronized void unregisterForOwner(String pluginId) {
+        firstPartyConnectors.unregisterForOwner(pluginId);
         Binding<?> binding = byPluginId.get(pluginId);
         if (binding == null)
             return;

@@ -18,8 +18,10 @@ import io.framework.core.device.DeviceAccessConfiguration;
 import io.framework.core.device.DeviceRegistryService;
 import io.framework.core.event.EventOutboxAccessConfiguration;
 import io.framework.core.event.EventOutboxService;
+import io.framework.core.integration.FirstPartyConnectorContributionLifecycle;
 import io.framework.core.integration.IntegrationConnectionAccessConfiguration;
 import io.framework.core.integration.IntegrationConnectionService;
+import io.framework.core.integration.IntegrationConnectorCatalogService;
 import io.framework.core.messaging.MessagingChannelAccessConfiguration;
 import io.framework.core.messaging.MessagingChannelService;
 import io.framework.core.organization.OrganizationDirectoryAccessConfiguration;
@@ -46,6 +48,7 @@ class ExclusiveHostStoreSpiLifecycleTest {
     private ExclusiveHostStoreSpiLifecycle newLifecycle(PluginServiceRegistry registry) {
         return new ExclusiveHostStoreSpiLifecycle(
             registry,
+            new FirstPartyConnectorContributionLifecycle(new IntegrationConnectorCatalogService()),
             mock(OrganizationDirectoryService.class),
             mock(PaymentAccountService.class),
             mock(IntegrationConnectionService.class),
@@ -177,5 +180,35 @@ class ExclusiveHostStoreSpiLifecycleTest {
         lifecycle.registerForOwner("io.framework.organization");
         lifecycle.registerForOwner("io.framework.organization");
         assertThat(lifecycle.isRegisteredForOwner("io.framework.organization")).isTrue();
+    }
+
+    @Test
+    void registersFirstPartyConnectorsWhenIntegrationAndStorageBecomeActive() {
+        PluginServiceRegistry registry = new PluginServiceRegistry();
+        IntegrationConnectorCatalogService catalog = new IntegrationConnectorCatalogService();
+        ExclusiveHostStoreSpiLifecycle lifecycle = new ExclusiveHostStoreSpiLifecycle(
+            registry,
+            new FirstPartyConnectorContributionLifecycle(catalog),
+            mock(OrganizationDirectoryService.class),
+            mock(PaymentAccountService.class),
+            mock(IntegrationConnectionService.class),
+            mock(EventOutboxService.class),
+            mock(SchedulerJobService.class),
+            mock(StorageObjectService.class),
+            mock(MessagingChannelService.class),
+            mock(WorkflowDefinitionService.class),
+            mock(SearchIndexService.class),
+            mock(ReportingReportService.class),
+            mock(AiModelService.class),
+            mock(DeviceRegistryService.class));
+
+        lifecycle.registerForOwner("io.framework.integration");
+        lifecycle.registerForOwner("io.framework.storage");
+        assertThat(catalog.isRegistered(FirstPartyConnectorContributionLifecycle.CONNECTOR_HTTP_REST)).isTrue();
+        assertThat(catalog.isRegistered(FirstPartyConnectorContributionLifecycle.CONNECTOR_S3_COMPATIBLE)).isTrue();
+
+        lifecycle.unregisterForOwner("io.framework.storage");
+        assertThat(catalog.isRegistered(FirstPartyConnectorContributionLifecycle.CONNECTOR_S3_COMPATIBLE)).isFalse();
+        assertThat(catalog.isRegistered(FirstPartyConnectorContributionLifecycle.CONNECTOR_HTTP_REST)).isTrue();
     }
 }

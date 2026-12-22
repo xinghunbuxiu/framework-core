@@ -61,6 +61,9 @@ class IntegrationCenterPluginProviderTest {
     void contribute() {
         provider.contribute(context);
         provider.start(context);
+        // Host registers http.rest on ACTIVE; unit fixture seeds the same contribution.
+        catalog.register(IntegrationCenterPluginProvider.PLUGIN_ID,
+            IntegrationCenterPluginProvider.CONNECTOR_HTTP_REST, "HTTP REST");
     }
 
     @Test

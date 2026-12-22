@@ -15,10 +15,6 @@
     {
       "serviceId": "framework.storage.object",
       "contractVersion": "1.0.0"
-    },
-    {
-      "serviceId": "framework.integration.connector-catalog",
-      "contractVersion": "1.0.0"
     }
   ],
   "nodeContributions": [

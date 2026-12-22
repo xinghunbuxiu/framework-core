@@ -135,7 +135,7 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**进行中（ADR-0160）**：Integration Connector 可扩展目录（热登记、无需重启）；Storage 贡献 `s3.compatible`；PROVIDER→Connection 凭证收口仍续。Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED。
+**进行中（ADR-0160 后）**：PROVIDER→Connection 凭证收口仍续。Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED。
 
 **Next:** 完成本切片 CI；再收 Storage S3 凭证走 Connection；或运营者隔离 live acceptance。
 

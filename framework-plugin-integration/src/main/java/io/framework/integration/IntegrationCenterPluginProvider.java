@@ -82,19 +82,14 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
 
     @Override
     public void start(PluginContext context) {
+        // http.rest is registered by Host FirstPartyConnectorContributionLifecycle on ACTIVE
+        // (install-before-grant must not call shared SPI from start).
         this.pluginContext = Objects.requireNonNull(context, "context");
-        connectorCatalog().register(PLUGIN_ID, CONNECTOR_HTTP_REST, "HTTP REST");
     }
 
     @Override
     public void stop() {
-        if (pluginContext == null)
-            return;
-        try {
-            connectorCatalog().unregisterByPlugin(PLUGIN_ID);
-        } catch (RuntimeException ignored) {
-            // Host may already have torn down the catalog during process shutdown.
-        }
+        this.pluginContext = null;
     }
 
     @Override

@@ -14,6 +14,7 @@ import io.framework.core.node.NodeTypeDtos;
 import io.framework.core.node.NodeTypeService;
 import io.framework.core.node.PlatformBootstrap;
 import io.framework.core.integration.IntegrationConnectionAccessConfiguration;
+import io.framework.core.integration.IntegrationConnectorCatalogAccessConfiguration;
 import io.framework.core.secret.SecretCenterService;
 import io.framework.core.secret.SecretMaterialAccessConfiguration;
 import org.junit.jupiter.api.BeforeEach;
@@ -154,6 +155,8 @@ class IntegrationCenterHostInstallPostgresTest {
 
         grants.grant(PLUGIN_ID, SecretMaterialAccessConfiguration.SERVICE_ID,
             SecretMaterialAccessConfiguration.CONTRACT_VERSION, administrator);
+        grants.grant(PLUGIN_ID, IntegrationConnectorCatalogAccessConfiguration.SERVICE_ID,
+            IntegrationConnectorCatalogAccessConfiguration.CONTRACT_VERSION, administrator);
         grants.grant(PLUGIN_ID, IntegrationConnectionAccessConfiguration.SERVICE_ID,
             IntegrationConnectionAccessConfiguration.CONTRACT_VERSION, administrator);
 

@@ -17,13 +17,16 @@ Storage 的 S3/MinIO/RustFS 凭证挂在 Storage PROVIDER 上，与「外部连�
    - `register(pluginId, connectorId, displayName)`
    - `unregisterByPlugin(pluginId)`
    - `list` / `find` / `isRegistered`
-2. 插件在 `FrameworkPluginProvider.start` 登记、在 `stop` 注销；安装/启用/禁用不要求重启 Core。
-3. Integration 的 `integration.connector.list|get` 与建连时的 `connectorId` 校验均读该目录。
-4. `io.framework.integration` 自身登记 `http.rest`；`io.framework.storage` 登记 `s3.compatible`。
-5. LOCAL 存储仍属 Storage，不进入 Connector 目录。
-6. Connection 增加可选非密 `configJson`（endpoint/region/TLS 等）；Secret 仍只经 `secretRef`。
-7. Storage PROVIDER 对 S3 可引用 `connectionId`（优先）；遗留 `credentialSecretRef` 仍可用直至迁移完成。
-8. 跨 APP 共享连接 ACL 仍 OUT OF V1（仅 `ownerAppCode`）。
+2. 第三方插件在已授权后于 `FrameworkPluginProvider.start` 登记、在 `stop` 注销；安装/启用/禁用不要求重启 Core。
+3. 一等插件（`io.framework.integration` / `io.framework.storage`）的内置类型由 Host
+   `FirstPartyConnectorContributionLifecycle` 在归属插件 ACTIVE 时登记/注销，避免
+   install→start 早于 durable grant 访问共享 SPI。
+4. Integration 的 `integration.connector.list|get` 与建连时的 `connectorId` 校验均读该目录。
+5. 一等贡献：`http.rest`（Integration）、`s3.compatible`（Storage）。
+6. LOCAL 存储仍属 Storage，不进入 Connector 目录。
+7. Connection 增加可选非密 `configJson`（endpoint/region/TLS 等）；Secret 仍只经 `secretRef`。
+8. Storage PROVIDER 对 S3 可引用 `connectionId`（优先）；遗留 `credentialSecretRef` 仍可用直至迁移完成。
+9. 跨 APP 共享连接 ACL 仍 OUT OF V1（仅 `ownerAppCode`）。
 
 ## Consequences
 
