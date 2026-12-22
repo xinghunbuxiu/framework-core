@@ -64,6 +64,14 @@ An App owns its business roles and business authorization. App-scoped roles cann
 
 A role declaration/catalog entry is not a membership or grant. Human assignment and effective permission relations are explicit, authorized, auditable operations.
 
+#### Amendment (2026-12-22, ADR-0159)
+
+Three distinct layers:
+
+1. **Catalog reserved identity roles** (`platform-role-catalog.json`): Platform Administrator and Developer only. Developer conveys no permission until explicit grants exist.
+2. **Admin-created Framework capability AUTH_ROLE Nodes** via Platform-Administrator-only `auth.role.create`: still Framework-owned relation-backed RBAC; may receive Gate grants **except** actions whose Gate target is PLATFORM / AUTH / PLUGIN / SECRET (those remain Platform-Administrator-only).
+3. **App-owned business roles**: never stored as `AUTH_ROLE` or platform catalog entries; org/tenant/record authorization remains App/plugin-owned (ADR-0008 / ADR-0044).
+
 ### 5. No annotation processor in the accepted design
 
 The experimental `FrameworkRoleDefinition` annotation and `framework-processor` module are removed. They added build complexity but did not provide App registration, complete manifest validation, role Node lifecycle, safe reconciliation, or authorization evaluation.

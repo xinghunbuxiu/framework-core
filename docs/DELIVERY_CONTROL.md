@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**部署前工程续推**（ADR-0158）：V50 delegated assertion 过期清理已落地；Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED。
+**部署前工程续推**（ADR-0158/0159）：V50 assertion 清理与 Node/Role/Gate 授权审计已落地；Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED。
 
-**Next:** 回填本切片 CI；或 App Manifest 生产适配器 / 隔离测试环境包 / 用户沙箱凭证 live e2e；单实例 only。
+**Next:** 隔离测试环境包 / App Manifest 生产适配器 / 用户沙箱凭证 live e2e；单实例 only。
 
 
 ## 8. Current checkpoint — 2026-12-22
@@ -146,10 +146,11 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `b7d0f2e74c288243d3ba4ceb29ace776ee8762ca`（CI [#51003058498](https://github.com/xinghunbuxiu/framework-core/actions/runs/51003058498) success；整改基线 `803e0ce` / [#50999363517](https://github.com/xinghunbuxiu/framework-core/actions/runs/50999363517)）。
-- Maven Verify（framework-core）：589 tests, 0 failures, 0 errors, 10 skipped；framework-mcp：20 tests, 0 failures.
+- Code HEAD: `ed570a59184bbfc206e0d6b8c705a61f45f31dd2`（CI [#51031591215](https://github.com/xinghunbuxiu/framework-core/actions/runs/51031591215) success；整改基线 `803e0ce` / [#50999363517](https://github.com/xinghunbuxiu/framework-core/actions/runs/50999363517)）。
+- Maven Verify（framework-core）：589+ tests, 0 failures；framework-mcp：20 tests, 0 failures（ADR-0159 切片待本 commit CI）。
 - Flyway 至 **V117**（Device DISPATCHED）；插件打包含 README/AI_CONTRACT；first-party release smoke 通过。
-- ADR-0158：delegated HUMAN assertion 过期行有界清理（待本切片 CI）。
+- ADR-0158：delegated HUMAN assertion 过期行有界清理：**DONE**（CI #51031591215）。
+- ADR-0159：Node/Role/Gate 授权审计 + PLATFORM/AUTH/PLUGIN/SECRET 授与边界（待本切片 CI）。
 
 ### Completed Auth and Gate work
 
@@ -158,14 +159,14 @@ This section supersedes earlier verification counts and checkpoint dates in this
 - V50 adds one-time Gate-bound delegated HUMAN assertions.
 - MCP sends the dedicated `X-Delegated-Human-Authorization` header only for actions requiring both SERVICE and HUMAN; HUMAN-only actions are excluded from MCP tool discovery.
 - Gate enforces exact audience, service binding, current OAuth/HUMAN state, one-time consumption, session-first locking, and no fallback to ordinary HUMAN token validation.
-- Platform-owned Gate actions can only be granted to the reserved Platform Administrator role, independent of action-name prefix.
+- Platform-owned Gate actions (PLATFORM/AUTH/PLUGIN/SECRET targets) can only be granted to the reserved Platform Administrator role, independent of action-name prefix.
 - Sequential replay, concurrent replay, direct HUMAN regression, wrong claims, and outer business rollback tests pass.
 - Introspection and delegation endpoints return no-store responses.
 
 ### Remaining engineering work before deployment
 
 1. Platform Administrator continuity：**DONE** on main (`572b882`+；live deployment acceptance still pending). Out-of-band recovery when every administrator credential is lost remains deliberately unimplemented.
-2. Complete the final Node/Role/Gate authorization audit, including role scope and the relationship between Framework-global roles and App-owned business roles.
+2. Final Node/Role/Gate authorization audit：**DONE** (`docs/audits/NODE_ROLE_GATE_AUTHORIZATION_AUDIT.md`, ADR-0159).
 3. Bounded cleanup/retention for expired V50 delegated assertion rows：**DONE** (ADR-0158 scheduler). General audit retention/export/WORM remains separate.
 4. Self-service HUMAN password change is implemented in PR `auth/human-password-change`: current password verification, PBKDF2 rehash, credential revision increment, HUMAN-attributed audit, and revocation of all sessions/refresh tokens/session-bound OAuth grants. Administrator reset for another account, credential suspension/revocation and out-of-band recovery remain separate scope decisions.
 5. Complete the external production App Manifest resolver adapter and the Agent Host multi-MCP connection/token-store acceptance (ADR-0017).

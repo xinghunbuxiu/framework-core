@@ -90,7 +90,7 @@ public class AuthRoleService {
         GateRegistry.RegisteredEntry entry = gate.find(action);
         if (entry == null)
             throw new IllegalArgumentException("Action is not registered in Gate: " + action);
-        if (PlatformBootstrap.PLATFORM_NODE_ID.equals(entry.nodeId())
+        if (isPlatformOwnedAdminTarget(entry.nodeId())
             && !PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID.equals(roleNodeId)) {
             throw new org.springframework.web.server.ResponseStatusException(
                 org.springframework.http.HttpStatus.FORBIDDEN,
@@ -217,6 +217,17 @@ public class AuthRoleService {
     private void validateExpiry(OffsetDateTime validUntil) {
         if (validUntil != null && !validUntil.isAfter(OffsetDateTime.now(clock)))
             throw new IllegalArgumentException("validUntil must be in the future");
+    }
+
+    /**
+     * Framework admin Gate targets whose actions may only be granted to Platform Administrator
+     * (PLATFORM / AUTH / PLUGIN / SECRET), independent of action-name prefix.
+     */
+    static boolean isPlatformOwnedAdminTarget(UUID targetNodeId) {
+        return PlatformBootstrap.PLATFORM_NODE_ID.equals(targetNodeId)
+            || PlatformBootstrap.AUTH_NODE_ID.equals(targetNodeId)
+            || PlatformBootstrap.PLUGIN_NODE_ID.equals(targetNodeId)
+            || PlatformBootstrap.SECRET_NODE_ID.equals(targetNodeId);
     }
 
     public record Membership(UUID id, UUID humanNodeId, UUID roleNodeId, String status,

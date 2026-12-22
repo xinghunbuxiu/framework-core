@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Remediation ADR-0127–0157 + ADR-0158 cleanup on main（CI through `b7d0f2e` / #51003058498）.
+- Reconciled against code: Remediation ADR-0127–0157 + ADR-0158 cleanup on main（prior CI `b7d0f2e` / #51003058498；ADR-0158 slice pending its own CI）.
 - Reconciled on: 2026-12-22
 - Latest documentation decision: ADR-0158 (delegated assertion cleanup); also ADR-0155–0157
 - Production deployment: not authorized
