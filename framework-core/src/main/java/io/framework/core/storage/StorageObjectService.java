@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 存储 Host 薄层：provider/object 元数据 + LOCAL/S3 blob I/O（凭证由插件传入）。
+ * 存储 Host 薄层：provider/object 元数据 + LOCAL/S3 blob I/O + 生命周期（ADR-0039/0041/0139）。
  */
 @Service
 public class StorageObjectService implements StorageObjectAccess {
@@ -69,6 +69,8 @@ public class StorageObjectService implements StorageObjectAccess {
         DSL.field(DSL.name("created_at"), OffsetDateTime.class);
     private static final Field<OffsetDateTime> O_UPDATED =
         DSL.field(DSL.name("updated_at"), OffsetDateTime.class);
+    private static final Field<OffsetDateTime> O_EXPIRES =
+        DSL.field(DSL.name("expires_at"), OffsetDateTime.class);
 
     private final DSLContext dsl;
     private final Path blobRoot;
@@ -306,10 +308,27 @@ public class StorageObjectService implements StorageObjectAccess {
         if (dsl.fetchExists(dsl.selectOne().from(OBJECT).where(O_ID.eq(id))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Object already exists");
         int expire = normalizeExpire(expireSeconds);
-        String key = storageKey(provider, id + "-" + Instant.now().toEpochMilli());
+        Instant now = Instant.now();
+        String key = storageKey(provider, id + "-" + now.toEpochMilli());
         String url = S3CompatibleBlobStore.presignPut(provider, credentials, key, type, expire);
-        return new Presign(url, "PUT", id, provider.providerId(), key,
-            Instant.now().getEpochSecond() + expire);
+        OffsetDateTime expiresAt = OffsetDateTime.ofInstant(now.plusSeconds(expire), java.time.ZoneOffset.UTC);
+        OffsetDateTime created = OffsetDateTime.ofInstant(now, java.time.ZoneOffset.UTC);
+        dsl.insertInto(OBJECT)
+            .set(O_ID, id)
+            .set(O_PROVIDER, provider.providerId())
+            .set(O_DISPLAY, requireDisplayName(displayName))
+            .set(O_CTYPE, type)
+            .set(O_SIZE, 0L)
+            .set(O_SHA, StorageCodes.PENDING_SHA_PLACEHOLDER)
+            .set(O_KEY, key)
+            .set(O_OWNER, requireOwnerAppCode(ownerAppCode))
+            .set(O_STATUS, StorageCodes.STATUS_PENDING)
+            .set(O_REVISION, 1L)
+            .set(O_CREATED, created)
+            .set(O_UPDATED, created)
+            .set(O_EXPIRES, expiresAt)
+            .execute();
+        return new Presign(url, "PUT", id, provider.providerId(), key, now.getEpochSecond() + expire);
     }
 
     @Override
@@ -345,21 +364,38 @@ public class StorageObjectService implements StorageObjectAccess {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "confirmPresignedPut requires S3");
         if (storageKey == null || storageKey.isBlank())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "storageKey is required");
-        if (sizeBytes < 0)
+        String key = storageKey.trim();
+        if (sizeBytes < 0 || sizeBytes > StorageCodes.MAX_PUT_BYTES)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sizeBytes is invalid");
         if (contentSha256 == null || !contentSha256.matches("^[a-f0-9]{64}$"))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "contentSha256 is invalid");
-        if (dsl.fetchExists(dsl.selectOne().from(OBJECT).where(O_ID.eq(id))))
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Object already exists");
-        return insertObjectMeta(
-            id,
-            provider.providerId(),
-            requireDisplayName(displayName),
-            requireContentType(contentType),
-            sizeBytes,
-            contentSha256,
-            storageKey.trim(),
-            requireOwnerAppCode(ownerAppCode));
+        Record pending = dsl.selectFrom(OBJECT).where(O_ID.eq(id)).forUpdate().fetchOne();
+        if (pending == null)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pending object not found");
+        if (!StorageCodes.STATUS_PENDING.equals(pending.get(O_STATUS)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Object is not pending");
+        if (!provider.providerId().equals(pending.get(O_PROVIDER)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "provider mismatch");
+        if (!key.equals(pending.get(O_KEY)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "storageKey mismatch");
+        OffsetDateTime expires = pending.get(O_EXPIRES);
+        if (expires != null && expires.isBefore(OffsetDateTime.now(java.time.ZoneOffset.UTC)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "pending reservation expired");
+        int updated = dsl.update(OBJECT)
+            .set(O_DISPLAY, requireDisplayName(displayName))
+            .set(O_CTYPE, requireContentType(contentType))
+            .set(O_SIZE, sizeBytes)
+            .set(O_SHA, contentSha256)
+            .set(O_OWNER, requireOwnerAppCode(ownerAppCode))
+            .set(O_STATUS, StorageCodes.STATUS_ACTIVE)
+            .setNull(O_EXPIRES)
+            .set(O_REVISION, pending.get(O_REVISION) + 1)
+            .set(O_UPDATED, currentOffsetDateTime())
+            .where(O_ID.eq(id).and(O_STATUS.eq(StorageCodes.STATUS_PENDING)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Object revision conflict");
+        return findActive(id).orElseThrow();
     }
 
     @Override
@@ -386,17 +422,21 @@ public class StorageObjectService implements StorageObjectAccess {
 
     @Override
     @Transactional
-    public ObjectMeta disable(String objectId, long expectedRevision) {
+    public ObjectMeta disable(String objectId, long expectedRevision, S3Credentials credentials) {
         String id = requireId(objectId, "objectId");
         if (expectedRevision < 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expectedRevision must be positive");
         Record row = dsl.selectFrom(OBJECT).where(O_ID.eq(id)).forUpdate().fetchOne();
         if (row == null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found");
+        if (StorageCodes.STATUS_DISABLED.equals(row.get(O_STATUS)))
+            return toMeta(row);
         if (!StorageCodes.STATUS_ACTIVE.equals(row.get(O_STATUS)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Object is not active");
         if (row.get(O_REVISION) == null || row.get(O_REVISION) != expectedRevision)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Object revision conflict");
+        String key = row.get(O_KEY);
+        String providerId = row.get(O_PROVIDER);
         int updated = dsl.update(OBJECT)
             .set(O_STATUS, StorageCodes.STATUS_DISABLED)
             .set(O_REVISION, expectedRevision + 1)
@@ -407,10 +447,42 @@ public class StorageObjectService implements StorageObjectAccess {
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Object revision conflict");
+        purgeBlobIfUnreferenced(providerId, key, credentials);
         Record next = dsl.selectFrom(OBJECT).where(O_ID.eq(id)).fetchOne();
         if (next == null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found");
         return toMeta(next);
+    }
+
+    @Override
+    @Transactional
+    public int purgeExpiredPending(S3Credentials credentials) {
+        OffsetDateTime now = OffsetDateTime.now(java.time.ZoneOffset.UTC);
+        var expired = dsl.selectFrom(OBJECT)
+            .where(O_STATUS.eq(StorageCodes.STATUS_PENDING)
+                .and(O_EXPIRES.isNotNull())
+                .and(O_EXPIRES.lt(now)))
+            .orderBy(O_EXPIRES.asc())
+            .limit(100)
+            .fetch();
+        int removed = 0;
+        for (var row : expired) {
+            String id = row.get(O_ID);
+            String key = row.get(O_KEY);
+            String providerId = row.get(O_PROVIDER);
+            int deleted = dsl.deleteFrom(OBJECT)
+                .where(O_ID.eq(id).and(O_STATUS.eq(StorageCodes.STATUS_PENDING)))
+                .execute();
+            if (deleted != 1)
+                continue;
+            removed++;
+            try {
+                purgeBlobIfUnreferenced(providerId, key, credentials);
+            } catch (RuntimeException ignored) {
+                // meta already removed; blob cleanup best-effort
+            }
+        }
+        return removed;
     }
 
     @Override
@@ -450,6 +522,7 @@ public class StorageObjectService implements StorageObjectAccess {
             .set(O_REVISION, 1L)
             .set(O_CREATED, now)
             .set(O_UPDATED, now)
+            .setNull(O_EXPIRES)
             .execute();
         return findActive(id).orElseThrow();
     }
@@ -492,6 +565,30 @@ public class StorageObjectService implements StorageObjectAccess {
         return row;
     }
 
+    private void purgeBlobIfUnreferenced(
+        String providerId,
+        String storageKey,
+        S3Credentials credentials
+    ) {
+        if (storageKey == null || storageKey.isBlank())
+            return;
+        boolean stillReferenced = dsl.fetchExists(dsl.selectOne().from(OBJECT)
+            .where(O_KEY.eq(storageKey)
+                .and(O_STATUS.in(StorageCodes.STATUS_ACTIVE, StorageCodes.STATUS_PENDING))));
+        if (stillReferenced)
+            return;
+        Record providerRow = dsl.selectFrom(PROVIDER).where(P_ID.eq(providerId)).fetchOne();
+        if (providerRow == null)
+            return;
+        Provider provider = toProvider(providerRow);
+        if (TYPE_LOCAL.equals(provider.providerType())) {
+            deleteLocalBlob(storageKey);
+            return;
+        }
+        if (TYPE_S3.equals(provider.providerType()) && credentials != null)
+            S3CompatibleBlobStore.delete(provider, credentials, storageKey);
+    }
+
     private void writeLocalBlob(String key, byte[] content) {
         Path path = blobRoot.resolve(key).normalize();
         if (!path.startsWith(blobRoot))
@@ -515,6 +612,18 @@ public class StorageObjectService implements StorageObjectAccess {
         } catch (IOException exception) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                 "Failed to read object material", exception);
+        }
+    }
+
+    private void deleteLocalBlob(String key) {
+        Path path = blobRoot.resolve(key).normalize();
+        if (!path.startsWith(blobRoot))
+            return;
+        try {
+            Files.deleteIfExists(path);
+        } catch (IOException exception) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                "Failed to delete object material", exception);
         }
     }
 

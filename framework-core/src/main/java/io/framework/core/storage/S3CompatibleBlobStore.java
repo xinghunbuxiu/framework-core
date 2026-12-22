@@ -8,6 +8,7 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -58,6 +59,22 @@ final class S3CompatibleBlobStore {
         } catch (RuntimeException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                 "S3 get failed: " + exception.getMessage(), exception);
+        }
+    }
+
+    static void delete(
+        StorageObjectAccess.Provider provider,
+        StorageObjectAccess.S3Credentials credentials,
+        String storageKey
+    ) {
+        try (S3Client client = client(provider, credentials)) {
+            client.deleteObject(DeleteObjectRequest.builder()
+                .bucket(requireBucket(provider))
+                .key(storageKey)
+                .build());
+        } catch (RuntimeException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                "S3 delete failed: " + exception.getMessage(), exception);
         }
     }
 

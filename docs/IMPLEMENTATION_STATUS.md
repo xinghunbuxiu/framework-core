@@ -2,11 +2,11 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Batch B + C + D1 (ADR-0131–0138) on main after Batch A `e0e7094`.
+- Reconciled against code: Batch B + C + D1–D2 (ADR-0131–0139) on main after Batch A `e0e7094`.
 - Reconciled on: 2026-12-22
-- Latest documentation decision: ADR-0138 (Payment notify amount/idempotency); also ADR-0131–0137
+- Latest documentation decision: ADR-0139 (Storage lifecycle PENDING/purge); also ADR-0131–0138
 - Production deployment: not authorized
-- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — A/B/C PARTIAL; **D1 PARTIAL/sandbox BLOCKED**; D2–D4 not done
+- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — A/B/C PARTIAL; D1–D2 PARTIAL; D3–D4 not done
 
 This is the current implementation ledger. Older checkpoint prose previously appended to this file is superseded by this matrix. Accepted architecture decisions remain in `docs/adr/`; delivery sequencing remains in `docs/DELIVERY_CONTROL.md`.
 
@@ -151,7 +151,8 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Organization central facility kinds | DONE (unit) | ADR-0073; `CENTRAL_WAREHOUSE`/`CENTRAL_KITCHEN`; hierarchy + CHECK + Gate enum |
 | Organization parent CONTAINS materialize | DONE (unit) | ADR-0074/0106; bind-node auto-materialize when both Nodes ready; explicit Gate for repair; clear/disable revoke mirror |
 | Payment Account + scope USES | DONE (unit + local PG install smoke) | ADR-0038; payment-only account; opaque scopeRefs resolve; exclusive SPI |
-| File & Storage upload | DONE (unit + local PG install smoke) | ADR-0039/0041; OBJECT + PROVIDER; local default + S3/RustFS; presign |
+| File & Storage upload | PARTIAL (unit + local PG install smoke) | ADR-0039/0041/0139; put/presign/PENDING/disable-purge; **no live S3/MinIO acceptance** |
+| Storage lifecycle PENDING + purge | PARTIAL (unit) | ADR-0139; PENDING reservation; confirm key match; LOCAL purge; expired meta Runner; S3 delete needs creds |
 | Event bus Kafka/Redpanda produce | PARTIAL (producer-only) | ADR-0040/0129; `framework.event.bus.mode=noop\|kafka`; **explicitly producer-only** — no consumer group/offset/ack/rebalance; process-local fan-out remains the subscription path |
 | Business SPI ACTIVE registration | DONE (unit) | Exclusive Host store SPIs register only while owning plugin ACTIVE |
 | Event/Scheduler/Storage Host install Postgres smoke | DONE (local PG) | EventCenter/Scheduler/Storage HostInstallPostgresTest mirror org/payment |

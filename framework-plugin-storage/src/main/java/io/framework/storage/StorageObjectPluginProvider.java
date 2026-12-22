@@ -111,8 +111,16 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
 
     private JsonNode disable(JsonNode input, AuthenticatedContext context) {
         DisableRequest request = read(input, DisableRequest.class);
+        StorageObjectAccess.S3Credentials credentials = null;
+        var active = objects().findActive(request.objectId());
+        if (active.isPresent()) {
+            StorageObjectAccess.Provider provider =
+                objects().findActiveProvider(active.get().providerId()).orElse(null);
+            if (provider != null && StorageObjectAccess.TYPE_S3.equals(provider.providerType()))
+                credentials = requireS3Credentials(provider);
+        }
         return mapper.valueToTree(ObjectView.from(objects().disable(
-            request.objectId(), request.expectedRevision())));
+            request.objectId(), request.expectedRevision(), credentials)));
     }
 
     private JsonNode presignPut(JsonNode input, AuthenticatedContext context) {

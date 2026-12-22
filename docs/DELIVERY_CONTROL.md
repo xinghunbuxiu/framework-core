@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
-- Latest code-verified baseline: Batch B + C + D1 (ADR-0131–0138) after Batch A `e0e7094`.
-- Latest documentation decision: ADR-0138 (Payment notify harden). Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md`.
-- Reconciled: 2026-12-22 (D1 notify amount/idempotency; sandbox e2e BLOCKED).
+- Latest code-verified baseline: Batch B + C + D1–D2 (ADR-0131–0139) after Batch A `e0e7094`.
+- Latest documentation decision: ADR-0139 (Storage lifecycle). Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md`.
+- Reconciled: 2026-12-22 (D2 PENDING/purge PARTIAL; live S3 still open).
 - Production deployment: not authorized.
 
 This is the single execution and continuity control point. Architecture contracts live in `ARCHITECTURE_BASELINE.md`, accepted decisions in `adr/`, and code/test evidence in `IMPLEMENTATION_STATUS.md`. Do not create another overlapping status document.
@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**Batch A/B/C** PARTIAL; **D1** Payment notify harden (ADR-0138) PARTIAL — sandbox e2e BLOCKED.
+**Batch A/B/C** PARTIAL; **D1–D2** PARTIAL (Payment notify + Storage lifecycle).
 
-**Next:** D2 Storage lifecycle (purge/orphan); D3 Org DataScope consumer; D4 cross-plugin. Single-instance only.
+**Next:** D3 Org DataScope consumer; D4 cross-plugin. Single-instance only.
 
 
 ## 8. Current checkpoint — 2026-12-15

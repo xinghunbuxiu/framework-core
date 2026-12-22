@@ -7,7 +7,7 @@ import java.util.Optional;
 /**
  * 对象与存储后端目录。Gate 响应不含对象字节与密钥明文。
  *
- * <p>服务标识：{@code framework.storage.object} / {@code 1.0.0}（ADR-0039/0041）。
+ * <p>服务标识：{@code framework.storage.object} / {@code 1.0.0}（ADR-0039/0041/0139）。
  */
 public interface StorageObjectAccess {
 
@@ -122,7 +122,10 @@ public interface StorageObjectAccess {
         int expireSeconds
     );
 
-    /** 预签名 PUT 完成后登记元数据（调用方保证对象已在桶中）。 */
+    /**
+     * 预签名 PUT 完成后将 PENDING 提升为 ACTIVE。
+     * {@code storageKey} 必须与 pending 行一致；{@code sizeBytes} ≤ Gate put 上限。
+     */
     ObjectMeta confirmPresignedPut(
         String objectId,
         String providerId,
@@ -138,7 +141,19 @@ public interface StorageObjectAccess {
 
     List<ObjectMeta> listActive(String ownerAppCode);
 
-    ObjectMeta disable(String objectId, long expectedRevision);
+    /**
+     * ACTIVE→DISABLED 并尽力 purge blob（LOCAL 立即删；S3 需凭证）。
+     * 已 DISABLED 时幂等返回。{@code credentials} 对 LOCAL 可 null。
+     */
+    ObjectMeta disable(String objectId, long expectedRevision, S3Credentials credentials);
+
+    /** @see #disable(String, long, S3Credentials) */
+    default ObjectMeta disable(String objectId, long expectedRevision) {
+        return disable(objectId, expectedRevision, null);
+    }
+
+    /** 清理过期 PENDING；返回删除行数。S3 删除需凭证（按 provider 分组由调用方传入时可为 null 仅删元数据）。 */
+    int purgeExpiredPending(S3Credentials credentials);
 
     /** 进程内读取；禁止经 Gate 返回。 */
     byte[] openMaterial(String objectId, S3Credentials credentials);

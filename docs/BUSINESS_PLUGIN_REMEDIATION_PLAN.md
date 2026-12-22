@@ -221,18 +221,18 @@
 
 ### 3.12 Storage（文件与存储）
 
-**已有基础**：LOCAL、S3/RustFS、Secret 引用、预签名等能力已有实现。
+**已有基础**：LOCAL、S3/RustFS、Secret 引用、预签名；ADR-0139 增加 PENDING + disable purge。
 
 **整改任务**
-- [ ] 核实上传、下载、删除、元数据、对象权限和 Provider 生命周期。
-- [ ] 明确最大文件大小、允许类型、文件名规范、校验和、内容长度和超时。
-- [ ] 按实际需求补齐分片/断点续传；若 v1 不支持，明确限制而非虚报完成。
-- [ ] 实现上传中断清理、孤儿对象清理、删除/软删除策略和生命周期管理。
-- [ ] 对预签名 URL 限制有效期、方法、对象范围和内容条件；避免越权对象访问。
-- [ ] Provider 错误、超时、重试和跨 Provider 迁移要有明确语义；迁移不允许丢失元数据或误删源文件。
-- [ ] 明确文件扫描/内容安全检查是否属于部署必选项；若未实现需记录风险与适用边界。
+- [x] put/get/list/disable/provider CRUD；disable 尽力 purge blob（LOCAL 删文件；S3 有凭证时 DeleteObject）；已 DISABLED 幂等。
+- [x] Gate put 2MiB + SHA；confirm size 上限；contentType 无白名单。
+- [x] multipart/断点续传明确 **OUT OF V1**。
+- [x] PENDING 预签名预约 + expires；过期 Runner 清元数据；confirm 必须匹配 storageKey。
+- [x] 预签名 TTL clamp；confirm 禁止任意 key。
+- [ ] Provider 重试语义、跨 Provider 迁移、内容扫描。
+- [ ] live MinIO/RustFS 双后端验收（无 Testcontainers 前 PARTIAL）。
 
-**验收**：LOCAL 与 S3/RustFS 分别验证上传下载、权限拒绝、签名过期、对象不存在、超大文件、网络中断、重复删除和迁移/恢复（若支持）。
+**验收**：LOCAL put→disable→blob 清理路径已实现；S3 live 验收仍 PARTIAL/BLOCKED。
 
 ### 3.13 Organization（组织中心）
 

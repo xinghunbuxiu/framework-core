@@ -226,13 +226,20 @@ class StorageObjectPluginProviderTest {
         }
 
         @Override
-        public ObjectMeta disable(String objectId, long expectedRevision) {
+        public ObjectMeta disable(String objectId, long expectedRevision, S3Credentials credentials) {
             ObjectMeta current = objects.get(objectId);
+            if (current != null && "DISABLED".equals(current.status()))
+                return current;
             ObjectMeta next = new ObjectMeta(current.objectId(), current.providerId(), current.displayName(),
                 current.contentType(), current.sizeBytes(), current.contentSha256(), current.ownerAppCode(),
                 "DISABLED", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
             objects.put(objectId, next);
             return next;
+        }
+
+        @Override
+        public int purgeExpiredPending(S3Credentials credentials) {
+            return 0;
         }
 
         @Override
