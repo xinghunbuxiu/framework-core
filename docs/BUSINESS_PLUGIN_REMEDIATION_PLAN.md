@@ -306,12 +306,12 @@
 **批次 C 退出条件**：各插件有可运行的真实 Adapter/Backend 或明确 BLOCKED 的外部依赖状态；Mock 结果不能冒充生产能力。
 
 ### 批次 D：业务完整性与跨插件验收
-1. Payment 渠道端到端、通知、退款和对账。
-2. Storage 文件生命周期和 Provider 恢复。
-3. Organization 组织生命周期与真实业务数据范围集成。
-4. 跨插件组合验收：Scheduler → Event → Integration；Workflow → Messaging；Reporting → Storage；AI → Gate/业务 Action（仅在授权时）。
+1. [x] Payment 通知金额/幂等硬化；沙箱 e2e **BLOCKED**（ADR-0138）。
+2. [x] Storage PENDING/disable purge（ADR-0139）；live S3 **PARTIAL**。
+3. [x] Organization DataScope → Reporting export（ADR-0140）；Search 等未接。
+4. [x] 跨插件组合验收矩阵诚实冻结（ADR-0141）；Workflow→Messaging / Reporting→Storage / AI Tool **未接线**。
 
-**批次 D 退出条件**：跨插件调用仍通过 Gate/Auth，权限和数据归属不被绕过；组合失败可追踪、恢复和审计。
+**批次 D 退出条件**：跨插件调用仍通过 Gate/Auth；未接线路径明确标注；**整体 PARTIAL**（非 DONE）。见 ADR-0141。
 
 ## 6. 本地 AI 执行约束
 
@@ -345,13 +345,12 @@
 
 ## 8. 当前已知风险提示（执行前必须复核）
 
-以下是 2026-12-21 基线审计中发现的风险线索，不应未经复核就假设最新代码仍然如此：
+2026-12-22 复核（批次 A–D 切片后）残余风险：
 
-- Messaging / Workflow / Search / Reporting / AI 的 Completion/Delivery Runner 可能只变更状态而没有真实执行。
-- Event Center 的事件类型目录可能仅包含 `framework.ping`；Kafka/Redpanda 可能只有 Producer 路径。
-- Secret 加密材料读取可能未按 keyVersion 选择密钥，缺少完整轮换流程。
-- Integration HTTP 响应可能先完整缓冲再截断，出站 DNS/IP 策略可能不足。
-- PluginReleaseRegistry 发布与 release-root 同步：已按 ADR-0130 原子 sync（复核通过）。
-- `IMPLEMENTATION_STATUS.md` / `DELIVERY_CONTROL.md`：批次 A 收尾时同步更新。
+- Messaging EMAIL/SMS/PUSH、Payment 沙箱、Device 非 `local:`、AI 非 `local:` → **BLOCKED**（无外部凭证/适配器）。
+- Event Kafka **producer-only**；人工重放/死信台仍 PARTIAL。
+- Reporting→Storage、Workflow→Messaging、AI Tool Calling → **NOT WIRED**（ADR-0141）。
+- Search/其他业务路径未接 DataScope；Storage live MinIO 验收未做。
+- 批次 D 整体 **PARTIAL**，不得标最终 DONE。
 
-每项都必须在最新 main 上复核，记录文件路径、具体方法、测试证据和实际风险后再整改。
+权威矩阵：`docs/adr/0141-cross-plugin-acceptance-matrix.md`。

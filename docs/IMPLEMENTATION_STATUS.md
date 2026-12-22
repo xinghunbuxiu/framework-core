@@ -2,11 +2,11 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Batch B + C + D1–D3 (ADR-0131–0140) on main after Batch A `e0e7094`.
+- Reconciled against code: Batch A–D (ADR-0127–0141) on main after Batch A `e0e7094`.
 - Reconciled on: 2026-12-22
-- Latest documentation decision: ADR-0140 (Reporting export DataScope); also ADR-0131–0139
+- Latest documentation decision: ADR-0141 (cross-plugin acceptance matrix); also ADR-0131–0140
 - Production deployment: not authorized
-- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — A/B/C PARTIAL; D1–D3 PARTIAL; D4 not done
+- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — A/B/C/D **PARTIAL** (honest; not DONE)
 
 This is the current implementation ledger. Older checkpoint prose previously appended to this file is superseded by this matrix. Accepted architecture decisions remain in `docs/adr/`; delivery sequencing remains in `docs/DELIVERY_CONTROL.md`.
 
@@ -167,6 +167,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | AI Host install Postgres smoke | DONE (local PG) | AiHostInstallPostgresTest; model create + invocation accept |
 | Org member + DataScope | DONE (unit) | ADR-0044; member bind/list/disable; SELF_UNIT\|UNIT_SUBTREE\|UNIT_LIST; resolve Gate |
 | Org DataScope → Reporting export | PARTIAL (unit) | ADR-0140; export.accept with params.unitId calls resolveAllowed; Search/others not wired |
+| Cross-plugin acceptance matrix | PARTIAL (docs) | ADR-0141; Scheduler/Event/Gate/Workflow PASS wired PARTIAL; Messaging/Storage/AI tool NOT WIRED; Payment/Device sandbox BLOCKED |
 | Per-unit Framework Node bind | DONE (unit) | ADR-0045; optional `framework_node_id` bind/clear; no auto Node provision |
 | Payment account Node bind + USES node projection | DONE (unit) | ADR-0051; `bind-node`/`reify-scope`; UUID scopeRef; use-row source/target node ids |
 | `fw_node_relation` payment USES reify | DONE (unit) | ADR-0057/0104; reify/bind-with-source auto-materialize; explicit `materialize-relation` for repair; UNIT USES→ACCOUNT rules at install |
