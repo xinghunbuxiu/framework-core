@@ -28,6 +28,8 @@ Gate/Auth 引擎、Secret 明文产品 API、其他插件领域、App 业务流�
 - `requiredServices` 表示需求，不是授权
 - 带 revision 防护的变更；属主插件未激活时失败关闭
 - 不透明组合上下文（ADR-0038）
+- Gate Action 授权 ≠ DataScope：`search.query.accept` 在 `query.unitId` 存在时须
+  `framework.organization.directory.resolveAllowed`（ADR-0142）；无 unitId 不强制组织插件
 
 ## 禁止模式
 
@@ -51,4 +53,4 @@ Provider 单元测试；HostInstall Postgres 冒烟；有 runner 时补充 runne
 
 ## 相关
 
-ADR-0048/0054/0061/0080/0069；`docs/PLUGIN_AUTHORING.md`；`docs/templates/PLUGIN_*.md`
+ADR-0048/0054/0061/0080/0069/0134/0142；`docs/PLUGIN_AUTHORING.md`；`docs/templates/PLUGIN_*.md`

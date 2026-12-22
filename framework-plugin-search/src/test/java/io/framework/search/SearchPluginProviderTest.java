@@ -1,6 +1,7 @@
 package io.framework.search;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.organization.OrganizationDirectoryAccess;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.search.SearchIndexAccess;
@@ -12,6 +13,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -24,12 +26,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class SearchPluginProviderTest {
     private final SearchPluginProvider provider = new SearchPluginProvider();
     private final InMemoryIndexes indexes = new InMemoryIndexes();
+    private final InMemoryDirectory directory = new InMemoryDirectory();
     private final PluginContext context = new PluginContext() {
         @Override
         @SuppressWarnings("unchecked")
         public <T> T service(String serviceId, Class<T> serviceContract) {
             if (SearchPluginProvider.SERVICE_INDEX.equals(serviceId))
                 return (T) indexes;
+            if (SearchPluginProvider.SERVICE_ORGANIZATION.equals(serviceId))
+                return (T) directory;
             throw new IllegalStateException("unexpected " + serviceId);
         }
 
@@ -122,6 +127,46 @@ class SearchPluginProviderTest {
             handlers.get(SearchPluginProvider.ACTION_QUERY_ACCEPT)
                 .handle(JsonNodeFactory.instance.objectNode()
                     .put("indexId", "demo.disabled"), auth));
+    }
+
+    @Test
+    void acceptsQueryWithUnitIdWhenDataScopeAllows() {
+        directory.allow("human-alice", "unit.store.a");
+        var handlers = provider.contribute(context).iterator().next().handlers();
+        handlers.get(SearchPluginProvider.ACTION_INDEX_CREATE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("indexId", "demo.products")
+                .put("displayName", "Products"), auth);
+
+        var accepted = handlers.get(SearchPluginProvider.ACTION_QUERY_ACCEPT)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("queryId", "q_scope_ok")
+                .put("indexId", "demo.products")
+                .set("query", JsonNodeFactory.instance.objectNode()
+                    .put("q", "shoes")
+                    .put("unitId", "unit.store.a")
+                    .put("humanRef", "human-alice")), auth);
+        assertTrue(accepted.path("accepted").asBoolean());
+    }
+
+    @Test
+    void deniesQueryWithUnitIdWhenDataScopeRejects() {
+        directory.allow("human-alice", "unit.store.a");
+        var handlers = provider.contribute(context).iterator().next().handlers();
+        handlers.get(SearchPluginProvider.ACTION_INDEX_CREATE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("indexId", "demo.products")
+                .put("displayName", "Products"), auth);
+
+        assertThrows(IllegalArgumentException.class, () ->
+            handlers.get(SearchPluginProvider.ACTION_QUERY_ACCEPT)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("queryId", "q_scope_deny")
+                    .put("indexId", "demo.products")
+                    .set("query", JsonNodeFactory.instance.objectNode()
+                        .put("q", "shoes")
+                        .put("unitId", "unit.store.b")
+                        .put("humanRef", "human-alice")), auth));
     }
 
     private static final class InMemoryIndexes implements SearchIndexAccess {
@@ -239,6 +284,67 @@ class SearchPluginProviderTest {
                 current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
             queries.put(queryId, next);
             return next;
+        }
+    }
+
+    private static final class InMemoryDirectory implements OrganizationDirectoryAccess {
+        private final Set<String> allowed = ConcurrentHashMap.newKeySet();
+
+        void allow(String humanRef, String unitId) {
+            allowed.add(humanRef + "|" + unitId);
+        }
+
+        @Override
+        public boolean resolveAllowed(String humanRef, String unitId) {
+            return allowed.contains(humanRef + "|" + unitId);
+        }
+
+        @Override public Unit create(String unitId, String unitKind, String displayName, String parentUnitId) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public Unit update(String unitId, String displayName, long expectedRevision) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public Unit disable(String unitId, long expectedRevision) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public Unit bindFrameworkNode(String unitId, String frameworkNodeId, long expectedRevision) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public Unit clearFrameworkNode(String unitId, long expectedRevision) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public Unit materializeParentRelation(String unitId, long expectedRevision) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public List<Unit> listActive(String parentUnitId, String unitKind) {
+            return List.of();
+        }
+        @Override public Optional<Unit> findActive(String unitId) {
+            return Optional.empty();
+        }
+        @Override public Optional<Unit> findAny(String unitId) {
+            return Optional.empty();
+        }
+        @Override public Member bindMember(String memberId, String humanRef, String unitId) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public Member disableMember(String memberId, long expectedRevision) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public Optional<Member> findMember(String memberId) {
+            return Optional.empty();
+        }
+        @Override public List<Member> listMembers(String humanRefOrNull, String unitIdOrNull) {
+            return List.of();
+        }
+        @Override public DataScope setDataScope(
+            String scopeId, String memberId, String scopeKind, String unitIdsJson
+        ) {
+            throw new UnsupportedOperationException();
+        }
+        @Override public Optional<DataScope> findActiveDataScope(String memberId) {
+            return Optional.empty();
         }
     }
 }

@@ -2,6 +2,7 @@ package io.framework.search;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.organization.OrganizationDirectoryAccess;
 import io.framework.api.plugin.FrameworkPluginProvider;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
@@ -15,7 +16,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 搜索：索引 + 文档 + 查询受理（ADR-0048/0054/0080/0134）。
+ * 搜索：索引 + 文档 + 查询受理（ADR-0048/0054/0080/0134/0142）。
+ * Gate Action 授权 ≠ DataScope；query.unitId 时须 resolveAllowed。
  */
 public final class SearchPluginProvider implements FrameworkPluginProvider {
     public static final String PLUGIN_ID = "io.framework.search";
@@ -34,6 +36,7 @@ public final class SearchPluginProvider implements FrameworkPluginProvider {
     public static final String ACTION_QUERY_GET = "search.query.get";
 
     public static final String SERVICE_INDEX = "framework.search.index";
+    public static final String SERVICE_ORGANIZATION = "framework.organization.directory";
 
     private final ObjectMapper mapper = new ObjectMapper();
     private PluginContext pluginContext;
@@ -117,15 +120,50 @@ public final class SearchPluginProvider implements FrameworkPluginProvider {
         QueryAcceptRequest request = read(input, QueryAcceptRequest.class);
         if (indexes().findActive(request.indexId()).isEmpty())
             throw new IllegalArgumentException("indexId not found or inactive");
+        JsonNode query = request.query() == null || request.query().isNull()
+            ? mapper.createObjectNode()
+            : request.query();
+        requireDataScopeIfUnitClaimed(query, context);
         String queryId = request.queryId() == null || request.queryId().isBlank()
             ? "q_" + UUID.randomUUID()
             : request.queryId();
-        String queryJson = request.query() == null || request.query().isNull()
-            ? "{}"
-            : request.query().toString();
-        SearchIndexAccess.Query stored = indexes().appendAccepted(queryId, request.indexId(), queryJson);
+        SearchIndexAccess.Query stored = indexes().appendAccepted(
+            queryId, request.indexId(), query.toString());
         return mapper.valueToTree(new QueryAcceptResponse(
             true, stored.queryId(), stored.indexId(), stored.status()));
+    }
+
+    /**
+     * 当 query 声明 {@code unitId} 时，须经 Organization DataScope 允许（ADR-0142）。
+     * 无 unitId 时保持向后兼容（不强制组织插件）。
+     */
+    void requireDataScopeIfUnitClaimed(JsonNode query, AuthenticatedContext context) {
+        String unitId = textField(query, "unitId");
+        if (unitId == null)
+            return;
+        String humanRef = textField(query, "humanRef");
+        if (humanRef == null && context != null && context.humanNodeId() != null)
+            humanRef = context.humanNodeId().toString();
+        if (humanRef == null)
+            throw new IllegalArgumentException("humanRef is required when query.unitId is set");
+        OrganizationDirectoryAccess directory;
+        try {
+            directory = pluginContext.service(SERVICE_ORGANIZATION, OrganizationDirectoryAccess.class);
+        } catch (RuntimeException exception) {
+            throw new IllegalStateException(
+                "query.unitId requires framework.organization.directory "
+                    + "(BLOCKED until io.framework.organization ACTIVE)",
+                exception);
+        }
+        if (!directory.resolveAllowed(humanRef, unitId))
+            throw new IllegalArgumentException("DataScope denied for unitId=" + unitId);
+    }
+
+    private static String textField(JsonNode node, String field) {
+        if (node == null || !node.has(field) || node.get(field).isNull())
+            return null;
+        String value = node.get(field).asText();
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private JsonNode getQuery(JsonNode input, AuthenticatedContext context) {

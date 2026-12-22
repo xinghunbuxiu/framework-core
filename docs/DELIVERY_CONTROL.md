@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
-- Latest code-verified baseline: Remediation batches A–D (ADR-0127–0141) after Batch A `e0e7094`.
-- Latest documentation decision: ADR-0141 (cross-plugin matrix). Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md`.
-- Reconciled: 2026-12-22 (Batch D closed as PARTIAL; not DONE).
+- Latest code-verified baseline: Remediation A–D + ADR-0142 (Search DataScope) after Batch A `e0e7094`.
+- Latest documentation decision: ADR-0142 (Search query DataScope). Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md`.
+- Reconciled: 2026-12-22 (A–D PARTIAL; Search DataScope opt-in landed).
 - Production deployment: not authorized.
 
 This is the single execution and continuity control point. Architecture contracts live in `ARCHITECTURE_BASELINE.md`, accepted decisions in `adr/`, and code/test evidence in `IMPLEMENTATION_STATUS.md`. Do not create another overlapping status document.
@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**Remediation A–D closed as PARTIAL** (ADR-0127–0141). External sandbox/adapters remain BLOCKED; several cross-plugin paths NOT WIRED (ADR-0141).
+**Remediation A–D PARTIAL** (ADR-0127–0141)；Search DataScope opt-in（ADR-0142）。外部沙箱仍 BLOCKED；Reporting→Storage / Workflow→Messaging / AI Tool 仍 NOT WIRED。
 
-**Next:** User-driven — supply sandbox credentials, deepen BLOCKED adapters, or wire NOT WIRED combinations under new ADRs. Single-instance only.
+**Next:** 用户驱动 — 提供沙箱凭证、加深 BLOCKED 适配器，或按新 ADR 接线 NOT WIRED 组合。单实例 only。
 
 
 ## 8. Current checkpoint — 2026-12-15

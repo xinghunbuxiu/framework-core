@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Batch A–D (ADR-0127–0141) on main after Batch A `e0e7094`.
+- Reconciled against code: Batch A–D + Search DataScope (ADR-0127–0142) on main after Batch A `e0e7094`.
 - Reconciled on: 2026-12-22
-- Latest documentation decision: ADR-0141 (cross-plugin acceptance matrix); also ADR-0131–0140
+- Latest documentation decision: ADR-0142 (Search query DataScope); also ADR-0131–0141
 - Production deployment: not authorized
 - Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — A/B/C/D **PARTIAL** (honest; not DONE)
 
@@ -166,7 +166,8 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Reporting Host install Postgres smoke | DONE (local PG) | ReportingHostInstallPostgresTest; report create + export accept |
 | AI Host install Postgres smoke | DONE (local PG) | AiHostInstallPostgresTest; model create + invocation accept |
 | Org member + DataScope | DONE (unit) | ADR-0044; member bind/list/disable; SELF_UNIT\|UNIT_SUBTREE\|UNIT_LIST; resolve Gate |
-| Org DataScope → Reporting export | PARTIAL (unit) | ADR-0140; export.accept with params.unitId calls resolveAllowed; Search/others not wired |
+| Org DataScope → Reporting export | PARTIAL (unit) | ADR-0140; export.accept with params.unitId calls resolveAllowed |
+| Org DataScope → Search query | PARTIAL (unit) | ADR-0142; query.accept with query.unitId calls resolveAllowed; no hit-level filter |
 | Cross-plugin acceptance matrix | PARTIAL (docs) | ADR-0141; Scheduler/Event/Gate/Workflow PASS wired PARTIAL; Messaging/Storage/AI tool NOT WIRED; Payment/Device sandbox BLOCKED |
 | Per-unit Framework Node bind | DONE (unit) | ADR-0045; optional `framework_node_id` bind/clear; no auto Node provision |
 | Payment account Node bind + USES node projection | DONE (unit) | ADR-0051; `bind-node`/`reify-scope`; UUID scopeRef; use-row source/target node ids |
@@ -210,7 +211,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Workflow minimal execution engine | PARTIAL (unit) | ADR-0133; graph START/END/PASS/HUMAN/XOR; claim+steps+tasks; snapshot graph; Gate task.complete; **no** parallel/timeout/reject/retry |
 | Search index plugin | DONE (unit) | ADR-0048/0080; INDEX CRUD + update first-slice |
 | Search index update | DONE (unit) | ADR-0080; Gate `search.index.update`; displayName only |
-| Search query accept ledger | DONE (unit) | ADR-0054; `search.query.accept\|get`; ACCEPTED durable |
+| Search query accept ledger | PARTIAL (unit) | ADR-0054/0142; accept/get + optional DataScope when query.unitId set |
 | Search LOCAL completion runner | SUPERSEDED | ADR-0061 noop replaced by ADR-0134 local index |
 | Search local document index + query hits | PARTIAL (unit) | ADR-0134; document upsert/list; substring executor; result_json hits; **not** ES/OpenSearch |
 | Reporting report plugin | DONE (unit) | ADR-0049/0081; REPORT CRUD + update first-slice |

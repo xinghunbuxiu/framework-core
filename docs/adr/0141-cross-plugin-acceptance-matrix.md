@@ -20,6 +20,7 @@
 | Workflow → Messaging | **NOT WIRED** | 无自动发消息节点；须 App 自行 Gate 调 Messaging |
 | Reporting → Storage | **NOT WIRED** | ADR-0135 制品为 `artifact_json`/`contentBase64`，不落 Storage |
 | Reporting → Organization DataScope | **PARTIAL** | ADR-0140 `params.unitId` → resolveAllowed |
+| Search → Organization DataScope | **PARTIAL** | ADR-0142 `query.unitId` → resolveAllowed |
 | AI → Gate / Tool Calling | **OUT OF V1** | ADR-0136 local echo only；无 Tool Calling |
 | Device → 真实外设 | **BLOCKED** | ADR-0137 仅 `local:`；非 local fail-closed |
 | Payment → 沙箱渠道 | **BLOCKED** | ADR-0138 单测硬化；无商户凭证 live e2e |

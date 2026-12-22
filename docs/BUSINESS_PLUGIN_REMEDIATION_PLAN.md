@@ -243,10 +243,11 @@
 - [x] 成员 disable → scope 失效 → resolve 拒绝（已有）；无缓存层。
 - [x] Gate Action ≠ DataScope；Reporting export 在 `params.unitId` 时 resolve（ADR-0140）。
 - [ ] 重挂载/历史有效期/角色模板。
-- [ ] Search 及其他业务路径 DataScope；`listAllowedUnits` 展开 API。
-- [x] Reporting 越权拒绝单测；全业务集成仍 PARTIAL。
+- [x] Search query + Reporting export 在声明 `unitId` 时 resolve（ADR-0140/0142）。
+- [ ] `listAllowedUnits` 展开 API；hits/导出结果行级自动过滤。
+- [x] Reporting/Search 越权拒绝单测；全业务行级过滤仍 PARTIAL。
 
-**验收**：Reporting 声明 unitId 时越权拒绝可验证；全插件一致过滤未完成。
+**验收**：Reporting/Search 声明 unitId 时越权拒绝可验证；行级自动过滤未完成。
 
 ## 4. Core 横向整改
 
@@ -350,7 +351,7 @@
 - Messaging EMAIL/SMS/PUSH、Payment 沙箱、Device 非 `local:`、AI 非 `local:` → **BLOCKED**（无外部凭证/适配器）。
 - Event Kafka **producer-only**；人工重放/死信台仍 PARTIAL。
 - Reporting→Storage、Workflow→Messaging、AI Tool Calling → **NOT WIRED**（ADR-0141）。
-- Search/其他业务路径未接 DataScope；Storage live MinIO 验收未做。
+- Search/Reporting DataScope 为 opt-in（须声明 unitId）；行级过滤未做；Storage live MinIO 验收未做。
 - 批次 D 整体 **PARTIAL**，不得标最终 DONE。
 
 权威矩阵：`docs/adr/0141-cross-plugin-acceptance-matrix.md`。
