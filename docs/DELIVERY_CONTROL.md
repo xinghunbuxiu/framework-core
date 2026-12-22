@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**部署前工程续推**：ADR-0158/0159 已绿；隔离测试环境 **组装包** 已就绪（live acceptance 仍待运营者）；Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED。
+**部署前工程收口（仓库侧）**：ADR-0158/0159 + 隔离测试组装包已绿；Item #5 生产 Manifest 适配器 **EXTERNAL-BLOCKED**（ADR-0010，待 `ai_business` 注册表 API）；Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED。
 
-**Next:** 运营者按 `ISOLATED_TEST_ENVIRONMENT_PACKAGE.md` 部署隔离环境并勾选验收；或 App Manifest 生产适配器 / 用户沙箱凭证 live e2e；单实例 only。
+**Next:** 运营者按 `ISOLATED_TEST_ENVIRONMENT_PACKAGE.md` 做隔离 live acceptance；或等待外部 Manifest 注册表后再接生产 `AppManifestResolver`；单实例 only。
 
 
 ## 8. Current checkpoint — 2026-12-22
@@ -146,12 +146,12 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `43103a02aedeb1186d480b3fda109b47d2eb0a13`（CI [#51032913923](https://github.com/xinghunbuxiu/framework-core/actions/runs/51032913923) success；ADR-0158 `ed570a5` / [#51031591215](https://github.com/xinghunbuxiu/framework-core/actions/runs/51031591215)）。
+- Code HEAD: `fdd2a6538fc20d209e4829d54c219107d56dc9d5`（CI [#51034056703](https://github.com/xinghunbuxiu/framework-core/actions/runs/51034056703) success；ADR-0159 `43103a0` / [#51032913923](https://github.com/xinghunbuxiu/framework-core/actions/runs/51032913923)；ADR-0158 `ed570a5` / [#51031591215](https://github.com/xinghunbuxiu/framework-core/actions/runs/51031591215)）。
 - Maven Verify（framework-core）：589+ tests, 0 failures；framework-mcp：20 tests, 0 failures。
 - Flyway 至 **V117**（Device DISPATCHED）；插件打包含 README/AI_CONTRACT；first-party release smoke 通过。
-- ADR-0158：delegated HUMAN assertion 过期行有界清理：**DONE**。
-- ADR-0159：Node/Role/Gate 授权审计 + PLATFORM/AUTH/PLUGIN/SECRET 授与边界：**DONE**。
-- Isolated test package：`scripts/assemble-isolated-test-package.sh` + `deploy/isolated-test/`（待本 commit CI；live acceptance 仍开放）。
+- ADR-0158 / ADR-0159：**DONE**。
+- Isolated test package：**READY**（assemble + templates；live acceptance 运营者）。
+- App Manifest production resolver：**EXTERNAL-BLOCKED**（port + sandbox DONE；生产适配器依赖外部注册表）。
 
 ### Completed Auth and Gate work
 

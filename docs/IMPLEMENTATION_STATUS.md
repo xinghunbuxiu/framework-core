@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Remediation ADR-0127–0159 + isolated test package on main（ADR-0159 CI `43103a0` / #51032913923）。
+- Reconciled against code: Remediation ADR-0127–0159 + isolated test package on main（HEAD `fdd2a65` / CI #51034056703）。
 - Reconciled on: 2026-12-22
-- Latest documentation decision: ADR-0159 (Node/Role/Gate auth audit); isolated test package READY for operator live acceptance
+- Latest documentation decision: ADR-0159; isolated test package READY; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
 - Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — 配置层收口 + CI 绿；外部 BLOCKED 仍诚实标注
 
