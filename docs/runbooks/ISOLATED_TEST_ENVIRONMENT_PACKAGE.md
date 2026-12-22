@@ -41,6 +41,10 @@ framework-isolated-test-out/
 
 Full fixture semantics: [../FRAMEWORK_TEST_ENVIRONMENT.md](../FRAMEWORK_TEST_ENVIRONMENT.md). Core topology: [CORE_V1_DEPLOYMENT.md](CORE_V1_DEPLOYMENT.md).
 
+## CI packaging smoke
+
+`scripts/ci-assemble-isolated-test-smoke.sh` runs in GitHub Actions after `mvn verify`. It asserts JAR/fixture/console/env/docs layout only. **It is not live acceptance** and does not replace `ACCEPTANCE_CHECKLIST.md`.
+
 ## Boundaries
 
 - Single active Core instance only (no horizontal scale-out).

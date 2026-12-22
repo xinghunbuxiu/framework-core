@@ -30,7 +30,9 @@ jobs:
           sh -n scripts/build-test-plugin.sh
           sh -n scripts/jooq-codegen.sh
           bash -n scripts/assemble-selective-release.sh
+          bash -n scripts/assemble-isolated-test-package.sh
           bash -n scripts/ci-assemble-first-party-smoke.sh
+          bash -n scripts/ci-assemble-isolated-test-smoke.sh
           bash -n scripts/publish-plugin-release-registry.sh
           bash -n scripts/sync-plugin-release-from-registry.sh
       - name: Regenerate jOOQ from the migrated schema
@@ -81,4 +83,12 @@ jobs:
         with:
           name: framework-first-party-release-smoke-${{ github.sha }}
           path: ${{ runner.temp }}/framework-first-party-release-root/
+          if-no-files-found: error
+      - name: Assemble isolated test package smoke
+        run: bash scripts/ci-assemble-isolated-test-smoke.sh "$RUNNER_TEMP/framework-isolated-test-package"
+      - name: Upload isolated test package smoke
+        uses: actions/upload-artifact@v4
+        with:
+          name: framework-isolated-test-package-smoke-${{ github.sha }}
+          path: ${{ runner.temp }}/framework-isolated-test-package/
           if-no-files-found: error

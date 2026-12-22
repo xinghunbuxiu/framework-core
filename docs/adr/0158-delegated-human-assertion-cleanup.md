@@ -19,3 +19,4 @@ ADR-0020 将 `fw_auth_gate_delegated_human_assertion` 定为运营生命周期�
 ## Consequences
 
 - 过期断言运营行可受控回收；ADR-0020 Remaining #2 关闭。
+- PostgreSQL 证明：`DelegatedHumanAssertionPurgePostgresTest` 覆盖 cutoff / batch limit / 未过期保留。

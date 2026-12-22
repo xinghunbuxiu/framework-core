@@ -111,14 +111,12 @@ This section supersedes earlier baseline/HEAD, test counts, and statements that 
 - V51 adds persistent one-shot bootstrap state, records migration changes, and makes startup fail closed if a completed installation has no active permanent administrator.
 - PostgreSQL concurrency, archive/delete, one-shot bootstrap, rollback/retry and startup continuity tests passed in CI run `49486339724` (366 Core + 19 MCP tests).
 
-### HUMAN self-service password change — CI passed; PR awaiting merge
+### HUMAN self-service password change — DONE on main
 
-- PR `auth/human-password-change` adds HUMAN-only Gate action `auth.human.password.change`.
-- The signed-in HUMAN must provide the current password; new password length is 10–256 characters and uses the existing PBKDF2-HMAC-SHA256 implementation.
-- Successful change increments credential revision and transactionally revokes all active HUMAN sessions, refresh tokens and session-bound OAuth grants. The user must sign in again.
-- V52 expands credential/session/refresh-token audit constraints for HUMAN-attributed password change and credential-lifecycle revocations. No raw password is logged or audited.
-- Password changes do not mutate HUMAN Node or role membership. Administrator reset for another HUMAN and out-of-band password recovery remain out of scope.
-- PR #2 latest head `5a4e107ce86704eeee3a8f1ade8271344a3ff015` passed GitHub Actions run `49490459749`: 373 Core tests + 19 MCP tests = 392 total, zero failures, zero errors, zero skipped. Fresh PostgreSQL migration through V52 and jOOQ Codegen passed; generated schema baseline and diagnostic plugin artifact were produced. The PR is awaiting merge; do not describe this feature as merged until main contains it.
+- Gate action `auth.human.password.change` (HUMAN-only): current password required; new password 10–256 characters; PBKDF2-HMAC-SHA256.
+- Successful change increments credential revision and transactionally revokes all active HUMAN sessions, refresh tokens and session-bound OAuth grants.
+- V52 expands credential/session/refresh-token audit constraints. No raw password is logged or audited.
+- Administrator reset for another HUMAN and out-of-band password recovery remain out of scope.
 
 
 ### Remaining limitations

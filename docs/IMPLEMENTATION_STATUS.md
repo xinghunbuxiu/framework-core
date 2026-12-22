@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Remediation ADR-0127–0159 + isolated test package on main（HEAD `fdd2a65` / CI #51034056703）。
+- Reconciled against code: Remediation ADR-0127–0159 + isolated test package + ADR-0158 PG purge / assemble CI smoke（pending tip CI）。
 - Reconciled on: 2026-12-22
-- Latest documentation decision: ADR-0159; isolated test package READY; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
+- Latest documentation decision: ADR-0159; isolated test package READY + CI smoke; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
 - Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — 配置层收口 + CI 绿；外部 BLOCKED 仍诚实标注
 
@@ -64,7 +64,7 @@ Status meanings:
 | In-process invocation draining | DONE | Per-Node admission closure and in-flight leases; plugin provider close waits for local drain |
 | Multi-instance Gate/runtime consistency | PARTIAL | Gate registry and invocation leases are process-local. No durable peer propagation, per-instance participation or distributed invocation drain. Multi-instance runtime is unsupported. |
 | Authorization decision audit | DONE | ALLOW/DENY events, correlation ID, SQL-scoped HUMAN/App/admin reads, bounded pagination and stable ordering |
-| Auth identity/credential lifecycle audit | PARTIAL | Dedicated append-only lifecycle records now cover SERVICE credential lifecycle (V40), OAuth authorization-code exchange (V41), OAuth Client lifecycle (V42), OAuth Grant lifecycle (V43), HUMAN Session lifecycle (V44), HUMAN Refresh Token lifecycle (V45), and HUMAN Credential lifecycle (V46). OAuth token-level refresh issuance/rotation and natural expiry without a persisted state transition still require explicit coverage; actor provenance and runtime diagnostic-event boundaries remain under audit. |
+| Auth identity/credential lifecycle audit | PARTIAL | V40–V46 + V49 OAuth refresh ISSUE/ROTATE audit + V52 password-change audit are implemented. Remaining: natural expiry without a persisted lifecycle transition (session/grant); general WORM/retention out of scope. |
 | Relation mutation audit | DONE | Successful relation mutation actor/declarer provenance is recorded transactionally |
 | General audit retention/export/WORM | NOT STARTED | No general event-retention, immutable export or WORM policy. These are not implied by the current authorization-decision audit. |
 

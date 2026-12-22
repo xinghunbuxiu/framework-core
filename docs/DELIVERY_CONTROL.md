@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**部署前工程收口（仓库侧）**：ADR-0158/0159 + 隔离测试组装包已绿；Item #5 生产 Manifest 适配器 **EXTERNAL-BLOCKED**（ADR-0010，待 `ai_business` 注册表 API）；Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED。
+**仓库续推**：ADR-0158 Postgres purge 证明 + 隔离包 CI smoke；账本修正 password-change 已在 main。Item #5 Manifest 生产适配器仍 **EXTERNAL-BLOCKED**；Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED。
 
-**Next:** 运营者按 `ISOLATED_TEST_ENVIRONMENT_PACKAGE.md` 做隔离 live acceptance；或等待外部 Manifest 注册表后再接生产 `AppManifestResolver`；单实例 only。
+**Next:** 回填本切片 CI；运营者按 `ISOLATED_TEST_ENVIRONMENT_PACKAGE.md` 做隔离 live acceptance；或等外部 Manifest 注册表；单实例 only。
 
 
 ## 8. Current checkpoint — 2026-12-22
@@ -146,12 +146,10 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `fdd2a6538fc20d209e4829d54c219107d56dc9d5`（CI [#51034056703](https://github.com/xinghunbuxiu/framework-core/actions/runs/51034056703) success；ADR-0159 `43103a0` / [#51032913923](https://github.com/xinghunbuxiu/framework-core/actions/runs/51032913923)；ADR-0158 `ed570a5` / [#51031591215](https://github.com/xinghunbuxiu/framework-core/actions/runs/51031591215)）。
-- Maven Verify（framework-core）：589+ tests, 0 failures；framework-mcp：20 tests, 0 failures。
-- Flyway 至 **V117**（Device DISPATCHED）；插件打包含 README/AI_CONTRACT；first-party release smoke 通过。
-- ADR-0158 / ADR-0159：**DONE**。
-- Isolated test package：**READY**（assemble + templates；live acceptance 运营者）。
-- App Manifest production resolver：**EXTERNAL-BLOCKED**（port + sandbox DONE；生产适配器依赖外部注册表）。
+- Prior package HEAD: `fdd2a6538fc20d209e4829d54c219107d56dc9d5`（CI [#51034056703](https://github.com/xinghunbuxiu/framework-core/actions/runs/51034056703) success）。本切片含 Postgres purge 测试 + `ci-assemble-isolated-test-smoke`（待本 commit CI）。
+- Flyway 至 **V117**；ADR-0158/0159：**DONE**（0158 含 PG purge 证明）。
+- Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
+- App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
 
 ### Completed Auth and Gate work
 
@@ -169,11 +167,11 @@ This section supersedes earlier verification counts and checkpoint dates in this
 1. Platform Administrator continuity：**DONE** on main (`572b882`+；live deployment acceptance still pending). Out-of-band recovery when every administrator credential is lost remains deliberately unimplemented.
 2. Final Node/Role/Gate authorization audit：**DONE** (`docs/audits/NODE_ROLE_GATE_AUTHORIZATION_AUDIT.md`, ADR-0159).
 3. Bounded cleanup/retention for expired V50 delegated assertion rows：**DONE** (ADR-0158 scheduler). General audit retention/export/WORM remains separate.
-4. Self-service HUMAN password change is implemented in PR `auth/human-password-change`: current password verification, PBKDF2 rehash, credential revision increment, HUMAN-attributed audit, and revocation of all sessions/refresh tokens/session-bound OAuth grants. Administrator reset for another account, credential suspension/revocation and out-of-band recovery remain separate scope decisions.
+4. Self-service HUMAN password change：**DONE** on main (`auth.human.password.change` / V52). Administrator reset for another account, credential suspension/revocation and out-of-band recovery remain separate scope decisions.
 5. External production App Manifest resolver + Agent Host multi-MCP token-store (ADR-0017)：**EXTERNAL-BLOCKED** — Framework port/enforcement + isolated sandbox (ADR-0110) are DONE; production adapter waits on authoritative App registry API (`ai_business` / ADR-0010); Agent Host acceptance is out of this repo.
 6. Isolated test-environment deployment package：**READY** (assemble script + templates + checklist). Live browser/OAuth/REST/MCP/echo acceptance remains operator-owned after explicit approval.
 7. Only after those checks, request approval for any deployment. Production deployment remains unauthorized.
 
 ### User action required now
 
-None. Continue repository-side audit and implementation on `main`. Do not ask for server secrets and do not deploy production. Notify the user only when an isolated test environment is ready for explicit approval.
+None for secrets or production deploy. When ready for live acceptance, use `docs/runbooks/ISOLATED_TEST_ENVIRONMENT_PACKAGE.md` on an isolated host. Do not enable the test fixture or Manifest sandbox on production.
