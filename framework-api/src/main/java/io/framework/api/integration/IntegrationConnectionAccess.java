@@ -32,6 +32,7 @@ public interface IntegrationConnectionAccess {
         String displayName,
         String secretRef,
         String ownerAppCode,
+        String configJson,
         String status,
         long revision,
         OffsetDateTime createdAt,
@@ -89,10 +90,10 @@ public interface IntegrationConnectionAccess {
     ) {}
 
     Connection create(String connectionId, String connectorId, String displayName,
-                      String secretRef, String ownerAppCode);
+                      String secretRef, String ownerAppCode, String configJson);
 
     Connection update(String connectionId, String displayName, String secretRef,
-                      long expectedRevision);
+                      String configJson, long expectedRevision);
 
     /**
      * 软禁用；受 revision 守卫。

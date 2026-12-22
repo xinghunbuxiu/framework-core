@@ -34,6 +34,7 @@ Framework 一等能力插件 `io.framework.integration`。
 
 - `framework.secret.material` / `1.0.0`
 - `framework.integration.connection` / `1.0.0`
+- `framework.integration.connector-catalog` / `1.0.0`（内核共享；本插件登记 `http.rest`，其它插件也可贡献类型，ADR-0160）
 
 ## Gate 动作
 

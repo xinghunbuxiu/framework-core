@@ -20,13 +20,23 @@ class FirstPartyPluginServiceOwnersTest {
     }
 
     @Test
-    void allowsSharedSecretToAnyPlugin() {
+    void allowsSharedKernelServicesToAnyPlugin() {
         assertThatCode(() -> FirstPartyPluginServiceOwners.requireGrantAllowed(
             "io.framework.payment", "framework.secret.material"))
             .doesNotThrowAnyException();
         assertThatCode(() -> FirstPartyPluginServiceOwners.requireGrantAllowed(
             "io.framework.integration", "framework.secret.material"))
             .doesNotThrowAnyException();
+        assertThatCode(() -> FirstPartyPluginServiceOwners.requireGrantAllowed(
+            "io.framework.storage", "framework.integration.connector-catalog"))
+            .doesNotThrowAnyException();
+        assertThatCode(() -> FirstPartyPluginServiceOwners.requireGrantAllowed(
+            "org.example.third.party", "framework.integration.connector-catalog"))
+            .doesNotThrowAnyException();
+        assertThat(FirstPartyPluginServiceOwners.isSharedKernelService("framework.secret.material"))
+            .isTrue();
+        assertThat(FirstPartyPluginServiceOwners.isSharedKernelService(
+            "framework.integration.connector-catalog")).isTrue();
     }
 
     @Test
@@ -45,7 +55,5 @@ class FirstPartyPluginServiceOwnersTest {
             .contains("framework.ai.model");
         assertThat(FirstPartyPluginServiceOwners.exclusiveServiceOwnedBy("org.example.other"))
             .isEmpty();
-        assertThat(FirstPartyPluginServiceOwners.isSharedKernelService("framework.secret.material"))
-            .isTrue();
     }
 }

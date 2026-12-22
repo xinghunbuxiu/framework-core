@@ -2,6 +2,7 @@ package io.framework.storage;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.integration.IntegrationConnectorCatalogAccess;
 import io.framework.api.plugin.FrameworkPluginProvider;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
@@ -43,6 +44,9 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
 
     public static final String SERVICE_OBJECT = "framework.storage.object";
     public static final String SERVICE_SECRET = "framework.secret.material";
+    public static final String SERVICE_CONNECTOR_CATALOG = "framework.integration.connector-catalog";
+    /** S3 兼容后端（MinIO/RustFS/通用 S3）的 Integration Connector 类型（ADR-0160）。 */
+    public static final String CONNECTOR_S3_COMPATIBLE = "s3.compatible";
 
     private final ObjectMapper mapper = new ObjectMapper();
     private PluginContext pluginContext;
@@ -50,6 +54,25 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
     @Override
     public String pluginId() {
         return PLUGIN_ID;
+    }
+
+    @Override
+    public void start(PluginContext context) {
+        this.pluginContext = Objects.requireNonNull(context, "context");
+        context.service(SERVICE_CONNECTOR_CATALOG, IntegrationConnectorCatalogAccess.class)
+            .register(PLUGIN_ID, CONNECTOR_S3_COMPATIBLE, "S3 Compatible Object Storage");
+    }
+
+    @Override
+    public void stop() {
+        if (pluginContext == null)
+            return;
+        try {
+            pluginContext.service(SERVICE_CONNECTOR_CATALOG, IntegrationConnectorCatalogAccess.class)
+                .unregisterByPlugin(PLUGIN_ID);
+        } catch (RuntimeException ignored) {
+            // Catalog may already be gone during Host shutdown.
+        }
     }
 
     @Override

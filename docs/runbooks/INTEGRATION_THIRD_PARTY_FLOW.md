@@ -2,6 +2,8 @@
 
 面向 `http.rest` CONNECTION。不兼容旧单体 DSL；缺配置 fail closed。
 
+**Connector 目录（ADR-0160）**：`framework.integration.connector-catalog` 为内核共享 SPI。任意已授权插件可在 `start` 登记自己的 `connectorId`、在 `stop` 注销，**无需重启 Core**。本插件登记 `http.rest`；Storage 登记 `s3.compatible`。`integration.connector.list` 反映当前进程内已登记类型。Connection 可选非密 `configJson`（endpoint 等）；凭证仍只经 `secretRef`。
+
 ## 1. 总览
 
 ```text

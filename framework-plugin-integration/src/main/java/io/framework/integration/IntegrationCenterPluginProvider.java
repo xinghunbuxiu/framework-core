@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.framework.api.integration.IntegrationConnectionAccess;
+import io.framework.api.integration.IntegrationConnectorCatalogAccess;
 import io.framework.api.integration.SyncFieldMapper;
 import io.framework.api.plugin.FrameworkPluginProvider;
 import io.framework.api.plugin.NodeContribution;
@@ -59,15 +60,8 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
 
     public static final String SERVICE_SECRET_MATERIAL = "framework.secret.material";
     public static final String SERVICE_CONNECTION_STORE = "framework.integration.connection";
+    public static final String SERVICE_CONNECTOR_CATALOG = "framework.integration.connector-catalog";
     public static final String CONNECTOR_HTTP_REST = "http.rest";
-
-    /**
-     * 本插件包版本持有的协议稳定连接器编码。
-     * 不属于 Host/Core 知识，也不是旧单体连接器枚举。
-     */
-    private static final List<ConnectorView> CONNECTOR_CATALOG = List.of(
-        new ConnectorView(CONNECTOR_HTTP_REST, "HTTP REST")
-    );
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final HttpRestInvoker httpRestInvoker;
@@ -84,6 +78,23 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
     @Override
     public String pluginId() {
         return PLUGIN_ID;
+    }
+
+    @Override
+    public void start(PluginContext context) {
+        this.pluginContext = Objects.requireNonNull(context, "context");
+        connectorCatalog().register(PLUGIN_ID, CONNECTOR_HTTP_REST, "HTTP REST");
+    }
+
+    @Override
+    public void stop() {
+        if (pluginContext == null)
+            return;
+        try {
+            connectorCatalog().unregisterByPlugin(PLUGIN_ID);
+        } catch (RuntimeException ignored) {
+            // Host may already have torn down the catalog during process shutdown.
+        }
     }
 
     @Override
@@ -123,18 +134,17 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
     }
 
     private JsonNode listConnectors(JsonNode input, AuthenticatedContext context) {
-        return mapper.valueToTree(new ConnectorListResponse(CONNECTOR_CATALOG));
+        List<ConnectorView> items = connectorCatalog().list().stream()
+            .map(ConnectorView::from)
+            .toList();
+        return mapper.valueToTree(new ConnectorListResponse(items));
     }
 
     private JsonNode getConnector(JsonNode input, AuthenticatedContext context) {
         ConnectorGetRequest request = read(input, ConnectorGetRequest.class);
-        Optional<ConnectorView> match = CONNECTOR_CATALOG.stream()
-            .filter(connector -> connector.connectorId().equals(request.connectorId()))
-            .findFirst();
-        return match
-            .<JsonNode>map(connector -> mapper.valueToTree(
-                new ConnectorGetResponse(true, connector.connectorId(), connector.displayName())))
-            .orElseGet(() -> mapper.valueToTree(new ConnectorGetResponse(false, null, null)));
+        return connectorCatalog().find(request.connectorId())
+            .<JsonNode>map(connector -> mapper.valueToTree(ConnectorGetResponse.found(connector)))
+            .orElseGet(() -> mapper.valueToTree(ConnectorGetResponse.missing()));
     }
 
     private JsonNode listConnections(JsonNode input, AuthenticatedContext context) {
@@ -160,7 +170,8 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             request.connectorId(),
             request.displayName(),
             request.secretRef(),
-            request.ownerAppCode())));
+            request.ownerAppCode(),
+            blankToObjectJson(request.configJson()))));
     }
 
     private JsonNode updateConnection(JsonNode input, AuthenticatedContext context) {
@@ -169,10 +180,14 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             .findActive(request.connectionId())
             .orElseThrow(() -> new IllegalArgumentException("Connection not found"));
         secrets().assertUsableByOwnerApp(request.secretRef(), current.ownerAppCode());
+        String config = request.configJson() == null || request.configJson().isBlank()
+            ? current.configJson()
+            : request.configJson();
         return mapper.valueToTree(ConnectionView.from(connections().update(
             request.connectionId(),
             request.displayName(),
             request.secretRef(),
+            blankToObjectJson(config),
             request.expectedRevision())));
     }
 
@@ -622,10 +637,18 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
     }
 
     private void requireKnownConnector(String connectorId) {
-        boolean known = CONNECTOR_CATALOG.stream()
-            .anyMatch(connector -> connector.connectorId().equals(connectorId));
-        if (!known)
+        if (!connectorCatalog().isRegistered(connectorId))
             throw new IllegalArgumentException("Unknown connectorId");
+    }
+
+    private IntegrationConnectorCatalogAccess connectorCatalog() {
+        return pluginContext.service(SERVICE_CONNECTOR_CATALOG, IntegrationConnectorCatalogAccess.class);
+    }
+
+    private static String blankToObjectJson(String configJson) {
+        if (configJson == null || configJson.isBlank())
+            return "{}";
+        return configJson.trim();
     }
 
     private IntegrationConnectionAccess connections() {
@@ -644,10 +667,25 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         }
     }
 
-    private record ConnectorView(String connectorId, String displayName) {}
+    private record ConnectorView(String connectorId, String displayName, String contributingPluginId) {
+        static ConnectorView from(IntegrationConnectorCatalogAccess.ConnectorType type) {
+            return new ConnectorView(type.connectorId(), type.displayName(), type.contributingPluginId());
+        }
+    }
     private record ConnectorListResponse(List<ConnectorView> items) {}
     private record ConnectorGetRequest(String connectorId) {}
-    private record ConnectorGetResponse(boolean found, String connectorId, String displayName) {}
+    private record ConnectorGetResponse(
+        boolean found, String connectorId, String displayName, String contributingPluginId
+    ) {
+        static ConnectorGetResponse found(IntegrationConnectorCatalogAccess.ConnectorType type) {
+            return new ConnectorGetResponse(true, type.connectorId(), type.displayName(),
+                type.contributingPluginId());
+        }
+
+        static ConnectorGetResponse missing() {
+            return new ConnectorGetResponse(false, null, null, null);
+        }
+    }
 
     private record ConnectionView(
         String connectionId,
@@ -655,6 +693,7 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         String displayName,
         String secretRef,
         String ownerAppCode,
+        String configJson,
         String status,
         long revision
     ) {
@@ -665,6 +704,7 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
                 connection.displayName(),
                 connection.secretRef(),
                 connection.ownerAppCode(),
+                connection.configJson() == null ? "{}" : connection.configJson(),
                 connection.status(),
                 connection.revision());
         }
@@ -679,18 +719,20 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         String displayName,
         String secretRef,
         String ownerAppCode,
+        String configJson,
         String status,
         Long revision
     ) {
         static ConnectionGetResponse found(IntegrationConnectionAccess.Connection connection) {
             return new ConnectionGetResponse(true,
                 connection.connectionId(), connection.connectorId(), connection.displayName(),
-                connection.secretRef(), connection.ownerAppCode(), connection.status(),
-                connection.revision());
+                connection.secretRef(), connection.ownerAppCode(),
+                connection.configJson() == null ? "{}" : connection.configJson(),
+                connection.status(), connection.revision());
         }
 
         static ConnectionGetResponse missing() {
-            return new ConnectionGetResponse(false, null, null, null, null, null, null, null);
+            return new ConnectionGetResponse(false, null, null, null, null, null, null, null, null);
         }
     }
 
@@ -699,13 +741,15 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         String connectorId,
         String displayName,
         String secretRef,
-        String ownerAppCode
+        String ownerAppCode,
+        String configJson
     ) {}
 
     private record ConnectionUpdateRequest(
         String connectionId,
         String displayName,
         String secretRef,
+        String configJson,
         long expectedRevision
     ) {}
 

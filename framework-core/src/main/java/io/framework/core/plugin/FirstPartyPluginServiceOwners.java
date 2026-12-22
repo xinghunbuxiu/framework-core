@@ -11,7 +11,8 @@ import java.util.Set;
  */
 public final class FirstPartyPluginServiceOwners {
     private static final Set<String> SHARED_KERNEL_SERVICES = Set.of(
-        "framework.secret.material"
+        "framework.secret.material",
+        "framework.integration.connector-catalog"
     );
 
     /** serviceId → owning pluginId */

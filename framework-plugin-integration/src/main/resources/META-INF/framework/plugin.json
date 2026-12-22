@@ -15,6 +15,10 @@
     {
       "serviceId": "framework.integration.connection",
       "contractVersion": "1.0.0"
+    },
+    {
+      "serviceId": "framework.integration.connector-catalog",
+      "contractVersion": "1.0.0"
     }
   ],
   "nodeContributions": [
@@ -47,13 +51,17 @@
                   "additionalProperties": false,
                   "required": [
                     "connectorId",
-                    "displayName"
+                    "displayName",
+                    "contributingPluginId"
                   ],
                   "properties": {
                     "connectorId": {
                       "type": "string"
                     },
                     "displayName": {
+                      "type": "string"
+                    },
+                    "contributingPluginId": {
                       "type": "string"
                     }
                   }
@@ -88,7 +96,8 @@
             "required": [
               "found",
               "connectorId",
-              "displayName"
+              "displayName",
+              "contributingPluginId"
             ],
             "properties": {
               "found": {
@@ -101,6 +110,12 @@
                 ]
               },
               "displayName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "contributingPluginId": {
                 "type": [
                   "string",
                   "null"
@@ -144,6 +159,7 @@
                     "displayName",
                     "secretRef",
                     "ownerAppCode",
+                    "configJson",
                     "status",
                     "revision"
                   ],
@@ -161,6 +177,9 @@
                       "type": "string"
                     },
                     "ownerAppCode": {
+                      "type": "string"
+                    },
+                    "configJson": {
                       "type": "string"
                     },
                     "status": {
@@ -206,6 +225,7 @@
               "displayName",
               "secretRef",
               "ownerAppCode",
+              "configJson",
               "revision"
             ],
             "properties": {
@@ -237,6 +257,12 @@
                 ]
               },
               "ownerAppCode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "configJson": {
                 "type": [
                   "string",
                   "null"
@@ -298,6 +324,10 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 200
+              },
+              "configJson": {
+                "type": "string",
+                "maxLength": 8192
               }
             }
           },
@@ -310,6 +340,7 @@
               "displayName",
               "secretRef",
               "ownerAppCode",
+              "configJson",
               "status",
               "revision"
             ],
@@ -327,6 +358,9 @@
                 "type": "string"
               },
               "ownerAppCode": {
+                "type": "string"
+              },
+              "configJson": {
                 "type": "string"
               },
               "status": {
@@ -370,6 +404,10 @@
                 "minLength": 8,
                 "maxLength": 200
               },
+              "configJson": {
+                "type": "string",
+                "maxLength": 8192
+              },
               "expectedRevision": {
                 "type": "integer",
                 "minimum": 1
@@ -385,6 +423,7 @@
               "displayName",
               "secretRef",
               "ownerAppCode",
+              "configJson",
               "status",
               "revision"
             ],
@@ -402,6 +441,9 @@
                 "type": "string"
               },
               "ownerAppCode": {
+                "type": "string"
+              },
+              "configJson": {
                 "type": "string"
               },
               "status": {
@@ -448,6 +490,7 @@
               "displayName",
               "secretRef",
               "ownerAppCode",
+              "configJson",
               "status",
               "revision"
             ],
@@ -465,6 +508,9 @@
                 "type": "string"
               },
               "ownerAppCode": {
+                "type": "string"
+              },
+              "configJson": {
                 "type": "string"
               },
               "status": {

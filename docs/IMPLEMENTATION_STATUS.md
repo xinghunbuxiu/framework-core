@@ -4,7 +4,7 @@
 - Branch: `main` only
 - Reconciled against code: Remediation ADR-0127–0159 + isolated test package + ADR-0158 PG purge / assemble CI smoke（HEAD `84ea20b` / CI #51036980656）。
 - Reconciled on: 2026-12-22
-- Latest documentation decision: ADR-0159; isolated test package READY + CI smoke; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
+- Latest documentation decision: ADR-0160 (extensible Integration connector catalog); ADR-0159 audit; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
 - Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — 配置层收口 + CI 绿；外部 BLOCKED 仍诚实标注
 
@@ -139,6 +139,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Integration ledger explicit fail | DONE (unit) | ADR-0125; Gate webhook.fail + sync.fail ACCEPTED→FAILED |
 | Integration catalog delete ACCEPTED guard | DONE (unit) | ADR-0126; mapping/resource delete blocked while ACCEPTED Sync for resourceType |
 | Integration http.rest foundation | DONE (unit) | ADR-0026…0126; see INTEGRATION_THIRD_PARTY_FLOW.md; OUTBOUND auto-runner/retries/other connectors post-foundation |
+| Integration extensible connector catalog | DONE (unit) | ADR-0160; `framework.integration.connector-catalog` shared SPI; plugin start/stop hot register; `http.rest` + Storage `s3.compatible`; Connection optional `configJson` |
 | Integration Sync accept ledger | DONE (unit) | ADR-0114; `fw_plugin_integration_sync_job`; required jobId/direction/resourceType/request + required list limit |
 | Integration Sync LOCAL completion | DONE (unit) | ADR-0115/0121; ACTIVE-gated poll; INBOUND mapping apply → COMPLETED; per-job FAILED |
 | Integration Host install covers Sync accept | DONE (code) | IntegrationCenterHostInstallPostgresTest accepts sync after connection create; Docker PG smoke required locally |
@@ -153,7 +154,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Organization central facility kinds | DONE (unit) | ADR-0073; `CENTRAL_WAREHOUSE`/`CENTRAL_KITCHEN`; hierarchy + CHECK + Gate enum |
 | Organization parent CONTAINS materialize | DONE (unit) | ADR-0074/0106; bind-node auto-materialize when both Nodes ready; explicit Gate for repair; clear/disable revoke mirror |
 | Payment Account + scope USES | DONE (unit + local PG install smoke) | ADR-0038; payment-only account; opaque scopeRefs resolve; exclusive SPI |
-| File & Storage upload | PARTIAL (unit + local PG install smoke) | ADR-0039/0041/0139; put/presign/PENDING/disable-purge; **no live S3/MinIO acceptance** |
+| File & Storage upload | PARTIAL (unit + local PG install smoke) | ADR-0039/0041/0139/0160; put/presign/PENDING/disable-purge; contributes `s3.compatible` to Integration catalog; PROVIDER still may hold legacy SecretRef (Connection-id rewire next); **no live S3/MinIO acceptance** |
 | Storage lifecycle PENDING + purge | PARTIAL (unit) | ADR-0139; PENDING reservation; confirm key match; LOCAL purge; expired meta Runner; S3 delete needs creds |
 | Event bus Kafka/Redpanda produce | PARTIAL (producer-only) | ADR-0040/0129; `framework.event.bus.mode=noop\|kafka`; **explicitly producer-only** — no consumer group/offset/ack/rebalance; process-local fan-out remains the subscription path |
 | Business SPI ACTIVE registration | DONE (unit) | Exclusive Host store SPIs register only while owning plugin ACTIVE |

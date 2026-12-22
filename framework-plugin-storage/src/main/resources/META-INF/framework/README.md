@@ -32,6 +32,7 @@ Framework 一等能力插件 `io.framework.storage`。
 
 - `framework.secret.material` / `1.0.0`
 - `framework.storage.object` / `1.0.0`
+- `framework.integration.connector-catalog` / `1.0.0`（登记 `s3.compatible`；LOCAL 不进集成中心，ADR-0160）
 
 ## Gate 动作
 

@@ -3,6 +3,7 @@ package io.framework.integration;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.sun.net.httpserver.HttpServer;
 import io.framework.api.integration.IntegrationConnectionAccess;
+import io.framework.api.integration.IntegrationConnectorCatalogAccess;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.secret.SecretMaterialAccess;
@@ -32,6 +33,7 @@ class IntegrationCenterPluginProviderTest {
     private final IntegrationCenterPluginProvider provider =
         new IntegrationCenterPluginProvider(HttpRestInvoker.forLocalLoopbackTests());
     private final InMemoryConnections store = new InMemoryConnections();
+    private final InMemoryConnectorCatalog catalog = new InMemoryConnectorCatalog();
     private String secretPlaintext = "unused";
     private final PluginContext context = new PluginContext() {
         @Override
@@ -39,6 +41,8 @@ class IntegrationCenterPluginProviderTest {
         public <T> T service(String serviceId, Class<T> serviceContract) {
             if (IntegrationCenterPluginProvider.SERVICE_CONNECTION_STORE.equals(serviceId))
                 return (T) store;
+            if (IntegrationCenterPluginProvider.SERVICE_CONNECTOR_CATALOG.equals(serviceId))
+                return (T) catalog;
             if (IntegrationCenterPluginProvider.SERVICE_SECRET_MATERIAL.equals(serviceId))
                 return (T) new SecretMaterialAccess() {
                     @Override public void assertRegistered(String secretRef) {}
@@ -56,6 +60,7 @@ class IntegrationCenterPluginProviderTest {
     @BeforeEach
     void contribute() {
         provider.contribute(context);
+        provider.start(context);
     }
 
     @Test
@@ -72,7 +77,7 @@ class IntegrationCenterPluginProviderTest {
     @Test
     void acceptsWebhookEventsAgainstActiveConnection() {
         secretPlaintext = "{\"baseUrl\":\"https://api.example.test\"}";
-        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app", "{}");
         var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
         try {
             handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_ACCEPT)
@@ -132,7 +137,7 @@ class IntegrationCenterPluginProviderTest {
     @Test
     void webhookAcceptFanOutEnqueuesInboundSyncWithSameId() {
         secretPlaintext = "{\"baseUrl\":\"https://api.example.test\"}";
-        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app", "{}");
         var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
 
         try {
@@ -183,7 +188,7 @@ class IntegrationCenterPluginProviderTest {
     @Test
     void webhookAcceptVerifiesHmacWhenSecretConfigured() {
         secretPlaintext = "{\"baseUrl\":\"https://api.example.test\",\"webhookHmacSecret\":\"whsec_test\"}";
-        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app", "{}");
         var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
         var payload = JsonNodeFactory.instance.objectNode().put("ok", true);
         String signature = WebhookHmac.hexOf("whsec_test", payload.toString());
@@ -241,6 +246,28 @@ class IntegrationCenterPluginProviderTest {
             .handle(JsonNodeFactory.instance.objectNode(), auth);
         assertEquals(1, listed.path("items").size());
         assertEquals("http.rest", listed.path("items").get(0).path("connectorId").asText());
+        assertEquals(IntegrationCenterPluginProvider.PLUGIN_ID,
+            listed.path("items").get(0).path("contributingPluginId").asText());
+    }
+
+    @Test
+    void acceptsThirdPartyConnectorRegistrationWithoutRestart() {
+        catalog.register("io.third.party.feie", "printer.feie.cloud", "Feie Cloud Printer");
+        var handlers = contribution(IntegrationCenterPluginProvider.CONNECTOR_CONTRIBUTION_KEY).handlers();
+        var listed = handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTOR_LIST)
+            .handle(JsonNodeFactory.instance.objectNode(), auth);
+        assertEquals(2, listed.path("items").size());
+        var created = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers()
+            .get(IntegrationCenterPluginProvider.ACTION_CONNECTION_CREATE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("connectionId", "demo.feie.cloud")
+                .put("connectorId", "printer.feie.cloud")
+                .put("displayName", "Store Feie")
+                .put("secretRef", "secret:feie-ak")
+                .put("ownerAppCode", "demo.app")
+                .put("configJson", "{\"memberCode\":\"x\"}"), auth);
+        assertEquals("printer.feie.cloud", created.path("connectorId").asText());
+        assertEquals("{\"memberCode\":\"x\"}", created.path("configJson").asText());
     }
 
     @Test
@@ -272,7 +299,7 @@ class IntegrationCenterPluginProviderTest {
 
     @Test
     void rejectsConnectionDeleteWhileAcceptedSyncExists() {
-        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app", "{}");
         var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
         createEmptyMapping(handlers, "demo.http.rest", "order");
         createOutboundTemplate(handlers, "demo.http.rest", "order");
@@ -305,7 +332,7 @@ class IntegrationCenterPluginProviderTest {
     @Test
     void failsAcceptedWebhookAndSyncViaGate() {
         secretPlaintext = "{\"baseUrl\":\"https://api.example.test\"}";
-        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app", "{}");
         var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
         createEmptyMapping(handlers, "demo.http.rest", "order");
         createOutboundTemplate(handlers, "demo.http.rest", "order");
@@ -370,7 +397,7 @@ class IntegrationCenterPluginProviderTest {
         try {
             String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
             secretPlaintext = "{\"baseUrl\":\"" + baseUrl + "\",\"authorizationHeader\":\"Bearer tok\"}";
-            store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+            store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app", "{}");
             var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
 
             com.fasterxml.jackson.databind.node.ObjectNode mappingSpec = JsonNodeFactory.instance.objectNode();
@@ -426,7 +453,7 @@ class IntegrationCenterPluginProviderTest {
         try {
             String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
             secretPlaintext = "{\"baseUrl\":\"" + baseUrl + "\"}";
-            store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+            store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app", "{}");
             var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
             com.fasterxml.jackson.databind.node.ObjectNode mappingSpec = JsonNodeFactory.instance.objectNode();
             mappingSpec.putArray("request");
@@ -476,7 +503,7 @@ class IntegrationCenterPluginProviderTest {
         try {
             String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
             secretPlaintext = "{\"baseUrl\":\"" + baseUrl + "\",\"authorizationHeader\":\"Bearer never-echo\"}";
-            store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+            store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app", "{}");
 
             var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
             var invoked = handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTION_INVOKE)
@@ -503,7 +530,7 @@ class IntegrationCenterPluginProviderTest {
 
     @Test
     void acceptsSyncJobsAgainstActiveConnectionWithoutSoftDefaults() {
-        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app", "{}");
         var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
 
         try {
@@ -610,7 +637,7 @@ class IntegrationCenterPluginProviderTest {
 
     @Test
     void managesSyncResourceTemplatesWithoutSoftDefaults() {
-        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app", "{}");
         var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
 
         try {
@@ -701,7 +728,7 @@ class IntegrationCenterPluginProviderTest {
 
     @Test
     void managesSyncMappingsWithRequiredSpecArrays() {
-        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app", "{}");
         var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
 
         try {
@@ -735,6 +762,35 @@ class IntegrationCenterPluginProviderTest {
         assertEquals(1, listed.path("items").size());
     }
 
+    private static final class InMemoryConnectorCatalog implements IntegrationConnectorCatalogAccess {
+        private final ConcurrentHashMap<String, ConnectorType> byId = new ConcurrentHashMap<>();
+
+        @Override
+        public void register(String contributingPluginId, String connectorId, String displayName) {
+            byId.put(connectorId, new ConnectorType(connectorId, displayName, contributingPluginId));
+        }
+
+        @Override
+        public void unregisterByPlugin(String contributingPluginId) {
+            byId.entrySet().removeIf(e -> e.getValue().contributingPluginId().equals(contributingPluginId));
+        }
+
+        @Override
+        public List<ConnectorType> list() {
+            return List.copyOf(byId.values());
+        }
+
+        @Override
+        public Optional<ConnectorType> find(String connectorId) {
+            return Optional.ofNullable(byId.get(connectorId));
+        }
+
+        @Override
+        public boolean isRegistered(String connectorId) {
+            return byId.containsKey(connectorId);
+        }
+    }
+
     private static final class InMemoryConnections implements IntegrationConnectionAccess {
         private final ConcurrentHashMap<String, Connection> rows = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, WebhookEvent> webhooks = new ConcurrentHashMap<>();
@@ -744,20 +800,25 @@ class IntegrationCenterPluginProviderTest {
 
         @Override
         public Connection create(String connectionId, String connectorId, String displayName,
-                                 String secretRef, String ownerAppCode) {
+                                 String secretRef, String ownerAppCode, String configJson) {
+            String config = configJson == null || configJson.isBlank() ? "{}" : configJson;
             Connection connection = new Connection(connectionId, connectorId, displayName, secretRef,
-                ownerAppCode, "ACTIVE", 1L, OffsetDateTime.now(), OffsetDateTime.now());
+                ownerAppCode, config, "ACTIVE", 1L, OffsetDateTime.now(), OffsetDateTime.now());
             rows.put(connectionId, connection);
             return connection;
         }
 
         @Override
         public Connection update(String connectionId, String displayName, String secretRef,
-                                 long expectedRevision) {
+                                 String configJson, long expectedRevision) {
             Connection current = rows.get(connectionId);
+            String config = configJson == null || configJson.isBlank()
+                ? (current.configJson() == null ? "{}" : current.configJson())
+                : configJson;
             Connection next = new Connection(connectionId, current.connectorId(),
                 displayName, secretRef,
-                current.ownerAppCode(), "ACTIVE", expectedRevision + 1,
+                current.ownerAppCode(), config,
+                "ACTIVE", expectedRevision + 1,
                 current.createdAt(), OffsetDateTime.now());
             rows.put(connectionId, next);
             return next;
@@ -778,7 +839,9 @@ class IntegrationCenterPluginProviderTest {
                 throw new IllegalStateException("Connection has ACCEPTED webhook or Sync work");
             rows.remove(connectionId);
             return new Connection(current.connectionId(), current.connectorId(), current.displayName(),
-                current.secretRef(), current.ownerAppCode(), "DISABLED", expectedRevision + 1,
+                current.secretRef(), current.ownerAppCode(),
+                current.configJson() == null ? "{}" : current.configJson(),
+                "DISABLED", expectedRevision + 1,
                 current.createdAt(), OffsetDateTime.now());
         }
 

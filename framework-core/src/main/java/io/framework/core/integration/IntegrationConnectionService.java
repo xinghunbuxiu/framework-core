@@ -110,6 +110,10 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     private static final Field<OffsetDateTime> SYNC_MAPPING_UPDATED_AT =
         DSL.field(DSL.name("updated_at"), OffsetDateTime.class);
 
+    /** ADR-0160：非密连接参数；JOOQ 生成列同步前用 DSL 字段读写。 */
+    private static final Field<JSONB> CONNECTION_CONFIG_JSON =
+        DSL.field(DSL.name("config_json"), JSONB.class);
+
     private final DSLContext dsl;
 
     public IntegrationConnectionService(DSLContext dsl) {
@@ -119,12 +123,13 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     @Override
     @Transactional
     public Connection create(String connectionId, String connectorId, String displayName,
-                             String secretRef, String ownerAppCode) {
+                             String secretRef, String ownerAppCode, String configJson) {
         String id = requireConnectionId(connectionId);
         String connector = requireConnectorId(connectorId);
         String name = requireDisplayName(displayName);
         String owner = requireOwnerAppCode(ownerAppCode);
         String handle = SecretRefs.requireHandle(secretRef, "secretRef");
+        String config = normalizeConfigJson(configJson);
 
         if (dsl.fetchExists(Tables.FW_PLUGIN_INTEGRATION_CONNECTION,
             Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID.eq(id)))
@@ -137,6 +142,7 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .set(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.DISPLAY_NAME, name)
             .set(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.SECRET_REF, handle)
             .set(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.OWNER_APP_CODE, owner)
+            .set(CONNECTION_CONFIG_JSON, JSONB.valueOf(config))
             .set(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.STATUS, IntegrationConnectionCodes.STATUS_ACTIVE)
             .set(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.REVISION, 1L)
             .set(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CREATED_AT, now)
@@ -148,15 +154,17 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     @Override
     @Transactional
     public Connection update(String connectionId, String displayName, String secretRef,
-                             long expectedRevision) {
+                             String configJson, long expectedRevision) {
         String id = requireConnectionId(connectionId);
-        FwPluginIntegrationConnectionRecord current = requireActiveForUpdate(id, expectedRevision);
+        requireActiveForUpdate(id, expectedRevision);
         String name = requireDisplayName(displayName);
         String handle = SecretRefs.requireHandle(secretRef, "secretRef");
+        String config = normalizeConfigJson(configJson);
 
         int updated = dsl.update(Tables.FW_PLUGIN_INTEGRATION_CONNECTION)
             .set(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.DISPLAY_NAME, name)
             .set(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.SECRET_REF, handle)
+            .set(CONNECTION_CONFIG_JSON, JSONB.valueOf(config))
             .set(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.REVISION, expectedRevision + 1)
             .set(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.UPDATED_AT, currentOffsetDateTime())
             .where(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID.eq(id)
@@ -789,10 +797,32 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             row.getDisplayName(),
             row.getSecretRef(),
             row.getOwnerAppCode(),
+            loadConfigJson(row.getConnectionId()),
             row.getStatus(),
             row.getRevision(),
             row.getCreatedAt(),
             row.getUpdatedAt());
+    }
+
+    private String loadConfigJson(String connectionId) {
+        JSONB value = dsl.select(CONNECTION_CONFIG_JSON)
+            .from(Tables.FW_PLUGIN_INTEGRATION_CONNECTION)
+            .where(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID.eq(connectionId))
+            .fetchOne(CONNECTION_CONFIG_JSON);
+        if (value == null || value.data() == null || value.data().isBlank())
+            return "{}";
+        return value.data();
+    }
+
+    private static String normalizeConfigJson(String configJson) {
+        if (configJson == null || configJson.isBlank())
+            return "{}";
+        String json = configJson.trim();
+        if (!json.startsWith("{") || !json.endsWith("}"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "configJson must be a JSON object");
+        if (json.length() > 8_192)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "configJson is too large");
+        return json;
     }
 
     private static String requireConnectionId(String connectionId) {
