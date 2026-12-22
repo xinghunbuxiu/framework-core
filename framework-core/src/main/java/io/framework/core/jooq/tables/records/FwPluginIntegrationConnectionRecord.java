@@ -8,6 +8,7 @@ import io.framework.core.jooq.tables.FwPluginIntegrationConnection;
 
 import java.time.OffsetDateTime;
 
+import org.jooq.JSONB;
 import org.jooq.Record1;
 import org.jooq.impl.UpdatableRecordImpl;
 
@@ -155,6 +156,21 @@ public class FwPluginIntegrationConnectionRecord extends UpdatableRecordImpl<FwP
         return (OffsetDateTime) get(8);
     }
 
+    /**
+     * Setter for <code>fw_plugin_integration_connection.config_json</code>.
+     */
+    public FwPluginIntegrationConnectionRecord setConfigJson(JSONB value) {
+        set(9, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_integration_connection.config_json</code>.
+     */
+    public JSONB getConfigJson() {
+        return (JSONB) get(9);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -178,7 +194,7 @@ public class FwPluginIntegrationConnectionRecord extends UpdatableRecordImpl<FwP
     /**
      * Create a detached, initialised FwPluginIntegrationConnectionRecord
      */
-    public FwPluginIntegrationConnectionRecord(String connectionId, String connectorId, String displayName, String secretRef, String ownerAppCode, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public FwPluginIntegrationConnectionRecord(String connectionId, String connectorId, String displayName, String secretRef, String ownerAppCode, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, JSONB configJson) {
         super(FwPluginIntegrationConnection.FW_PLUGIN_INTEGRATION_CONNECTION);
 
         setConnectionId(connectionId);
@@ -190,6 +206,7 @@ public class FwPluginIntegrationConnectionRecord extends UpdatableRecordImpl<FwP
         setRevision(revision);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setConfigJson(configJson);
         resetChangedOnNotNull();
     }
 }

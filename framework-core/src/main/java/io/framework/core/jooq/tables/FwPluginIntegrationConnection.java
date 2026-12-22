@@ -24,6 +24,7 @@ import org.jooq.Field;
 import org.jooq.ForeignKey;
 import org.jooq.Index;
 import org.jooq.InverseForeignKey;
+import org.jooq.JSONB;
 import org.jooq.Name;
 import org.jooq.Path;
 import org.jooq.PlainSQL;
@@ -108,6 +109,11 @@ public class FwPluginIntegrationConnection extends TableImpl<FwPluginIntegration
      * The column <code>fw_plugin_integration_connection.updated_at</code>.
      */
     public final TableField<FwPluginIntegrationConnectionRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
+
+    /**
+     * The column <code>fw_plugin_integration_connection.config_json</code>.
+     */
+    public final TableField<FwPluginIntegrationConnectionRecord, JSONB> CONFIG_JSON = createField(DSL.name("config_json"), SQLDataType.JSONB.nullable(false).defaultValue(DSL.field(DSL.raw("'{}'::jsonb"), SQLDataType.JSONB)), this, "");
 
     private FwPluginIntegrationConnection(Name alias, Table<FwPluginIntegrationConnectionRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);

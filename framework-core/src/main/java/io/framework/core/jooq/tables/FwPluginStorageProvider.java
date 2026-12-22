@@ -126,6 +126,11 @@ public class FwPluginStorageProvider extends TableImpl<FwPluginStorageProviderRe
      */
     public final TableField<FwPluginStorageProviderRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_plugin_storage_provider.connection_id</code>.
+     */
+    public final TableField<FwPluginStorageProviderRecord, String> CONNECTION_ID = createField(DSL.name("connection_id"), SQLDataType.VARCHAR(128), this, "");
+
     private FwPluginStorageProvider(Name alias, Table<FwPluginStorageProviderRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -162,7 +167,7 @@ public class FwPluginStorageProvider extends TableImpl<FwPluginStorageProviderRe
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_STORAGE_PROVIDER_STATUS, Indexes.UX_FW_PLUGIN_STORAGE_PROVIDER_DEFAULT);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_STORAGE_PROVIDER_CONNECTION, Indexes.IX_FW_PLUGIN_STORAGE_PROVIDER_STATUS, Indexes.UX_FW_PLUGIN_STORAGE_PROVIDER_DEFAULT);
     }
 
     @Override

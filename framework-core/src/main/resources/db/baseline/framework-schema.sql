@@ -889,6 +889,7 @@ CREATE TABLE public.fw_plugin_integration_connection (
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    config_json jsonb DEFAULT '{}'::jsonb NOT NULL,
     CONSTRAINT ck_fw_plugin_integration_connection_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_integration_connection_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))
 );
@@ -1420,6 +1421,7 @@ CREATE TABLE public.fw_plugin_storage_provider (
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    connection_id character varying(128),
     CONSTRAINT ck_fw_plugin_storage_provider_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_storage_provider_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[]))),
     CONSTRAINT ck_fw_plugin_storage_provider_type CHECK (((provider_type)::text = ANY ((ARRAY['LOCAL'::character varying, 'S3'::character varying])::text[])))
@@ -3150,6 +3152,13 @@ CREATE INDEX ix_fw_plugin_storage_object_provider ON public.fw_plugin_storage_ob
 --
 
 CREATE INDEX ix_fw_plugin_storage_object_sha ON public.fw_plugin_storage_object USING btree (content_sha256);
+
+
+--
+-- Name: ix_fw_plugin_storage_provider_connection; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_storage_provider_connection ON public.fw_plugin_storage_provider USING btree (connection_id) WHERE (connection_id IS NOT NULL);
 
 
 --
