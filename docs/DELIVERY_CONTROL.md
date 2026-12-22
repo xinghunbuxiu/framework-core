@@ -170,7 +170,7 @@ This section supersedes earlier verification counts and checkpoint dates in this
 2. Final Node/Role/Gate authorization audit：**DONE** (`docs/audits/NODE_ROLE_GATE_AUTHORIZATION_AUDIT.md`, ADR-0159).
 3. Bounded cleanup/retention for expired V50 delegated assertion rows：**DONE** (ADR-0158 scheduler). General audit retention/export/WORM remains separate.
 4. Self-service HUMAN password change is implemented in PR `auth/human-password-change`: current password verification, PBKDF2 rehash, credential revision increment, HUMAN-attributed audit, and revocation of all sessions/refresh tokens/session-bound OAuth grants. Administrator reset for another account, credential suspension/revocation and out-of-band recovery remain separate scope decisions.
-5. Complete the external production App Manifest resolver adapter and the Agent Host multi-MCP connection/token-store acceptance (ADR-0017).
+5. External production App Manifest resolver + Agent Host multi-MCP token-store (ADR-0017)：**EXTERNAL-BLOCKED** — Framework port/enforcement + isolated sandbox (ADR-0110) are DONE; production adapter waits on authoritative App registry API (`ai_business` / ADR-0010); Agent Host acceptance is out of this repo.
 6. Isolated test-environment deployment package：**READY** (assemble script + templates + checklist). Live browser/OAuth/REST/MCP/echo acceptance remains operator-owned after explicit approval.
 7. Only after those checks, request approval for any deployment. Production deployment remains unauthorized.
 
