@@ -237,7 +237,13 @@ public final class WechatPayV2Support {
     /** 对账单下载结果（ADR-0099）。微信恒为 {@code delivery=CONTENT}。 */
     public record BillDownloadResult(String delivery, String content, String billType) {}
 
-    public record NotifyPayload(String orderId, String channelTradeId) {}
+    /** @param amountMinor 来自 {@code total_fee}（分）；@param currency 来自 {@code fee_type}，缺省 CNY */
+    public record NotifyPayload(
+        String orderId,
+        String channelTradeId,
+        long amountMinor,
+        String currency
+    ) {}
 
     public JsapiClientParams jsapiPrepay(
         String appId,
@@ -765,7 +771,21 @@ public final class WechatPayV2Support {
         String tradeId = params.get("transaction_id");
         if (orderId == null || orderId.isBlank() || tradeId == null || tradeId.isBlank())
             throw new IllegalArgumentException("WeChat notify missing out_trade_no/transaction_id");
-        return new NotifyPayload(orderId.trim(), tradeId.trim());
+        String totalFee = params.get("total_fee");
+        if (totalFee == null || totalFee.isBlank())
+            throw new IllegalArgumentException("WeChat notify missing total_fee");
+        long amountMinor;
+        try {
+            amountMinor = Long.parseLong(totalFee.trim());
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("WeChat notify total_fee invalid", exception);
+        }
+        if (amountMinor < 1)
+            throw new IllegalArgumentException("WeChat notify total_fee must be >= 1");
+        String currency = params.get("fee_type");
+        if (currency == null || currency.isBlank())
+            currency = "CNY";
+        return new NotifyPayload(orderId.trim(), tradeId.trim(), amountMinor, currency.trim().toUpperCase(Locale.ROOT));
     }
 
     static String signMd5(TreeMap<String, String> params, String apiKey) {

@@ -33,6 +33,8 @@ class WechatPayV2SupportTest {
         params.put("result_code", "SUCCESS");
         params.put("out_trade_no", "ord_1");
         params.put("transaction_id", "wx_trade_9");
+        params.put("total_fee", "199");
+        params.put("fee_type", "CNY");
         String sign = WechatPayV2Support.signMd5(params, "test_key");
         String xml = WechatPayV2Support.toXml(new TreeMap<>(params) {{
             put("sign", sign);
@@ -41,6 +43,24 @@ class WechatPayV2SupportTest {
             new WechatPayV2Support().verifyAndParseNotify("test_key", xml);
         assertThat(payload.orderId()).isEqualTo("ord_1");
         assertThat(payload.channelTradeId()).isEqualTo("wx_trade_9");
+        assertThat(payload.amountMinor()).isEqualTo(199L);
+        assertThat(payload.currency()).isEqualTo("CNY");
+    }
+
+    @Test
+    void rejectsNotifyMissingTotalFee() {
+        TreeMap<String, String> params = new TreeMap<>();
+        params.put("return_code", "SUCCESS");
+        params.put("result_code", "SUCCESS");
+        params.put("out_trade_no", "ord_1");
+        params.put("transaction_id", "wx_trade_9");
+        String sign = WechatPayV2Support.signMd5(params, "test_key");
+        String xml = WechatPayV2Support.toXml(new TreeMap<>(params) {{
+            put("sign", sign);
+        }});
+        assertThatThrownBy(() -> new WechatPayV2Support().verifyAndParseNotify("test_key", xml))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("total_fee");
     }
 
     @Test

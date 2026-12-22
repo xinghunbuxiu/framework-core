@@ -25,6 +25,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -90,7 +91,13 @@ public final class AlipayOpenApiSupport {
     /** 对账单下载结果（ADR-0099）。支付宝恒为 {@code delivery=URL}。 */
     public record BillDownloadResult(String delivery, String downloadUrl, String billType) {}
 
-    public record NotifyPayload(String orderId, String channelTradeId) {}
+    /** @param amountMinor 来自 {@code total_amount}（元→分）；@param currency 缺省 CNY */
+    public record NotifyPayload(
+        String orderId,
+        String channelTradeId,
+        long amountMinor,
+        String currency
+    ) {}
 
     public MiniappClientParams tradeCreate(
         String appId,
@@ -663,7 +670,15 @@ public final class AlipayOpenApiSupport {
         String tradeId = params.get("trade_no");
         if (orderId == null || orderId.isBlank() || tradeId == null || tradeId.isBlank())
             throw new IllegalArgumentException("Alipay notify missing out_trade_no/trade_no");
-        return new NotifyPayload(orderId.trim(), tradeId.trim());
+        String totalAmount = params.get("total_amount");
+        if (totalAmount == null || totalAmount.isBlank())
+            throw new IllegalArgumentException("Alipay notify missing total_amount");
+        long amountMinor = parseYuanToMinor(totalAmount.trim());
+        String currency = params.get("currency");
+        if (currency == null || currency.isBlank())
+            currency = "CNY";
+        return new NotifyPayload(
+            orderId.trim(), tradeId.trim(), amountMinor, currency.trim().toUpperCase(Locale.ROOT));
     }
 
     static String signContent(Map<String, String> params) {
@@ -717,6 +732,19 @@ public final class AlipayOpenApiSupport {
 
     static String formatYuan(long amountMinor) {
         return BigDecimal.valueOf(amountMinor, 2).setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    static long parseYuanToMinor(String yuan) {
+        if (yuan == null || yuan.isBlank())
+            throw new IllegalArgumentException("yuan amount is required");
+        try {
+            BigDecimal value = new BigDecimal(yuan.trim()).setScale(2, RoundingMode.UNNECESSARY);
+            if (value.signum() <= 0)
+                throw new IllegalArgumentException("yuan amount must be > 0");
+            return value.movePointRight(2).longValueExact();
+        } catch (ArithmeticException | NumberFormatException exception) {
+            throw new IllegalArgumentException("Invalid yuan amount: " + yuan, exception);
+        }
     }
 
     static PrivateKey loadPrivateKey(String material) {

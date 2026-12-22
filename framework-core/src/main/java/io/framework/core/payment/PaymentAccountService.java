@@ -597,6 +597,14 @@ public class PaymentAccountService implements PaymentAccountAccess {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "order not found"));
         if (!account.accountId().equals(order.accountId()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "notify account mismatch");
+        PaymentNotifyGuard.requireAmountMatches(order, notified);
+        if (PaymentNotifyGuard.isIdempotentCompletedReplay(order, notified))
+            return order;
+        if (PaymentCodes.ORDER_COMPLETED.equals(order.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "order already completed with different channelTradeId");
+        if (!PaymentCodes.ORDER_ACCEPTED.equals(order.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "order must be ACCEPTED");
         return markOrderCompleted(order.orderId(), order.revision(), notified.channelTradeId());
     }
 

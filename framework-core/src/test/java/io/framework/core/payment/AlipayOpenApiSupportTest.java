@@ -40,6 +40,16 @@ class AlipayOpenApiSupportTest {
             new AlipayOpenApiSupport().verifyAndParseNotify(publicPem(pair), body);
         assertThat(payload.orderId()).isEqualTo("ord_ali_1");
         assertThat(payload.channelTradeId()).isEqualTo("2026121922001");
+        assertThat(payload.amountMinor()).isEqualTo(199L);
+        assertThat(payload.currency()).isEqualTo("CNY");
+    }
+
+    @Test
+    void parsesYuanToMinor() {
+        assertThat(AlipayOpenApiSupport.parseYuanToMinor("1.99")).isEqualTo(199L);
+        assertThat(AlipayOpenApiSupport.parseYuanToMinor("0.01")).isEqualTo(1L);
+        assertThatThrownBy(() -> AlipayOpenApiSupport.parseYuanToMinor("1.999"))
+            .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

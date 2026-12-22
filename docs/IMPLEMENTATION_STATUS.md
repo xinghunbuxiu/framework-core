@@ -2,11 +2,11 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Batch B + C (ADR-0131–0137 / V105–V111) on main after Batch A `e0e7094`.
+- Reconciled against code: Batch B + C + D1 (ADR-0131–0138) on main after Batch A `e0e7094`.
 - Reconciled on: 2026-12-22
-- Latest documentation decision: ADR-0137 (Device local transport); also ADR-0131–0136
+- Latest documentation decision: ADR-0138 (Payment notify amount/idempotency); also ADR-0131–0137
 - Production deployment: not authorized
-- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — A/B DONE; **Batch C PARTIAL**; D not done
+- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — A/B/C PARTIAL; **D1 PARTIAL/sandbox BLOCKED**; D2–D4 not done
 
 This is the current implementation ledger. Older checkpoint prose previously appended to this file is superseded by this matrix. Accepted architecture decisions remain in `docs/adr/`; delivery sequencing remains in `docs/DELIVERY_CONTROL.md`.
 
@@ -176,8 +176,9 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Payment refund LOCAL completion | DONE (unit) | ADR-0067/0072; ACTIVE-gated; channel adapter → COMPLETED + `channel_refund_id`; per-refund FAILED |
 | Payment LOCAL channel evidence | DONE (unit) | ADR-0072; `PaymentChannelAdapter` default `local_*` ids; Gate get exposes evidence |
 | Payment notify-driven completion | DONE (unit) | ADR-0086; `mode=notify` 停 runner；Gate `payment.order|refund.notify-complete` |
-| Payment unified channel execution | DONE (unit) | ADR-0087; `mode=channel`；Gate `prepay` + `ingest-notify`；微信 v2 JSAPI Host 执行；App 配账户 |
-| Payment Alipay channel adapter | DONE (unit) | ADR-0088; `ALIPAY` → `alipay.trade.create` + RSA2 异步通知验签；`certificateSecretRef`=支付宝公钥 |
+| Payment unified channel execution | PARTIAL (unit) | ADR-0087/0138; `mode=channel` prepay + ingest-notify；金额核对+幂等；**sandbox e2e BLOCKED** |
+| Payment Alipay channel adapter | PARTIAL (unit) | ADR-0088/0138; RSA2 验签 + amount；**no live sandbox** |
+| Payment notify amount + idempotency | PARTIAL (unit) | ADR-0138; total_fee/total_amount 核对；COMPLETED 同 tradeId 软 ACK；**no refund signed ingest** |
 | Payment channel refund execute | DONE (unit) | ADR-0089; Gate `payment.refund.execute`；微信 secapi mTLS / 支付宝 `trade.refund` |
 | Payment channel QR prepay | DONE (unit) | ADR-0092; `payMode=QR` → 微信 NATIVE `codeUrl` / 支付宝 `trade.precreate` `qrCode` |
 | Payment channel charge-code | DONE (unit) | ADR-0093; Gate `payment.order.charge-code`；微信 micropay / 支付宝 trade.pay；pending 保持 ACCEPTED |

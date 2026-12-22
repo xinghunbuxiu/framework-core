@@ -55,7 +55,22 @@ public interface PaymentChannelAdapter {
         String billType
     ) {}
 
-    record NotifyResult(String orderId, String channelTradeId) {}
+    /**
+     * 渠道异步通知验签结果（ADR-0138：含金额/币种供账本核对）。
+     *
+     * @param amountMinor 通知中的实付金额（最小货币单位）；缺失时为 null（调用方应拒绝）
+     * @param currency ISO-4217；缺失时为 null
+     */
+    record NotifyResult(
+        String orderId,
+        String channelTradeId,
+        Long amountMinor,
+        String currency
+    ) {
+        public NotifyResult(String orderId, String channelTradeId) {
+            this(orderId, channelTradeId, null, null);
+        }
+    }
 
     ChargeResult charge(PaymentAccountAccess.Order order, PaymentAccountAccess.Account account);
 

@@ -123,12 +123,16 @@ public class ChannelExecutingPaymentChannelAdapter implements PaymentChannelAdap
         if (PaymentCodes.CHANNEL_WECHAT.equals(channel)) {
             WechatPayV2Support.NotifyPayload payload =
                 wechat.verifyAndParseNotify(resolveApiKey(account), rawBody);
-            return new NotifyResult(payload.orderId(), payload.channelTradeId());
+            return new NotifyResult(
+                payload.orderId(), payload.channelTradeId(),
+                payload.amountMinor(), payload.currency());
         }
         if (PaymentCodes.CHANNEL_ALIPAY.equals(channel)) {
             AlipayOpenApiSupport.NotifyPayload payload =
                 alipay.verifyAndParseNotify(resolveAlipayPublicKey(account), rawBody);
-            return new NotifyResult(payload.orderId(), payload.channelTradeId());
+            return new NotifyResult(
+                payload.orderId(), payload.channelTradeId(),
+                payload.amountMinor(), payload.currency());
         }
         throw new IllegalArgumentException(
             "channel ingest-notify supports WECHAT|ALIPAY; got=" + channel);
