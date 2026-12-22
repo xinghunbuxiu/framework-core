@@ -15,7 +15,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * AI：模型目录 + 调用受理（ADR-0050/0056/0082/0136）。
+ * AI：模型目录 + 调用受理/取消（ADR-0050/0056/0082/0136/0155）。
  */
 public final class AiPluginProvider implements FrameworkPluginProvider {
     public static final String PLUGIN_ID = "io.framework.ai";
@@ -29,8 +29,10 @@ public final class AiPluginProvider implements FrameworkPluginProvider {
     public static final String ACTION_MODEL_DISABLE = "ai.model.disable";
     public static final String ACTION_INVOCATION_ACCEPT = "ai.invocation.accept";
     public static final String ACTION_INVOCATION_GET = "ai.invocation.get";
+    public static final String ACTION_INVOCATION_CANCEL = "ai.invocation.cancel";
 
     public static final String SERVICE_MODEL = "framework.ai.model";
+    private static final int MAX_PROMPT_CHARS = 4_000;
 
     private final ObjectMapper mapper = new ObjectMapper();
     private PluginContext pluginContext;
@@ -50,7 +52,8 @@ public final class AiPluginProvider implements FrameworkPluginProvider {
             ACTION_MODEL_UPDATE, this::updateModel,
             ACTION_MODEL_DISABLE, this::disableModel,
             ACTION_INVOCATION_ACCEPT, this::acceptInvocation,
-            ACTION_INVOCATION_GET, this::getInvocation)));
+            ACTION_INVOCATION_GET, this::getInvocation,
+            ACTION_INVOCATION_CANCEL, this::cancelInvocation)));
     }
 
     private JsonNode listModels(JsonNode input, AuthenticatedContext context) {
@@ -91,9 +94,13 @@ public final class AiPluginProvider implements FrameworkPluginProvider {
         String invocationId = request.invocationId() == null || request.invocationId().isBlank()
             ? "inv_" + UUID.randomUUID()
             : request.invocationId();
-        String inputJson = request.input() == null || request.input().isNull()
-            ? "{}"
-            : request.input().toString();
+        JsonNode payload = request.input() == null || request.input().isNull()
+            ? mapper.createObjectNode()
+            : request.input();
+        if (!payload.isObject())
+            throw new IllegalArgumentException("input must be a JSON object");
+        enforceInputBounds(payload);
+        String inputJson = payload.toString();
         AiModelAccess.Invocation stored = models().appendAccepted(
             invocationId, request.modelId(), inputJson);
         return mapper.valueToTree(new InvocationAcceptResponse(
@@ -105,6 +112,31 @@ public final class AiPluginProvider implements FrameworkPluginProvider {
         return models().findInvocation(request.invocationId())
             .<JsonNode>map(invocation -> mapper.valueToTree(InvocationGetResponse.found(invocation)))
             .orElseGet(() -> mapper.valueToTree(InvocationGetResponse.missing()));
+    }
+
+    private JsonNode cancelInvocation(JsonNode input, AuthenticatedContext context) {
+        InvocationCancelRequest request = read(input, InvocationCancelRequest.class);
+        if (request.invocationId() == null || request.invocationId().isBlank())
+            throw new IllegalArgumentException("invocationId is required");
+        if (request.expectedRevision() == null || request.expectedRevision() < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        AiModelAccess.Invocation current = models().findInvocation(request.invocationId())
+            .orElseThrow(() -> new IllegalArgumentException("invocation not found"));
+        if (!"ACCEPTED".equals(current.status()))
+            throw new IllegalArgumentException("invocation is not ACCEPTED");
+        AiModelAccess.Invocation failed = models().markFailed(
+            request.invocationId(), request.expectedRevision(), "CANCELLED");
+        return mapper.valueToTree(new InvocationCancelResponse(
+            true, failed.invocationId(), failed.status(), failed.lastError(), failed.revision()));
+    }
+
+    private static void enforceInputBounds(JsonNode payload) {
+        payload.fields().forEachRemaining(entry -> {
+            JsonNode value = entry.getValue();
+            if (value != null && value.isTextual() && value.asText().length() > MAX_PROMPT_CHARS)
+                throw new IllegalArgumentException(
+                    "input." + entry.getKey() + " exceeds " + MAX_PROMPT_CHARS + " characters");
+        });
     }
 
     private AiModelAccess models() {
@@ -187,4 +219,9 @@ public final class AiPluginProvider implements FrameworkPluginProvider {
             return new InvocationGetResponse(false, null, null, null, null, null, null, null);
         }
     }
+
+    private record InvocationCancelRequest(String invocationId, Long expectedRevision) {}
+    private record InvocationCancelResponse(
+        boolean cancelled, String invocationId, String status, String lastError, long revision
+    ) {}
 }

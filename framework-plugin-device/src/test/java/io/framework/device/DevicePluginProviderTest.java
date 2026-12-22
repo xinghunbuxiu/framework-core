@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -493,24 +494,42 @@ class DevicePluginProviderTest {
         }
 
         @Override
+        public Command markCommandDispatched(String commandId, long expectedRevision) {
+            return transition(commandId, expectedRevision, COMMAND_DISPATCHED, null,
+                Set.of(COMMAND_ACCEPTED));
+        }
+
+        @Override
+        public List<Command> listDispatchedOlderThan(OffsetDateTime updatedBefore, int limit) {
+            return commands.values().stream()
+                .filter(c -> COMMAND_DISPATCHED.equals(c.status())
+                    && c.updatedAt().isBefore(updatedBefore))
+                .limit(limit)
+                .toList();
+        }
+
+        @Override
         public Command markCommandCompleted(String commandId, long expectedRevision, String resultJson) {
-            return transition(commandId, expectedRevision, COMMAND_COMPLETED, resultJson);
+            return transition(commandId, expectedRevision, COMMAND_COMPLETED, resultJson,
+                Set.of(COMMAND_ACCEPTED, COMMAND_DISPATCHED));
         }
 
         @Override
         public Command markCommandFailed(String commandId, long expectedRevision, String resultJson) {
-            return transition(commandId, expectedRevision, COMMAND_FAILED, resultJson);
+            return transition(commandId, expectedRevision, COMMAND_FAILED, resultJson,
+                Set.of(COMMAND_ACCEPTED, COMMAND_DISPATCHED));
         }
 
         private Command transition(
             String commandId,
             long expectedRevision,
             String status,
-            String resultJson
+            String resultJson,
+            Set<String> fromStatuses
         ) {
             Command current = commands.get(commandId);
             if (current == null || current.revision() != expectedRevision
-                || !COMMAND_ACCEPTED.equals(current.status()))
+                || !fromStatuses.contains(current.status()))
                 throw new IllegalStateException("command conflict");
             Command next = new Command(
                 current.commandId(), current.deviceId(), current.commandType(), current.payloadJson(),

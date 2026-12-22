@@ -25,6 +25,7 @@ public interface DeviceAccess {
     String PRESENCE_OFFLINE = "OFFLINE";
 
     String COMMAND_ACCEPTED = "ACCEPTED";
+    String COMMAND_DISPATCHED = "DISPATCHED";
     String COMMAND_COMPLETED = "COMPLETED";
     String COMMAND_FAILED = "FAILED";
 
@@ -136,6 +137,14 @@ public interface DeviceAccess {
 
     /** Host runner poll：全局 ACCEPTED 队列（ADR-0137）。 */
     List<Command> listAcceptedCommands(int limit);
+
+    /** Host runner：ACCEPTED → DISPATCHED（ADR-0156）。 */
+    Command markCommandDispatched(String commandId, long expectedRevision);
+
+    /**
+     * Host runner：DISPATCHED 且 {@code updated_at} 早于截止时间的陈旧命令（ADR-0156）。
+     */
+    List<Command> listDispatchedOlderThan(OffsetDateTime updatedBefore, int limit);
 
     Command markCommandCompleted(String commandId, long expectedRevision, String resultJson);
 

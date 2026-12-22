@@ -180,7 +180,19 @@
             "properties": {
               "invocationId": { "type": "string", "minLength": 1, "maxLength": 64 },
               "modelId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "input": { "type": "object" }
+              "input": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": ["string", "number", "boolean", "null", "object", "array"]
+                },
+                "properties": {
+                  "prompt": { "type": "string", "maxLength": 4000 },
+                  "text": { "type": "string", "maxLength": 4000 },
+                  "q": { "type": "string", "maxLength": 4000 },
+                  "message": { "type": "string", "maxLength": 4000 }
+                },
+                "description": "Prompt-bearing string fields capped at 4000 (ADR-0155)"
+              }
             }
           },
           "outputSchema": {
@@ -220,6 +232,34 @@
               "inputJson": { "type": ["string", "null"] },
               "status": { "type": ["string", "null"] },
               "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "ai.invocation.cancel",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["invocationId", "expectedRevision"],
+            "properties": {
+              "invocationId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["cancelled", "invocationId", "status", "lastError", "revision"],
+            "properties": {
+              "cancelled": { "type": "boolean" },
+              "invocationId": { "type": "string" },
+              "status": { "type": "string" },
+              "lastError": { "type": "string" },
+              "revision": { "type": "integer" }
             }
           }
         }

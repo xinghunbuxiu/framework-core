@@ -28,16 +28,21 @@ class DeviceCommandDeliveryRunnerTest {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         DeviceAccess.Command accepted = new DeviceAccess.Command(
             "cmd_1", "dev.local", "PRINT", "{}", null, "ACCEPTED", 1L, now, now);
+        DeviceAccess.Command dispatched = new DeviceAccess.Command(
+            "cmd_1", "dev.local", "PRINT", "{}", null, "DISPATCHED", 2L, now, now);
         when(devices.listAcceptedCommands(50)).thenReturn(List.of(accepted));
-        when(transport.deliver(accepted)).thenReturn("{\"transport\":\"local\",\"acked\":true}");
-        when(devices.markCommandCompleted(anyString(), anyLong(), anyString())).thenReturn(accepted);
+        when(devices.markCommandDispatched("cmd_1", 1L)).thenReturn(dispatched);
+        when(devices.listDispatchedOlderThan(any(), eq(50))).thenReturn(List.of());
+        when(transport.deliver(dispatched)).thenReturn("{\"transport\":\"local\",\"acked\":true}");
+        when(devices.markCommandCompleted(anyString(), anyLong(), anyString())).thenReturn(dispatched);
 
         DeviceCommandDeliveryRunner runner =
-            new DeviceCommandDeliveryRunner(devices, transport, lifecycle, 200, 50);
+            new DeviceCommandDeliveryRunner(devices, transport, lifecycle, 200, 50, 300);
         runner.drainOnce();
 
-        verify(transport).deliver(accepted);
-        verify(devices).markCommandCompleted(eq("cmd_1"), eq(1L), anyString());
+        verify(devices).markCommandDispatched("cmd_1", 1L);
+        verify(transport).deliver(dispatched);
+        verify(devices).markCommandCompleted(eq("cmd_1"), eq(2L), anyString());
         verify(devices, never()).markCommandFailed(anyString(), anyLong(), anyString());
     }
 
@@ -48,7 +53,7 @@ class DeviceCommandDeliveryRunnerTest {
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         when(lifecycle.isRegisteredForOwner("io.framework.device")).thenReturn(false);
         DeviceCommandDeliveryRunner runner =
-            new DeviceCommandDeliveryRunner(devices, transport, lifecycle, 200, 50);
+            new DeviceCommandDeliveryRunner(devices, transport, lifecycle, 200, 50, 300);
         runner.drainOnce();
         verify(devices, never()).listAcceptedCommands(50);
         verify(transport, never()).deliver(any());
@@ -63,15 +68,40 @@ class DeviceCommandDeliveryRunnerTest {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         DeviceAccess.Command accepted = new DeviceAccess.Command(
             "cmd_2", "dev.hw", "PRINT", "{}", null, "ACCEPTED", 2L, now, now);
+        DeviceAccess.Command dispatched = new DeviceAccess.Command(
+            "cmd_2", "dev.hw", "PRINT", "{}", null, "DISPATCHED", 3L, now, now);
         when(devices.listAcceptedCommands(50)).thenReturn(List.of(accepted));
-        when(transport.deliver(accepted)).thenThrow(new RuntimeException("BLOCKED"));
-        when(devices.markCommandFailed(anyString(), anyLong(), anyString())).thenReturn(accepted);
+        when(devices.markCommandDispatched("cmd_2", 2L)).thenReturn(dispatched);
+        when(devices.listDispatchedOlderThan(any(), eq(50))).thenReturn(List.of());
+        when(transport.deliver(dispatched)).thenThrow(new RuntimeException("BLOCKED"));
+        when(devices.markCommandFailed(anyString(), anyLong(), anyString())).thenReturn(dispatched);
 
         DeviceCommandDeliveryRunner runner =
-            new DeviceCommandDeliveryRunner(devices, transport, lifecycle, 200, 50);
+            new DeviceCommandDeliveryRunner(devices, transport, lifecycle, 200, 50, 300);
         runner.drainOnce();
 
-        verify(devices).markCommandFailed(eq("cmd_2"), eq(2L), anyString());
+        verify(devices).markCommandFailed(eq("cmd_2"), eq(3L), anyString());
         verify(devices, never()).markCommandCompleted(anyString(), anyLong(), anyString());
+    }
+
+    @Test
+    void failsTimedOutDispatchedCommands() {
+        DeviceRegistryService devices = mock(DeviceRegistryService.class);
+        LocalDeviceTransport transport = mock(LocalDeviceTransport.class);
+        ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
+        when(lifecycle.isRegisteredForOwner("io.framework.device")).thenReturn(true);
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        DeviceAccess.Command stale = new DeviceAccess.Command(
+            "cmd_stale", "dev.local", "PRINT", "{}", null, "DISPATCHED", 4L, now, now);
+        when(devices.listAcceptedCommands(50)).thenReturn(List.of());
+        when(devices.listDispatchedOlderThan(any(), eq(50))).thenReturn(List.of(stale));
+        when(devices.markCommandFailed(anyString(), anyLong(), anyString())).thenReturn(stale);
+
+        DeviceCommandDeliveryRunner runner =
+            new DeviceCommandDeliveryRunner(devices, transport, lifecycle, 200, 50, 300);
+        runner.drainOnce();
+
+        verify(devices).markCommandFailed(eq("cmd_stale"), eq(4L), anyString());
+        verify(transport, never()).deliver(any());
     }
 }

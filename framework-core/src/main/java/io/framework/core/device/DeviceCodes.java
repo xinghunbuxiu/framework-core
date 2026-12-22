@@ -13,6 +13,7 @@ public final class DeviceCodes {
     public static final String PRESENCE_OFFLINE = DeviceAccess.PRESENCE_OFFLINE;
 
     public static final String COMMAND_ACCEPTED = DeviceAccess.COMMAND_ACCEPTED;
+    public static final String COMMAND_DISPATCHED = DeviceAccess.COMMAND_DISPATCHED;
     public static final String COMMAND_COMPLETED = DeviceAccess.COMMAND_COMPLETED;
     public static final String COMMAND_FAILED = DeviceAccess.COMMAND_FAILED;
 

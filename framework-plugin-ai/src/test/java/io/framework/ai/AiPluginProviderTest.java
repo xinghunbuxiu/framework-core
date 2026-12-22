@@ -46,6 +46,7 @@ class AiPluginProviderTest {
         assertTrue(handlers.containsKey(AiPluginProvider.ACTION_MODEL_UPDATE));
         assertTrue(handlers.containsKey(AiPluginProvider.ACTION_INVOCATION_ACCEPT));
         assertTrue(handlers.containsKey(AiPluginProvider.ACTION_INVOCATION_GET));
+        assertTrue(handlers.containsKey(AiPluginProvider.ACTION_INVOCATION_CANCEL));
     }
 
     @Test
@@ -111,6 +112,30 @@ class AiPluginProviderTest {
         assertFalse(handlers.get(AiPluginProvider.ACTION_INVOCATION_GET)
             .handle(JsonNodeFactory.instance.objectNode().put("invocationId", "missing"), auth)
             .path("found").asBoolean());
+
+        var cancelled = handlers.get(AiPluginProvider.ACTION_INVOCATION_CANCEL)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("invocationId", "inv_001")
+                .put("expectedRevision", 1), auth);
+        assertTrue(cancelled.path("cancelled").asBoolean());
+        assertEquals("FAILED", cancelled.path("status").asText());
+        assertEquals("CANCELLED", cancelled.path("lastError").asText());
+    }
+
+    @Test
+    void rejectsOversizedPromptOnAccept() {
+        var handlers = provider.contribute(context).iterator().next().handlers();
+        handlers.get(AiPluginProvider.ACTION_MODEL_CREATE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("modelId", "demo.gpt")
+                .put("displayName", "Demo")
+                .put("providerRef", "local:echo"), auth);
+        String oversized = "x".repeat(4_001);
+        assertThrows(IllegalArgumentException.class, () ->
+            handlers.get(AiPluginProvider.ACTION_INVOCATION_ACCEPT)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("modelId", "demo.gpt")
+                    .set("input", JsonNodeFactory.instance.objectNode().put("prompt", oversized)), auth));
     }
 
     @Test

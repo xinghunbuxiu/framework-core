@@ -19,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -542,21 +543,49 @@ public class DeviceRegistryService implements DeviceAccess {
 
     @Override
     @Transactional
+    public Command markCommandDispatched(String commandId, long expectedRevision) {
+        return transitionCommand(
+            commandId, expectedRevision, DeviceCodes.COMMAND_DISPATCHED, null,
+            Set.of(DeviceCodes.COMMAND_ACCEPTED));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Command> listDispatchedOlderThan(OffsetDateTime updatedBefore, int limit) {
+        if (updatedBefore == null)
+            throw new IllegalArgumentException("updatedBefore is required");
+        if (limit < 1 || limit > 500)
+            throw new IllegalArgumentException("limit must be 1..500");
+        return dsl.selectFrom(COMMAND)
+            .where(COMMAND_STATUS.eq(DeviceCodes.COMMAND_DISPATCHED)
+                .and(COMMAND_UPDATED_AT.lt(updatedBefore)))
+            .orderBy(COMMAND_UPDATED_AT.asc())
+            .limit(limit)
+            .fetch(this::mapCommand);
+    }
+
+    @Override
+    @Transactional
     public Command markCommandCompleted(String commandId, long expectedRevision, String resultJson) {
-        return transitionCommand(commandId, expectedRevision, DeviceCodes.COMMAND_COMPLETED, resultJson);
+        return transitionCommand(
+            commandId, expectedRevision, DeviceCodes.COMMAND_COMPLETED, resultJson,
+            Set.of(DeviceCodes.COMMAND_ACCEPTED, DeviceCodes.COMMAND_DISPATCHED));
     }
 
     @Override
     @Transactional
     public Command markCommandFailed(String commandId, long expectedRevision, String resultJson) {
-        return transitionCommand(commandId, expectedRevision, DeviceCodes.COMMAND_FAILED, resultJson);
+        return transitionCommand(
+            commandId, expectedRevision, DeviceCodes.COMMAND_FAILED, resultJson,
+            Set.of(DeviceCodes.COMMAND_ACCEPTED, DeviceCodes.COMMAND_DISPATCHED));
     }
 
     private Command transitionCommand(
         String commandId,
         long expectedRevision,
         String toStatus,
-        String resultJson
+        String resultJson,
+        Set<String> fromStatuses
     ) {
         String cid = requireCommandId(commandId);
         if (expectedRevision < 1)
@@ -572,7 +601,7 @@ public class DeviceRegistryService implements DeviceAccess {
             update = update.set(RESULT_JSON, JSONB.valueOf(result));
         int updated = update
             .where(COMMAND_ID_COL.eq(cid)
-                .and(COMMAND_STATUS.eq(DeviceCodes.COMMAND_ACCEPTED))
+                .and(COMMAND_STATUS.in(fromStatuses))
                 .and(COMMAND_REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)

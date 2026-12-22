@@ -37,7 +37,8 @@ Gate/Auth 引擎、Secret 明文产品 API、其他插件领域、App 业务流�
 
 ## Gate 动作（当前）
 
-- `ai.invocation.accept`
+- `ai.invocation.accept`（input 字符串字段 ≤4000，ADR-0155）
+- `ai.invocation.cancel`（ACCEPTED→FAILED CANCELLED，ADR-0155）
 - `ai.invocation.get`
 - `ai.model.create`
 - `ai.model.disable`

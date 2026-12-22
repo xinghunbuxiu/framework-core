@@ -200,7 +200,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Payment channel fund-flow download | DONE (unit) | ADR-0100; Gate `payment.account.download-fund-flow`；微信 downloadfundflow / 支付宝 signcustomer |
 | Device registry catalog + scope USES | DONE (unit) | ADR-0101; 插件 `io.framework.device`；Gate CRUD/bind/resolve；无 OTA/指令 |
 | Device heartbeat / presence | DONE (unit) | ADR-0102; Gate `device.heartbeat`；presence + lastSeenAt；不递增 revision |
-| Device command accept ledger | DONE (unit) | ADR-0103; Gate `device.command.accept|list-accepted|complete|fail`；受理账本 |
+| Device command accept ledger | DONE (unit) | ADR-0103/0156; Gate accept/list/complete/fail；Runner ACCEPTED→DISPATCHED→COMPLETED/FAILED + timeout |
 | Device local command transport | PARTIAL (unit) | ADR-0137; Runner + LocalDeviceTransport; `local:` externalRef ACK; non-local BLOCKED; **not** MQTT/vendor protocol |
 | Device USES reify + Core relation mirror | DONE (unit) | ADR-0105/0104; `reify-scope` auto-materialize; `relation_id`; unbind revokes; UNIT USES→DEVICE rules at install |
 | Payment Host install covers order/refund | DONE (local PG) | PaymentAccountHostInstallPostgresTest accepts order+refund after account bind |
@@ -228,4 +228,4 @@ A successful build does not complete a row unless the stated acceptance behavior
 | AI model update | DONE (unit) | ADR-0082; Gate `ai.model.update`; displayName + providerRef |
 | AI invoke accept ledger | DONE (unit) | ADR-0056; `ai.invocation.accept\|get`; ACCEPTED durable |
 | AI LOCAL completion runner | SUPERSEDED | ADR-0063 noop replaced by ADR-0136 local provider |
-| AI local provider output | PARTIAL (unit) | ADR-0136; `local:` providerRef echo → output_json; non-local BLOCKED; **not** external LLM |
+| AI local provider output | PARTIAL (unit) | ADR-0136/0155; `local:` echo; cancel Gate; prompt 4k bound + log redact; non-local BLOCKED |

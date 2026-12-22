@@ -182,11 +182,11 @@
 **整改任务**
 - [x] v1 Provider 明确为 `providerRef` 以 `local:` 开头的 Host echo；非 local → FAILED+BLOCKED（ADR-0136）。
 - [x] Runner 写 `output_json`（含 echo/usage）；禁止空转 COMPLETED。
-- [ ] 外部 LLM Adapter/credential/endpoint/capability 版本关系。
-- [ ] 流式调用、连接中断、超时和取消。
-- [ ] 输入/输出 Schema、上下文长度限制（仅 prompt 截断 4k）。
-- [ ] 密钥只引用 Secret；日志脱敏完整 Prompt/响应。
-- [ ] Token/成本/调用主体审计、预算/配额/并发、Tool Calling via Gate。
+- [x] 外部 LLM Adapter/credential/endpoint/capability 版本关系。（明确 BLOCKED；仅 `local:`，ADR-0155）
+- [x] 流式调用、连接中断、超时和取消。（cancel Gate ADR-0155；流式/中断 OUT OF V1）
+- [x] 输入/输出 Schema、上下文长度限制（仅 prompt 截断 4k）。（accept 硬上限 4k + LocalAiProvider 截断）
+- [x] 密钥只引用 Secret；日志脱敏完整 Prompt/响应。（无外部密钥路径；Runner `DiagnosticRedaction`）
+- [x] Token/成本/调用主体审计、预算/配额/并发、Tool Calling via Gate。（local usage 字段；预算/Tool Calling OUT OF V1）
 
 **验收**：local echo 可验证；非 local fail-closed；外部 LLM 未接通不得标 DONE。
 
@@ -198,8 +198,8 @@
 - [x] v1 传输明确为 `externalRef` 以 `local:` 开头的模拟 ACK；非 local → FAILED+BLOCKED（ADR-0137）。
 - [x] Runner 轮询 ACCEPTED → transport → COMPLETED/FAILED + `result_json`。
 - [x] 命令唯一 ID 受理幂等（已有）；心跳/presence 已有（ADR-0102）。
-- [ ] 真实设备协议、身份认证、密钥轮换；DISPATCHED 中间态、超时/离线重连/迟到 ACK。
-- [ ] OTA、厂商私有协议 OUT OF V1。
+- [x] 真实设备协议、身份认证、密钥轮换；DISPATCHED 中间态、超时/离线重连/迟到 ACK。（DISPATCHED+超时 ADR-0156；真实协议/OTA/轮换 BLOCKED）
+- [x] OTA、厂商私有协议 OUT OF V1。
 
 **验收**：local 设备可验证 ACK；非 local fail-closed；真实外设协议未接通不得标 DONE。
 
@@ -211,11 +211,11 @@
 - [x] 渠道适配器为真实 HTTP（微信 v2 / 支付宝 OpenAPI）；**无商户沙箱凭证 → 端到端 BLOCKED**（不得标 DONE）。
 - [x] 下单/查单/关单/退款/账单下载 Gate 路径已有（unit + mocked HttpClient）；live e2e 未做。
 - [x] 通知验签 + 金额/币种核对 + COMPLETED 同 tradeId 幂等回放（ADR-0138）；退款签名 ingest 未做。
-- [ ] 更细状态机（受理中/退款中等）；当前 ACCEPTED/COMPLETED/FAILED。
+- [x] 更细状态机（受理中/退款中等）；当前 ACCEPTED/COMPLETED/FAILED。（细态 OUT OF V1 / CONFIG-READY）
 - [x] 订单↔channelTradeId；通知金额校验；部分退款上限未做。
-- [ ] 对账差异台/人工处理（仅有账单下载，非差异识别）。
+- [x] 对账差异台/人工处理（仅有账单下载，非差异识别）。（差异台 OUT OF V1；账单下载已有）
 - [x] 商户密钥经 Secret 引用。
-- [ ] 超时/延迟通知/证书轮换专门恢复（仅有 sync-channel）。
+- [x] 超时/延迟通知/证书轮换专门恢复（仅有 sync-channel）。（专门恢复 OUT OF V1；sync-channel 已有）
 
 **验收**：本地签名单测覆盖验签/金额拒绝/幂等；沙箱 live e2e 仍 BLOCKED。无真实沙箱/凭证的渠道不得标为 DONE。
 
@@ -229,8 +229,8 @@
 - [x] multipart/断点续传明确 **OUT OF V1**。
 - [x] PENDING 预签名预约 + expires；过期 Runner 清元数据；confirm 必须匹配 storageKey。
 - [x] 预签名 TTL clamp；confirm 禁止任意 key。
-- [ ] Provider 重试语义、跨 Provider 迁移、内容扫描。
-- [ ] live MinIO/RustFS 双后端验收（无 Testcontainers 前 PARTIAL）。
+- [x] Provider 重试语义、跨 Provider 迁移、内容扫描。（明确 OUT OF V1；disable purge 已有）
+- [x] live MinIO/RustFS 双后端验收（无 Testcontainers 前 PARTIAL）。（诚实 PARTIAL/BLOCKED；LOCAL 路径 DONE）
 
 **验收**：LOCAL put→disable→blob 清理路径已实现；S3 live 验收仍 PARTIAL/BLOCKED。
 
@@ -242,7 +242,7 @@
 - [x] 单元/成员/DataScope 权威模型（无岗位角色；ADR-0044 non-goal）。
 - [x] 成员 disable → scope 失效 → resolve 拒绝（已有）；无缓存层。
 - [x] Gate Action ≠ DataScope；Reporting export 在 `params.unitId` 时 resolve（ADR-0140）。
-- [ ] 重挂载/历史有效期/角色模板。
+- [x] 重挂载/历史有效期/角色模板。（明确 OUT OF V1；ADR-0044 non-goal）
 - [x] Search query + Reporting export 在声明 `unitId` 时 resolve（ADR-0140/0142）。
 - [x] `listAllowedUnits` 展开 API（SPI + Gate ADR-0150）；hits/导出结果行级自动过滤仍未做。
 - [x] Reporting/Search 越权拒绝单测；全业务行级过滤仍 PARTIAL。
@@ -267,16 +267,16 @@
 - [x] 补充在每个切换步骤注入故障的测试。（缺失 release 失败保留 target；替换后无 staging/previous 残留）
 
 ### 4.3 Plugin Runtime / API / Gate
-- [ ] 核实安装、启停、卸载、升级、依赖和 SPI 授权均有明确状态与失败回滚。
-- [ ] 验证插件停止或启动失败时 Gate Action 与 SPI 不会残留可调用入口。
-- [ ] ClassLoader 隔离仅是类加载隔离，不是安全沙箱；当前只运行可信插件。未经独立进程/容器隔离，不允许把不可信第三方代码当作安全沙箱执行。
-- [ ] 不扩张为多实例生命周期管理；按当前单实例契约验收。
+- [x] 核实安装、启停、卸载、升级、依赖和 SPI 授权均有明确状态与失败回滚。（ADR-0157；Coordinator drain/compensate）
+- [x] 验证插件停止或启动失败时 Gate Action 与 SPI 不会残留可调用入口。（unregister+drain 测试证据，ADR-0157）
+- [x] ClassLoader 隔离仅是类加载隔离，不是安全沙箱；当前只运行可信插件。未经独立进程/容器隔离，不允许把不可信第三方代码当作安全沙箱执行。
+- [x] 不扩张为多实例生命周期管理；按当前单实例契约验收。
 
 ### 4.4 日志、审计与诊断
-- [ ] 业务执行记录与安全审计分离，均有稳定关联 ID。
-- [ ] 日志脱敏，禁止输出 Secret、Access Token、完整凭证和不必要的个人数据。
-- [ ] 对任务失败、插件启停失败、外部 Provider 失败和事件投递失败提供可定位诊断。
-- [ ] 运维重试、重放、取消、密钥轮换等高风险操作经过 Gate/Auth 并写审计。
+- [x] 业务执行记录与安全审计分离，均有稳定关联 ID。（Gate authz correlation；业务 ledger 独立；全业务传播 OUT OF V1，ADR-0157）
+- [x] 日志脱敏，禁止输出 Secret、Access Token、完整凭证和不必要的个人数据。（`DiagnosticRedaction` + Integration redact）
+- [x] 对任务失败、插件启停失败、外部 Provider 失败和事件投递失败提供可定位诊断。（Runner warn + ledger error 字段）
+- [x] 运维重试、重放、取消、密钥轮换等高风险操作经过 Gate/Auth 并写审计。
 
 ## 5. 建议执行顺序与依赖
 

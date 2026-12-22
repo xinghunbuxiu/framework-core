@@ -9,7 +9,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 
 /**
- * 本地设备传输：仅当设备 {@code externalRef} 以 {@code local:} 开头时模拟投递 ACK（ADR-0137）。
+ * 本地设备传输：仅当设备 {@code externalRef} 以 {@code local:} 开头时模拟投递 ACK（ADR-0137/0156）。
  * 不是 MQTT/厂商协议；非 local 设备 fail-closed BLOCKED。
  */
 @Component

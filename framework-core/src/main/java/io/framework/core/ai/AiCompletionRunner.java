@@ -2,6 +2,7 @@ package io.framework.core.ai;
 
 import io.framework.api.ai.AiModelAccess;
 import io.framework.core.plugin.ExclusiveHostStoreSpiLifecycle;
+import io.framework.core.support.DiagnosticRedaction;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,7 +16,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 单实例调用执行：ACCEPTED → LocalAiProvider → COMPLETED / FAILED（ADR-0136）。
+ * 单实例调用执行：ACCEPTED → LocalAiProvider → COMPLETED / FAILED（ADR-0136/0155）。
  * 仅在 {@code io.framework.ai} ACTIVE（独占 SPI 已注册）时工作。
  */
 @Component
@@ -74,13 +75,14 @@ public class AiCompletionRunner {
                 String output = provider.complete(invocation);
                 models.markCompleted(invocation.invocationId(), invocation.revision(), output);
             } catch (RuntimeException exception) {
+                String safe = DiagnosticRedaction.redact(exception.toString());
                 try {
-                    models.markFailed(invocation.invocationId(), invocation.revision(), exception.toString());
+                    models.markFailed(invocation.invocationId(), invocation.revision(), safe);
                 } catch (RuntimeException markFailure) {
                     exception.addSuppressed(markFailure);
                 }
                 log.warn("AI completion failed for {}: {}",
-                    invocation.invocationId(), exception.toString());
+                    invocation.invocationId(), safe);
             }
         }
     }
