@@ -78,3 +78,8 @@ App 经 request/审批后调用；**不**因 App 注册自动可见。
 `mode=channel` 时密钥仅经 `framework.secret.material` 进程内解析；Gate 响应不含明文。  
 Host：微信 JSAPI + secapi 退款（ADR-0087/0089）；支付宝 trade.create/refund + RSA2 验签（ADR-0088/0089）。  
 `certificateSecretRef`：支付宝=公钥；微信退款=JSON `{"certPem","keyPem"}`。
+
+## 7. 配置层验收状态（ADR-0143）
+
+本轮将账户配置、`mode=local|notify|channel`、Gate 渠道动作与通知金额/幂等视为 **CONFIG-READY**。  
+微信/支付宝沙箱 live e2e 仍 **BLOCKED**，待商户凭证到位后再验。

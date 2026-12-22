@@ -310,9 +310,9 @@
 1. [x] Payment 通知金额/幂等硬化；沙箱 e2e **BLOCKED**（ADR-0138）。
 2. [x] Storage PENDING/disable purge（ADR-0139）；live S3 **PARTIAL**。
 3. [x] Organization DataScope → Reporting export（ADR-0140）；Search 等未接。
-4. [x] 跨插件组合验收矩阵诚实冻结（ADR-0141）；Workflow→Messaging / Reporting→Storage / AI Tool **未接线**。
+4. [x] 跨插件组合验收矩阵诚实冻结（ADR-0141）；后续 ADR-0143–0145：Payment CONFIG-READY；Reporting→Storage / Workflow→Messaging **PARTIAL**；AI Tool 仍 **OUT OF V1**。
 
-**批次 D 退出条件**：跨插件调用仍通过 Gate/Auth；未接线路径明确标注；**整体 PARTIAL**（非 DONE）。见 ADR-0141。
+**批次 D 退出条件**：跨插件调用仍通过 Gate/Auth；未接线路径明确标注；**整体 PARTIAL**（非 DONE）。见 ADR-0141（含 0143–0145 更新）。
 
 ## 6. 本地 AI 执行约束
 
@@ -350,7 +350,8 @@
 
 - Messaging EMAIL/SMS/PUSH、Payment 沙箱、Device 非 `local:`、AI 非 `local:` → **BLOCKED**（无外部凭证/适配器）。
 - Event Kafka **producer-only**；人工重放/死信台仍 PARTIAL。
-- Reporting→Storage、Workflow→Messaging、AI Tool Calling → **NOT WIRED**（ADR-0141）。
+- Reporting→Storage、Workflow→Messaging → **PARTIAL**（ADR-0144/0145）；AI Tool Calling → **OUT OF V1**。
+- Payment 配置层 **CONFIG-READY**（ADR-0143）；sandbox e2e 仍 BLOCKED。
 - Search/Reporting DataScope 为 opt-in（须声明 unitId）；行级过滤未做；Storage live MinIO 验收未做。
 - 批次 D 整体 **PARTIAL**，不得标最终 DONE。
 

@@ -168,7 +168,10 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Org member + DataScope | DONE (unit) | ADR-0044; member bind/list/disable; SELF_UNIT\|UNIT_SUBTREE\|UNIT_LIST; resolve Gate |
 | Org DataScope → Reporting export | PARTIAL (unit) | ADR-0140; export.accept with params.unitId calls resolveAllowed |
 | Org DataScope → Search query | PARTIAL (unit) | ADR-0142; query.accept with query.unitId calls resolveAllowed; no hit-level filter |
-| Cross-plugin acceptance matrix | PARTIAL (docs) | ADR-0141; Scheduler/Event/Gate/Workflow PASS wired PARTIAL; Messaging/Storage/AI tool NOT WIRED; Payment/Device sandbox BLOCKED |
+| Cross-plugin acceptance matrix | PARTIAL (docs) | ADR-0141/0143–0145; Workflow MESSAGE + Reporting persistStorage PARTIAL; AI Tool OUT OF V1; Payment/Device sandbox BLOCKED |
+| Reporting export → Storage put | PARTIAL (unit) | ADR-0144; `params.persistStorage` → StorageObjectAccess.put; Storage ACTIVE required |
+| Workflow MESSAGE → Messaging | PARTIAL (unit) | ADR-0145; MESSAGE node appendAccepted; Messaging ACTIVE required |
+| Payment channel config layer | CONFIG-READY | ADR-0143; modes/account/Gate/notify harden; sandbox e2e still BLOCKED |
 | Per-unit Framework Node bind | DONE (unit) | ADR-0045; optional `framework_node_id` bind/clear; no auto Node provision |
 | Payment account Node bind + USES node projection | DONE (unit) | ADR-0051; `bind-node`/`reify-scope`; UUID scopeRef; use-row source/target node ids |
 | `fw_node_relation` payment USES reify | DONE (unit) | ADR-0057/0104; reify/bind-with-source auto-materialize; explicit `materialize-relation` for repair; UNIT USES→ACCOUNT rules at install |

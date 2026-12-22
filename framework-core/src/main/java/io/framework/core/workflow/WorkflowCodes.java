@@ -23,6 +23,8 @@ public final class WorkflowCodes {
     public static final String NODE_PASS = "PASS";
     public static final String NODE_HUMAN = "HUMAN";
     public static final String NODE_XOR = "XOR";
+    /** 受理 Messaging 消息（ADR-0145）；actionId=channelId，assigneeRef=recipientRef。 */
+    public static final String NODE_MESSAGE = "MESSAGE";
 
     private WorkflowCodes() {}
 }

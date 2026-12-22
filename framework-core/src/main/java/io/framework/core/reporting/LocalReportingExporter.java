@@ -4,22 +4,42 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.framework.api.reporting.ReportingReportAccess;
+import io.framework.api.storage.StorageObjectAccess;
+import io.framework.core.plugin.ExclusiveHostStoreSpiLifecycle;
+import io.framework.core.plugin.PluginServiceRegistry;
+import io.framework.core.storage.StorageObjectAccessConfiguration;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 /**
- * 本地导出：生成可验证的 CSV/JSON 制品（ADR-0135）。非 BI 引擎；证明 Runner 有真实副作用。
+ * 本地导出：CSV/JSON 制品；可选落盘 Storage（ADR-0135/0144）。
  */
 @Component
 public class LocalReportingExporter {
+    private static final String STORAGE_PLUGIN_ID = "io.framework.storage";
+    private static final Pattern OBJECT_ID =
+        Pattern.compile("^[a-z][a-z0-9]*([.][a-z0-9][a-z0-9_-]*)*$");
+
     private final ReportingReportAccess reports;
+    private final ExclusiveHostStoreSpiLifecycle exclusiveHostStores;
+    private final PluginServiceRegistry services;
     private final ObjectMapper mapper;
 
-    public LocalReportingExporter(ReportingReportService reports, ObjectMapper mapper) {
+    public LocalReportingExporter(
+        ReportingReportService reports,
+        ExclusiveHostStoreSpiLifecycle exclusiveHostStores,
+        PluginServiceRegistry services,
+        ObjectMapper mapper
+    ) {
         this.reports = reports;
+        this.exclusiveHostStores = exclusiveHostStores;
+        this.services = services;
         this.mapper = mapper;
     }
 
@@ -35,7 +55,7 @@ public class LocalReportingExporter {
         } catch (Exception exception) {
             throw new IllegalArgumentException("Invalid paramsJson", exception);
         }
-        String format = params.path("format").asText("csv").trim().toLowerCase();
+        String format = params.path("format").asText("csv").trim().toLowerCase(Locale.ROOT);
         String generatedAt = OffsetDateTime.now(ZoneOffset.UTC).toString();
         String body;
         String contentType;
@@ -59,14 +79,65 @@ public class LocalReportingExporter {
             contentType = "text/csv";
             format = "csv";
         }
+        byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         ObjectNode artifact = mapper.createObjectNode();
         artifact.put("backend", "local");
         artifact.put("format", format);
         artifact.put("contentType", contentType);
-        artifact.put("byteLength", body.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);
-        artifact.put("contentBase64", Base64.getEncoder().encodeToString(
-            body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        artifact.put("byteLength", bytes.length);
+        artifact.put("contentBase64", Base64.getEncoder().encodeToString(bytes));
+        if (params.path("persistStorage").asBoolean(false))
+            artifact.put("storageObjectId", persistToStorage(export, params, contentType, bytes));
         return artifact.toString();
+    }
+
+    private String persistToStorage(
+        ReportingReportAccess.Export export,
+        JsonNode params,
+        String contentType,
+        byte[] bytes
+    ) {
+        if (!exclusiveHostStores.isRegisteredForOwner(STORAGE_PLUGIN_ID))
+            throw new IllegalStateException(
+                "Storage plugin inactive; cannot persistStorage for export " + export.exportId());
+        StorageObjectAccess storage = services.resolve(
+                StorageObjectAccessConfiguration.SERVICE_ID,
+                StorageObjectAccessConfiguration.CONTRACT_VERSION,
+                StorageObjectAccess.class)
+            .orElseThrow(() -> new IllegalStateException("Storage object SPI unavailable"));
+        String objectId = textOrNull(params, "storageObjectId");
+        if (objectId == null)
+            objectId = sanitizeObjectId("rpt." + export.exportId());
+        if (!OBJECT_ID.matcher(objectId).matches())
+            throw new IllegalArgumentException("Invalid storageObjectId");
+        String owner = textOrNull(params, "ownerAppCode");
+        if (owner == null)
+            owner = "io.framework.reporting";
+        String providerId = textOrNull(params, "providerId");
+        String displayName = "report-export-" + export.exportId();
+        StorageObjectAccess.ObjectMeta meta = storage.put(
+            objectId,
+            displayName,
+            contentType,
+            owner,
+            providerId,
+            null,
+            bytes);
+        return meta.objectId();
+    }
+
+    private static String sanitizeObjectId(String raw) {
+        String cleaned = raw.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._-]", ".");
+        if (cleaned.isEmpty() || !Character.isLetter(cleaned.charAt(0)))
+            cleaned = "r" + cleaned;
+        return cleaned.length() > 128 ? cleaned.substring(0, 128) : cleaned;
+    }
+
+    private static String textOrNull(JsonNode params, String field) {
+        JsonNode value = params.get(field);
+        if (value == null || value.isNull() || !value.isTextual() || value.asText().isBlank())
+            return null;
+        return value.asText().trim();
     }
 
     private static String csv(String value) {

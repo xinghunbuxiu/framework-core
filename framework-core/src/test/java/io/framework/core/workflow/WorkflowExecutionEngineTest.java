@@ -2,8 +2,12 @@ package io.framework.core.workflow;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.messaging.MessagingChannelAccess;
 import io.framework.api.workflow.WorkflowDefinitionAccess;
 import io.framework.core.event.EventGateInvoker;
+import io.framework.core.messaging.MessagingChannelAccessConfiguration;
+import io.framework.core.plugin.ExclusiveHostStoreSpiLifecycle;
+import io.framework.core.plugin.PluginServiceRegistry;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
@@ -14,10 +18,13 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class WorkflowExecutionEngineTest {
 
@@ -25,9 +32,8 @@ class WorkflowExecutionEngineTest {
     void walksDefaultStartToEndAndCompletes() {
         InMemoryDefinitions definitions = new InMemoryDefinitions(
             WorkflowDefinitionAccess.DEFAULT_GRAPH_JSON);
-        EventGateInvoker gate = mock(EventGateInvoker.class);
-        WorkflowExecutionEngine engine = new WorkflowExecutionEngine(
-            definitions, gate, new ObjectMapper());
+        WorkflowExecutionEngine engine = engine(definitions, mock(EventGateInvoker.class),
+            mock(ExclusiveHostStoreSpiLifecycle.class), mock(PluginServiceRegistry.class));
         WorkflowDefinitionAccess.Instance running = definitions.seedRunning("wf_1", "{}");
 
         WorkflowDefinitionAccess.Instance done = engine.runUntilWaitOrEnd(running);
@@ -56,8 +62,8 @@ class WorkflowExecutionEngineTest {
             ]}
             """;
         InMemoryDefinitions definitions = new InMemoryDefinitions(graph);
-        WorkflowExecutionEngine engine = new WorkflowExecutionEngine(
-            definitions, mock(EventGateInvoker.class), new ObjectMapper());
+        WorkflowExecutionEngine engine = engine(definitions, mock(EventGateInvoker.class),
+            mock(ExclusiveHostStoreSpiLifecycle.class), mock(PluginServiceRegistry.class));
         WorkflowDefinitionAccess.Instance running = definitions.seedRunning(
             "wf_xor", "{\"approved\":true}");
 
@@ -81,8 +87,8 @@ class WorkflowExecutionEngineTest {
             ]}
             """;
         InMemoryDefinitions definitions = new InMemoryDefinitions(graph);
-        WorkflowExecutionEngine engine = new WorkflowExecutionEngine(
-            definitions, mock(EventGateInvoker.class), new ObjectMapper());
+        WorkflowExecutionEngine engine = engine(definitions, mock(EventGateInvoker.class),
+            mock(ExclusiveHostStoreSpiLifecycle.class), mock(PluginServiceRegistry.class));
         WorkflowDefinitionAccess.Instance running = definitions.seedRunning("wf_human", "{}");
 
         WorkflowDefinitionAccess.Instance waiting = engine.runUntilWaitOrEnd(running);
@@ -109,13 +115,58 @@ class WorkflowExecutionEngineTest {
             """;
         InMemoryDefinitions definitions = new InMemoryDefinitions(graph);
         EventGateInvoker gate = mock(EventGateInvoker.class);
-        WorkflowExecutionEngine engine = new WorkflowExecutionEngine(
-            definitions, gate, new ObjectMapper());
+        WorkflowExecutionEngine engine = engine(definitions, gate,
+            mock(ExclusiveHostStoreSpiLifecycle.class), mock(PluginServiceRegistry.class));
         WorkflowDefinitionAccess.Instance running = definitions.seedRunning("wf_gate", "{\"n\":1}");
 
         engine.runUntilWaitOrEnd(running);
 
         verify(gate).invoke(eq("demo.action.run"), any(), any());
+    }
+
+    @Test
+    void messageNodeAppendsAcceptedMessaging() {
+        String graph = """
+            {"nodes":[
+              {"id":"start","type":"START"},
+              {"id":"notify","type":"MESSAGE","actionId":"ch.inapp","assigneeRef":"user:alice"},
+              {"id":"end","type":"END"}
+            ],"edges":[
+              {"from":"start","to":"notify"},
+              {"from":"notify","to":"end"}
+            ]}
+            """;
+        InMemoryDefinitions definitions = new InMemoryDefinitions(graph);
+        ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
+        when(lifecycle.isRegisteredForOwner("io.framework.messaging")).thenReturn(true);
+        PluginServiceRegistry services = mock(PluginServiceRegistry.class);
+        MessagingChannelAccess channels = mock(MessagingChannelAccess.class);
+        when(services.resolve(
+            eq(MessagingChannelAccessConfiguration.SERVICE_ID),
+            eq(MessagingChannelAccessConfiguration.CONTRACT_VERSION),
+            eq(MessagingChannelAccess.class))).thenReturn(Optional.of(channels));
+        when(channels.appendAccepted(anyString(), anyString(), anyString(), anyString(), anyString()))
+            .thenAnswer(invocation -> null);
+
+        WorkflowExecutionEngine engine = engine(
+            definitions, mock(EventGateInvoker.class), lifecycle, services);
+        WorkflowDefinitionAccess.Instance done = engine.runUntilWaitOrEnd(
+            definitions.seedRunning("wf_msg", "{\"hello\":true}"));
+
+        assertEquals(WorkflowCodes.INSTANCE_COMPLETED, done.status());
+        verify(channels).appendAccepted(
+            anyString(), eq("ch.inapp"), eq("user:alice"), eq("workflow:wf_msg"), anyString());
+        assertTrue(definitions.steps.stream().anyMatch(s ->
+            WorkflowCodes.NODE_MESSAGE.equals(s.nodeType())));
+    }
+
+    private static WorkflowExecutionEngine engine(
+        WorkflowDefinitionAccess definitions,
+        EventGateInvoker gate,
+        ExclusiveHostStoreSpiLifecycle lifecycle,
+        PluginServiceRegistry services
+    ) {
+        return new WorkflowExecutionEngine(definitions, gate, lifecycle, services, new ObjectMapper());
     }
 
     private static final class InMemoryDefinitions implements WorkflowDefinitionAccess {

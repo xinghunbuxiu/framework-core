@@ -3,31 +3,42 @@ package io.framework.core.workflow;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.framework.api.messaging.MessagingChannelAccess;
 import io.framework.api.workflow.WorkflowDefinitionAccess;
 import io.framework.core.event.EventGateInvoker;
+import io.framework.core.messaging.MessagingChannelAccessConfiguration;
+import io.framework.core.plugin.ExclusiveHostStoreSpiLifecycle;
+import io.framework.core.plugin.PluginServiceRegistry;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * 最小节点执行引擎：顺序 PASS、XOR 分支、HUMAN 等待、可选 Gate 唤起（ADR-0133）。
+ * 最小节点执行引擎：PASS/XOR/HUMAN/MESSAGE + 可选 Gate（ADR-0133/0145）。
  */
 @Component
 public class WorkflowExecutionEngine {
     private static final int MAX_NODE_VISITS = 50;
+    private static final String MESSAGING_PLUGIN_ID = "io.framework.messaging";
 
     private final WorkflowDefinitionAccess definitions;
     private final EventGateInvoker gateInvoker;
+    private final ExclusiveHostStoreSpiLifecycle exclusiveHostStores;
+    private final PluginServiceRegistry services;
     private final ObjectMapper mapper;
 
     public WorkflowExecutionEngine(
         WorkflowDefinitionAccess definitions,
         EventGateInvoker gateInvoker,
+        ExclusiveHostStoreSpiLifecycle exclusiveHostStores,
+        PluginServiceRegistry services,
         ObjectMapper mapper
     ) {
         this.definitions = definitions;
         this.gateInvoker = gateInvoker;
+        this.exclusiveHostStores = exclusiveHostStores;
+        this.services = services;
         this.mapper = mapper;
     }
 
@@ -64,6 +75,16 @@ public class WorkflowExecutionEngine {
                         WorkflowCodes.STEP_OK,
                         node.actionId() == null ? "{\"pass\":true}"
                             : "{\"actionId\":\"" + node.actionId() + "\"}");
+                    nodeId = graph.soleOutgoing(node.id());
+                    cursor = definitions.advanceNode(
+                        cursor.instanceId(), cursor.revision(), nodeId, writeContext(context));
+                }
+                case WorkflowCodes.NODE_MESSAGE -> {
+                    String messageId = sendMessage(node, cursor.instanceId(), context);
+                    definitions.appendStep(
+                        "step_" + UUID.randomUUID(), cursor.instanceId(), node.id(), node.type(),
+                        WorkflowCodes.STEP_OK,
+                        "{\"messageId\":\"" + messageId + "\",\"channelId\":\"" + node.actionId() + "\"}");
                     nodeId = graph.soleOutgoing(node.id());
                     cursor = definitions.advanceNode(
                         cursor.instanceId(), cursor.revision(), nodeId, writeContext(context));
@@ -136,6 +157,29 @@ public class WorkflowExecutionEngine {
         WorkflowDefinitionAccess.Instance resumed = definitions.resumeRunning(
             waiting.instanceId(), waiting.revision(), waiting.currentNodeId(), writeContext(context));
         return runUntilWaitOrEnd(resumed);
+    }
+
+    private String sendMessage(WorkflowGraph.Node node, String instanceId, JsonNode context) {
+        if (node.actionId() == null || node.actionId().isBlank())
+            throw new IllegalStateException("MESSAGE node requires actionId=channelId");
+        if (node.assigneeRef() == null || node.assigneeRef().isBlank())
+            throw new IllegalStateException("MESSAGE node requires assigneeRef=recipientRef");
+        if (!exclusiveHostStores.isRegisteredForOwner(MESSAGING_PLUGIN_ID))
+            throw new IllegalStateException(
+                "Messaging plugin inactive; cannot send MESSAGE node " + node.id());
+        MessagingChannelAccess channels = services.resolve(
+                MessagingChannelAccessConfiguration.SERVICE_ID,
+                MessagingChannelAccessConfiguration.CONTRACT_VERSION,
+                MessagingChannelAccess.class)
+            .orElseThrow(() -> new IllegalStateException("Messaging channel SPI unavailable"));
+        String messageId = "msg_" + UUID.randomUUID();
+        channels.appendAccepted(
+            messageId,
+            node.actionId(),
+            node.assigneeRef(),
+            "workflow:" + instanceId,
+            writeContext(context));
+        return messageId;
     }
 
     private JsonNode readContext(WorkflowDefinitionAccess.Instance instance) {

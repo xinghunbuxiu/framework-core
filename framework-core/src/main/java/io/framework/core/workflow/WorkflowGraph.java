@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 最小流程图解析（ADR-0133）：START/END/PASS/HUMAN/XOR。
+ * 最小流程图解析（ADR-0133/0145）：START/END/PASS/HUMAN/XOR/MESSAGE。
  */
 final class WorkflowGraph {
     private static final Set<String> TYPES = Set.of(
@@ -18,7 +18,8 @@ final class WorkflowGraph {
         WorkflowCodes.NODE_END,
         WorkflowCodes.NODE_PASS,
         WorkflowCodes.NODE_HUMAN,
-        WorkflowCodes.NODE_XOR);
+        WorkflowCodes.NODE_XOR,
+        WorkflowCodes.NODE_MESSAGE);
 
     record Node(String id, String type, String actionId, String assigneeRef) {}
 

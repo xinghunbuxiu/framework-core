@@ -3,6 +3,10 @@ package io.framework.core.reporting;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.reporting.ReportingReportAccess;
+import io.framework.api.storage.StorageObjectAccess;
+import io.framework.core.plugin.ExclusiveHostStoreSpiLifecycle;
+import io.framework.core.plugin.PluginServiceRegistry;
+import io.framework.core.storage.StorageObjectAccessConfiguration;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -13,7 +17,12 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class LocalReportingExporterTest {
@@ -25,7 +34,11 @@ class LocalReportingExporterTest {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         when(reports.findActive("demo.sales")).thenReturn(Optional.of(
             new ReportingReportAccess.Report("demo.sales", "Sales", "ACTIVE", 1L, now, now)));
-        LocalReportingExporter exporter = new LocalReportingExporter(reports, mapper);
+        LocalReportingExporter exporter = new LocalReportingExporter(
+            reports,
+            mock(ExclusiveHostStoreSpiLifecycle.class),
+            mock(PluginServiceRegistry.class),
+            mapper);
         ReportingReportAccess.Export export = new ReportingReportAccess.Export(
             "ex_1", "demo.sales", "{}", "ACCEPTED", null, null, 1L, now, now);
 
@@ -37,5 +50,60 @@ class LocalReportingExporterTest {
             StandardCharsets.UTF_8);
         assertTrue(decoded.contains("demo.sales"));
         assertTrue(decoded.contains("Sales"));
+    }
+
+    @Test
+    void persistStoragePutsObjectWhenOptIn() throws Exception {
+        ReportingReportService reports = mock(ReportingReportService.class);
+        ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
+        PluginServiceRegistry services = mock(PluginServiceRegistry.class);
+        StorageObjectAccess storage = mock(StorageObjectAccess.class);
+        ObjectMapper mapper = new ObjectMapper();
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        when(reports.findActive("demo.sales")).thenReturn(Optional.of(
+            new ReportingReportAccess.Report("demo.sales", "Sales", "ACTIVE", 1L, now, now)));
+        when(lifecycle.isRegisteredForOwner("io.framework.storage")).thenReturn(true);
+        when(services.resolve(
+            eq(StorageObjectAccessConfiguration.SERVICE_ID),
+            eq(StorageObjectAccessConfiguration.CONTRACT_VERSION),
+            eq(StorageObjectAccess.class))).thenReturn(Optional.of(storage));
+        when(storage.put(
+            anyString(), anyString(), anyString(), anyString(), isNull(), isNull(), any(byte[].class)))
+            .thenReturn(new StorageObjectAccess.ObjectMeta(
+                "rpt.ex_2",
+                "local.default",
+                "report-export-ex_2",
+                "text/csv",
+                12L,
+                "sha",
+                "io.framework.reporting",
+                "ACTIVE",
+                1L,
+                now,
+                now));
+
+        LocalReportingExporter exporter = new LocalReportingExporter(
+            reports, lifecycle, services, mapper);
+        ReportingReportAccess.Export export = new ReportingReportAccess.Export(
+            "ex_2",
+            "demo.sales",
+            "{\"persistStorage\":true}",
+            "ACCEPTED",
+            null,
+            null,
+            1L,
+            now,
+            now);
+
+        JsonNode artifact = mapper.readTree(exporter.export(export));
+        assertEquals("rpt.ex_2", artifact.path("storageObjectId").asText());
+        verify(storage).put(
+            eq("rpt.ex_2"),
+            eq("report-export-ex_2"),
+            eq("text/csv"),
+            eq("io.framework.reporting"),
+            isNull(),
+            isNull(),
+            any(byte[].class));
     }
 }
