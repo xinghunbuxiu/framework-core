@@ -53,7 +53,7 @@ The source HUMAN Session is locked before the OAuth access-token row, matching t
 
 The V50 assertion row is the operational lifecycle record: it contains JTI, principal/source bindings, correlation ID, issue/expiry times, and the successful consumption timestamp. Gate's existing runtime security-decision event records accepted/rejected authentication decisions with request correlation and action context. Runtime events do not contain JTI, assertion hashes, or token values.
 
-This is not a WORM audit system. Automatic expiry-row cleanup/retention is not implemented yet; the expiry index supports a future bounded cleanup operation. General audit retention/export/WORM remains separate.
+This is not a WORM audit system. Expired assertion rows are purged by a bounded scheduler (ADR-0158). General audit retention/export/WORM remains separate.
 
 ## CI evidence
 
@@ -68,7 +68,7 @@ GitHub Actions run #1350 / `49477010764` passed on 2026-12-15:
 ## Remaining acceptance
 
 1. Live browser + MCP + Gate smoke against an isolated deployed Core/MCP environment has not been performed.
-2. Automatic cleanup/retention for expired assertion rows is not implemented.
+2. Automatic cleanup/retention for expired assertion rows: **DONE** (ADR-0158).
 3. The assertion prevents replay of the delegated Gate assertion; it does not claim to prevent replay of the underlying OAuth access token at the OAuth resource.
 4. General audit retention/export/WORM remains out of scope for this ADR.
 

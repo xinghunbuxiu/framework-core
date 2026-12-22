@@ -249,6 +249,28 @@ public class DelegatedHumanAssertionService {
         }
     }
 
+    /**
+     * 删除 {@code expires_at < cutoff} 的断言行（含已消费），单批最多 {@code limit} 条（ADR-0158）。
+     *
+     * @return 实际删除行数
+     */
+    @Transactional
+    public int purgeExpired(OffsetDateTime cutoff, int limit) {
+        if (cutoff == null)
+            throw new IllegalArgumentException("cutoff is required");
+        if (limit < 1 || limit > 5_000)
+            throw new IllegalArgumentException("limit must be 1..5000");
+        var t = FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION;
+        var ids = dsl.select(t.ID)
+            .from(t)
+            .where(t.EXPIRES_AT.lt(cutoff))
+            .orderBy(t.EXPIRES_AT.asc())
+            .limit(limit);
+        return dsl.deleteFrom(t)
+            .where(t.ID.in(ids))
+            .execute();
+    }
+
     private ResponseStatusException unauthorized() {
         return new ResponseStatusException(HttpStatus.UNAUTHORIZED,
             "Invalid, expired, or already consumed delegated HUMAN assertion");

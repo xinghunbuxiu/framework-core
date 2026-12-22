@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**Remediation 配置层收口完成**（ADR-0127–0157）：§7 含远程 CI 已勾；Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED；AI Tool OUT OF V1。
+**部署前工程续推**（ADR-0158）：V50 delegated assertion 过期清理已落地；Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED。
 
-**Next:** 用户提供沙箱凭证做 live e2e，或进入部署准备；单实例 only。
+**Next:** 回填本切片 CI；或 App Manifest 生产适配器 / 隔离测试环境包 / 用户沙箱凭证 live e2e；单实例 only。
 
 
 ## 8. Current checkpoint — 2026-12-22
@@ -146,10 +146,10 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `803e0ce40a27fe160b3535b3a05553c6b93a33d1`.
-- CI run [#50999363517](https://github.com/xinghunbuxiu/framework-core/actions/runs/50999363517): **success**.
+- Code HEAD: `b7d0f2e74c288243d3ba4ceb29ace776ee8762ca`（CI [#51003058498](https://github.com/xinghunbuxiu/framework-core/actions/runs/51003058498) success；整改基线 `803e0ce` / [#50999363517](https://github.com/xinghunbuxiu/framework-core/actions/runs/50999363517)）。
 - Maven Verify（framework-core）：589 tests, 0 failures, 0 errors, 10 skipped；framework-mcp：20 tests, 0 failures.
 - Flyway 至 **V117**（Device DISPATCHED）；插件打包含 README/AI_CONTRACT；first-party release smoke 通过。
+- ADR-0158：delegated HUMAN assertion 过期行有界清理（待本切片 CI）。
 
 ### Completed Auth and Gate work
 
@@ -164,9 +164,9 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Remaining engineering work before deployment
 
-1. Platform Administrator continuity implementation is in PR `security/platform-admin-continuity`: permanent membership, serialized last-admin checks, administrator identity retention, one-shot bootstrap marker and startup fail-closed validation. Merge only after PostgreSQL concurrency and full CI pass. Out-of-band recovery when every administrator credential is lost is deliberately not implemented; it requires a separate reviewed operator-authentication and audit design.
+1. Platform Administrator continuity：**DONE** on main (`572b882`+；live deployment acceptance still pending). Out-of-band recovery when every administrator credential is lost remains deliberately unimplemented.
 2. Complete the final Node/Role/Gate authorization audit, including role scope and the relationship between Framework-global roles and App-owned business roles.
-3. Define bounded cleanup/retention for expired V50 delegated assertion rows before high-volume production use. General audit retention/export/WORM remains separate.
+3. Bounded cleanup/retention for expired V50 delegated assertion rows：**DONE** (ADR-0158 scheduler). General audit retention/export/WORM remains separate.
 4. Self-service HUMAN password change is implemented in PR `auth/human-password-change`: current password verification, PBKDF2 rehash, credential revision increment, HUMAN-attributed audit, and revocation of all sessions/refresh tokens/session-bound OAuth grants. Administrator reset for another account, credential suspension/revocation and out-of-band recovery remain separate scope decisions.
 5. Complete the external production App Manifest resolver adapter and the Agent Host multi-MCP connection/token-store acceptance (ADR-0017).
 6. Prepare an isolated test-environment deployment package and perform live browser login, OAuth consent/token, REST Gate, MCP discovery/call, fixture startup, and echo acceptance.

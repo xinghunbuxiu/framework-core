@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Remediation ADR-0127–0157 on `803e0ce`（CI #50999363517 success）.
+- Reconciled against code: Remediation ADR-0127–0157 + ADR-0158 cleanup on main（CI through `b7d0f2e` / #51003058498）.
 - Reconciled on: 2026-12-22
-- Latest documentation decision: ADR-0157 (Core 4.3/4.4 acceptance); also ADR-0155/0156
+- Latest documentation decision: ADR-0158 (delegated assertion cleanup); also ADR-0155–0157
 - Production deployment: not authorized
 - Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — 配置层收口 + CI 绿；外部 BLOCKED 仍诚实标注
 
@@ -39,7 +39,7 @@ Status meanings:
 | OAuth Authorization Code + PKCE | DONE | Auth-owned client registry, exact redirect/resource binding, HUMAN consent/session binding, PKCE S256, one-time authorization-code exchange and opaque hashed access/refresh tokens |
 | OAuth token introspection | DONE | Online validation checks token, grant, client, HUMAN session, credential/identity status and revisions, expiry, revocation, and exact protected-resource URI |
 | OAuth token revocation (RFC 7009) | DONE | `POST /oauth/revoke` accepts token, optional client authentication and token-type hint; response is no-store and revocation is client/grant bound. Controller and PostgreSQL service behavior are covered by the current CI run |
-| OAuth delegated HUMAN for MCP | DONE (unit) | Gate-audience-bound one-time `delegated_human` assertions (`fw_auth_gate_delegated_human_assertion`); MCP uses `X-Delegated-Human-Authorization` for SERVICE+HUMAN actions |
+| OAuth delegated HUMAN for MCP | DONE (unit) | Gate-audience-bound one-time assertions; MCP `X-Delegated-Human-Authorization`; expired-row purge ADR-0158 |
 | SERVICE credentials and tokens | DONE (runtime and credential lifecycle audit) | Platform-Administrator-only Auth Gate actions create/rotate/suspend/resume/revoke/get credentials; Client Credentials token issuance; signed 300-second SERVICE access token with online credential and identity validation. Secret is returned only on create/rotate. Create/rotate/suspend/resume/revoke and persisted expiry transitions have dedicated audit records with the validated HUMAN administrator or constrained SYSTEM actor. Failed authentication is not a credential-state mutation and remains in security/runtime evidence rather than the credential lifecycle table. |
 | Dual-principal Gate authentication | DONE | SERVICE and HUMAN tokens remain independent; required principals are enforced separately and cannot substitute for one another |
 | AUTH_ROLE Nodes and memberships | DONE | Protected role catalog; HUMAN membership and exact action grants use the shared Relation model |

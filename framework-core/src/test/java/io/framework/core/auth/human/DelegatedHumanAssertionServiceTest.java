@@ -143,6 +143,22 @@ class DelegatedHumanAssertionServiceTest {
         verifyNoInteractions(dsl, sessions, oauthTokens);
     }
 
+    @Test
+    void purgeExpiredRejectsInvalidArgs() {
+        var assertions = new DelegatedHumanAssertionService(
+            dsl, sessions, oauthTokens, mapper, SECRET, AUDIENCE);
+        assertThatThrownBy(() -> assertions.purgeExpired(null, 10))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("cutoff");
+        assertThatThrownBy(() -> assertions.purgeExpired(java.time.OffsetDateTime.now(), 0))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("limit");
+        assertThatThrownBy(() -> assertions.purgeExpired(java.time.OffsetDateTime.now(), 5_001))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("limit");
+        verifyNoInteractions(dsl);
+    }
+
     private String signed(Map<String, Object> claims) throws Exception {
         return signedWith(SECRET, claims);
     }

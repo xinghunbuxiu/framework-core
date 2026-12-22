@@ -17,6 +17,10 @@ framework:
     service-token-signing-secret: ${FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET:}
     issuer-uri: ${FRAMEWORK_AUTH_ISSUER_URI:}
     gate-audience-uri: ${FRAMEWORK_AUTH_GATE_AUDIENCE_URI:}
+    # ADR-0158: purge expired fw_auth_gate_delegated_human_assertion rows
+    delegated-assertion-retention: ${FRAMEWORK_AUTH_DELEGATED_ASSERTION_RETENTION:PT24H}
+    delegated-assertion-cleanup-interval: ${FRAMEWORK_AUTH_DELEGATED_ASSERTION_CLEANUP_INTERVAL:300000}
+    delegated-assertion-cleanup-batch-size: ${FRAMEWORK_AUTH_DELEGATED_ASSERTION_CLEANUP_BATCH_SIZE:500}
     browser:
       allowed-origins: ${FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS:}
       cookie-secure: ${FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE:true}

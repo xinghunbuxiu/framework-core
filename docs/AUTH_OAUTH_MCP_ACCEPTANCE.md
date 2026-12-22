@@ -123,7 +123,7 @@ This section supersedes earlier baseline/HEAD, test counts, and statements that 
 
 ### Remaining limitations
 
-1. Automatic cleanup/retention for expired delegated assertion rows is not implemented. V50 has an expiry index; an explicit bounded cleanup policy is still required before high-volume production use.
+1. Automatic cleanup/retention for expired delegated assertion rows：**DONE**（ADR-0158；默认保留 24h 后按批删除）。
 2. Natural expiry without a persisted state transition is not always recorded as a lifecycle event. HUMAN Credential administrator reset, suspend/revoke, and out-of-band recovery are not implemented; self-service password change is covered by V52.
 3. General audit retention/export/WORM is not implemented and is not implied by append-only application repositories.
 4. MCP client/host connection identity and token-cache partitioning remain an Agent Host responsibility (ADR-0017); first-party client acceptance is still required.
@@ -132,4 +132,4 @@ This section supersedes earlier baseline/HEAD, test counts, and statements that 
 
 ### Deployment status
 
-Production deployment remains unauthorized. No server deployment or secret provisioning has been performed. The next work is the final Node/Role/Gate authorization audit, then the isolated test-environment deployment package and live acceptance. The user does not need to perform an action at this checkpoint.
+Production deployment remains unauthorized. No server deployment or secret provisioning has been performed. The next work is the final Node/Role/Gate authorization audit (docs/tests), then the isolated test-environment deployment package and live acceptance. The user does not need to perform an action at this checkpoint.
