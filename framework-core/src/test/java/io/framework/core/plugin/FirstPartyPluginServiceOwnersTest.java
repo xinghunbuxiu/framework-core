@@ -33,10 +33,15 @@ class FirstPartyPluginServiceOwnersTest {
         assertThatCode(() -> FirstPartyPluginServiceOwners.requireGrantAllowed(
             "org.example.third.party", "framework.integration.connector-catalog"))
             .doesNotThrowAnyException();
+        assertThatCode(() -> FirstPartyPluginServiceOwners.requireGrantAllowed(
+            "io.framework.storage", "framework.integration.connection-lookup"))
+            .doesNotThrowAnyException();
         assertThat(FirstPartyPluginServiceOwners.isSharedKernelService("framework.secret.material"))
             .isTrue();
         assertThat(FirstPartyPluginServiceOwners.isSharedKernelService(
             "framework.integration.connector-catalog")).isTrue();
+        assertThat(FirstPartyPluginServiceOwners.isSharedKernelService(
+            "framework.integration.connection-lookup")).isTrue();
     }
 
     @Test

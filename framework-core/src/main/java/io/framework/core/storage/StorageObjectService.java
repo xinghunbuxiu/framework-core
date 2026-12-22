@@ -1,6 +1,11 @@
 package io.framework.core.storage;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.integration.IntegrationConnectionAccess;
 import io.framework.api.storage.StorageObjectAccess;
+import io.framework.core.integration.FirstPartyConnectorContributionLifecycle;
+import io.framework.core.integration.IntegrationConnectionService;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Field;
@@ -22,18 +27,20 @@ import java.time.OffsetDateTime;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 存储 Host 薄层：provider/object 元数据 + LOCAL/S3 blob I/O + 生命周期（ADR-0039/0041/0139）。
+ * 存储 Host 薄层：provider/object 元数据 + LOCAL/S3 blob I/O + 生命周期（ADR-0039/0041/0139/0160）。
  */
 @Service
 public class StorageObjectService implements StorageObjectAccess {
     private static final Pattern ID =
         Pattern.compile("^[a-z][a-z0-9]*([.][a-z0-9][a-z0-9_-]*)*$");
+    private static final ObjectMapper CONFIG_MAPPER = new ObjectMapper();
 
     private static final Table<?> PROVIDER = DSL.table(DSL.name("fw_plugin_storage_provider"));
     private static final Table<?> OBJECT = DSL.table(DSL.name("fw_plugin_storage_object"));
@@ -47,6 +54,7 @@ public class StorageObjectService implements StorageObjectAccess {
     private static final Field<String> P_PREFIX = DSL.field(DSL.name("prefix"), String.class);
     private static final Field<String> P_DOMAIN = DSL.field(DSL.name("domain"), String.class);
     private static final Field<String> P_SECRET = DSL.field(DSL.name("credential_secret_ref"), String.class);
+    private static final Field<String> P_CONNECTION = DSL.field(DSL.name("connection_id"), String.class);
     private static final Field<Boolean> P_DEFAULT = DSL.field(DSL.name("is_default"), Boolean.class);
     private static final Field<String> P_STATUS = DSL.field(DSL.name("status"), String.class);
     private static final Field<Long> P_REVISION = DSL.field(DSL.name("revision"), Long.class);
@@ -73,13 +81,16 @@ public class StorageObjectService implements StorageObjectAccess {
         DSL.field(DSL.name("expires_at"), OffsetDateTime.class);
 
     private final DSLContext dsl;
+    private final IntegrationConnectionService connections;
     private final Path blobRoot;
 
     public StorageObjectService(
         DSLContext dsl,
+        IntegrationConnectionService connections,
         @Value("${framework.storage.blob-root:${java.io.tmpdir}/framework-storage-blobs}") String blobRoot
     ) {
         this.dsl = dsl;
+        this.connections = Objects.requireNonNull(connections, "connections");
         this.blobRoot = Path.of(blobRoot).toAbsolutePath().normalize();
     }
 
@@ -95,19 +106,25 @@ public class StorageObjectService implements StorageObjectAccess {
         String prefix,
         String domain,
         String credentialSecretRef,
+        String connectionId,
         boolean makeDefault
     ) {
         String id = requireId(providerId, "providerId");
         String name = requireDisplayName(displayName);
         String type = requireProviderType(providerType);
         String secret = optionalText(credentialSecretRef, 200, "credentialSecretRef");
-        if (TYPE_LOCAL.equals(type) && secret != null)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "LOCAL provider must not set credentialSecretRef");
-        if (TYPE_S3.equals(type) && secret == null)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "S3 provider requires credentialSecretRef");
-        if (TYPE_S3.equals(type) && (endpoint == null || endpoint.isBlank()))
+        String connection = optionalText(connectionId, 128, "connectionId");
+        validateCredentialBinding(type, secret, connection);
+        String resolvedEndpoint = optionalText(endpoint, 500, "endpoint");
+        String resolvedRegion = optionalText(region, 128, "region");
+        if (TYPE_S3.equals(type) && connection != null) {
+            IntegrationConnectionAccess.Connection bound = requireS3CompatibleConnection(connection);
+            if (resolvedEndpoint == null)
+                resolvedEndpoint = configText(bound.configJson(), "endpoint");
+            if (resolvedRegion == null)
+                resolvedRegion = configText(bound.configJson(), "region");
+        }
+        if (TYPE_S3.equals(type) && resolvedEndpoint == null)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "S3 provider requires endpoint");
         if (TYPE_S3.equals(type) && (bucketName == null || bucketName.isBlank()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "S3 provider requires bucketName");
@@ -123,12 +140,13 @@ public class StorageObjectService implements StorageObjectAccess {
             .set(P_ID, id)
             .set(P_DISPLAY, name)
             .set(P_TYPE, type)
-            .set(P_ENDPOINT, optionalText(endpoint, 500, "endpoint"))
-            .set(P_REGION, optionalText(region, 128, "region"))
+            .set(P_ENDPOINT, resolvedEndpoint)
+            .set(P_REGION, resolvedRegion)
             .set(P_BUCKET, optionalText(bucketName, 200, "bucketName"))
             .set(P_PREFIX, optionalText(prefix, 200, "prefix"))
             .set(P_DOMAIN, optionalText(domain, 500, "domain"))
             .set(P_SECRET, secret)
+            .set(P_CONNECTION, connection)
             .set(P_DEFAULT, makeDefault)
             .set(P_STATUS, StorageCodes.STATUS_ACTIVE)
             .set(P_REVISION, 1L)
@@ -149,27 +167,46 @@ public class StorageObjectService implements StorageObjectAccess {
         String prefix,
         String domain,
         String credentialSecretRef,
+        String connectionId,
         long expectedRevision
     ) {
         String id = requireId(providerId, "providerId");
         Provider current = requireActiveProviderForUpdate(id, expectedRevision);
         String name = requireDisplayName(displayName);
-        String secret = optionalText(credentialSecretRef, 200, "credentialSecretRef");
-        if (TYPE_LOCAL.equals(current.providerType()) && secret != null)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "LOCAL provider must not set credentialSecretRef");
-        if (TYPE_S3.equals(current.providerType()) && secret == null)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "S3 provider requires credentialSecretRef");
+        String secret = credentialSecretRef == null
+            ? current.credentialSecretRef()
+            : optionalText(credentialSecretRef, 200, "credentialSecretRef");
+        String connection = connectionId == null
+            ? current.connectionId()
+            : optionalText(connectionId, 128, "connectionId");
+        // Explicit empty string clears the binding field when the other is being set.
+        if (credentialSecretRef != null && credentialSecretRef.isBlank())
+            secret = null;
+        if (connectionId != null && connectionId.isBlank())
+            connection = null;
+        validateCredentialBinding(current.providerType(), secret, connection);
+        String resolvedEndpoint = firstNonBlank(optionalText(endpoint, 500, "endpoint"), current.endpoint());
+        String resolvedRegion = firstNonBlank(optionalText(region, 128, "region"), current.region());
+        if (TYPE_S3.equals(current.providerType()) && connection != null) {
+            IntegrationConnectionAccess.Connection bound = requireS3CompatibleConnection(connection);
+            resolvedEndpoint = firstNonBlank(resolvedEndpoint, configText(bound.configJson(), "endpoint"));
+            resolvedRegion = firstNonBlank(resolvedRegion, configText(bound.configJson(), "region"));
+        }
+        if (TYPE_S3.equals(current.providerType()) && resolvedEndpoint == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "S3 provider requires endpoint");
+        String resolvedBucket = firstNonBlank(optionalText(bucketName, 200, "bucketName"), current.bucketName());
+        if (TYPE_S3.equals(current.providerType()) && resolvedBucket == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "S3 provider requires bucketName");
 
         int updated = dsl.update(PROVIDER)
             .set(P_DISPLAY, name)
-            .set(P_ENDPOINT, optionalText(endpoint, 500, "endpoint"))
-            .set(P_REGION, optionalText(region, 128, "region"))
-            .set(P_BUCKET, optionalText(bucketName, 200, "bucketName"))
-            .set(P_PREFIX, optionalText(prefix, 200, "prefix"))
-            .set(P_DOMAIN, optionalText(domain, 500, "domain"))
+            .set(P_ENDPOINT, resolvedEndpoint)
+            .set(P_REGION, resolvedRegion)
+            .set(P_BUCKET, resolvedBucket)
+            .set(P_PREFIX, optionalText(prefix != null ? prefix : current.prefix(), 200, "prefix"))
+            .set(P_DOMAIN, optionalText(domain != null ? domain : current.domain(), 500, "domain"))
             .set(P_SECRET, secret)
+            .set(P_CONNECTION, connection)
             .set(P_REVISION, expectedRevision + 1)
             .set(P_UPDATED, currentOffsetDateTime())
             .where(P_ID.eq(id)
@@ -269,7 +306,7 @@ public class StorageObjectService implements StorageObjectAccess {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "content is required");
         if (content.length > StorageCodes.MAX_PUT_BYTES)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "content exceeds max put size");
-        Provider provider = resolveProvider(providerId);
+        Provider provider = effectiveForIo(resolveProvider(providerId));
         String name = requireDisplayName(displayName);
         String type = requireContentType(contentType);
         String owner = requireOwnerAppCode(ownerAppCode);
@@ -302,7 +339,7 @@ public class StorageObjectService implements StorageObjectAccess {
         requireDisplayName(displayName);
         String type = requireContentType(contentType);
         requireOwnerAppCode(ownerAppCode);
-        Provider provider = resolveProvider(providerId);
+        Provider provider = effectiveForIo(resolveProvider(providerId));
         if (!TYPE_S3.equals(provider.providerType()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "presign requires S3 provider");
         if (dsl.fetchExists(dsl.selectOne().from(OBJECT).where(O_ID.eq(id))))
@@ -336,8 +373,8 @@ public class StorageObjectService implements StorageObjectAccess {
     public Presign presignGet(String objectId, S3Credentials credentials, int expireSeconds) {
         String id = requireId(objectId, "objectId");
         Record row = requireActiveObjectRow(id);
-        Provider provider = findActiveProvider(row.get(O_PROVIDER))
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "provider inactive"));
+        Provider provider = effectiveForIo(findActiveProvider(row.get(O_PROVIDER))
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "provider inactive")));
         if (!TYPE_S3.equals(provider.providerType()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "presign requires S3 provider");
         int expire = normalizeExpire(expireSeconds);
@@ -490,8 +527,8 @@ public class StorageObjectService implements StorageObjectAccess {
     public byte[] openMaterial(String objectId, S3Credentials credentials) {
         String id = requireId(objectId, "objectId");
         Record row = requireActiveObjectRow(id);
-        Provider provider = findActiveProvider(row.get(O_PROVIDER))
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "provider inactive"));
+        Provider provider = effectiveForIo(findActiveProvider(row.get(O_PROVIDER))
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "provider inactive")));
         String key = row.get(O_KEY);
         if (TYPE_LOCAL.equals(provider.providerType()))
             return readLocalBlob(key);
@@ -580,7 +617,7 @@ public class StorageObjectService implements StorageObjectAccess {
         Record providerRow = dsl.selectFrom(PROVIDER).where(P_ID.eq(providerId)).fetchOne();
         if (providerRow == null)
             return;
-        Provider provider = toProvider(providerRow);
+        Provider provider = effectiveForIo(toProvider(providerRow));
         if (TYPE_LOCAL.equals(provider.providerType())) {
             deleteLocalBlob(storageKey);
             return;
@@ -648,11 +685,98 @@ public class StorageObjectService implements StorageObjectAccess {
             row.get(P_PREFIX),
             row.get(P_DOMAIN),
             row.get(P_SECRET),
+            row.get(P_CONNECTION),
             def != null && def,
             row.get(P_STATUS),
             row.get(P_REVISION),
             row.get(P_CREATED),
             row.get(P_UPDATED));
+    }
+
+    /**
+     * Overlay blank endpoint/region from bound Connection.configJson for S3 I/O (ADR-0160).
+     */
+    private Provider effectiveForIo(Provider provider) {
+        if (provider == null || !TYPE_S3.equals(provider.providerType())
+            || provider.connectionId() == null || provider.connectionId().isBlank())
+            return provider;
+        IntegrationConnectionAccess.Connection bound =
+            requireS3CompatibleConnection(provider.connectionId());
+        String endpoint = firstNonBlank(provider.endpoint(), configText(bound.configJson(), "endpoint"));
+        String region = firstNonBlank(provider.region(), configText(bound.configJson(), "region"));
+        if (endpoint == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "S3 provider endpoint missing on provider and connection configJson");
+        return new Provider(
+            provider.providerId(),
+            provider.displayName(),
+            provider.providerType(),
+            endpoint,
+            region,
+            provider.bucketName(),
+            provider.prefix(),
+            provider.domain(),
+            provider.credentialSecretRef(),
+            provider.connectionId(),
+            provider.isDefault(),
+            provider.status(),
+            provider.revision(),
+            provider.createdAt(),
+            provider.updatedAt());
+    }
+
+    private IntegrationConnectionAccess.Connection requireS3CompatibleConnection(String connectionId) {
+        IntegrationConnectionAccess.Connection bound = connections.findActive(connectionId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "connectionId not found or inactive"));
+        if (!FirstPartyConnectorContributionLifecycle.CONNECTOR_S3_COMPATIBLE.equals(bound.connectorId()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "connectionId must use connector " + FirstPartyConnectorContributionLifecycle.CONNECTOR_S3_COMPATIBLE);
+        return bound;
+    }
+
+    private static void validateCredentialBinding(String providerType, String secret, String connection) {
+        if (TYPE_LOCAL.equals(providerType)) {
+            if (secret != null)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "LOCAL provider must not set credentialSecretRef");
+            if (connection != null)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "LOCAL provider must not set connectionId");
+            return;
+        }
+        if (!TYPE_S3.equals(providerType))
+            return;
+        if (secret != null && connection != null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "S3 provider must not set both connectionId and credentialSecretRef");
+        if (secret == null && connection == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "S3 provider requires connectionId or credentialSecretRef");
+    }
+
+    private static String configText(String configJson, String field) {
+        if (configJson == null || configJson.isBlank())
+            return null;
+        try {
+            JsonNode root = CONFIG_MAPPER.readTree(configJson);
+            JsonNode node = root.get(field);
+            if (node == null || node.isNull())
+                return null;
+            String value = node.asText();
+            return value == null || value.isBlank() ? null : value.trim();
+        } catch (Exception exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "connection configJson is invalid", exception);
+        }
+    }
+
+    private static String firstNonBlank(String primary, String fallback) {
+        if (primary != null && !primary.isBlank())
+            return primary.trim();
+        if (fallback != null && !fallback.isBlank())
+            return fallback.trim();
+        return null;
     }
 
     private ObjectMeta toMeta(Record row) {

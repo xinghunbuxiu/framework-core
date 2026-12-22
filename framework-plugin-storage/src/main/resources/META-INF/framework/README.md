@@ -33,6 +33,7 @@ Framework 一等能力插件 `io.framework.storage`。
 - `framework.secret.material` / `1.0.0`
 - `framework.storage.object` / `1.0.0`
 - Host 在本插件 ACTIVE 时向 Integration Connector 目录登记 `s3.compatible`（LOCAL 不进集成中心，ADR-0160）
+- `framework.integration.connection-lookup` / `1.0.0`（S3 PROVIDER 优先 `connectionId`；遗留 `credentialSecretRef` 仍可用）
 
 ## Gate 动作
 

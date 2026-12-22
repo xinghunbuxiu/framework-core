@@ -154,7 +154,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Organization central facility kinds | DONE (unit) | ADR-0073; `CENTRAL_WAREHOUSE`/`CENTRAL_KITCHEN`; hierarchy + CHECK + Gate enum |
 | Organization parent CONTAINS materialize | DONE (unit) | ADR-0074/0106; bind-node auto-materialize when both Nodes ready; explicit Gate for repair; clear/disable revoke mirror |
 | Payment Account + scope USES | DONE (unit + local PG install smoke) | ADR-0038; payment-only account; opaque scopeRefs resolve; exclusive SPI |
-| File & Storage upload | PARTIAL (unit + local PG install smoke) | ADR-0039/0041/0139/0160; put/presign/PENDING/disable-purge; contributes `s3.compatible` to Integration catalog; PROVIDER still may hold legacy SecretRef (Connection-id rewire next); **no live S3/MinIO acceptance** |
+| File & Storage upload | PARTIAL (unit + local PG install smoke) | ADR-0039/0041/0139/0160; put/presign/PENDING/disable-purge; `s3.compatible` catalog; PROVIDER `connectionId`优先 + legacy `credentialSecretRef`; connection-lookup shared SPI; **no live S3/MinIO acceptance** |
 | Storage lifecycle PENDING + purge | PARTIAL (unit) | ADR-0139; PENDING reservation; confirm key match; LOCAL purge; expired meta Runner; S3 delete needs creds |
 | Event bus Kafka/Redpanda produce | PARTIAL (producer-only) | ADR-0040/0129; `framework.event.bus.mode=noop\|kafka`; **explicitly producer-only** — no consumer group/offset/ack/rebalance; process-local fan-out remains the subscription path |
 | Business SPI ACTIVE registration | DONE (unit) | Exclusive Host store SPIs register only while owning plugin ACTIVE |

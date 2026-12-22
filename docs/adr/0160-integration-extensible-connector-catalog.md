@@ -25,10 +25,12 @@ Storage 的 S3/MinIO/RustFS 凭证挂在 Storage PROVIDER 上，与「外部连�
 5. 一等贡献：`http.rest`（Integration）、`s3.compatible`（Storage）。
 6. LOCAL 存储仍属 Storage，不进入 Connector 目录。
 7. Connection 增加可选非密 `configJson`（endpoint/region/TLS 等）；Secret 仍只经 `secretRef`。
-8. Storage PROVIDER 对 S3 可引用 `connectionId`（优先）；遗留 `credentialSecretRef` 仍可用直至迁移完成。
-9. 跨 APP 共享连接 ACL 仍 OUT OF V1（仅 `ownerAppCode`）。
+8. Storage PROVIDER 对 S3 可引用 `connectionId`（优先）；遗留 `credentialSecretRef` 仍可用直至迁移完成；二者互斥。
+9. 非 Integration 插件经内核共享只读 SPI `framework.integration.connection-lookup` 解析
+   Connection（不得授予独占 `framework.integration.connection`）。
+10. 跨 APP 共享连接 ACL 仍 OUT OF V1（仅 `ownerAppCode`）。
 
 ## Consequences
 
 - 第三方插件可贡献 Connector，APP 经 Integration 建 Connection 后复用。
-- ADR-0041 的「S3 凭证挂在 PROVIDER」被收窄为兼容路径；新连接应走 Integration。
+- ADR-0041 的「S3 凭证挂在 PROVIDER」被收窄为兼容路径；新连接应走 Integration `s3.compatible` + PROVIDER.`connectionId`。

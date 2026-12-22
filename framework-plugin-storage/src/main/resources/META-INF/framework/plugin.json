@@ -15,6 +15,10 @@
     {
       "serviceId": "framework.storage.object",
       "contractVersion": "1.0.0"
+    },
+    {
+      "serviceId": "framework.integration.connection-lookup",
+      "contractVersion": "1.0.0"
     }
   ],
   "nodeContributions": [
@@ -243,6 +247,7 @@
               "prefix": { "type": "string", "maxLength": 200 },
               "domain": { "type": "string", "maxLength": 500 },
               "credentialSecretRef": { "type": "string", "minLength": 8, "maxLength": 200 },
+              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
               "ownerAppCode": { "type": "string", "minLength": 1, "maxLength": 200 },
               "makeDefault": { "type": "boolean" }
             }
@@ -254,6 +259,7 @@
             "properties": {
               "providerId": { "type": "string" },
               "providerType": { "type": "string" },
+              "connectionId": { "type": ["string", "null"] },
               "status": { "type": "string" },
               "revision": { "type": "integer", "minimum": 1 }
             }
@@ -278,6 +284,7 @@
               "prefix": { "type": "string", "maxLength": 200 },
               "domain": { "type": "string", "maxLength": 500 },
               "credentialSecretRef": { "type": "string", "minLength": 8, "maxLength": 200 },
+              "connectionId": { "type": "string", "minLength": 3, "maxLength": 128 },
               "ownerAppCode": { "type": "string", "minLength": 1, "maxLength": 200 },
               "expectedRevision": { "type": "integer", "minimum": 1 }
             }
@@ -288,6 +295,7 @@
             "required": ["providerId", "revision"],
             "properties": {
               "providerId": { "type": "string" },
+              "connectionId": { "type": ["string", "null"] },
               "revision": { "type": "integer", "minimum": 1 }
             }
           }

@@ -348,7 +348,7 @@
 
 2026-12-22 复核（ADR-0127–0157 后）残余风险：
 
-- ADR-0160：Integration Connector 可扩展目录已落地（一等类型 Host ACTIVE 登记；第三方 start/stop 热登记）；Storage 贡献 `s3.compatible`；PROVIDER 遗留 SecretRef → Connection 引用仍续。
+- ADR-0160：Integration Connector 可扩展目录已落地（一等类型 Host ACTIVE 登记；第三方 start/stop 热登记）；Storage 贡献 `s3.compatible`；PROVIDER `connectionId` 优先（connection-lookup）+ 遗留 SecretRef 兼容。
 - Messaging EMAIL/SMS/PUSH、Payment 沙箱、Device 非 `local:`、AI 非 `local:` → **BLOCKED**（无外部凭证/适配器）。
 - Event Kafka **producer-only**；死信/重放 Gate 已有（ADR-0146）。
 - Reporting→Storage、Workflow→Messaging → **PARTIAL**（ADR-0144/0145）；AI Tool Calling → **OUT OF V1**。
