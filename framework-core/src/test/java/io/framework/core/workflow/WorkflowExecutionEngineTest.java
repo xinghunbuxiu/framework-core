@@ -308,6 +308,21 @@ class WorkflowExecutionEngineTest {
             throw new UnsupportedOperationException();
         }
 
+        @Override
+        public Instance rejectTaskAndFail(String taskId, String reasonJson) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Instance cancelInstance(String instanceId, long expectedRevision, String reasonJson) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<Task> listOpenTasksCreatedBefore(OffsetDateTime cutoff, int limit) {
+            return List.of();
+        }
+
         private Instance replace(String status, String nodeId, String contextJson) {
             long next = revision.incrementAndGet();
             instance = new Instance(

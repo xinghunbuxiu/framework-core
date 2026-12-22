@@ -225,6 +225,136 @@
               "revision": { "type": ["integer", "null"] }
             }
           }
+        },
+        {
+          "action": "workflow.instance.steps",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["instanceId"],
+            "properties": {
+              "instanceId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": { "type": "array" }
+            }
+          }
+        },
+        {
+          "action": "workflow.instance.tasks",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["instanceId"],
+            "properties": {
+              "instanceId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": { "type": "array" }
+            }
+          }
+        },
+        {
+          "action": "workflow.task.complete",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["taskId"],
+            "properties": {
+              "taskId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "output": { "type": "object" }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found", "instanceId", "status", "revision"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "instanceId": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "workflow.task.reject",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["taskId"],
+            "properties": {
+              "taskId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "reason": { "type": "object" }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found", "instanceId", "status", "revision"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "instanceId": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "workflow.instance.cancel",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["instanceId", "expectedRevision"],
+            "properties": {
+              "instanceId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "expectedRevision": { "type": "integer", "minimum": 1 },
+              "reason": { "type": "object" }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found", "instanceId", "status", "revision"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "instanceId": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
         }
       ]
     }

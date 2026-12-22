@@ -102,11 +102,46 @@ class WorkflowPluginProviderTest {
         assertEquals("case-1", got.path("businessKey").asText());
     }
 
+    @Test
+    void cancelsAcceptedInstance() {
+        var handlers = provider.contribute(context).iterator().next().handlers();
+        handlers.get(WorkflowPluginProvider.ACTION_DEFINITION_CREATE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("definitionId", "demo.cancel")
+                .put("displayName", "Cancel"), auth);
+        handlers.get(WorkflowPluginProvider.ACTION_INSTANCE_START)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("instanceId", "wf_cancel")
+                .put("definitionId", "demo.cancel"), auth);
+        var cancelled = handlers.get(WorkflowPluginProvider.ACTION_INSTANCE_CANCEL)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("instanceId", "wf_cancel")
+                .put("expectedRevision", 1)
+                .set("reason", JsonNodeFactory.instance.objectNode().put("by", "ops")), auth);
+        assertTrue(cancelled.path("found").asBoolean());
+        assertEquals("CANCELLED", cancelled.path("status").asText());
+    }
+
+    @Test
+    void rejectsOpenTaskAndFailsInstance() {
+        var handlers = provider.contribute(context).iterator().next().handlers();
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        definitions.instances.put("wf_rej", new WorkflowDefinitionAccess.Instance(
+            "wf_rej", "demo.onboard", "k", "{}", "WAITING", "approve", "{}", null, 1, null, 2L, now, now));
+        definitions.tasks.add(new WorkflowDefinitionAccess.Task(
+            "task_1", "wf_rej", "approve", "OPEN", "user:a", null, now, null));
+        var rejected = handlers.get(WorkflowPluginProvider.ACTION_TASK_REJECT)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("taskId", "task_1")
+                .set("reason", JsonNodeFactory.instance.objectNode().put("why", "no")), auth);
+        assertEquals("FAILED", rejected.path("status").asText());
+    }
+
     private static final class InMemoryDefinitions implements WorkflowDefinitionAccess {
         private final ConcurrentHashMap<String, Definition> rows = new ConcurrentHashMap<>();
-        private final ConcurrentHashMap<String, Instance> instances = new ConcurrentHashMap<>();
+        final ConcurrentHashMap<String, Instance> instances = new ConcurrentHashMap<>();
         private final List<Step> steps = new ArrayList<>();
-        private final List<Task> tasks = new ArrayList<>();
+        final List<Task> tasks = new ArrayList<>();
 
         @Override
         public Definition create(String definitionId, String displayName, String graphJson) {
@@ -223,6 +258,40 @@ class WorkflowPluginProviderTest {
         }
         @Override public Instance completeTaskAndContinue(String taskId, String outputJson) {
             throw new UnsupportedOperationException();
+        }
+        @Override public Instance rejectTaskAndFail(String taskId, String reasonJson) {
+            Task task = tasks.stream().filter(t -> t.taskId().equals(taskId)).findFirst()
+                .orElseThrow(() -> new IllegalStateException("Task not found"));
+            Task rejected = new Task(task.taskId(), task.instanceId(), task.nodeId(), "REJECTED",
+                task.assigneeRef(), reasonJson, task.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
+            tasks.removeIf(t -> t.taskId().equals(taskId));
+            tasks.add(rejected);
+            Instance current = instances.get(task.instanceId());
+            Instance failed = new Instance(
+                current.instanceId(), current.definitionId(), current.businessKey(), current.inputJson(),
+                "FAILED", current.currentNodeId(), current.contextJson(), current.graphJson(),
+                current.graphVersion(), null, current.revision() + 1,
+                current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
+            instances.put(failed.instanceId(), failed);
+            return failed;
+        }
+        @Override public Instance cancelInstance(String instanceId, long expectedRevision, String reasonJson) {
+            Instance current = instances.get(instanceId);
+            if (current == null || current.revision() != expectedRevision)
+                throw new IllegalStateException("Instance revision conflict");
+            Instance cancelled = new Instance(
+                current.instanceId(), current.definitionId(), current.businessKey(), current.inputJson(),
+                "CANCELLED", current.currentNodeId(), current.contextJson(), current.graphJson(),
+                current.graphVersion(), null, expectedRevision + 1,
+                current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
+            instances.put(instanceId, cancelled);
+            return cancelled;
+        }
+        @Override public List<Task> listOpenTasksCreatedBefore(OffsetDateTime cutoff, int limit) {
+            return tasks.stream()
+                .filter(t -> "OPEN".equals(t.status()) && t.createdAt().isBefore(cutoff))
+                .limit(limit)
+                .toList();
         }
         @Override public Optional<Task> findTask(String taskId) { return Optional.empty(); }
         @Override public Optional<Task> findOpenTask(String instanceId, String nodeId) {

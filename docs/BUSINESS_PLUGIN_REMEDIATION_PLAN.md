@@ -138,7 +138,7 @@
 - [x] Definition 图 + graph_version；Instance/Task/Step/上下文；停用=disable。
 - [x] 顺序 PASS、XOR 条件边、HUMAN 人工任务可验证。
 - [x] Runner claim → Engine 走图；PASS 可 Gate invoke；HUMAN→WAITING；complete 续跑。
-- [ ] 任务拒绝、超时、取消、失败重试、实例挂起/恢复（仅有 WAITING + complete）。
+- [x] 任务拒绝、超时、取消（ADR-0148：reject/cancel/human-timeout runner）；失败重试与挂起/恢复仍未做。
 - [x] 启动时快照 `graph_json`/`graph_version`，运行用快照。
 - [x] `fw_plugin_workflow_step` 记录节点访问；敏感脱敏未做。
 - [x] 单次推进最多 50 节点访问预算。

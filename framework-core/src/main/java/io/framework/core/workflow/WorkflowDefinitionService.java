@@ -477,6 +477,91 @@ public class WorkflowDefinitionService implements WorkflowDefinitionAccess {
     }
 
     @Override
+    @Transactional
+    public Instance rejectTaskAndFail(String taskId, String reasonJson) {
+        if (taskId == null || taskId.isBlank())
+            throw new IllegalArgumentException("taskId is required");
+        String reason = requireJson(reasonJson == null || reasonJson.isBlank() ? "{}" : reasonJson, "reasonJson");
+        Task task = findTask(taskId.trim())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Task not found"));
+        if (!WorkflowCodes.TASK_OPEN.equals(task.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Task not open");
+        Instance waiting = findInstance(task.instanceId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Instance not found"));
+        if (!WorkflowCodes.INSTANCE_WAITING.equals(waiting.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Instance is not WAITING");
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        int taskUpdated = dsl.update(TASK)
+            .set(STATUS, WorkflowCodes.TASK_REJECTED)
+            .set(OUTPUT_JSON, JSONB.valueOf(reason))
+            .set(COMPLETED_AT, now)
+            .where(TASK_ID.eq(task.taskId()).and(STATUS.eq(WorkflowCodes.TASK_OPEN)))
+            .execute();
+        if (taskUpdated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Task not open");
+        appendStep(
+            "step_" + java.util.UUID.randomUUID(),
+            waiting.instanceId(),
+            task.nodeId(),
+            WorkflowCodes.NODE_HUMAN,
+            WorkflowCodes.STEP_FAILED,
+            "{\"rejected\":true,\"taskId\":\"" + task.taskId() + "\"}");
+        return markFailed(waiting.instanceId(), waiting.revision(), "task rejected: " + task.taskId());
+    }
+
+    @Override
+    @Transactional
+    public Instance cancelInstance(String instanceId, long expectedRevision, String reasonJson) {
+        String iid = requireInstanceId(instanceId);
+        if (expectedRevision < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        String reason = requireJson(reasonJson == null || reasonJson.isBlank() ? "{}" : reasonJson, "reasonJson");
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        int updated = dsl.update(INSTANCE)
+            .set(STATUS, WorkflowCodes.INSTANCE_CANCELLED)
+            .setNull(LOCKED_UNTIL)
+            .set(REVISION, expectedRevision + 1)
+            .set(UPDATED_AT, now)
+            .where(INSTANCE_ID.eq(iid)
+                .and(STATUS.in(
+                    WorkflowCodes.INSTANCE_ACCEPTED,
+                    WorkflowCodes.INSTANCE_RUNNING,
+                    WorkflowCodes.INSTANCE_WAITING))
+                .and(REVISION.eq(expectedRevision)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Instance revision conflict");
+        dsl.update(TASK)
+            .set(STATUS, WorkflowCodes.TASK_REJECTED)
+            .set(OUTPUT_JSON, JSONB.valueOf(reason))
+            .set(COMPLETED_AT, now)
+            .where(INSTANCE_ID.eq(iid).and(STATUS.eq(WorkflowCodes.TASK_OPEN)))
+            .execute();
+        appendStep(
+            "step_" + java.util.UUID.randomUUID(),
+            iid,
+            "engine",
+            "ENGINE",
+            WorkflowCodes.STEP_FAILED,
+            "{\"cancelled\":true,\"reason\":" + reason + "}");
+        return findInstance(iid).orElseThrow();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Task> listOpenTasksCreatedBefore(OffsetDateTime cutoff, int limit) {
+        if (cutoff == null)
+            throw new IllegalArgumentException("cutoff is required");
+        if (limit < 1 || limit > 500)
+            throw new IllegalArgumentException("limit must be 1..500");
+        return dsl.selectFrom(TASK)
+            .where(STATUS.eq(WorkflowCodes.TASK_OPEN).and(CREATED_AT.lt(cutoff)))
+            .orderBy(CREATED_AT.asc())
+            .limit(limit)
+            .fetch(this::mapTask);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Optional<Task> findTask(String taskId) {
         if (taskId == null || taskId.isBlank())

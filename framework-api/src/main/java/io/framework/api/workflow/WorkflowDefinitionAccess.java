@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 工作流：定义图 + 实例执行账本（ADR-0047/0053/0060/0079/0133）。
+ * 工作流：定义图 + 实例执行账本（ADR-0047/0053/0060/0079/0133/0148）。
  *
  * <p>服务标识：{@code framework.workflow.definition} / {@code 1.0.0}。
  */
@@ -142,6 +142,21 @@ public interface WorkflowDefinitionAccess {
      * 完成人工任务并继续走图直至下一 WAITING/COMPLETED/FAILED。
      */
     Instance completeTaskAndContinue(String taskId, String outputJson);
+
+    /**
+     * OPEN → REJECTED；实例标 FAILED（ADR-0148）。
+     */
+    Instance rejectTaskAndFail(String taskId, String reasonJson);
+
+    /**
+     * ACCEPTED/RUNNING/WAITING → CANCELLED；打开中的任务标 REJECTED。
+     */
+    Instance cancelInstance(String instanceId, long expectedRevision, String reasonJson);
+
+    /**
+     * 超时扫描：OPEN 且 createdAt &lt; cutoff 的任务。
+     */
+    List<Task> listOpenTasksCreatedBefore(OffsetDateTime cutoff, int limit);
 
     Optional<Task> findTask(String taskId);
 

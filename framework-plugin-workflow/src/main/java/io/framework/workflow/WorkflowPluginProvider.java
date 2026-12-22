@@ -8,7 +8,10 @@ import io.framework.api.plugin.PluginContext;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.api.workflow.WorkflowDefinitionAccess;
 
+import io.framework.api.node.NodeHandler;
+
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,6 +35,8 @@ public final class WorkflowPluginProvider implements FrameworkPluginProvider {
     public static final String ACTION_INSTANCE_STEPS = "workflow.instance.steps";
     public static final String ACTION_INSTANCE_TASKS = "workflow.instance.tasks";
     public static final String ACTION_TASK_COMPLETE = "workflow.task.complete";
+    public static final String ACTION_TASK_REJECT = "workflow.task.reject";
+    public static final String ACTION_INSTANCE_CANCEL = "workflow.instance.cancel";
 
     public static final String SERVICE_DEFINITION = "framework.workflow.definition";
 
@@ -46,17 +51,20 @@ public final class WorkflowPluginProvider implements FrameworkPluginProvider {
     @Override
     public Collection<NodeContribution> contribute(PluginContext context) {
         this.pluginContext = Objects.requireNonNull(context, "context");
-        return List.of(new NodeContribution(DEFINITION_CONTRIBUTION_KEY, Map.of(
-            ACTION_DEFINITION_LIST, this::listDefinitions,
-            ACTION_DEFINITION_GET, this::getDefinition,
-            ACTION_DEFINITION_CREATE, this::createDefinition,
-            ACTION_DEFINITION_UPDATE, this::updateDefinition,
-            ACTION_DEFINITION_DISABLE, this::disableDefinition,
-            ACTION_INSTANCE_START, this::startInstance,
-            ACTION_INSTANCE_GET, this::getInstance,
-            ACTION_INSTANCE_STEPS, this::listSteps,
-            ACTION_INSTANCE_TASKS, this::listTasks,
-            ACTION_TASK_COMPLETE, this::completeTask)));
+        Map<String, NodeHandler> handlers = new LinkedHashMap<>();
+        handlers.put(ACTION_DEFINITION_LIST, this::listDefinitions);
+        handlers.put(ACTION_DEFINITION_GET, this::getDefinition);
+        handlers.put(ACTION_DEFINITION_CREATE, this::createDefinition);
+        handlers.put(ACTION_DEFINITION_UPDATE, this::updateDefinition);
+        handlers.put(ACTION_DEFINITION_DISABLE, this::disableDefinition);
+        handlers.put(ACTION_INSTANCE_START, this::startInstance);
+        handlers.put(ACTION_INSTANCE_GET, this::getInstance);
+        handlers.put(ACTION_INSTANCE_STEPS, this::listSteps);
+        handlers.put(ACTION_INSTANCE_TASKS, this::listTasks);
+        handlers.put(ACTION_TASK_COMPLETE, this::completeTask);
+        handlers.put(ACTION_TASK_REJECT, this::rejectTask);
+        handlers.put(ACTION_INSTANCE_CANCEL, this::cancelInstance);
+        return List.of(new NodeContribution(DEFINITION_CONTRIBUTION_KEY, Map.copyOf(handlers)));
     }
 
     private JsonNode listDefinitions(JsonNode input, AuthenticatedContext context) {
@@ -146,6 +154,26 @@ public final class WorkflowPluginProvider implements FrameworkPluginProvider {
             : request.output().toString();
         WorkflowDefinitionAccess.Instance instance = definitions().completeTaskAndContinue(
             request.taskId(), outputJson);
+        return mapper.valueToTree(InstanceGetResponse.found(instance));
+    }
+
+    private JsonNode rejectTask(JsonNode input, AuthenticatedContext context) {
+        TaskRejectRequest request = read(input, TaskRejectRequest.class);
+        String reasonJson = request.reason() == null || request.reason().isNull()
+            ? "{}"
+            : request.reason().toString();
+        WorkflowDefinitionAccess.Instance instance = definitions().rejectTaskAndFail(
+            request.taskId(), reasonJson);
+        return mapper.valueToTree(InstanceGetResponse.found(instance));
+    }
+
+    private JsonNode cancelInstance(JsonNode input, AuthenticatedContext context) {
+        InstanceCancelRequest request = read(input, InstanceCancelRequest.class);
+        String reasonJson = request.reason() == null || request.reason().isNull()
+            ? "{}"
+            : request.reason().toString();
+        WorkflowDefinitionAccess.Instance instance = definitions().cancelInstance(
+            request.instanceId(), request.expectedRevision(), reasonJson);
         return mapper.valueToTree(InstanceGetResponse.found(instance));
     }
 
@@ -258,6 +286,8 @@ public final class WorkflowPluginProvider implements FrameworkPluginProvider {
     private record InstanceStepsRequest(String instanceId, Integer limit) {}
     private record InstanceTasksRequest(String instanceId, Integer limit) {}
     private record TaskCompleteRequest(String taskId, JsonNode output) {}
+    private record TaskRejectRequest(String taskId, JsonNode reason) {}
+    private record InstanceCancelRequest(String instanceId, long expectedRevision, JsonNode reason) {}
     private record InstanceGetResponse(
         boolean found,
         String instanceId,

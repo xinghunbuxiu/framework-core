@@ -9,6 +9,8 @@ public final class WorkflowCodes {
     public static final String INSTANCE_WAITING = "WAITING";
     public static final String INSTANCE_COMPLETED = "COMPLETED";
     public static final String INSTANCE_FAILED = "FAILED";
+    /** 人工取消（ADR-0148）。 */
+    public static final String INSTANCE_CANCELLED = "CANCELLED";
 
     public static final String STEP_OK = "OK";
     public static final String STEP_FAILED = "FAILED";

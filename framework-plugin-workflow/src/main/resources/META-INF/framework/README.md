@@ -38,8 +38,13 @@ Framework 一等能力插件 `io.framework.workflow`。
 - `workflow.definition.get`
 - `workflow.definition.list`
 - `workflow.definition.update`
+- `workflow.instance.cancel`
 - `workflow.instance.get`
 - `workflow.instance.start`
+- `workflow.instance.steps`
+- `workflow.instance.tasks`
+- `workflow.task.complete`
+- `workflow.task.reject`
 
 Schema：本包 `plugin.json`。运行时目录：`GET /gate/catalog`。
 打包文档（已安装产物）：Gate `plugin.docs.list` / `plugin.docs.get`。
