@@ -113,6 +113,32 @@ class MessagingPluginProviderTest {
     }
 
     @Test
+    void listsFailedMessagesAndReplaysToAccepted() {
+        var handlers = provider.contribute(context).iterator().next().handlers();
+        handlers.get(MessagingPluginProvider.ACTION_CHANNEL_CREATE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("channelId", "demo.inapp")
+                .put("channelKind", "IN_APP")
+                .put("displayName", "InApp"), auth);
+        handlers.get(MessagingPluginProvider.ACTION_MESSAGE_SEND)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("messageId", "msg_dead")
+                .put("channelId", "demo.inapp")
+                .put("recipientRef", "user:dead"), auth);
+        channels.markFailed("msg_dead", 1L, "blocked");
+        var failed = handlers.get(MessagingPluginProvider.ACTION_MESSAGE_LIST_FAILED)
+            .handle(JsonNodeFactory.instance.objectNode().put("limit", 10), auth);
+        assertEquals(1, failed.path("items").size());
+        assertEquals("FAILED", failed.path("items").get(0).path("status").asText());
+        var replayed = handlers.get(MessagingPluginProvider.ACTION_MESSAGE_REPLAY)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("messageId", "msg_dead")
+                .put("expectedRevision", 2), auth);
+        assertTrue(replayed.path("found").asBoolean());
+        assertEquals("ACCEPTED", replayed.path("status").asText());
+    }
+
+    @Test
     void rejectsSendToDisabledChannel() {
         var handlers = provider.contribute(context).iterator().next().handlers();
         handlers.get(MessagingPluginProvider.ACTION_CHANNEL_CREATE)
@@ -220,6 +246,9 @@ class MessagingPluginProviderTest {
             String subject,
             String bodyJson
         ) {
+            if (recipientRef == null || !recipientRef.matches("^[a-z][a-z0-9_]*:[^\\s]{1,180}$"))
+                throw new IllegalArgumentException(
+                    "recipientRef must be scheme:value (e.g. user:alice, email:a@b.c)");
             Message message = new Message(
                 messageId, channelId, recipientRef, subject, bodyJson, "ACCEPTED",
                 null, null, null, null, 1L,
@@ -239,6 +268,28 @@ class MessagingPluginProviderTest {
                 .filter(message -> "ACCEPTED".equals(message.status()))
                 .limit(limit)
                 .toList();
+        }
+
+        @Override
+        public List<Message> listFailedOrUnknown(int limit) {
+            return messages.values().stream()
+                .filter(message -> "FAILED".equals(message.status()) || "UNKNOWN".equals(message.status()))
+                .limit(limit)
+                .toList();
+        }
+
+        @Override
+        public Message replayFailedOrUnknown(String messageId, long expectedRevision) {
+            Message current = messages.get(messageId);
+            if (current == null || current.revision() != expectedRevision
+                || (!"FAILED".equals(current.status()) && !"UNKNOWN".equals(current.status())))
+                throw new IllegalStateException("Message revision conflict");
+            Message next = new Message(
+                current.messageId(), current.channelId(), current.recipientRef(), current.subject(),
+                current.bodyJson(), "ACCEPTED", null, null, null, null,
+                expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
+            messages.put(messageId, next);
+            return next;
         }
 
         @Override

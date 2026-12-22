@@ -38,7 +38,11 @@ Framework 一等能力插件 `io.framework.messaging`。
 - `messaging.channel.get`
 - `messaging.channel.list`
 - `messaging.channel.update`
+- `messaging.inbox.list`
 - `messaging.message.get`
+- `messaging.message.list-failed`
+- `messaging.message.receipts`
+- `messaging.message.replay`
 - `messaging.message.send`
 
 Schema：本包 `plugin.json`。运行时目录：`GET /gate/catalog`。

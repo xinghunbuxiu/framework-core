@@ -22,12 +22,15 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 消息通道、发送受理与 Provider 投递 Host 薄存储（ADR-0046/0052/0059/0078/0132）。
+ * 消息通道、发送受理与 Provider 投递 Host 薄存储（ADR-0046/0052/0059/0078/0132/0149）。
  */
 @Service
 public class MessagingChannelService implements MessagingChannelAccess {
     private static final Pattern CHANNEL_ID =
         Pattern.compile("^[a-z][a-z0-9]*([.][a-z0-9][a-z0-9_-]*)*$");
+    /** scheme:value，如 user:alice / email:a@b.c / phone:+8610 */
+    private static final Pattern RECIPIENT_REF_PATTERN =
+        Pattern.compile("^[a-z][a-z0-9_]*:[^\\s]{1,180}$");
     private static final Set<String> KINDS = Set.of(KIND_EMAIL, KIND_SMS, KIND_IN_APP, KIND_PUSH);
     private static final Set<String> RECEIPT_OUTCOMES = Set.of(
         MessagingCodes.RECEIPT_SENT,
@@ -212,6 +215,42 @@ public class MessagingChannelService implements MessagingChannelAccess {
             .orderBy(CREATED_AT.asc())
             .limit(limit)
             .fetch(this::mapMessage);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Message> listFailedOrUnknown(int limit) {
+        if (limit < 1 || limit > 500)
+            throw new IllegalArgumentException("limit must be 1..500");
+        return dsl.selectFrom(MESSAGE)
+            .where(STATUS.in(MessagingCodes.MESSAGE_FAILED, MessagingCodes.MESSAGE_UNKNOWN))
+            .orderBy(UPDATED_AT.desc(), CREATED_AT.desc())
+            .limit(limit)
+            .fetch(this::mapMessage);
+    }
+
+    @Override
+    @Transactional
+    public Message replayFailedOrUnknown(String messageId, long expectedRevision) {
+        String mid = requireMessageId(messageId);
+        if (expectedRevision < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        int updated = dsl.update(MESSAGE)
+            .set(STATUS, MessagingCodes.MESSAGE_ACCEPTED)
+            .setNull(LOCKED_UNTIL)
+            .setNull(LAST_ERROR)
+            .setNull(PROVIDER_REF)
+            .setNull(PROVIDER_MESSAGE_ID)
+            .set(REVISION, expectedRevision + 1)
+            .set(UPDATED_AT, now)
+            .where(MESSAGE_ID.eq(mid)
+                .and(STATUS.in(MessagingCodes.MESSAGE_FAILED, MessagingCodes.MESSAGE_UNKNOWN))
+                .and(REVISION.eq(expectedRevision)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Message revision conflict");
+        return findMessage(mid).orElseThrow();
     }
 
     @Override
@@ -494,7 +533,11 @@ public class MessagingChannelService implements MessagingChannelAccess {
     private static String requireRecipient(String recipientRef) {
         if (recipientRef == null || recipientRef.isBlank() || recipientRef.length() > 200)
             throw new IllegalArgumentException("recipientRef is required (max 200)");
-        return recipientRef.trim();
+        String value = recipientRef.trim();
+        if (!RECIPIENT_REF_PATTERN.matcher(value).matches())
+            throw new IllegalArgumentException(
+                "recipientRef must be scheme:value (e.g. user:alice, email:a@b.c)");
+        return value;
     }
 
     private static String requireProviderRef(String providerRef) {

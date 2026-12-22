@@ -86,6 +86,16 @@ public interface MessagingChannelAccess {
     List<Message> listAccepted(int limit);
 
     /**
+     * 死信：FAILED / UNKNOWN（ADR-0149）。
+     */
+    List<Message> listFailedOrUnknown(int limit);
+
+    /**
+     * 人工重放：FAILED/UNKNOWN → ACCEPTED，清 last_error / lock。
+     */
+    Message replayFailedOrUnknown(String messageId, long expectedRevision);
+
+    /**
      * ACCEPTED → SENDING 领取租约；冲突或非 ACCEPTED 返回 empty。
      */
     Optional<Message> claimSending(

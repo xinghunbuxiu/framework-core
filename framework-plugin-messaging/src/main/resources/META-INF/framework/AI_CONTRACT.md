@@ -42,7 +42,11 @@ Gate/Auth 引擎、Secret 明文产品 API、其他插件领域、App 业务流�
 - `messaging.channel.get`
 - `messaging.channel.list`
 - `messaging.channel.update`
+- `messaging.inbox.list`
 - `messaging.message.get`
+- `messaging.message.list-failed`
+- `messaging.message.receipts`
+- `messaging.message.replay`
 - `messaging.message.send`
 
 ## 测试策略

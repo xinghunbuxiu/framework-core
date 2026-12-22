@@ -122,10 +122,10 @@
 - [x] 明确渠道与 Provider：`IN_APP` 写 inbox；EMAIL/SMS/PUSH 无适配器/凭证 → FAILED+BLOCKED，不得伪造 DELIVERED（ADR-0132）。
 - [x] Channel + Message 状态机：`ACCEPTED→SENDING→SENT|DELIVERED|FAILED|UNKNOWN`；Template 未做。
 - [x] Runner 经 `MessagingDeliveryProvider`；区分 SENDING/SENT/DELIVERED/FAILED/UNKNOWN。
-- [ ] 实现模板变量校验、内容长度/编码规则、收件人校验、退订/黑名单（适用渠道）、发送权限和速率限制。
+- [x] 收件人 `scheme:value` 校验 + body 1MiB 上限（ADR-0149）；模板/退订/黑名单/速率限制未做。
 - [x] 回执表幂等 `(messageId,providerRef,outcome)`；Gate receipts/inbox；Webhook 签名/外部回执校正未做。
-- [ ] 对超时结果未知的请求提供查询/对账机制，避免盲目重复发送。
-- [ ] 实现重试策略、死信/人工处理、发送记录和敏感内容脱敏。
+- [x] UNKNOWN/FAILED 可经 Gate `list-failed`/`replay` 再投递（ADR-0149）；自动无限重试未做。
+- [x] 死信/人工重放（ADR-0149）；模板与敏感内容完整脱敏未做。
 
 **验收**：使用可控测试 Provider 验证真实请求发出、拒绝、超时未知、回执、重复回执、重复提交、限流和失败重试。测试 Provider 只能证明适配链路，不代表生产渠道已接通。
 

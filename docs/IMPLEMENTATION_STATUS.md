@@ -207,12 +207,12 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Messaging channel update | DONE (unit) | ADR-0078; Gate `messaging.channel.update`; displayName only; kind immutable |
 | Messaging send accept ledger | DONE (unit) | ADR-0052; `messaging.message.send\|get`; ACCEPTED durable |
 | Messaging LOCAL delivery runner | SUPERSEDED | ADR-0059 noop replaced by ADR-0132 Provider path |
-| Messaging Provider send + receipts | PARTIAL (unit) | ADR-0132; claim SENDING; IN_APP→inbox DELIVERED; EMAIL/SMS/PUSH fail-closed BLOCKED; receipt idempotency; **no** SMTP/SMS/Push adapters, webhook, retry |
+| Messaging Provider send + receipts | PARTIAL (unit) | ADR-0132/0149; IN_APP DELIVERED; EMAIL/SMS/PUSH BLOCKED; recipient scheme; Gate list-failed/replay; **no** SMTP/SMS/Push adapters/templates |
 | Workflow definition plugin | DONE (unit) | ADR-0047/0079; DEFINITION CRUD + update first-slice |
 | Workflow definition update | DONE (unit) | ADR-0079; Gate `workflow.definition.update`; displayName only |
 | Workflow start accept ledger | DONE (unit) | ADR-0053; `workflow.instance.start\|get`; ACCEPTED durable |
 | Workflow LOCAL completion runner | SUPERSEDED | ADR-0060 noop replaced by ADR-0133 engine |
-| Workflow minimal execution engine | PARTIAL (unit) | ADR-0133; graph START/END/PASS/HUMAN/XOR; claim+steps+tasks; snapshot graph; Gate task.complete; **no** parallel/timeout/reject/retry |
+| Workflow minimal execution engine | PARTIAL (unit) | ADR-0133/0148; START/END/PASS/HUMAN/XOR/MESSAGE; reject/cancel/human-timeout; **no** parallel/suspend/reject-edge/retry |
 | Search index plugin | DONE (unit) | ADR-0048/0080; INDEX CRUD + update first-slice |
 | Search index update | DONE (unit) | ADR-0080; Gate `search.index.update`; displayName only |
 | Search query accept ledger | PARTIAL (unit) | ADR-0054/0142; accept/get + optional DataScope when query.unitId set |

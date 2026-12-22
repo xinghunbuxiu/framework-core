@@ -234,6 +234,119 @@
               "revision": { "type": ["integer", "null"] }
             }
           }
+        },
+        {
+          "action": "messaging.message.list-failed",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "limit": { "type": "integer", "minimum": 1, "maximum": 500 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["messageId", "channelId", "recipientRef", "status", "revision"],
+                  "properties": {
+                    "messageId": { "type": "string" },
+                    "channelId": { "type": "string" },
+                    "recipientRef": { "type": "string" },
+                    "subject": { "type": ["string", "null"] },
+                    "status": { "type": "string" },
+                    "lastError": { "type": ["string", "null"] },
+                    "revision": { "type": "integer", "minimum": 1 }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "messaging.message.replay",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["messageId", "expectedRevision"],
+            "properties": {
+              "messageId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found", "messageId", "status", "revision"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "messageId": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
+          "action": "messaging.message.receipts",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["messageId"],
+            "properties": {
+              "messageId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": { "type": "array" }
+            }
+          }
+        },
+        {
+          "action": "messaging.inbox.list",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["recipientRef"],
+            "properties": {
+              "recipientRef": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "limit": { "type": "integer", "minimum": 1, "maximum": 200 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": { "type": "array" }
+            }
+          }
         }
       ]
     }

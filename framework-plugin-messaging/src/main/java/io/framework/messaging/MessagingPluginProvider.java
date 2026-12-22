@@ -8,14 +8,17 @@ import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.security.AuthenticatedContext;
 
+import io.framework.api.node.NodeHandler;
+
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 消息中心：通道目录 + 发送受理（ADR-0046/0052/0078）。
+ * 消息中心：通道目录 + 发送受理 + 死信重放（ADR-0046/0052/0078/0149）。
  */
 public final class MessagingPluginProvider implements FrameworkPluginProvider {
     public static final String PLUGIN_ID = "io.framework.messaging";
@@ -29,6 +32,8 @@ public final class MessagingPluginProvider implements FrameworkPluginProvider {
     public static final String ACTION_CHANNEL_DISABLE = "messaging.channel.disable";
     public static final String ACTION_MESSAGE_SEND = "messaging.message.send";
     public static final String ACTION_MESSAGE_GET = "messaging.message.get";
+    public static final String ACTION_MESSAGE_LIST_FAILED = "messaging.message.list-failed";
+    public static final String ACTION_MESSAGE_REPLAY = "messaging.message.replay";
     public static final String ACTION_MESSAGE_RECEIPTS = "messaging.message.receipts";
     public static final String ACTION_INBOX_LIST = "messaging.inbox.list";
 
@@ -45,16 +50,19 @@ public final class MessagingPluginProvider implements FrameworkPluginProvider {
     @Override
     public Collection<NodeContribution> contribute(PluginContext context) {
         this.pluginContext = Objects.requireNonNull(context, "context");
-        return List.of(new NodeContribution(CHANNEL_CONTRIBUTION_KEY, Map.of(
-            ACTION_CHANNEL_LIST, this::listChannels,
-            ACTION_CHANNEL_GET, this::getChannel,
-            ACTION_CHANNEL_CREATE, this::createChannel,
-            ACTION_CHANNEL_UPDATE, this::updateChannel,
-            ACTION_CHANNEL_DISABLE, this::disableChannel,
-            ACTION_MESSAGE_SEND, this::sendMessage,
-            ACTION_MESSAGE_GET, this::getMessage,
-            ACTION_MESSAGE_RECEIPTS, this::listReceipts,
-            ACTION_INBOX_LIST, this::listInbox)));
+        Map<String, NodeHandler> handlers = new LinkedHashMap<>();
+        handlers.put(ACTION_CHANNEL_LIST, this::listChannels);
+        handlers.put(ACTION_CHANNEL_GET, this::getChannel);
+        handlers.put(ACTION_CHANNEL_CREATE, this::createChannel);
+        handlers.put(ACTION_CHANNEL_UPDATE, this::updateChannel);
+        handlers.put(ACTION_CHANNEL_DISABLE, this::disableChannel);
+        handlers.put(ACTION_MESSAGE_SEND, this::sendMessage);
+        handlers.put(ACTION_MESSAGE_GET, this::getMessage);
+        handlers.put(ACTION_MESSAGE_LIST_FAILED, this::listFailedMessages);
+        handlers.put(ACTION_MESSAGE_REPLAY, this::replayMessage);
+        handlers.put(ACTION_MESSAGE_RECEIPTS, this::listReceipts);
+        handlers.put(ACTION_INBOX_LIST, this::listInbox);
+        return List.of(new NodeContribution(CHANNEL_CONTRIBUTION_KEY, Map.copyOf(handlers)));
     }
 
     private JsonNode listChannels(JsonNode input, AuthenticatedContext context) {
@@ -112,6 +120,22 @@ public final class MessagingPluginProvider implements FrameworkPluginProvider {
         return channels().findMessage(request.messageId())
             .<JsonNode>map(message -> mapper.valueToTree(MessageGetResponse.found(message)))
             .orElseGet(() -> mapper.valueToTree(MessageGetResponse.missing()));
+    }
+
+    private JsonNode listFailedMessages(JsonNode input, AuthenticatedContext context) {
+        MessageListFailedRequest request = read(input, MessageListFailedRequest.class);
+        int limit = request.limit() == null ? 50 : request.limit();
+        List<MessageListItem> items = channels().listFailedOrUnknown(limit).stream()
+            .map(MessageListItem::from)
+            .toList();
+        return mapper.valueToTree(new MessageListResponse(items));
+    }
+
+    private JsonNode replayMessage(JsonNode input, AuthenticatedContext context) {
+        MessageReplayRequest request = read(input, MessageReplayRequest.class);
+        MessagingChannelAccess.Message replayed = channels().replayFailedOrUnknown(
+            request.messageId(), request.expectedRevision());
+        return mapper.valueToTree(MessageGetResponse.found(replayed));
     }
 
     private JsonNode listReceipts(JsonNode input, AuthenticatedContext context) {
@@ -196,8 +220,31 @@ public final class MessagingPluginProvider implements FrameworkPluginProvider {
         boolean accepted, String messageId, String channelId, String status
     ) {}
     private record MessageGetRequest(String messageId) {}
+    private record MessageListFailedRequest(Integer limit) {}
+    private record MessageReplayRequest(String messageId, long expectedRevision) {}
     private record MessageReceiptsRequest(String messageId, Integer limit) {}
     private record InboxListRequest(String recipientRef, Integer limit) {}
+    private record MessageListItem(
+        String messageId,
+        String channelId,
+        String recipientRef,
+        String subject,
+        String status,
+        String lastError,
+        long revision
+    ) {
+        static MessageListItem from(MessagingChannelAccess.Message message) {
+            return new MessageListItem(
+                message.messageId(),
+                message.channelId(),
+                message.recipientRef(),
+                message.subject(),
+                message.status(),
+                message.lastError(),
+                message.revision());
+        }
+    }
+    private record MessageListResponse(List<MessageListItem> items) {}
     private record MessageGetResponse(
         boolean found,
         String messageId,
