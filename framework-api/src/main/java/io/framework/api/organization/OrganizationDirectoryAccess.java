@@ -7,7 +7,7 @@ import java.util.Optional;
 /**
  * 组织目录：单元、成员、DataScope、可选 Framework Node 绑定。
  *
- * <p>服务标识：{@code framework.organization.directory} / {@code 1.0.0}（ADR-0032/0044/0045/0074）。
+ * <p>服务标识：{@code framework.organization.directory} / {@code 1.0.0}（ADR-0032/0044/0045/0074/0150）。
  */
 public interface OrganizationDirectoryAccess {
 
@@ -86,4 +86,9 @@ public interface OrganizationDirectoryAccess {
 
     /** 按 humanRef + unitId 判定是否允许（无 ACTIVE 成员或无 ACTIVE scope → false）。 */
     boolean resolveAllowed(String humanRef, String unitId);
+
+    /**
+     * 展开 humanRef 在全部 ACTIVE 成员 DataScope 下允许的 unitId（去重、仅 ACTIVE 单元）。
+     */
+    List<String> listAllowedUnits(String humanRef);
 }

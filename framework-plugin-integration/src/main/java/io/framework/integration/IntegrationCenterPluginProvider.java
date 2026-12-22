@@ -228,6 +228,14 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         secrets.assertUsableByOwnerApp(connection.secretRef(), connection.ownerAppCode());
         HttpRestCredential credential = HttpRestCredential.parse(secrets.resolvePlaintext(connection.secretRef()));
         WebhookHmac.verifyOrThrow(credential.webhookHmacSecret(), payloadJson, request.signature());
+        WebhookTimestamp.verifyOrThrow(
+            credential.webhookHmacSecret(), request.timestampEpochSeconds(), 300);
+        var existing = connections().findWebhook(eventId);
+        if (existing.isPresent()) {
+            IntegrationConnectionAccess.WebhookEvent prior = existing.get();
+            return mapper.valueToTree(new WebhookAcceptResponse(
+                true, prior.eventId(), prior.connectionId(), prior.status(), false, null, true));
+        }
         if (request.enqueueSync()) {
             if (request.resourceType() == null || request.resourceType().isBlank())
                 throw new IllegalArgumentException("resourceType is required when enqueueSync is true");
@@ -238,12 +246,12 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
                     eventId, request.connectionId().trim(), payloadJson, resourceType);
             return mapper.valueToTree(new WebhookAcceptResponse(
                 true, fanOut.webhook().eventId(), fanOut.webhook().connectionId(),
-                fanOut.webhook().status(), true, fanOut.syncJob().jobId()));
+                fanOut.webhook().status(), true, fanOut.syncJob().jobId(), false));
         }
         IntegrationConnectionAccess.WebhookEvent stored = connections().appendAcceptedWebhook(
             eventId, request.connectionId().trim(), payloadJson);
         return mapper.valueToTree(new WebhookAcceptResponse(
-            true, stored.eventId(), stored.connectionId(), stored.status(), false, null));
+            true, stored.eventId(), stored.connectionId(), stored.status(), false, null, false));
     }
 
     private JsonNode getWebhook(JsonNode input, AuthenticatedContext context) {
@@ -723,6 +731,7 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         String connectionId,
         JsonNode payload,
         String signature,
+        Long timestampEpochSeconds,
         Boolean enqueueSync,
         String resourceType
     ) {}
@@ -733,7 +742,8 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         String connectionId,
         String status,
         boolean enqueueSync,
-        String syncJobId
+        String syncJobId,
+        boolean duplicate
     ) {}
 
     private record WebhookGetRequest(String eventId) {}

@@ -125,8 +125,8 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Secret Center `SYS/SECRET` | DONE (unit; PG IT needs Docker) | ADR-0028/0127; opaque handles; Key Ring by `keyVersion`; `secret.material.reencrypt` / `secret.key-ring.status`; process-local material SPI |
 | Integration CONNECTOR + CONNECTION CRUD | DONE (code) | ADR-0026/0027/0029; Host store SPI ACTIVE-gated |
 | Integration `http.rest` invoke | DONE (unit) | ADR-0034/0128; Gate invoke; Secret credential JSON; outbound SSRF DNS/IP guard; streamed 65_536 body cap; redirects NEVER |
-| Integration inbound webhook accept | DONE (unit) | ADR-0107; Gate `webhook.accept|get|list-accepted`; ACCEPTED ledger |
-| Integration webhook HMAC verify | DONE (unit) | ADR-0108; optional `webhookHmacSecret` in http.rest Secret JSON; fail closed before ledger insert |
+| Integration inbound webhook accept | DONE (unit) | ADR-0107/0151; Gate `webhook.accept|get|list-accepted`; ACCEPTED ledger; duplicate soft ACK |
+| Integration webhook HMAC verify | DONE (unit) | ADR-0108/0151; optional `webhookHmacSecret`; optional `timestampEpochSeconds` ±300s; fail closed before ledger insert |
 | Integration webhook LOCAL completion | DONE (unit) | ADR-0116; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-event FAILED; list limit hard-required |
 | Integration webhook→Sync fan-out | DONE (unit) | ADR-0117; required eventId/payload/enqueueSync; atomic INBOUND Sync same id; no id mint |
 | Integration Sync resource templates | DONE (unit) | ADR-0118/0119/0123; method/path/headers/query catalog; required list limit |
@@ -166,7 +166,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Search Host install Postgres smoke | DONE (local PG) | SearchHostInstallPostgresTest; index create + query accept |
 | Reporting Host install Postgres smoke | DONE (local PG) | ReportingHostInstallPostgresTest; report create + export accept |
 | AI Host install Postgres smoke | DONE (local PG) | AiHostInstallPostgresTest; model create + invocation accept |
-| Org member + DataScope | DONE (unit) | ADR-0044; member bind/list/disable; SELF_UNIT\|UNIT_SUBTREE\|UNIT_LIST; resolve Gate |
+| Org member + DataScope | DONE (unit) | ADR-0044/0150; member bind/list/disable; SELF_UNIT\|UNIT_SUBTREE\|UNIT_LIST; resolve + list-allowed-units Gate |
 | Org DataScope → Reporting export | PARTIAL (unit) | ADR-0140; export.accept with params.unitId calls resolveAllowed |
 | Org DataScope → Search query | PARTIAL (unit) | ADR-0142; query.accept with query.unitId calls resolveAllowed; no hit-level filter |
 | Cross-plugin acceptance matrix | PARTIAL (docs) | ADR-0141/0143–0145; Workflow MESSAGE + Reporting persistStorage PARTIAL; AI Tool OUT OF V1; Payment/Device sandbox BLOCKED |

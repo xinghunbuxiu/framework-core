@@ -40,11 +40,12 @@ mutate/invoke 才会可用。
 `{"baseUrl":"https://...","authorizationHeader":"...optional"}`。
 Gate 响应从不回显凭证材料。
 
-`integration.connection.webhook.accept|get|list-accepted`（ADR-0107/0108/0116/0117）将入站
+`integration.connection.webhook.accept|get|list-accepted`（ADR-0107/0108/0116/0117/0151）将入站
 回调写入 ACCEPTED 账本。`eventId`/`payload`/`enqueueSync` 必填，不自动生成 id。
 `enqueueSync=true` 时须带 `resourceType`，并须已有 Sync mapping；与 webhook **同 id** 原子写入 INBOUND Sync（ADR-0122）。
 若 Secret JSON 含 `webhookHmacSecret`，accept 须带 `signature`（HMAC-SHA256 hex 或
-`sha256=<hex>`），验签失败不落库。list 的 `limit`（1–200）必填。插件 ACTIVE 时 Host
+`sha256=<hex>`），验签失败不落库；可选 `timestampEpochSeconds`（±300s）。重复 `eventId`
+返回 `duplicate=true` 软 ACK，不二次 fan-out。list 的 `limit`（1–200）必填。插件 ACTIVE 时 Host
 LOCAL runner 将 ACCEPTED→COMPLETED（失败则 FAILED）。
 `integration.connection.sync.resource.create|update|delete|get|list`（ADR-0118/0119/0123）按
 `connectionId + resourceType` 登记 HTTP `method`/`path`/`headers`/`query`（均必填；无额外头/查询传 `{}`）。

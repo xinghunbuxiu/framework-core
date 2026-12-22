@@ -95,6 +95,18 @@ class IntegrationCenterPluginProviderTest {
         assertEquals("ACCEPTED", accepted.path("status").asText());
         assertFalse(accepted.path("enqueueSync").asBoolean());
         assertTrue(accepted.path("syncJobId").isNull());
+        assertFalse(accepted.path("duplicate").asBoolean());
+
+        var replay = handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_ACCEPT)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("eventId", "wh_1")
+                .put("connectionId", "demo.http.rest")
+                .put("enqueueSync", false)
+                .set("payload", JsonNodeFactory.instance.objectNode().put("ok", true)), auth);
+        assertTrue(replay.path("accepted").asBoolean());
+        assertTrue(replay.path("duplicate").asBoolean());
+        assertEquals("ACCEPTED", replay.path("status").asText());
+        assertFalse(replay.path("enqueueSync").asBoolean());
 
         try {
             handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_LIST_ACCEPTED)
@@ -175,6 +187,7 @@ class IntegrationCenterPluginProviderTest {
         var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
         var payload = JsonNodeFactory.instance.objectNode().put("ok", true);
         String signature = WebhookHmac.hexOf("whsec_test", payload.toString());
+        long now = java.time.Instant.now().getEpochSecond();
 
         var accepted = handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_ACCEPT)
             .handle(JsonNodeFactory.instance.objectNode()
@@ -182,8 +195,24 @@ class IntegrationCenterPluginProviderTest {
                 .put("connectionId", "demo.http.rest")
                 .put("enqueueSync", false)
                 .put("signature", signature)
+                .put("timestampEpochSeconds", now)
                 .set("payload", payload), auth);
         assertTrue(accepted.path("accepted").asBoolean());
+        assertFalse(accepted.path("duplicate").asBoolean());
+
+        try {
+            handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_ACCEPT)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("eventId", "wh_stale")
+                    .put("connectionId", "demo.http.rest")
+                    .put("enqueueSync", false)
+                    .put("signature", signature)
+                    .put("timestampEpochSeconds", now - 301)
+                    .set("payload", payload), auth);
+            throw new AssertionError("expected timestamp skew");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("timestamp"));
+        }
 
         try {
             handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_ACCEPT)
@@ -199,6 +228,9 @@ class IntegrationCenterPluginProviderTest {
         }
         assertFalse(handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_GET)
             .handle(JsonNodeFactory.instance.objectNode().put("eventId", "wh_bad"), auth)
+            .path("found").asBoolean());
+        assertFalse(handlers.get(IntegrationCenterPluginProvider.ACTION_WEBHOOK_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("eventId", "wh_stale"), auth)
             .path("found").asBoolean());
     }
 

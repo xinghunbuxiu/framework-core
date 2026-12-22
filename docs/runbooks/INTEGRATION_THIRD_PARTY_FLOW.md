@@ -76,6 +76,8 @@ App sync.accept (OUTBOUND) ──────────┼──► Sync job A
 - **传输**：`baseUrl` 须 `https`（或明确的测试 `http`）；无额外应用层加密字段。
 - **鉴权**：用 `authorizationHeader`（Bearer / Basic / 对方要求的方案）。
 - **入站验签**：配置 `webhookHmacSecret` 后，`webhook.accept` 必须带合法 `signature`。
+- **时间窗（可选）**：同 Secret 下可带 `timestampEpochSeconds`；出现时校验 ±300s（ADR-0151）；缺省跳过。
+- **重复投递**：同一 `eventId` 再次 accept → `accepted=true`、`duplicate=true`，不二次 fan-out。
 - **请求体加密 / 响应解密**：Framework 不做；App 在 `sync.accept` 前加密，或在 mapping `const`/`copy` 中放入已处理字段。
 
 ## 4. 返回与映射

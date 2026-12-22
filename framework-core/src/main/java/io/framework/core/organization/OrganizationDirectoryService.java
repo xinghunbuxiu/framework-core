@@ -21,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -30,7 +31,7 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 组织目录 Host 薄存储（ADR-0032/0044/0045/0074）。
+ * 组织目录 Host 薄存储（ADR-0032/0044/0045/0074/0150）。
  */
 @Service
 public class OrganizationDirectoryService implements OrganizationDirectoryAccess {
@@ -448,6 +449,56 @@ public class OrganizationDirectoryService implements OrganizationDirectoryAccess
                 return true;
         }
         return false;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> listAllowedUnits(String humanRef) {
+        String human = requireHumanRef(humanRef);
+        List<Member> memberships = dsl.selectFrom(MEMBER)
+            .where(HUMAN_REF.eq(human).and(STATUS.eq(OrganizationCodes.STATUS_ACTIVE)))
+            .fetch(this::toMember);
+        if (memberships.isEmpty())
+            return List.of();
+        LinkedHashSet<String> allowed = new LinkedHashSet<>();
+        for (Member membership : memberships) {
+            Optional<DataScope> scope = findActiveDataScope(membership.memberId());
+            if (scope.isEmpty())
+                continue;
+            allowed.addAll(expandScopeUnits(scope.get(), membership));
+        }
+        return List.copyOf(allowed);
+    }
+
+    private List<String> expandScopeUnits(DataScope scope, Member membership) {
+        return switch (scope.scopeKind()) {
+            case OrganizationCodes.SCOPE_SELF_UNIT ->
+                findActive(membership.unitId()).map(unit -> List.of(unit.unitId())).orElse(List.of());
+            case OrganizationCodes.SCOPE_UNIT_LIST -> {
+                List<String> ids = new ArrayList<>();
+                for (String id : parseUnitIds(scope.unitIdsJson())) {
+                    if (findActive(id).isPresent())
+                        ids.add(id);
+                }
+                yield ids;
+            }
+            case OrganizationCodes.SCOPE_UNIT_SUBTREE -> {
+                if (findActive(membership.unitId()).isEmpty())
+                    yield List.of();
+                List<String> ids = new ArrayList<>();
+                collectSubtree(membership.unitId(), ids, new HashSet<>());
+                yield ids;
+            }
+            default -> List.of();
+        };
+    }
+
+    private void collectSubtree(String rootUnitId, List<String> out, Set<String> seen) {
+        if (!seen.add(rootUnitId))
+            return;
+        out.add(rootUnitId);
+        for (Unit child : listActive(rootUnitId, null))
+            collectSubtree(child.unitId(), out, seen);
     }
 
     private boolean allows(DataScope scope, Member membership, String unitId) {

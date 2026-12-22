@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**Remediation 续推中**（ADR-0127–0149）：Event/Scheduler/Workflow 运维闭环 + Messaging 死信重放 DONE；Payment CONFIG-READY；EMAIL/SMS/PUSH/Device/AI 外部仍 BLOCKED；AI Tool OUT OF V1。
+**Remediation 续推中**（ADR-0127–0151）：Event/Scheduler/Workflow/Messaging 运维闭环 DONE；Org `listAllowedUnits` + Integration webhook 时间窗/软 ACK DONE；Payment CONFIG-READY；EMAIL/SMS/PUSH/Device/AI 外部仍 BLOCKED；AI Tool OUT OF V1。
 
-**Next:** Integration/Search/Reporting/Org 深水区，或用户提供沙箱凭证；单实例 only。
+**Next:** Integration 错误映射/Sync 深水、Search/Reporting 行级过滤，或用户提供沙箱凭证；单实例 only。
 
 
 ## 8. Current checkpoint — 2026-12-15

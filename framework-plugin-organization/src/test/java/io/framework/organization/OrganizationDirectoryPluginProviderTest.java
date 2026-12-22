@@ -163,6 +163,11 @@ class OrganizationDirectoryPluginProviderTest {
                 .put("humanRef", "human-alice")
                 .put("unitId", "merchant.root"), auth);
         assertFalse(denied.path("allowed").asBoolean());
+
+        var listed = handlers.get(OrganizationDirectoryPluginProvider.ACTION_DATASCOPE_LIST_ALLOWED)
+            .handle(JsonNodeFactory.instance.objectNode().put("humanRef", "human-alice"), auth);
+        assertEquals(1, listed.path("unitIds").size());
+        assertEquals("store.a", listed.path("unitIds").get(0).asText());
     }
 
     @Test
@@ -465,6 +470,43 @@ class OrganizationDirectoryPluginProviderTest {
                     return true;
             }
             return false;
+        }
+
+        @Override
+        public List<String> listAllowedUnits(String humanRef) {
+            List<String> ids = new ArrayList<>();
+            for (Member membership : members.values()) {
+                if (!"ACTIVE".equals(membership.status()) || !membership.humanRef().equals(humanRef))
+                    continue;
+                Optional<DataScope> scope = findActiveDataScope(membership.memberId());
+                if (scope.isEmpty())
+                    continue;
+                if ("SELF_UNIT".equals(scope.get().scopeKind())) {
+                    if (findActive(membership.unitId()).isPresent() && !ids.contains(membership.unitId()))
+                        ids.add(membership.unitId());
+                } else if ("UNIT_LIST".equals(scope.get().scopeKind()) && scope.get().unitIdsJson() != null) {
+                    for (Unit unit : rows.values()) {
+                        if ("ACTIVE".equals(unit.status())
+                            && scope.get().unitIdsJson().contains("\"" + unit.unitId() + "\"")
+                            && !ids.contains(unit.unitId()))
+                            ids.add(unit.unitId());
+                    }
+                } else if ("UNIT_SUBTREE".equals(scope.get().scopeKind())) {
+                    collectSubtree(membership.unitId(), ids);
+                }
+            }
+            return ids;
+        }
+
+        private void collectSubtree(String root, List<String> ids) {
+            if (!findActive(root).isPresent())
+                return;
+            if (!ids.contains(root))
+                ids.add(root);
+            for (Unit unit : rows.values()) {
+                if ("ACTIVE".equals(unit.status()) && root.equals(unit.parentUnitId()))
+                    collectSubtree(unit.unitId(), ids);
+            }
         }
     }
 }

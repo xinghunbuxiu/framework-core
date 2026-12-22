@@ -15,7 +15,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 组织目录：单元 / 成员 / DataScope / Node 绑定 / 父边物化（ADR-0032/0044/0045/0074）。
+ * 组织目录：单元 / 成员 / DataScope / Node 绑定 / 父边物化（ADR-0032/0044/0045/0074/0150）。
  */
 public final class OrganizationDirectoryPluginProvider implements FrameworkPluginProvider {
     public static final String PLUGIN_ID = "io.framework.organization";
@@ -39,6 +39,7 @@ public final class OrganizationDirectoryPluginProvider implements FrameworkPlugi
     public static final String ACTION_DATASCOPE_SET = "organization.datascope.set";
     public static final String ACTION_DATASCOPE_GET = "organization.datascope.get";
     public static final String ACTION_DATASCOPE_RESOLVE = "organization.datascope.resolve";
+    public static final String ACTION_DATASCOPE_LIST_ALLOWED = "organization.datascope.list-allowed-units";
 
     public static final String SERVICE_DIRECTORY = "framework.organization.directory";
 
@@ -68,7 +69,8 @@ public final class OrganizationDirectoryPluginProvider implements FrameworkPlugi
             Map.entry(ACTION_MEMBER_DISABLE, this::disableMember),
             Map.entry(ACTION_DATASCOPE_SET, this::setDataScope),
             Map.entry(ACTION_DATASCOPE_GET, this::getDataScope),
-            Map.entry(ACTION_DATASCOPE_RESOLVE, this::resolveDataScope))));
+            Map.entry(ACTION_DATASCOPE_RESOLVE, this::resolveDataScope),
+            Map.entry(ACTION_DATASCOPE_LIST_ALLOWED, this::listAllowedUnits))));
     }
 
     private JsonNode listUnits(JsonNode input, AuthenticatedContext context) {
@@ -191,6 +193,14 @@ public final class OrganizationDirectoryPluginProvider implements FrameworkPlugi
         return mapper.valueToTree(new DataScopeResolveResponse(allowed));
     }
 
+    private JsonNode listAllowedUnits(JsonNode input, AuthenticatedContext context) {
+        DataScopeListAllowedRequest request = read(input, DataScopeListAllowedRequest.class);
+        if (request.humanRef() == null || request.humanRef().isBlank())
+            throw new IllegalArgumentException("humanRef is required");
+        List<String> unitIds = directory().listAllowedUnits(request.humanRef());
+        return mapper.valueToTree(new DataScopeListAllowedResponse(unitIds));
+    }
+
     private OrganizationDirectoryAccess directory() {
         return pluginContext.service(SERVICE_DIRECTORY, OrganizationDirectoryAccess.class);
     }
@@ -296,6 +306,8 @@ public final class OrganizationDirectoryPluginProvider implements FrameworkPlugi
     private record DataScopeGetRequest(String memberId) {}
     private record DataScopeResolveRequest(String humanRef, String unitId) {}
     private record DataScopeResolveResponse(boolean allowed) {}
+    private record DataScopeListAllowedRequest(String humanRef) {}
+    private record DataScopeListAllowedResponse(List<String> unitIds) {}
     private record DataScopeGetResponse(
         boolean found, String scopeId, String memberId, String scopeKind,
         String unitIdsJson, String status, Long revision

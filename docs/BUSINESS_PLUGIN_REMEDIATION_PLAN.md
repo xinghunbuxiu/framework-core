@@ -65,7 +65,7 @@
 - [ ] 对错误响应、网络失败、超时、限流和第三方 5xx 定义稳定错误映射与重试策略；非幂等请求不得盲目重试。
 - [ ] 验证凭证只通过 Secret 引用读取；日志、异常和执行记录脱敏。
 - [ ] Sync 明确全量/增量、水位线、分页、重复数据、部分失败、取消、重跑和结果统计；未实现的模式明确标记。
-- [ ] Webhook 校验签名/时间戳/重放窗口（按连接器协议），并验证重复投递幂等。
+- [x] Webhook 校验签名/时间戳/重放窗口（按连接器协议），并验证重复投递幂等。（HMAC ADR-0108；±300s 可选时间窗 + `eventId` 软 ACK `duplicate` ADR-0151；无强制时间戳/nonce）
 - [ ] 补齐外部连接的权限所有权和可调用范围，确认普通 App/用户不能任意配置或探测内网目标。
 
 **验收**：通过本地 HTTP 测试服务覆盖正常请求、超大响应、重定向到内网、DNS/IP 非法目标、超时、连接失败、重复 Webhook、分页同步和部分失败恢复。
@@ -244,7 +244,7 @@
 - [x] Gate Action ≠ DataScope；Reporting export 在 `params.unitId` 时 resolve（ADR-0140）。
 - [ ] 重挂载/历史有效期/角色模板。
 - [x] Search query + Reporting export 在声明 `unitId` 时 resolve（ADR-0140/0142）。
-- [ ] `listAllowedUnits` 展开 API；hits/导出结果行级自动过滤。
+- [x] `listAllowedUnits` 展开 API（SPI + Gate ADR-0150）；hits/导出结果行级自动过滤仍未做。
 - [x] Reporting/Search 越权拒绝单测；全业务行级过滤仍 PARTIAL。
 
 **验收**：Reporting/Search 声明 unitId 时越权拒绝可验证；行级自动过滤未完成。

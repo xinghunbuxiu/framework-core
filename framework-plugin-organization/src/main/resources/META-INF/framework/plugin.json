@@ -1105,6 +1105,36 @@
               }
             }
           }
+        },
+        {
+          "action": "organization.datascope.list-allowed-units",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["humanRef"],
+            "properties": {
+              "humanRef": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["unitIds"],
+            "properties": {
+              "unitIds": {
+                "type": "array",
+                "items": { "type": "string" }
+              }
+            }
+          }
         }
       ]
     }

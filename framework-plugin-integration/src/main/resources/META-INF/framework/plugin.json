@@ -614,6 +614,10 @@
                 "minLength": 1,
                 "maxLength": 200,
                 "description": "HMAC-SHA256 hex or sha256=<hex>; required when credential.webhookHmacSecret is set"
+              },
+              "timestampEpochSeconds": {
+                "type": "integer",
+                "description": "Optional Unix epoch seconds; when HMAC secret set and present, ±300s replay window (ADR-0151)"
               }
             }
           },
@@ -625,7 +629,8 @@
               "eventId",
               "connectionId",
               "status",
-              "enqueueSync"
+              "enqueueSync",
+              "duplicate"
             ],
             "properties": {
               "accepted": {
@@ -648,6 +653,10 @@
                   "string",
                   "null"
                 ]
+              },
+              "duplicate": {
+                "type": "boolean",
+                "description": "true when eventId already existed (soft ACK)"
               }
             }
           }
