@@ -132,4 +132,4 @@ This section supersedes earlier baseline/HEAD, test counts, and statements that 
 
 ### Deployment status
 
-Production deployment remains unauthorized. No server deployment or secret provisioning has been performed. The next work is the final Node/Role/Gate authorization audit (docs/tests), then the isolated test-environment deployment package and live acceptance. The user does not need to perform an action at this checkpoint.
+Production deployment remains unauthorized. No server deployment or secret provisioning has been performed. Node/Role/Gate authorization audit is closed (ADR-0159). The isolated test-environment **package** is ready (`docs/runbooks/ISOLATED_TEST_ENVIRONMENT_PACKAGE.md`); live acceptance still requires an operator-owned isolated deploy. Notify the user only when they choose to run that handoff.

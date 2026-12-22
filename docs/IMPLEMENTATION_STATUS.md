@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Remediation ADR-0127–0157 + ADR-0158 cleanup on main（prior CI `b7d0f2e` / #51003058498；ADR-0158 slice pending its own CI）.
+- Reconciled against code: Remediation ADR-0127–0159 + isolated test package on main（ADR-0159 CI `43103a0` / #51032913923）。
 - Reconciled on: 2026-12-22
-- Latest documentation decision: ADR-0158 (delegated assertion cleanup); also ADR-0155–0157
+- Latest documentation decision: ADR-0159 (Node/Role/Gate auth audit); isolated test package READY for operator live acceptance
 - Production deployment: not authorized
 - Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — 配置层收口 + CI 绿；外部 BLOCKED 仍诚实标注
 
@@ -42,7 +42,7 @@ Status meanings:
 | OAuth delegated HUMAN for MCP | DONE (unit) | Gate-audience-bound one-time assertions; MCP `X-Delegated-Human-Authorization`; expired-row purge ADR-0158 |
 | SERVICE credentials and tokens | DONE (runtime and credential lifecycle audit) | Platform-Administrator-only Auth Gate actions create/rotate/suspend/resume/revoke/get credentials; Client Credentials token issuance; signed 300-second SERVICE access token with online credential and identity validation. Secret is returned only on create/rotate. Create/rotate/suspend/resume/revoke and persisted expiry transitions have dedicated audit records with the validated HUMAN administrator or constrained SYSTEM actor. Failed authentication is not a credential-state mutation and remains in security/runtime evidence rather than the credential lifecycle table. |
 | Dual-principal Gate authentication | DONE | SERVICE and HUMAN tokens remain independent; required principals are enforced separately and cannot substitute for one another |
-| AUTH_ROLE Nodes and memberships | DONE | Protected role catalog; HUMAN membership and exact action grants use the shared Relation model |
+| AUTH_ROLE Nodes and memberships | DONE | Protected role catalog; HUMAN membership and exact action grants use the shared Relation model; platform-owned grant boundary + audit ADR-0159 |
 | Framework action authorization | DONE | Exact target Node + exact action checks; App grant and HUMAN role grant are independent; current validity and Node/App lifecycle are checked; App actions additionally require the current trusted Manifest declaration and a grant bound to the same Manifest version + SHA-256 |
 | Platform Administrator protection | DONE | Reserved role catalog and protected SYS/AUTH actions; first administrator provisioning is a controlled runbook, not public self-registration |
 | App action request/review/grant/revoke | DONE | Gate-protected submission and administrator review; submission/review resolve the current App Manifest; request records immutable version + SHA-256; approval creates an exact action grant; rejection creates no grant; revoke closes the effective grant |
