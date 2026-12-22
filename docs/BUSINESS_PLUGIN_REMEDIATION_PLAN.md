@@ -236,17 +236,17 @@
 
 ### 3.13 Organization（组织中心）
 
-**已有基础**：组织单元、成员、数据范围和 Node 关系等能力。
+**已有基础**：组织单元、成员、DataScope resolve、Node 关系；ADR-0140 接入 Reporting 导出。
 
 **整改任务**
-- [ ] 核实组织、成员、岗位/角色（如已支持）、关系和生命周期的权威数据模型。
-- [ ] 明确组织变更、成员停用/离职、关系变更如何影响有效授权与缓存。
-- [ ] 区分 Framework Action 授权与业务数据范围；组织关系不能自动等同于完整业务授权。
-- [ ] 为组织树、成员归属和跨组织关系定义并发、唯一性、循环约束和历史有效期。
-- [ ] 明确数据范围表达式、继承规则、例外规则和审计。
-- [ ] 通过真实业务 Node 的集成测试验证数据范围在查询、导出、搜索和操作中一致生效。
+- [x] 单元/成员/DataScope 权威模型（无岗位角色；ADR-0044 non-goal）。
+- [x] 成员 disable → scope 失效 → resolve 拒绝（已有）；无缓存层。
+- [x] Gate Action ≠ DataScope；Reporting export 在 `params.unitId` 时 resolve（ADR-0140）。
+- [ ] 重挂载/历史有效期/角色模板。
+- [ ] Search 及其他业务路径 DataScope；`listAllowedUnits` 展开 API。
+- [x] Reporting 越权拒绝单测；全业务集成仍 PARTIAL。
 
-**验收**：组织增删改、成员调动/离职、历史关系、跨组织访问、并发修改、循环关系拒绝及业务数据越权测试。
+**验收**：Reporting 声明 unitId 时越权拒绝可验证；全插件一致过滤未完成。
 
 ## 4. Core 横向整改
 

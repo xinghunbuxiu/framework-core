@@ -2,11 +2,11 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Batch B + C + D1–D2 (ADR-0131–0139) on main after Batch A `e0e7094`.
+- Reconciled against code: Batch B + C + D1–D3 (ADR-0131–0140) on main after Batch A `e0e7094`.
 - Reconciled on: 2026-12-22
-- Latest documentation decision: ADR-0139 (Storage lifecycle PENDING/purge); also ADR-0131–0138
+- Latest documentation decision: ADR-0140 (Reporting export DataScope); also ADR-0131–0139
 - Production deployment: not authorized
-- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — A/B/C PARTIAL; D1–D2 PARTIAL; D3–D4 not done
+- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — A/B/C PARTIAL; D1–D3 PARTIAL; D4 not done
 
 This is the current implementation ledger. Older checkpoint prose previously appended to this file is superseded by this matrix. Accepted architecture decisions remain in `docs/adr/`; delivery sequencing remains in `docs/DELIVERY_CONTROL.md`.
 
@@ -166,6 +166,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Reporting Host install Postgres smoke | DONE (local PG) | ReportingHostInstallPostgresTest; report create + export accept |
 | AI Host install Postgres smoke | DONE (local PG) | AiHostInstallPostgresTest; model create + invocation accept |
 | Org member + DataScope | DONE (unit) | ADR-0044; member bind/list/disable; SELF_UNIT\|UNIT_SUBTREE\|UNIT_LIST; resolve Gate |
+| Org DataScope → Reporting export | PARTIAL (unit) | ADR-0140; export.accept with params.unitId calls resolveAllowed; Search/others not wired |
 | Per-unit Framework Node bind | DONE (unit) | ADR-0045; optional `framework_node_id` bind/clear; no auto Node provision |
 | Payment account Node bind + USES node projection | DONE (unit) | ADR-0051; `bind-node`/`reify-scope`; UUID scopeRef; use-row source/target node ids |
 | `fw_node_relation` payment USES reify | DONE (unit) | ADR-0057/0104; reify/bind-with-source auto-materialize; explicit `materialize-relation` for repair; UNIT USES→ACCOUNT rules at install |
@@ -213,7 +214,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Search local document index + query hits | PARTIAL (unit) | ADR-0134; document upsert/list; substring executor; result_json hits; **not** ES/OpenSearch |
 | Reporting report plugin | DONE (unit) | ADR-0049/0081; REPORT CRUD + update first-slice |
 | Reporting report update | DONE (unit) | ADR-0081; Gate `reporting.report.update`; displayName only |
-| Reporting export accept ledger | DONE (unit) | ADR-0055; `reporting.export.accept\|get`; ACCEPTED durable |
+| Reporting export accept ledger | PARTIAL (unit) | ADR-0055/0140; accept/get + optional DataScope when params.unitId set |
 | Reporting LOCAL completion runner | SUPERSEDED | ADR-0062 noop replaced by ADR-0135 local export |
 | Reporting local export artifact | PARTIAL (unit) | ADR-0135; CSV/JSON artifact_json with contentBase64; **not** BI/Storage dump |
 | AI model plugin | DONE (unit) | ADR-0050/0082; MODEL CRUD + update first-slice |

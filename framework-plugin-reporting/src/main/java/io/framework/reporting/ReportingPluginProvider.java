@@ -2,6 +2,7 @@ package io.framework.reporting;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.organization.OrganizationDirectoryAccess;
 import io.framework.api.plugin.FrameworkPluginProvider;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
@@ -15,7 +16,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 报表：报表目录 + 导出受理（ADR-0049/0055/0081/0135）。
+ * 报表：报表目录 + 导出受理（ADR-0049/0055/0081/0135/0140）。
+ * Gate Action 授权 ≠ DataScope；params.unitId 时须 resolveAllowed。
  */
 public final class ReportingPluginProvider implements FrameworkPluginProvider {
     public static final String PLUGIN_ID = "io.framework.reporting";
@@ -31,6 +33,7 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
     public static final String ACTION_EXPORT_GET = "reporting.export.get";
 
     public static final String SERVICE_REPORT = "framework.reporting.report";
+    public static final String SERVICE_ORGANIZATION = "framework.organization.directory";
 
     private final ObjectMapper mapper = new ObjectMapper();
     private PluginContext pluginContext;
@@ -87,16 +90,51 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
         ExportAcceptRequest request = read(input, ExportAcceptRequest.class);
         if (reports().findActive(request.reportId()).isEmpty())
             throw new IllegalArgumentException("reportId not found or inactive");
+        JsonNode params = request.params() == null || request.params().isNull()
+            ? mapper.createObjectNode()
+            : request.params();
+        requireDataScopeIfUnitClaimed(params, context);
         String exportId = request.exportId() == null || request.exportId().isBlank()
             ? "exp_" + UUID.randomUUID()
             : request.exportId();
-        String paramsJson = request.params() == null || request.params().isNull()
-            ? "{}"
-            : request.params().toString();
+        String paramsJson = params.toString();
         ReportingReportAccess.Export stored = reports().appendAccepted(
             exportId, request.reportId(), paramsJson);
         return mapper.valueToTree(new ExportAcceptResponse(
             true, stored.exportId(), stored.reportId(), stored.status()));
+    }
+
+    /**
+     * 当 params 声明 {@code unitId} 时，须经 Organization DataScope 允许（ADR-0140）。
+     * 无 unitId 时保持向后兼容（不强制组织插件）。
+     */
+    void requireDataScopeIfUnitClaimed(JsonNode params, AuthenticatedContext context) {
+        String unitId = textField(params, "unitId");
+        if (unitId == null)
+            return;
+        String humanRef = textField(params, "humanRef");
+        if (humanRef == null && context != null && context.humanNodeId() != null)
+            humanRef = context.humanNodeId().toString();
+        if (humanRef == null)
+            throw new IllegalArgumentException("humanRef is required when params.unitId is set");
+        OrganizationDirectoryAccess directory;
+        try {
+            directory = pluginContext.service(SERVICE_ORGANIZATION, OrganizationDirectoryAccess.class);
+        } catch (RuntimeException exception) {
+            throw new IllegalStateException(
+                "params.unitId requires framework.organization.directory "
+                    + "(BLOCKED until io.framework.organization ACTIVE)",
+                exception);
+        }
+        if (!directory.resolveAllowed(humanRef, unitId))
+            throw new IllegalArgumentException("DataScope denied for unitId=" + unitId);
+    }
+
+    private static String textField(JsonNode params, String field) {
+        if (params == null || !params.has(field) || params.get(field).isNull())
+            return null;
+        String value = params.get(field).asText();
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private JsonNode getExport(JsonNode input, AuthenticatedContext context) {

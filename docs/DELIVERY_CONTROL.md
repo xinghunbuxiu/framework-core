@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
-- Latest code-verified baseline: Batch B + C + D1–D2 (ADR-0131–0139) after Batch A `e0e7094`.
-- Latest documentation decision: ADR-0139 (Storage lifecycle). Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md`.
-- Reconciled: 2026-12-22 (D2 PENDING/purge PARTIAL; live S3 still open).
+- Latest code-verified baseline: Batch B + C + D1–D3 (ADR-0131–0140) after Batch A `e0e7094`.
+- Latest documentation decision: ADR-0140 (Reporting DataScope). Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md`.
+- Reconciled: 2026-12-22 (D3 Reporting↔Org DataScope opt-in).
 - Production deployment: not authorized.
 
 This is the single execution and continuity control point. Architecture contracts live in `ARCHITECTURE_BASELINE.md`, accepted decisions in `adr/`, and code/test evidence in `IMPLEMENTATION_STATUS.md`. Do not create another overlapping status document.
@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**Batch A/B/C** PARTIAL; **D1–D2** PARTIAL (Payment notify + Storage lifecycle).
+**Batch A/B/C** PARTIAL; **D1–D3** PARTIAL (Payment/Storage/Org→Reporting DataScope).
 
-**Next:** D3 Org DataScope consumer; D4 cross-plugin. Single-instance only.
+**Next:** D4 cross-plugin acceptance notes/tests. Single-instance only.
 
 
 ## 8. Current checkpoint — 2026-12-15
