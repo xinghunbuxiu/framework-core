@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**进行中（ADR-0160 后）**：PROVIDER→Connection 凭证收口仍续。Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED。
+**进行中**：Storage PROVIDER→Connection 凭证收口（ADR-0160 后续）。Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED。
 
-**Next:** 完成本切片 CI；再收 Storage S3 凭证走 Connection；或运营者隔离 live acceptance。
+**Next:** 收 Storage S3 凭证走 Integration Connection；或运营者隔离 live acceptance。
 
 
 ## 8. Current checkpoint — 2026-12-22
@@ -146,8 +146,8 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `84ea20bff904a5c9936027b79896604fa1764d30`（CI [#51036980656](https://github.com/xinghunbuxiu/framework-core/actions/runs/51036980656) success）。
-- Flyway 至 **V117**；ADR-0158/0159：**DONE**（0158 含 PG purge 证明）。
+- Code HEAD: `bcfa200a2f7fb9d770016a84b1e0609a26b17211`（CI [#51094781412](https://github.com/xinghunbuxiu/framework-core/actions/runs/51094781412) success）。
+- Flyway 至 **V118**；ADR-0158/0159/0160：**DONE**（0160 含 Host ACTIVE 一等 Connector 登记；0158 含 PG purge 证明）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
 

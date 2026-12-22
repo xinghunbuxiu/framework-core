@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Remediation ADR-0127–0159 + isolated test package + ADR-0158 PG purge / assemble CI smoke（HEAD `84ea20b` / CI #51036980656）。
+- Reconciled against code: Remediation ADR-0127–0160 + isolated test package + ADR-0158 PG purge / assemble CI smoke（HEAD `bcfa200` / CI #51094781412）。
 - Reconciled on: 2026-12-22
 - Latest documentation decision: ADR-0160 (extensible Integration connector catalog); ADR-0159 audit; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
@@ -139,7 +139,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Integration ledger explicit fail | DONE (unit) | ADR-0125; Gate webhook.fail + sync.fail ACCEPTED→FAILED |
 | Integration catalog delete ACCEPTED guard | DONE (unit) | ADR-0126; mapping/resource delete blocked while ACCEPTED Sync for resourceType |
 | Integration http.rest foundation | DONE (unit) | ADR-0026…0126; see INTEGRATION_THIRD_PARTY_FLOW.md; OUTBOUND auto-runner/retries/other connectors post-foundation |
-| Integration extensible connector catalog | DONE (unit) | ADR-0160; shared SPI; first-party Host ACTIVE register (`http.rest`/`s3.compatible`); third-party start/stop hot register after grant; Connection optional `configJson` |
+| Integration extensible connector catalog | DONE | ADR-0160; shared SPI; first-party Host ACTIVE register (`http.rest`/`s3.compatible`); third-party start/stop hot register after grant; Connection optional `configJson`; CI #51094781412 |
 | Integration Sync accept ledger | DONE (unit) | ADR-0114; `fw_plugin_integration_sync_job`; required jobId/direction/resourceType/request + required list limit |
 | Integration Sync LOCAL completion | DONE (unit) | ADR-0115/0121; ACTIVE-gated poll; INBOUND mapping apply → COMPLETED; per-job FAILED |
 | Integration Host install covers Sync accept | DONE (code) | IntegrationCenterHostInstallPostgresTest accepts sync after connection create; Docker PG smoke required locally |
