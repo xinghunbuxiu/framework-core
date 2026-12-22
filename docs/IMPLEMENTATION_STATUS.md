@@ -2,11 +2,11 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Batch B + C1 Search (ADR-0131–0134) on main after Batch A `e0e7094`.
-- Reconciled on: 2026-12-21
-- Latest documentation decision: ADR-0134 (Search local index); also ADR-0131–0133
+- Reconciled against code: Batch B + C1–C2 (ADR-0131–0135) on main after Batch A `e0e7094`.
+- Reconciled on: 2026-12-22
+- Latest documentation decision: ADR-0135 (Reporting local export); also ADR-0131–0134
 - Production deployment: not authorized
-- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — A/B DONE (PARTIALs); **C1 Search PARTIAL**; C2–C4 / D not done
+- Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — A/B DONE; **C1–C2 PARTIAL**; C3–C4 / D not done
 
 This is the current implementation ledger. Older checkpoint prose previously appended to this file is superseded by this matrix. Accepted architecture decisions remain in `docs/adr/`; delivery sequencing remains in `docs/DELIVERY_CONTROL.md`.
 
@@ -206,11 +206,13 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Search index plugin | DONE (unit) | ADR-0048/0080; INDEX CRUD + update first-slice |
 | Search index update | DONE (unit) | ADR-0080; Gate `search.index.update`; displayName only |
 | Search query accept ledger | DONE (unit) | ADR-0054; `search.query.accept\|get`; ACCEPTED durable |
-| Search LOCAL completion runner | DONE (unit) | ADR-0061; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-query FAILED |
+| Search LOCAL completion runner | SUPERSEDED | ADR-0061 noop replaced by ADR-0134 local index |
+| Search local document index + query hits | PARTIAL (unit) | ADR-0134; document upsert/list; substring executor; result_json hits; **not** ES/OpenSearch |
 | Reporting report plugin | DONE (unit) | ADR-0049/0081; REPORT CRUD + update first-slice |
 | Reporting report update | DONE (unit) | ADR-0081; Gate `reporting.report.update`; displayName only |
 | Reporting export accept ledger | DONE (unit) | ADR-0055; `reporting.export.accept\|get`; ACCEPTED durable |
-| Reporting LOCAL completion runner | DONE (unit) | ADR-0062; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-export FAILED |
+| Reporting LOCAL completion runner | SUPERSEDED | ADR-0062 noop replaced by ADR-0135 local export |
+| Reporting local export artifact | PARTIAL (unit) | ADR-0135; CSV/JSON artifact_json with contentBase64; **not** BI/Storage dump |
 | AI model plugin | DONE (unit) | ADR-0050/0082; MODEL CRUD + update first-slice |
 | AI model update | DONE (unit) | ADR-0082; Gate `ai.model.update`; displayName + providerRef |
 | AI invoke accept ledger | DONE (unit) | ADR-0056; `ai.invocation.accept\|get`; ACCEPTED durable |

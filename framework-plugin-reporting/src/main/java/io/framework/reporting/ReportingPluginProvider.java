@@ -15,7 +15,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 报表：报表目录 + 导出受理（ADR-0049/0055/0081）。
+ * 报表：报表目录 + 导出受理（ADR-0049/0055/0081/0135）。
  */
 public final class ReportingPluginProvider implements FrameworkPluginProvider {
     public static final String PLUGIN_ID = "io.framework.reporting";
@@ -167,15 +167,18 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
         String reportId,
         String paramsJson,
         String status,
+        String artifactJson,
+        String lastError,
         Long revision
     ) {
         static ExportGetResponse found(ReportingReportAccess.Export export) {
             return new ExportGetResponse(true, export.exportId(), export.reportId(),
-                export.paramsJson(), export.status(), export.revision());
+                export.paramsJson(), export.status(), export.artifactJson(), export.lastError(),
+                export.revision());
         }
 
         static ExportGetResponse missing() {
-            return new ExportGetResponse(false, null, null, null, null, null);
+            return new ExportGetResponse(false, null, null, null, null, null, null, null);
         }
     }
 }

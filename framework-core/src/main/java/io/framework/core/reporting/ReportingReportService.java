@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -20,7 +21,7 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 报表、导出受理与 LOCAL 完成 Host 薄存储（ADR-0049/0055/0062/0081）。
+ * 报表与导出执行账本（ADR-0049/0055/0062/0081/0135）。
  */
 @Service
 public class ReportingReportService implements ReportingReportAccess {
@@ -40,6 +41,8 @@ public class ReportingReportService implements ReportingReportAccess {
     private static final Table<?> EXPORT = DSL.table(DSL.name("fw_plugin_reporting_export"));
     private static final Field<String> EXPORT_ID = DSL.field(DSL.name("export_id"), String.class);
     private static final Field<JSONB> PARAMS_JSON = DSL.field(DSL.name("params_json"), JSONB.class);
+    private static final Field<JSONB> ARTIFACT_JSON = DSL.field(DSL.name("artifact_json"), JSONB.class);
+    private static final Field<String> LAST_ERROR = DSL.field(DSL.name("last_error"), String.class);
 
     private final DSLContext dsl;
 
@@ -54,7 +57,7 @@ public class ReportingReportService implements ReportingReportAccess {
         String name = requireDisplayName(displayName);
         if (dsl.fetchExists(dsl.selectOne().from(REPORT).where(REPORT_ID_COL.eq(id))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Report already exists");
-        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         dsl.insertInto(REPORT)
             .set(REPORT_ID_COL, id)
             .set(DISPLAY_NAME, name)
@@ -138,12 +141,14 @@ public class ReportingReportService implements ReportingReportAccess {
         String params = requireParams(paramsJson);
         if (dsl.fetchExists(dsl.selectOne().from(EXPORT).where(EXPORT_ID.eq(eid))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Export already exists");
-        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         dsl.insertInto(EXPORT)
             .set(EXPORT_ID, eid)
             .set(REPORT_ID_COL, report)
             .set(PARAMS_JSON, JSONB.valueOf(params))
             .set(STATUS, ReportingCodes.EXPORT_ACCEPTED)
+            .setNull(ARTIFACT_JSON)
+            .setNull(LAST_ERROR)
             .set(REVISION, 1L)
             .set(CREATED_AT, now)
             .set(UPDATED_AT, now)
@@ -173,33 +178,40 @@ public class ReportingReportService implements ReportingReportAccess {
 
     @Override
     @Transactional
-    public Export markCompleted(String exportId, long expectedRevision) {
-        return transitionExport(exportId, expectedRevision,
-            ReportingCodes.EXPORT_ACCEPTED, ReportingCodes.EXPORT_COMPLETED);
+    public Export markCompleted(String exportId, long expectedRevision, String artifactJson) {
+        String eid = requireExportId(exportId);
+        if (expectedRevision < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        String artifact = requireParams(artifactJson);
+        int updated = dsl.update(EXPORT)
+            .set(STATUS, ReportingCodes.EXPORT_COMPLETED)
+            .set(ARTIFACT_JSON, JSONB.valueOf(artifact))
+            .setNull(LAST_ERROR)
+            .set(REVISION, expectedRevision + 1)
+            .set(UPDATED_AT, currentOffsetDateTime())
+            .where(EXPORT_ID.eq(eid)
+                .and(STATUS.eq(ReportingCodes.EXPORT_ACCEPTED))
+                .and(REVISION.eq(expectedRevision)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Export revision conflict");
+        return findExport(eid).orElseThrow();
     }
 
     @Override
     @Transactional
-    public Export markFailed(String exportId, long expectedRevision) {
-        return transitionExport(exportId, expectedRevision,
-            ReportingCodes.EXPORT_ACCEPTED, ReportingCodes.EXPORT_FAILED);
-    }
-
-    private Export transitionExport(
-        String exportId,
-        long expectedRevision,
-        String fromStatus,
-        String toStatus
-    ) {
+    public Export markFailed(String exportId, long expectedRevision, String error) {
         String eid = requireExportId(exportId);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
+        String truncated = truncateError(error);
         int updated = dsl.update(EXPORT)
-            .set(STATUS, toStatus)
+            .set(STATUS, ReportingCodes.EXPORT_FAILED)
+            .set(LAST_ERROR, truncated)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
             .where(EXPORT_ID.eq(eid)
-                .and(STATUS.eq(fromStatus))
+                .and(STATUS.eq(ReportingCodes.EXPORT_ACCEPTED))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
@@ -219,11 +231,14 @@ public class ReportingReportService implements ReportingReportAccess {
 
     private Export mapExport(Record row) {
         JSONB params = row.get(PARAMS_JSON);
+        JSONB artifact = row.get(ARTIFACT_JSON);
         return new Export(
             row.get(EXPORT_ID),
             row.get(REPORT_ID_COL),
             params == null ? "{}" : params.data(),
             row.get(STATUS),
+            artifact == null ? null : artifact.data(),
+            row.get(LAST_ERROR),
             row.get(REVISION),
             row.get(CREATED_AT),
             row.get(UPDATED_AT));
@@ -253,5 +268,12 @@ public class ReportingReportService implements ReportingReportAccess {
         if (paramsJson.length() > 1_048_576)
             throw new IllegalArgumentException("paramsJson exceeds 1MiB");
         return paramsJson;
+    }
+
+    private static String truncateError(String error) {
+        if (error == null || error.isBlank())
+            return null;
+        String trimmed = error.trim();
+        return trimmed.length() <= 1000 ? trimmed : trimmed.substring(0, 1000);
     }
 }

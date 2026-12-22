@@ -15,8 +15,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 单实例 LOCAL 完成：ACCEPTED → COMPLETED（ADR-0062）。
- * 仅在 {@code io.framework.reporting} ACTIVE（独占 SPI 已注册）时工作。
+ * 单实例导出执行：ACCEPTED → 本地制品 → COMPLETED / FAILED（ADR-0135）。
  */
 @Component
 public class ReportingCompletionRunner {
@@ -24,6 +23,7 @@ public class ReportingCompletionRunner {
     private static final String OWNER_PLUGIN_ID = "io.framework.reporting";
 
     private final ReportingReportAccess reports;
+    private final LocalReportingExporter exporter;
     private final ExclusiveHostStoreSpiLifecycle exclusiveHostStores;
     private final long intervalMillis;
     private final int batchSize;
@@ -36,6 +36,7 @@ public class ReportingCompletionRunner {
 
     public ReportingCompletionRunner(
         ReportingReportService reports,
+        LocalReportingExporter exporter,
         ExclusiveHostStoreSpiLifecycle exclusiveHostStores,
         @Value("${framework.reporting.completion.poll-interval-ms:2000}") long intervalMillis,
         @Value("${framework.reporting.completion.batch-size:50}") int batchSize
@@ -45,6 +46,7 @@ public class ReportingCompletionRunner {
         if (batchSize < 1 || batchSize > 500)
             throw new IllegalArgumentException("framework.reporting.completion.batch-size must be 1..500");
         this.reports = reports;
+        this.exporter = exporter;
         this.exclusiveHostStores = exclusiveHostStores;
         this.intervalMillis = intervalMillis;
         this.batchSize = batchSize;
@@ -68,14 +70,15 @@ public class ReportingCompletionRunner {
             return;
         for (ReportingReportAccess.Export export : reports.listAccepted(batchSize)) {
             try {
-                reports.markCompleted(export.exportId(), export.revision());
+                String artifact = exporter.export(export);
+                reports.markCompleted(export.exportId(), export.revision(), artifact);
             } catch (RuntimeException exception) {
                 try {
-                    reports.markFailed(export.exportId(), export.revision());
+                    reports.markFailed(export.exportId(), export.revision(), exception.toString());
                 } catch (RuntimeException markFailure) {
                     exception.addSuppressed(markFailure);
                 }
-                log.warn("Reporting LOCAL completion failed for {}: {}",
+                log.warn("Reporting export failed for {}: {}",
                     export.exportId(), exception.toString());
             }
         }

@@ -176,8 +176,8 @@ class ReportingPluginProviderTest {
 
         @Override
         public Export appendAccepted(String exportId, String reportId, String paramsJson) {
-            Export export = new Export(exportId, reportId, paramsJson, "ACCEPTED", 1L,
-                OffsetDateTime.now(), OffsetDateTime.now());
+            Export export = new Export(exportId, reportId, paramsJson, "ACCEPTED",
+                null, null, 1L, OffsetDateTime.now(), OffsetDateTime.now());
             exports.put(exportId, export);
             return export;
         }
@@ -196,22 +196,21 @@ class ReportingPluginProviderTest {
         }
 
         @Override
-        public Export markCompleted(String exportId, long expectedRevision) {
-            return transition(exportId, expectedRevision, "COMPLETED");
+        public Export markCompleted(String exportId, long expectedRevision, String artifactJson) {
+            Export current = exports.get(exportId);
+            Export next = new Export(current.exportId(), current.reportId(), current.paramsJson(),
+                "COMPLETED", artifactJson, null, expectedRevision + 1,
+                current.createdAt(), OffsetDateTime.now());
+            exports.put(exportId, next);
+            return next;
         }
 
         @Override
-        public Export markFailed(String exportId, long expectedRevision) {
-            return transition(exportId, expectedRevision, "FAILED");
-        }
-
-        private Export transition(String exportId, long expectedRevision, String toStatus) {
+        public Export markFailed(String exportId, long expectedRevision, String error) {
             Export current = exports.get(exportId);
-            if (current == null || current.revision() != expectedRevision
-                || !"ACCEPTED".equals(current.status()))
-                throw new IllegalStateException("Export revision conflict");
             Export next = new Export(current.exportId(), current.reportId(), current.paramsJson(),
-                toStatus, expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
+                "FAILED", null, error, expectedRevision + 1,
+                current.createdAt(), OffsetDateTime.now());
             exports.put(exportId, next);
             return next;
         }

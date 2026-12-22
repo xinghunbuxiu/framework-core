@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 报表：报表目录 + 导出受理账本 + LOCAL 完成（ADR-0049/0055/0062/0081）。
+ * 报表：报表目录 + 导出执行账本（ADR-0049/0055/0062/0081/0135）。
  *
  * <p>服务标识：{@code framework.reporting.report} / {@code 1.0.0}。
  */
@@ -25,6 +25,8 @@ public interface ReportingReportAccess {
         String reportId,
         String paramsJson,
         String status,
+        String artifactJson,
+        String lastError,
         long revision,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt
@@ -48,7 +50,7 @@ public interface ReportingReportAccess {
 
     List<Export> listAccepted(int limit);
 
-    Export markCompleted(String exportId, long expectedRevision);
+    Export markCompleted(String exportId, long expectedRevision, String artifactJson);
 
-    Export markFailed(String exportId, long expectedRevision);
+    Export markFailed(String exportId, long expectedRevision, String error);
 }

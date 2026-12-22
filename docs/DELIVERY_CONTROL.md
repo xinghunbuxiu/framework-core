@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch policy: `main` only; no feature branches.
-- Latest code-verified baseline: Batch B + C1 Search (ADR-0131–0134 / V105–V108) after Batch A `e0e7094`.
-- Latest documentation decision: ADR-0134 (Search local index). Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md`.
-- Reconciled: 2026-12-21 (C1 landed; C2 Reporting / C3 AI / C4 Device next).
+- Latest code-verified baseline: Batch B + C1–C2 (ADR-0131–0135 / V105–V109) after Batch A `e0e7094`.
+- Latest documentation decision: ADR-0135 (Reporting local export). Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md`.
+- Reconciled: 2026-12-22 (C1–C2 landed; C3 AI / C4 Device next).
 - Production deployment: not authorized.
 
 This is the single execution and continuity control point. Architecture contracts live in `ARCHITECTURE_BASELINE.md`, accepted decisions in `adr/`, and code/test evidence in `IMPLEMENTATION_STATUS.md`. Do not create another overlapping status document.
@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**Batch A** done. **Batch B** code-complete with PARTIALs: B1 Scheduler (ADR-0131), B2 Messaging (ADR-0132), B3 Workflow engine (ADR-0133). No Runner success without real side effects.
+**Batch A/B** done. **C1 Search** (ADR-0134) + **C2 Reporting** (ADR-0135) PARTIAL local backends.
 
-**Next:** Batch C — Search/Reporting/AI/Device real adapters (or honest BLOCKED). Single-instance only.
+**Next:** C3 AI Provider; C4 Device transport — or honest BLOCKED. Single-instance only.
 
 
 ## 8. Current checkpoint — 2026-12-15
