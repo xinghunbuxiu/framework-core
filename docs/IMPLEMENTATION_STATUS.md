@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Remediation ADR-0127–0160 + isolated test package + ADR-0158 PG purge / assemble CI smoke（HEAD `bcfa200` / CI #51094781412）。
+- Reconciled against code: Remediation ADR-0127–0160 + Storage connectionId + isolated test package（HEAD `2829f31` / CI #51106423457）。
 - Reconciled on: 2026-12-22
-- Latest documentation decision: ADR-0160 (extensible Integration connector catalog); ADR-0159 audit; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
+- Latest documentation decision: ADR-0160 (extensible Integration connector catalog + PROVIDER connectionId); ADR-0159 audit; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
 - Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — 配置层收口 + CI 绿；外部 BLOCKED 仍诚实标注
 

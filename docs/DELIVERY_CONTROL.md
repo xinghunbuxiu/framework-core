@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**进行中**：Storage PROVIDER→Connection 凭证收口落地中（connection-lookup + `connectionId`）。Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED。
+**仓库侧 ADR-0160 可续项已收口**：运营者隔离 live acceptance / live S3；或外部 Manifest。Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED。
 
-**Next:** 完成本切片 CI；或运营者隔离 live acceptance / live S3。
+**Next:** 运营者按 `ISOLATED_TEST_ENVIRONMENT_PACKAGE.md` 验收；或 live MinIO/RustFS；单实例 only。
 
 
 ## 8. Current checkpoint — 2026-12-22
@@ -146,8 +146,8 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `bcfa200a2f7fb9d770016a84b1e0609a26b17211`（CI [#51094781412](https://github.com/xinghunbuxiu/framework-core/actions/runs/51094781412) success）。
-- Flyway 至 **V118**；ADR-0158/0159/0160：**DONE**（0160 含 Host ACTIVE 一等 Connector 登记；0158 含 PG purge 证明）。
+- Code HEAD: `2829f31`（CI [#51106423457](https://github.com/xinghunbuxiu/framework-core/actions/runs/51106423457) success）。
+- Flyway 至 **V118**；ADR-0158/0159/0160：**DONE**（0160 含 Host ACTIVE Connector + PROVIDER `connectionId` / connection-lookup；0158 含 PG purge 证明）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
 
