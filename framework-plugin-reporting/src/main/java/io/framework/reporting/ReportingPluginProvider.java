@@ -31,6 +31,7 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
     public static final String ACTION_REPORT_DISABLE = "reporting.report.disable";
     public static final String ACTION_EXPORT_ACCEPT = "reporting.export.accept";
     public static final String ACTION_EXPORT_GET = "reporting.export.get";
+    public static final String ACTION_EXPORT_CANCEL = "reporting.export.cancel";
 
     public static final String SERVICE_REPORT = "framework.reporting.report";
     public static final String SERVICE_ORGANIZATION = "framework.organization.directory";
@@ -53,7 +54,8 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
             ACTION_REPORT_UPDATE, this::updateReport,
             ACTION_REPORT_DISABLE, this::disableReport,
             ACTION_EXPORT_ACCEPT, this::acceptExport,
-            ACTION_EXPORT_GET, this::getExport)));
+            ACTION_EXPORT_GET, this::getExport,
+            ACTION_EXPORT_CANCEL, this::cancelExport)));
     }
 
     private JsonNode listReports(JsonNode input, AuthenticatedContext context) {
@@ -144,6 +146,22 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
             .orElseGet(() -> mapper.valueToTree(ExportGetResponse.missing()));
     }
 
+    private JsonNode cancelExport(JsonNode input, AuthenticatedContext context) {
+        ExportCancelRequest request = read(input, ExportCancelRequest.class);
+        if (request.exportId() == null || request.exportId().isBlank())
+            throw new IllegalArgumentException("exportId is required");
+        if (request.expectedRevision() == null || request.expectedRevision() < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        ReportingReportAccess.Export current = reports().findExport(request.exportId())
+            .orElseThrow(() -> new IllegalArgumentException("export not found"));
+        if (!"ACCEPTED".equals(current.status()))
+            throw new IllegalArgumentException("export is not ACCEPTED");
+        ReportingReportAccess.Export failed = reports().markFailed(
+            request.exportId(), request.expectedRevision(), "CANCELLED");
+        return mapper.valueToTree(new ExportCancelResponse(
+            true, failed.exportId(), failed.status(), failed.lastError(), failed.revision()));
+    }
+
     private ReportingReportAccess reports() {
         return pluginContext.service(SERVICE_REPORT, ReportingReportAccess.class);
     }
@@ -219,4 +237,9 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
             return new ExportGetResponse(false, null, null, null, null, null, null, null);
         }
     }
+
+    private record ExportCancelRequest(String exportId, Long expectedRevision) {}
+    private record ExportCancelResponse(
+        boolean cancelled, String exportId, String status, String lastError, long revision
+    ) {}
 }

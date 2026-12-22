@@ -39,7 +39,8 @@ Gate/Auth 引擎、Secret 明文产品 API、其他插件领域、App 业务流�
 
 ## Gate 动作（当前）
 
-- `reporting.export.accept`
+- `reporting.export.accept`（`params.unitId` DataScope ADR-0140；`persistStorage`/`downloadPresignSeconds` ADR-0144/0154）
+- `reporting.export.cancel`（ACCEPTED→FAILED CANCELLED，ADR-0154）
 - `reporting.export.get`
 - `reporting.report.create`
 - `reporting.report.disable`

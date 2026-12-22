@@ -29,7 +29,7 @@ Gate/Auth 引擎、Secret 明文产品 API、其他插件领域、App 业务流�
 - 带 revision 防护的变更；属主插件未激活时失败关闭
 - 不透明组合上下文（ADR-0038）
 - Gate Action 授权 ≠ DataScope：`search.query.accept` 在 `query.unitId` 存在时须
-  `framework.organization.directory.resolveAllowed`（ADR-0142）；无 unitId 不强制组织插件
+  `framework.organization.directory.resolveAllowed`（ADR-0142）；Runner hits 另按 body.unitId 过滤（ADR-0153）；无 unitId 不强制组织插件
 
 ## 禁止模式
 

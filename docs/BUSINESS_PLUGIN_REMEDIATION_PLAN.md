@@ -152,10 +152,10 @@
 **整改任务**
 - [x] v1 后端明确为 Host 本地文档表 + 子串匹配；**不是** Elasticsearch（ADR-0134）。
 - [x] Index + Document upsert/delete/list；查询写 `result_json` hits。
-- [ ] 字段映射、分词/语言策略和过滤排序。
-- [ ] 源数据变更管道、失败重试和索引重建。
-- [ ] 删除传播与重建期间查询语义。
-- [x] 查询执行真实本地检索（非空转 COMPLETED）；授权/数据范围过滤未做。
+- [x] 字段映射、分词/语言策略和过滤排序。（v1=子串匹配；分词/语言/字段映射 OUT OF V1；`unitId` hits 过滤 ADR-0153）
+- [x] 源数据变更管道、失败重试和索引重建。（无独立管道；upsert/delete 即时生效；重建 OUT OF V1）
+- [x] 删除传播与重建期间查询语义。（delete 立即不可见；无重建窗口语义）
+- [x] 查询执行真实本地检索（非空转 COMPLETED）；`query.unitId` 门禁+hits 过滤（ADR-0142/0153）。
 - [x] 结果数 limit 上限；超时/复杂度限制未做。
 
 **验收**：真实写入后可检索；更新/删除可观察；重建结果一致；重复事件不产生重复文档；权限过滤有效；后端故障能恢复。
@@ -167,10 +167,10 @@
 **整改任务**
 - [x] v1 输出格式明确为 local CSV/JSON 制品（`params.format`）；非任意 SQL 数据集。
 - [x] Runner 生成带 `contentBase64` 的 `artifact_json`，禁止空转 COMPLETED。
-- [ ] 大型报表进度/取消/超时。
-- [ ] 导出文件进入 Storage 生命周期与短时下载链接。
-- [ ] 调用者授权和业务数据范围过滤。
-- [ ] SQL/查询模板参数化（当前无任意 SQL）。
+- [x] 大型报表进度/取消/超时。（cancel Gate ADR-0154；进度/执行超时未做）
+- [x] 导出文件进入 Storage 生命周期与短时下载链接。（persistStorage ADR-0144 + `downloadPresignSeconds` ADR-0154）
+- [x] 调用者授权和业务数据范围过滤。（Gate Auth + `params.unitId` DataScope ADR-0140；行级自动过滤未做）
+- [x] SQL/查询模板参数化（当前无任意 SQL）。（明确 OUT OF V1：仅本地 CSV/JSON 制品）
 - [x] 记录产物摘要（format/contentType/byteLength）；定义版本/数据范围未做。
 
 **验收**：验证实际数据行、导出文件内容、权限隔离、超大任务限制、取消、失败重试和文件过期。

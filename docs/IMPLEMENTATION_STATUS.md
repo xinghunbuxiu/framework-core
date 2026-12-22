@@ -169,9 +169,9 @@ A successful build does not complete a row unless the stated acceptance behavior
 | AI Host install Postgres smoke | DONE (local PG) | AiHostInstallPostgresTest; model create + invocation accept |
 | Org member + DataScope | DONE (unit) | ADR-0044/0150; member bind/list/disable; SELF_UNIT\|UNIT_SUBTREE\|UNIT_LIST; resolve + list-allowed-units Gate |
 | Org DataScope → Reporting export | PARTIAL (unit) | ADR-0140; export.accept with params.unitId calls resolveAllowed |
-| Org DataScope → Search query | PARTIAL (unit) | ADR-0142; query.accept with query.unitId calls resolveAllowed; no hit-level filter |
+| Org DataScope → Search query | PARTIAL (unit) | ADR-0142/0153; query.accept resolveAllowed + hit-level body.unitId filter |
 | Cross-plugin acceptance matrix | PARTIAL (docs) | ADR-0141/0143–0145; Workflow MESSAGE + Reporting persistStorage PARTIAL; AI Tool OUT OF V1; Payment/Device sandbox BLOCKED |
-| Reporting export → Storage put | PARTIAL (unit) | ADR-0144; `params.persistStorage` → StorageObjectAccess.put; Storage ACTIVE required |
+| Reporting export → Storage put | PARTIAL (unit) | ADR-0144/0154; persistStorage put + optional downloadPresignSeconds |
 | Workflow MESSAGE → Messaging | PARTIAL (unit) | ADR-0145; MESSAGE node appendAccepted; Messaging ACTIVE required |
 | Payment channel config layer | CONFIG-READY | ADR-0143; modes/account/Gate/notify harden; sandbox e2e still BLOCKED |
 | Per-unit Framework Node bind | DONE (unit) | ADR-0045; optional `framework_node_id` bind/clear; no auto Node provision |
@@ -216,12 +216,12 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Workflow minimal execution engine | PARTIAL (unit) | ADR-0133/0148; START/END/PASS/HUMAN/XOR/MESSAGE; reject/cancel/human-timeout; **no** parallel/suspend/reject-edge/retry |
 | Search index plugin | DONE (unit) | ADR-0048/0080; INDEX CRUD + update first-slice |
 | Search index update | DONE (unit) | ADR-0080; Gate `search.index.update`; displayName only |
-| Search query accept ledger | PARTIAL (unit) | ADR-0054/0142; accept/get + optional DataScope when query.unitId set |
+| Search query accept ledger | PARTIAL (unit) | ADR-0054/0142/0153; accept/get + DataScope + hit unitId filter |
 | Search LOCAL completion runner | SUPERSEDED | ADR-0061 noop replaced by ADR-0134 local index |
 | Search local document index + query hits | PARTIAL (unit) | ADR-0134; document upsert/list; substring executor; result_json hits; **not** ES/OpenSearch |
 | Reporting report plugin | DONE (unit) | ADR-0049/0081; REPORT CRUD + update first-slice |
 | Reporting report update | DONE (unit) | ADR-0081; Gate `reporting.report.update`; displayName only |
-| Reporting export accept ledger | PARTIAL (unit) | ADR-0055/0140; accept/get + optional DataScope when params.unitId set |
+| Reporting export accept ledger | PARTIAL (unit) | ADR-0055/0140/0154; accept/get/cancel + optional DataScope when params.unitId set |
 | Reporting LOCAL completion runner | SUPERSEDED | ADR-0062 noop replaced by ADR-0135 local export |
 | Reporting local export artifact | PARTIAL (unit) | ADR-0135; CSV/JSON artifact_json with contentBase64; **not** BI/Storage dump |
 | AI model plugin | DONE (unit) | ADR-0050/0082; MODEL CRUD + update first-slice |

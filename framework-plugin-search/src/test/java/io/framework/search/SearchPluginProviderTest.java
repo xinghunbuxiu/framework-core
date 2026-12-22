@@ -346,5 +346,8 @@ class SearchPluginProviderTest {
         @Override public Optional<DataScope> findActiveDataScope(String memberId) {
             return Optional.empty();
         }
+        @Override public List<String> listAllowedUnits(String humanRef) {
+            return List.of();
+        }
     }
 }

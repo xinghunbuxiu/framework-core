@@ -41,4 +41,30 @@ class SearchQueryExecutorTest {
         assertEquals("doc_1", result.path("hits").get(0).path("documentId").asText());
         assertTrue(result.path("hits").toString().contains("doc_1"));
     }
+
+    @Test
+    void filtersHitsByQueryUnitId() throws Exception {
+        SearchIndexService indexes = mock(SearchIndexService.class);
+        ObjectMapper mapper = new ObjectMapper();
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        when(indexes.findActive("demo.products")).thenReturn(Optional.of(
+            new SearchIndexAccess.Index("demo.products", "Products", "ACTIVE", 1L, now, now)));
+        when(indexes.listDocuments("demo.products", 500)).thenReturn(List.of(
+            new SearchIndexAccess.Document(
+                "demo.products", "doc_a", "{\"title\":\"Apple\",\"unitId\":\"store.a\"}", 1L, now, now),
+            new SearchIndexAccess.Document(
+                "demo.products", "doc_b", "{\"title\":\"Apple\",\"unitId\":\"store.b\"}", 1L, now, now),
+            new SearchIndexAccess.Document(
+                "demo.products", "doc_none", "{\"title\":\"Apple\"}", 1L, now, now)));
+
+        SearchQueryExecutor executor = new SearchQueryExecutor(indexes, mapper);
+        SearchIndexAccess.Query query = new SearchIndexAccess.Query(
+            "q_2", "demo.products", "{\"q\":\"Apple\",\"unitId\":\"store.a\"}", "ACCEPTED",
+            null, null, 1L, now, now);
+
+        JsonNode result = mapper.readTree(executor.execute(query));
+        assertEquals(1, result.path("total").asInt());
+        assertEquals("store.a", result.path("unitId").asText());
+        assertEquals("doc_a", result.path("hits").get(0).path("documentId").asText());
+    }
 }

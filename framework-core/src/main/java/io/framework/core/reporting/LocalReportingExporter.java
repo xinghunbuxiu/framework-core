@@ -18,7 +18,7 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * 本地导出：CSV/JSON 制品；可选落盘 Storage（ADR-0135/0144）。
+ * 本地导出：CSV/JSON 制品；可选落盘 Storage 与短时下载预签名（ADR-0135/0144/0154）。
  */
 @Component
 public class LocalReportingExporter {
@@ -86,12 +86,18 @@ public class LocalReportingExporter {
         artifact.put("contentType", contentType);
         artifact.put("byteLength", bytes.length);
         artifact.put("contentBase64", Base64.getEncoder().encodeToString(bytes));
-        if (params.path("persistStorage").asBoolean(false))
-            artifact.put("storageObjectId", persistToStorage(export, params, contentType, bytes));
+        if (params.path("persistStorage").asBoolean(false)) {
+            StoragePersist persisted = persistToStorage(export, params, contentType, bytes);
+            artifact.put("storageObjectId", persisted.objectId());
+            if (persisted.downloadUrl() != null) {
+                artifact.put("downloadUrl", persisted.downloadUrl());
+                artifact.put("downloadExpiresAtEpochSeconds", persisted.downloadExpiresAtEpochSeconds());
+            }
+        }
         return artifact.toString();
     }
 
-    private String persistToStorage(
+    private StoragePersist persistToStorage(
         ReportingReportAccess.Export export,
         JsonNode params,
         String contentType,
@@ -123,8 +129,16 @@ public class LocalReportingExporter {
             providerId,
             null,
             bytes);
-        return meta.objectId();
+        int expireSeconds = params.path("downloadPresignSeconds").asInt(0);
+        if (expireSeconds <= 0)
+            return new StoragePersist(meta.objectId(), null, 0L);
+        if (expireSeconds > 3600)
+            throw new IllegalArgumentException("downloadPresignSeconds must be 1..3600");
+        StorageObjectAccess.Presign presign = storage.presignGet(meta.objectId(), null, expireSeconds);
+        return new StoragePersist(meta.objectId(), presign.url(), presign.expiresAtEpochSeconds());
     }
+
+    private record StoragePersist(String objectId, String downloadUrl, long downloadExpiresAtEpochSeconds) {}
 
     private static String sanitizeObjectId(String raw) {
         String cleaned = raw.trim().toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9._-]", ".");

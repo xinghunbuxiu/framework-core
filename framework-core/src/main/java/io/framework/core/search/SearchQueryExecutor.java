@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 import java.util.Locale;
 
 /**
- * 本地文档检索：对 index 内文档 body 做大小写不敏感子串匹配（ADR-0134）。
+ * 本地文档检索：对 index 内文档 body 做大小写不敏感子串匹配（ADR-0134/0153）。
  * 不是 Elasticsearch；证明 Runner 产生真实 hits，而非空转 COMPLETED。
  */
 @Component
@@ -44,9 +44,12 @@ public class SearchQueryExecutor {
         int limit = request.path("limit").isIntegralNumber()
             ? Math.min(MAX_LIMIT, Math.max(1, request.path("limit").asInt()))
             : DEFAULT_LIMIT;
+        String scopeUnitId = firstText(request, "unitId");
         String needle = text.trim().toLowerCase(Locale.ROOT);
         ArrayNode hits = mapper.createArrayNode();
         for (SearchIndexAccess.Document document : indexes.listDocuments(query.indexId(), 500)) {
+            if (scopeUnitId != null && !documentMatchesUnit(document.bodyJson(), scopeUnitId))
+                continue;
             String hay = document.bodyJson() == null ? "" : document.bodyJson().toLowerCase(Locale.ROOT);
             if (!hay.contains(needle))
                 continue;
@@ -60,9 +63,26 @@ public class SearchQueryExecutor {
         ObjectNode result = mapper.createObjectNode();
         result.put("backend", "local");
         result.put("q", text.trim());
+        if (scopeUnitId != null)
+            result.put("unitId", scopeUnitId);
         result.put("total", hits.size());
         result.set("hits", hits);
         return result.toString();
+    }
+
+    /**
+     * 有 scope 时：body 顶层 {@code unitId} 必须等于声明值；缺字段或非 JSON → 排除（fail closed）。
+     */
+    private boolean documentMatchesUnit(String bodyJson, String unitId) {
+        if (bodyJson == null || bodyJson.isBlank())
+            return false;
+        try {
+            JsonNode body = mapper.readTree(bodyJson);
+            JsonNode value = body.get("unitId");
+            return value != null && value.isTextual() && unitId.equals(value.asText());
+        } catch (Exception exception) {
+            return false;
+        }
     }
 
     private static String firstText(JsonNode node, String... fields) {

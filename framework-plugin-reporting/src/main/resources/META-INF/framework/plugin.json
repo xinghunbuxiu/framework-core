@@ -215,6 +215,34 @@
               "revision": { "type": ["integer", "null"] }
             }
           }
+        },
+        {
+          "action": "reporting.export.cancel",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["exportId", "expectedRevision"],
+            "properties": {
+              "exportId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["cancelled", "exportId", "status", "lastError", "revision"],
+            "properties": {
+              "cancelled": { "type": "boolean" },
+              "exportId": { "type": "string" },
+              "status": { "type": "string" },
+              "lastError": { "type": "string" },
+              "revision": { "type": "integer" }
+            }
+          }
         }
       ]
     }

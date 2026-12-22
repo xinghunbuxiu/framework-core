@@ -106,4 +106,46 @@ class LocalReportingExporterTest {
             isNull(),
             any(byte[].class));
     }
+
+    @Test
+    void persistStorageAddsDownloadPresignWhenRequested() throws Exception {
+        ReportingReportService reports = mock(ReportingReportService.class);
+        ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
+        PluginServiceRegistry services = mock(PluginServiceRegistry.class);
+        StorageObjectAccess storage = mock(StorageObjectAccess.class);
+        ObjectMapper mapper = new ObjectMapper();
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        when(reports.findActive("demo.sales")).thenReturn(Optional.of(
+            new ReportingReportAccess.Report("demo.sales", "Sales", "ACTIVE", 1L, now, now)));
+        when(lifecycle.isRegisteredForOwner("io.framework.storage")).thenReturn(true);
+        when(services.resolve(
+            eq(StorageObjectAccessConfiguration.SERVICE_ID),
+            eq(StorageObjectAccessConfiguration.CONTRACT_VERSION),
+            eq(StorageObjectAccess.class))).thenReturn(Optional.of(storage));
+        when(storage.put(
+            anyString(), anyString(), anyString(), anyString(), isNull(), isNull(), any(byte[].class)))
+            .thenReturn(new StorageObjectAccess.ObjectMeta(
+                "rpt.ex_3", "local.default", "report-export-ex_3", "text/csv",
+                12L, "sha", "io.framework.reporting", "ACTIVE", 1L, now, now));
+        when(storage.presignGet(eq("rpt.ex_3"), isNull(), eq(120)))
+            .thenReturn(new StorageObjectAccess.Presign(
+                "http://example/get", "GET", "rpt.ex_3", "local.default", "key", 1_700_000_000L));
+
+        LocalReportingExporter exporter = new LocalReportingExporter(
+            reports, lifecycle, services, mapper);
+        ReportingReportAccess.Export export = new ReportingReportAccess.Export(
+            "ex_3",
+            "demo.sales",
+            "{\"persistStorage\":true,\"downloadPresignSeconds\":120}",
+            "ACCEPTED",
+            null,
+            null,
+            1L,
+            now,
+            now);
+
+        JsonNode artifact = mapper.readTree(exporter.export(export));
+        assertEquals("http://example/get", artifact.path("downloadUrl").asText());
+        assertEquals(1_700_000_000L, artifact.path("downloadExpiresAtEpochSeconds").asLong());
+    }
 }

@@ -51,6 +51,7 @@ class ReportingPluginProviderTest {
         assertTrue(handlers.containsKey(ReportingPluginProvider.ACTION_REPORT_UPDATE));
         assertTrue(handlers.containsKey(ReportingPluginProvider.ACTION_EXPORT_ACCEPT));
         assertTrue(handlers.containsKey(ReportingPluginProvider.ACTION_EXPORT_GET));
+        assertTrue(handlers.containsKey(ReportingPluginProvider.ACTION_EXPORT_CANCEL));
     }
 
     @Test
@@ -149,6 +150,14 @@ class ReportingPluginProviderTest {
         assertFalse(handlers.get(ReportingPluginProvider.ACTION_EXPORT_GET)
             .handle(JsonNodeFactory.instance.objectNode().put("exportId", "missing"), auth)
             .path("found").asBoolean());
+
+        var cancelled = handlers.get(ReportingPluginProvider.ACTION_EXPORT_CANCEL)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("exportId", "exp_001")
+                .put("expectedRevision", 1), auth);
+        assertTrue(cancelled.path("cancelled").asBoolean());
+        assertEquals("FAILED", cancelled.path("status").asText());
+        assertEquals("CANCELLED", cancelled.path("lastError").asText());
     }
 
     @Test
@@ -318,6 +327,9 @@ class ReportingPluginProviderTest {
         }
         @Override public Optional<DataScope> findActiveDataScope(String memberId) {
             return Optional.empty();
+        }
+        @Override public List<String> listAllowedUnits(String humanRef) {
+            return List.of();
         }
     }
 }
