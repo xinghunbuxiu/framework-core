@@ -18,9 +18,9 @@
 | Event → Integration | **PARTIAL** | Event 投递可 `gate:`；Integration webhook/sync 独立账本；无专用组合测试 |
 | Workflow → Gate (PASS) | **PARTIAL** | ADR-0133 PASS 可 Gate invoke |
 | Workflow → Messaging | **PARTIAL** | ADR-0145 MESSAGE 节点 → `appendAccepted`；须 Messaging ACTIVE |
-| Reporting → Storage | **PARTIAL** | ADR-0144 `params.persistStorage` opt-in `put`；须 Storage ACTIVE |
+| Reporting → Storage | **PARTIAL** | ADR-0144/0154 persistStorage put + optional downloadPresign；须 Storage ACTIVE |
 | Reporting → Organization DataScope | **PARTIAL** | ADR-0140 `params.unitId` → resolveAllowed |
-| Search → Organization DataScope | **PARTIAL** | ADR-0142 `query.unitId` → resolveAllowed |
+| Search → Organization DataScope | **PARTIAL** | ADR-0142/0153 `query.unitId` → resolveAllowed + hit body.unitId 过滤 |
 | AI → Gate / Tool Calling | **OUT OF V1** | ADR-0136 local echo only；无 Tool Calling |
 | Device → 真实外设 | **BLOCKED** | ADR-0137 仅 `local:`；非 local fail-closed |
 | Payment → 沙箱渠道 | **BLOCKED** | ADR-0138/0143 配置层 CONFIG-READY；无商户凭证 live e2e |

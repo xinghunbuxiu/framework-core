@@ -44,7 +44,7 @@ Gate/Auth 引擎、Secret 明文产品 API、组织目录、支付/消息等领�
 - `device.reify-scope` / `device.materialize-relation`（ADR-0104/0105；reify 自动物化）
 - `device.create` / `device.update` / `device.disable` / `device.get` / `device.list`
 - `device.heartbeat`（不递增 revision）
-- `device.command.accept|get|list-accepted|complete|fail`（不执行外设）
+- `device.command.accept|get|list-accepted|complete|fail`（Runner：ACCEPTED→DISPATCHED→COMPLETED/FAILED + 超时，ADR-0156；非 local BLOCKED）
 - `device.resolve`
 
 ## 测试策略

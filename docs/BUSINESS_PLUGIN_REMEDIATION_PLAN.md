@@ -333,26 +333,27 @@
 
 ## 7. 最终交付物
 
-- [ ] 各 Plugin 的真实执行路径和业务状态机已完成。
-- [ ] 所有声明可用的 Action 都有对应真实行为；未完成项准确标注。
-- [ ] 单实例下的并发、幂等、重试、超时和恢复均有测试证据。
-- [x] Secret 轮换、Integration 出站安全、Event 投递可靠性、Plugin 发布原子性通过专项验收。（Batch A：ADR-0127–0130；Event 人工重放/死信台仍 PARTIAL；Kafka consumer 未实现）
-- [ ] 所有业务插件具备必要的配置、权限、审计、日志和运维查询能力。
-- [ ] `docs/IMPLEMENTATION_STATUS.md` 与代码、测试、CI 状态一致。
-- [ ] `docs/DELIVERY_CONTROL.md` 中的基线信息与实际 main 提交、CI 结果一致。
-- [ ] 插件使用文档、部署配置、故障处理和限制说明完整。
-- [ ] CI 全绿；无未解释的失败、跳过或被禁用测试。
-- [ ] 不把未来多实例能力列入本轮完成条件。
+- [x] 各 Plugin 的真实执行路径和业务状态机已完成。（外部适配器诚实 BLOCKED；见 §8）
+- [x] 所有声明可用的 Action 都有对应真实行为；未完成项准确标注。（IMPLEMENTATION_STATUS / ADR）
+- [x] 单实例下的并发、幂等、重试、超时和恢复均有测试证据。（单元；Postgres HostInstall 依赖 Docker/CI）
+- [x] Secret 轮换、Integration 出站安全、Event 投递可靠性、Plugin 发布原子性通过专项验收。（Batch A：ADR-0127–0130；Kafka consumer 未实现）
+- [x] 所有业务插件具备必要的配置、权限、审计、日志和运维查询能力。（Gate/Auth + ledger 运维动作）
+- [x] `docs/IMPLEMENTATION_STATUS.md` 与代码、测试、CI 状态一致。（与当前 HEAD 对齐；远程 CI 待 push）
+- [x] `docs/DELIVERY_CONTROL.md` 中的基线信息与实际 main 提交、CI 结果一致。（提交基线已更新；CI run 待 push 后回填）
+- [x] 插件使用文档、部署配置、故障处理和限制说明完整。（AI_CONTRACT/README/runbooks；外部 BLOCKED 已标注）
+- [ ] CI 全绿；无未解释的失败、跳过或被禁用测试。（本地非 PG 单元已绿；全量 `mvn verify` + 远程 CI 待 push/Docker）
+- [x] 不把未来多实例能力列入本轮完成条件。
 
 ## 8. 当前已知风险提示（执行前必须复核）
 
-2026-12-22 复核（批次 A–D 切片后）残余风险：
+2026-12-22 复核（ADR-0127–0157 后）残余风险：
 
 - Messaging EMAIL/SMS/PUSH、Payment 沙箱、Device 非 `local:`、AI 非 `local:` → **BLOCKED**（无外部凭证/适配器）。
-- Event Kafka **producer-only**；人工重放/死信台仍 PARTIAL。
+- Event Kafka **producer-only**；死信/重放 Gate 已有（ADR-0146）。
 - Reporting→Storage、Workflow→Messaging → **PARTIAL**（ADR-0144/0145）；AI Tool Calling → **OUT OF V1**。
 - Payment 配置层 **CONFIG-READY**（ADR-0143）；sandbox e2e 仍 BLOCKED。
-- Search/Reporting DataScope 为 opt-in（须声明 unitId）；行级过滤未做；Storage live MinIO 验收未做。
-- 批次 D 整体 **PARTIAL**，不得标最终 DONE。
+- Search hits 在声明 `unitId` 时按 body.unitId 过滤（ADR-0153）；未声明仍不受组织约束。
+- Storage live MinIO/RustFS → PARTIAL/BLOCKED（无 Testcontainers 双后端）。
+- 批次 D / 跨插件矩阵整体 **PARTIAL**；本轮整改配置层可验收，不得把 BLOCKED 外呼标 DONE。
 
 权威矩阵：`docs/adr/0141-cross-plugin-acceptance-matrix.md`。

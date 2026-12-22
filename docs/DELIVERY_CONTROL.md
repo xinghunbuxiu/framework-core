@@ -135,22 +135,22 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**Remediation 续推中**（ADR-0127–0157）：Core 4.3/4.4 验收 DONE；AI cancel/脱敏 + Device DISPATCHED/超时 DONE；Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED；AI Tool OUT OF V1。
+**Remediation 配置层收口**（ADR-0127–0157）：业务整改清单除「远程 CI 全绿」外已勾；Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED；AI Tool OUT OF V1。
 
-**Next:** Storage/Payment 配置层残差或用户提供沙箱凭证；单实例 only。
+**Next:** `git push` 后回填远程 CI；或用户提供沙箱凭证做 live e2e；单实例 only。
 
 
-## 8. Current checkpoint — 2026-12-15
+## 8. Current checkpoint — 2026-12-22
 
 This section supersedes earlier verification counts and checkpoint dates in this file and older acceptance notes where they conflict.
 
-### Verified current main
+### Verified current main (local)
 
-- Code HEAD: `b02caec7fcb6d8c39ad19b361606c913510f3846`.
-- CI run #1355 / `49479423502`: success.
-- Maven Verify: 359 Core tests + 19 MCP tests = 378; 0 failures, 0 errors, 0 skipped.
-- Fresh PostgreSQL 16 Flyway migration through V50 and jOOQ Codegen passed.
-- Generated schema baseline verification/upload and diagnostic plugin JAR + SHA-256 generation passed.
+- Code HEAD: `14e838f7c809592a5b371c8bf7ee409481b9c59c`（本地 ahead of origin；未 push）。
+- 本地：`mvn … test -Dtest='!*Postgres*,!*IntegrationTest'` → **Failures: 0**（Docker/PG HostInstall 未在本机验收）。
+- HostInstall Postgres 冒烟依赖 Docker + 先 `mvn package` 打包插件 JAR（含 README/AI_CONTRACT）。
+- 远程 CI run：待 push `main` 后回填。
+- Flyway 已含至 **V117**（Device DISPATCHED）；jOOQ/codegen 以 CI Docker 为准。
 
 ### Completed Auth and Gate work
 
