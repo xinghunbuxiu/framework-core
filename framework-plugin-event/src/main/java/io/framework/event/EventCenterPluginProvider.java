@@ -31,6 +31,8 @@ public final class EventCenterPluginProvider implements FrameworkPluginProvider 
     public static final String ACTION_TYPE_REGISTER = "event.type.register";
     public static final String ACTION_PUBLISH = "event.publish";
     public static final String ACTION_OUTBOX_GET = "event.outbox.get";
+    public static final String ACTION_OUTBOX_LIST_FAILED = "event.outbox.list-failed";
+    public static final String ACTION_OUTBOX_REPLAY = "event.outbox.replay";
     public static final String ACTION_SUBSCRIPTION_CREATE = "event.subscription.create";
     public static final String ACTION_SUBSCRIPTION_UPDATE = "event.subscription.update";
     public static final String ACTION_SUBSCRIPTION_GET = "event.subscription.get";
@@ -58,6 +60,8 @@ public final class EventCenterPluginProvider implements FrameworkPluginProvider 
         handlers.put(ACTION_TYPE_REGISTER, this::registerType);
         handlers.put(ACTION_PUBLISH, this::publish);
         handlers.put(ACTION_OUTBOX_GET, this::getOutbox);
+        handlers.put(ACTION_OUTBOX_LIST_FAILED, this::listFailedOutbox);
+        handlers.put(ACTION_OUTBOX_REPLAY, this::replayOutbox);
         handlers.put(ACTION_SUBSCRIPTION_CREATE, this::createSubscription);
         handlers.put(ACTION_SUBSCRIPTION_UPDATE, this::updateSubscription);
         handlers.put(ACTION_SUBSCRIPTION_GET, this::getSubscription);
@@ -130,6 +134,24 @@ public final class EventCenterPluginProvider implements FrameworkPluginProvider 
         return outbox().find(request.eventId())
             .<JsonNode>map(event -> mapper.valueToTree(OutboxGetResponse.found(event)))
             .orElseGet(() -> mapper.valueToTree(OutboxGetResponse.missing()));
+    }
+
+    private JsonNode listFailedOutbox(JsonNode input, AuthenticatedContext context) {
+        OutboxListFailedRequest request = read(input, OutboxListFailedRequest.class);
+        int limit = request.limit() == null ? 50 : request.limit();
+        List<FailedOutboxView> items = outbox().listFailed(limit).stream()
+            .map(FailedOutboxView::from)
+            .toList();
+        return mapper.valueToTree(new OutboxListFailedResponse(items));
+    }
+
+    private JsonNode replayOutbox(JsonNode input, AuthenticatedContext context) {
+        OutboxReplayRequest request = read(input, OutboxReplayRequest.class);
+        if (request.eventId() == null || request.eventId().isBlank())
+            throw new IllegalArgumentException("eventId is required");
+        EventOutboxAccess.OutboxEvent replayed = outbox().replayFailed(
+            request.eventId(), request.expectedRevision());
+        return mapper.valueToTree(OutboxGetResponse.found(replayed));
     }
 
     private JsonNode createSubscription(JsonNode input, AuthenticatedContext context) {
@@ -241,6 +263,8 @@ public final class EventCenterPluginProvider implements FrameworkPluginProvider 
     ) {}
     private record PublishResponse(boolean accepted, String eventId, String eventTypeId, String status) {}
     private record OutboxGetRequest(String eventId) {}
+    private record OutboxListFailedRequest(Integer limit) {}
+    private record OutboxReplayRequest(String eventId, long expectedRevision) {}
     private record OutboxGetResponse(
         boolean found,
         String eventId,
@@ -258,6 +282,29 @@ public final class EventCenterPluginProvider implements FrameworkPluginProvider 
             return new OutboxGetResponse(false, null, null, null, null, null);
         }
     }
+
+    private record FailedOutboxView(
+        String eventId,
+        String eventTypeId,
+        String payloadJson,
+        String status,
+        int attemptCount,
+        String lastError,
+        long revision
+    ) {
+        static FailedOutboxView from(EventOutboxAccess.FailedOutboxEvent event) {
+            return new FailedOutboxView(
+                event.eventId(),
+                event.eventTypeId(),
+                event.payloadJson(),
+                event.status(),
+                event.attemptCount(),
+                event.lastError(),
+                event.revision());
+        }
+    }
+
+    private record OutboxListFailedResponse(List<FailedOutboxView> items) {}
 
     private record SubscriptionCreateRequest(
         String subscriptionId,

@@ -40,6 +40,8 @@ Gate/Auth 引擎、Secret 明文产品 API、其他插件领域、App 业务流�
 
 - `event.delivery.list`
 - `event.outbox.get`
+- `event.outbox.list-failed`
+- `event.outbox.replay`
 - `event.publish`
 - `event.subscription.create`
 - `event.subscription.disable`

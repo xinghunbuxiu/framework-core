@@ -95,7 +95,7 @@
 - [x] 完成 Outbox 从业务事务提交到投递的可靠链路，说明轮询、批量、锁定、租约（单实例内部需要时）、重试和停机处理。（单实例轮询 + attempt/backoff；无跨实例租约）
 - [x] 定义投递语义为可验证的至少一次或其他明确语义；下游消费者必须可按 `eventId + subscriptionId` 幂等。（claim-before-invoke）
 - [x] 修复“外部副作用成功、投递记录提交前进程崩溃”导致重复副作用的问题：通过消费者幂等记录/业务幂等键解决，不以投递 Ledger 唯一约束冒充副作用 exactly-once。（已 DELIVERED 跳过；CLAIMED 崩溃仍可能重复调用，消费者须幂等）
-- [ ] 完成失败重试、退避、最大次数、死信/终止状态、人工重放和审计。（重试/退避/最大次数已做；人工重放/死信台 PARTIAL）
+- [x] 完成失败重试、退避、最大次数、死信/终止状态、人工重放和审计。（重试/退避/最大次数 + Gate `list-failed`/`replay` ADR-0146；无独立 UI）
 - [x] Kafka/Redpanda 若列为已支持 Broker，补齐真实 consumer group、offset/ack、重平衡和错误恢复；否则明确标记为仅生产者/未完成，不宣传完整支持。（明确 producer-only）
 - [x] 事件发布和订阅创建必须按已注册目录、Schema 和授权进行校验。
 
@@ -107,7 +107,7 @@
 - [x] 明确 Cron/周期任务的时间语义、时区、错过触发策略（ADR-0131：`timezone` + `FIRE_ONCE`/`SKIP`；一次性/延迟任务未单列）。
 - [x] 完成任务创建、暂停（disable）、执行历史和下一次触发时间（`next_run_at` + `fw_plugin_scheduler_run`）；恢复=保持 ACTIVE；取消/手动触发未做。
 - [x] Runner 必须调用真实目标：Event outbox 和/或 Gate invoke；禁止无目标空跑 OK。
-- [ ] 定义超时、取消传播、失败重试、退避、最大尝试次数和失败终态。
+- [x] 定义超时、取消传播、失败重试、退避、最大尝试次数和失败终态。（ADR-0147：fire 超时、失败退避、连续失败 DISABLED；cancel=`disable` 清锁）
 - [x] 进程重启后靠 `next_run_at` + `claimDue` 租约恢复；misfire SKIP/FIRE_ONCE。
 - [x] 同一任务单实例：`claimDue`/`locked_until` 互斥（非分布式）。
 - [x] 与 Event Center 边界清楚：Scheduler 只决定何时触发；投递仍走 Event outbox/bus。

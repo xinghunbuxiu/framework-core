@@ -44,7 +44,8 @@ class SchedulerJobRunnerTest {
         when(jobs.claimDue(eq("demo.heartbeat"), eq(1L), any(), eq(60))).thenReturn(Optional.of(job));
         SchedulerJobRunner runner = newRunner(jobs, lifecycle, services, gateInvoker);
         runner.tickOnce(now);
-        verify(jobs).recordRun(eq("demo.heartbeat"), eq(1L), any(), eq(SchedulerCodes.RUN_FAILED), any());
+        verify(jobs).recordRun(
+            eq("demo.heartbeat"), eq(1L), any(), eq(SchedulerCodes.RUN_FAILED), any(), anyInt());
         verify(jobs).appendRun(anyString(), eq("demo.heartbeat"), eq(SchedulerCodes.RUN_FAILED),
             anyString(), any(), any(), anyString());
         verify(services, never()).resolve(anyString(), anyString(), any());
@@ -70,7 +71,7 @@ class SchedulerJobRunnerTest {
             now.minusSeconds(5), 1L, now.minusHours(1));
         when(jobs.listActive()).thenReturn(List.of(job));
         when(jobs.claimDue(eq("demo.fire"), eq(1L), any(), eq(60))).thenReturn(Optional.of(job));
-        when(jobs.recordRun(anyString(), anyLong(), any(), anyString(), any())).thenReturn(job);
+        when(jobs.recordRun(anyString(), anyLong(), any(), anyString(), any(), anyInt())).thenReturn(job);
         when(jobs.appendRun(anyString(), anyString(), anyString(), anyString(), any(), any(), isNull()))
             .thenAnswer(invocation -> new SchedulerJobAccess.Run(
                 invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
@@ -79,7 +80,7 @@ class SchedulerJobRunnerTest {
         SchedulerJobRunner runner = newRunner(jobs, lifecycle, services, gateInvoker);
         runner.tickOnce(now);
         verify(outbox).append(anyString(), eq("framework.ping"), eq("{\"n\":1}"));
-        verify(jobs).recordRun(eq("demo.fire"), eq(1L), any(), eq(SchedulerCodes.RUN_OK), any());
+        verify(jobs).recordRun(eq("demo.fire"), eq(1L), any(), eq(SchedulerCodes.RUN_OK), any(), anyInt());
         verify(jobs).appendRun(anyString(), eq("demo.fire"), eq(SchedulerCodes.RUN_OK),
             eq(SchedulerCodes.FIRE_EVENT), any(), any(), isNull());
         verify(gateInvoker, never()).invoke(anyString(), any(), any());
@@ -98,7 +99,7 @@ class SchedulerJobRunnerTest {
             now.minusSeconds(5), 1L, now.minusHours(1));
         when(jobs.listActive()).thenReturn(List.of(job));
         when(jobs.claimDue(eq("demo.gate"), eq(1L), any(), eq(60))).thenReturn(Optional.of(job));
-        when(jobs.recordRun(anyString(), anyLong(), any(), anyString(), any())).thenReturn(job);
+        when(jobs.recordRun(anyString(), anyLong(), any(), anyString(), any(), anyInt())).thenReturn(job);
         when(jobs.appendRun(anyString(), anyString(), anyString(), anyString(), any(), any(), isNull()))
             .thenAnswer(invocation -> new SchedulerJobAccess.Run(
                 invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
@@ -129,7 +130,7 @@ class SchedulerJobRunnerTest {
             now.minusSeconds(5), 1L, now.minusHours(1));
         when(jobs.listActive()).thenReturn(List.of(job));
         when(jobs.claimDue(eq("demo.fire"), eq(1L), any(), eq(60))).thenReturn(Optional.of(job));
-        when(jobs.recordRun(anyString(), anyLong(), any(), anyString(), any())).thenReturn(job);
+        when(jobs.recordRun(anyString(), anyLong(), any(), anyString(), any(), anyInt())).thenReturn(job);
         when(jobs.appendRun(anyString(), anyString(), anyString(), anyString(), any(), any(), anyString()))
             .thenAnswer(invocation -> new SchedulerJobAccess.Run(
                 invocation.getArgument(0), invocation.getArgument(1), invocation.getArgument(2),
@@ -137,7 +138,8 @@ class SchedulerJobRunnerTest {
                 invocation.getArgument(6)));
         SchedulerJobRunner runner = newRunner(jobs, lifecycle, services, gateInvoker);
         runner.tickOnce(now);
-        verify(jobs).recordRun(eq("demo.fire"), eq(1L), any(), eq(SchedulerCodes.RUN_FAILED), any());
+        verify(jobs).recordRun(
+            eq("demo.fire"), eq(1L), any(), eq(SchedulerCodes.RUN_FAILED), any(), anyInt());
         verify(services, never()).resolve(anyString(), anyString(), any());
     }
 
@@ -160,7 +162,7 @@ class SchedulerJobRunnerTest {
         SchedulerJobRunner runner = newRunner(jobs, lifecycle, services, gateInvoker);
         runner.tickOnce(now);
         verify(jobs).reschedule(eq("demo.skip"), eq(1L), any());
-        verify(jobs, never()).recordRun(anyString(), anyLong(), any(), anyString(), any());
+        verify(jobs, never()).recordRun(anyString(), anyLong(), any(), anyString(), any(), anyInt());
         verify(services, never()).resolve(anyString(), anyString(), any());
         verify(gateInvoker, never()).invoke(anyString(), any(), any());
     }
@@ -184,7 +186,8 @@ class SchedulerJobRunnerTest {
         PluginServiceRegistry services,
         EventGateInvoker gateInvoker
     ) {
-        return new SchedulerJobRunner(jobs, lifecycle, services, gateInvoker, new ObjectMapper(), 200);
+        return new SchedulerJobRunner(
+            jobs, lifecycle, services, gateInvoker, new ObjectMapper(), 200, 30, 5);
     }
 
     private static SchedulerJobAccess.Job job(
@@ -201,7 +204,7 @@ class SchedulerJobRunnerTest {
         return new SchedulerJobAccess.Job(
             jobId, "Demo", "0 */1 * * * *", "ACTIVE",
             fireEventTypeId, firePayloadJson, fireGateActionId, fireGatePayloadJson,
-            "UTC", misfirePolicy, nextRunAt, null, null, null,
+            "UTC", misfirePolicy, nextRunAt, null, null, null, 0,
             revision, createdAt, createdAt);
     }
 }

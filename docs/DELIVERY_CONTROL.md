@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**Remediation A–D PARTIAL**（ADR-0127–0145）；Search DataScope opt-in（ADR-0142）；Payment 配置层 CONFIG-READY（ADR-0143）；Reporting→Storage / Workflow→Messaging 最小接线 PARTIAL（ADR-0144/0145）。外部沙箱仍 BLOCKED；AI Tool 仍 OUT OF V1。
+**Remediation 续推中**（ADR-0127–0147）：Event 死信重放 DONE（0146）；Scheduler 超时/退避/终态 DONE（0147）；Payment 配置层 CONFIG-READY；外部沙箱仍 BLOCKED；AI Tool OUT OF V1。Workflow 拒绝/取消/超时等仍在推进。
 
-**Next:** 用户驱动 — 提供沙箱凭证做 Payment/Device live e2e，或加深 BLOCKED 适配器。单实例 only。
+**Next:** Workflow 任务拒绝/超时/取消；Messaging 校验/重试；其余非凭证缺口。单实例 only。
 
 
 ## 8. Current checkpoint — 2026-12-15

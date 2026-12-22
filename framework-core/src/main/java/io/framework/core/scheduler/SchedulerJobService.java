@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 调度任务 Host 薄存储（插件域表，ADR-0036/0043/0076/0131）。
+ * 调度任务 Host 薄存储（插件域表，ADR-0036/0043/0076/0131/0147）。
  */
 @Service
 public class SchedulerJobService implements SchedulerJobAccess {
@@ -53,6 +53,8 @@ public class SchedulerJobService implements SchedulerJobAccess {
         DSL.field(DSL.name("last_run_at"), OffsetDateTime.class);
     private static final Field<String> LAST_RUN_STATUS =
         DSL.field(DSL.name("last_run_status"), String.class);
+    private static final Field<Integer> CONSECUTIVE_FAILURES =
+        DSL.field(DSL.name("consecutive_failures"), Integer.class);
     private static final Field<Long> REVISION = DSL.field(DSL.name("revision"), Long.class);
     private static final Field<OffsetDateTime> CREATED_AT =
         DSL.field(DSL.name("created_at"), OffsetDateTime.class);
@@ -112,6 +114,7 @@ public class SchedulerJobService implements SchedulerJobAccess {
             .setNull(LOCKED_UNTIL)
             .setNull(LAST_RUN_AT)
             .setNull(LAST_RUN_STATUS)
+            .set(CONSECUTIVE_FAILURES, 0)
             .set(REVISION, 1L)
             .set(CREATED_AT, now)
             .set(UPDATED_AT, now);
@@ -256,7 +259,8 @@ public class SchedulerJobService implements SchedulerJobAccess {
         long expectedRevision,
         OffsetDateTime ranAt,
         String runStatus,
-        OffsetDateTime nextRunAt
+        OffsetDateTime nextRunAt,
+        int maxConsecutiveFailures
     ) {
         String id = requireJobId(jobId);
         if (expectedRevision < 1)
@@ -265,13 +269,32 @@ public class SchedulerJobService implements SchedulerJobAccess {
             throw new IllegalArgumentException("ranAt is required");
         if (!SchedulerCodes.RUN_OK.equals(runStatus) && !SchedulerCodes.RUN_FAILED.equals(runStatus))
             throw new IllegalArgumentException("runStatus must be OK or FAILED");
-        int updated = dsl.update(JOB)
+        Record current = dsl.selectFrom(JOB)
+            .where(JOB_ID_COL.eq(id)
+                .and(STATUS.eq(SchedulerCodes.STATUS_ACTIVE))
+                .and(REVISION.eq(expectedRevision)))
+            .fetchOne();
+        if (current == null)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Job revision conflict");
+        int failures = current.get(CONSECUTIVE_FAILURES) == null ? 0 : current.get(CONSECUTIVE_FAILURES);
+        String nextStatus = SchedulerCodes.STATUS_ACTIVE;
+        if (SchedulerCodes.RUN_OK.equals(runStatus)) {
+            failures = 0;
+        } else {
+            failures = failures + 1;
+            if (maxConsecutiveFailures > 0 && failures >= maxConsecutiveFailures)
+                nextStatus = SchedulerCodes.STATUS_DISABLED;
+        }
+        var update = dsl.update(JOB)
             .set(LAST_RUN_AT, ranAt)
             .set(LAST_RUN_STATUS, runStatus)
             .set(NEXT_RUN_AT, nextRunAt)
+            .set(CONSECUTIVE_FAILURES, failures)
+            .set(STATUS, nextStatus)
             .setNull(LOCKED_UNTIL)
             .set(REVISION, expectedRevision + 1)
-            .set(UPDATED_AT, currentOffsetDateTime())
+            .set(UPDATED_AT, currentOffsetDateTime());
+        int updated = update
             .where(JOB_ID_COL.eq(id)
                 .and(STATUS.eq(SchedulerCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision)))
@@ -386,6 +409,7 @@ public class SchedulerJobService implements SchedulerJobAccess {
             row.get(LOCKED_UNTIL),
             row.get(LAST_RUN_AT),
             row.get(LAST_RUN_STATUS),
+            row.get(CONSECUTIVE_FAILURES) == null ? 0 : row.get(CONSECUTIVE_FAILURES),
             row.get(REVISION),
             row.get(CREATED_AT),
             row.get(UPDATED_AT));

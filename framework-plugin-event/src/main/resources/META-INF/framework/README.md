@@ -35,6 +35,8 @@ Framework 一等能力插件 `io.framework.event`。
 
 - `event.delivery.list`
 - `event.outbox.get`
+- `event.outbox.list-failed`
+- `event.outbox.replay`
 - `event.publish`
 - `event.subscription.create`
 - `event.subscription.disable`

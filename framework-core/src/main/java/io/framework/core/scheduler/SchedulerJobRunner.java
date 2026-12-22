@@ -22,14 +22,17 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
- * 单实例进程内任务触发器（ADR-0013 / ADR-0036 / ADR-0043 / ADR-0131）。
+ * 单实例进程内任务触发器（ADR-0013 / ADR-0036 / ADR-0043 / ADR-0131 / ADR-0147）。
  * 到期任务必须配置 Event 和/或 Gate 真实目标；禁止无目标空跑标 OK。
- * 仅在 {@code io.framework.scheduler} ACTIVE 时工作。
+ * 失败退避 + 连续失败终态禁用；触发有超时。
  */
 @Component
 public class SchedulerJobRunner {
@@ -44,9 +47,17 @@ public class SchedulerJobRunner {
     private final EventGateInvoker gateInvoker;
     private final ObjectMapper mapper;
     private final long intervalMillis;
+    private final int fireTimeoutSeconds;
+    private final int maxConsecutiveFailures;
     private final ScheduledExecutorService executor =
         Executors.newSingleThreadScheduledExecutor(r -> {
             Thread thread = new Thread(r, "framework-scheduler-jobs");
+            thread.setDaemon(true);
+            return thread;
+        });
+    private final ExecutorService fireExecutor =
+        Executors.newCachedThreadPool(r -> {
+            Thread thread = new Thread(r, "framework-scheduler-fire");
             thread.setDaemon(true);
             return thread;
         });
@@ -57,16 +68,25 @@ public class SchedulerJobRunner {
         PluginServiceRegistry services,
         EventGateInvoker gateInvoker,
         ObjectMapper mapper,
-        @Value("${framework.scheduler.poll-interval-ms:2000}") long intervalMillis
+        @Value("${framework.scheduler.poll-interval-ms:2000}") long intervalMillis,
+        @Value("${framework.scheduler.fire-timeout-seconds:30}") int fireTimeoutSeconds,
+        @Value("${framework.scheduler.max-consecutive-failures:5}") int maxConsecutiveFailures
     ) {
         if (intervalMillis < 200)
             throw new IllegalArgumentException("framework.scheduler.poll-interval-ms must be >= 200");
+        if (fireTimeoutSeconds < 1 || fireTimeoutSeconds > 600)
+            throw new IllegalArgumentException("framework.scheduler.fire-timeout-seconds must be 1..600");
+        if (maxConsecutiveFailures < 0 || maxConsecutiveFailures > 100)
+            throw new IllegalArgumentException(
+                "framework.scheduler.max-consecutive-failures must be 0..100");
         this.jobs = jobs;
         this.exclusiveHostStores = exclusiveHostStores;
         this.services = services;
         this.gateInvoker = gateInvoker;
         this.mapper = mapper;
         this.intervalMillis = intervalMillis;
+        this.fireTimeoutSeconds = fireTimeoutSeconds;
+        this.maxConsecutiveFailures = maxConsecutiveFailures;
     }
 
     @EventListener(ApplicationReadyEvent.class)
@@ -118,14 +138,31 @@ public class SchedulerJobRunner {
         String fireKind = fireEvent && fireGate
             ? SchedulerCodes.FIRE_BOTH
             : (fireEvent ? SchedulerCodes.FIRE_EVENT : SchedulerCodes.FIRE_GATE);
-        if (fireEvent)
-            publishEvent(job);
-        if (fireGate)
-            invokeGate(job);
+        try {
+            fireExecutor.submit(() -> {
+                if (fireEvent)
+                    publishEvent(job);
+                if (fireGate)
+                    invokeGate(job);
+                return null;
+            }).get(fireTimeoutSeconds, TimeUnit.SECONDS);
+        } catch (TimeoutException timeout) {
+            throw new IllegalStateException(
+                "Scheduler fire timed out after " + fireTimeoutSeconds + "s", timeout);
+        } catch (ExecutionException execution) {
+            Throwable cause = execution.getCause() == null ? execution : execution.getCause();
+            if (cause instanceof RuntimeException runtime)
+                throw runtime;
+            throw new IllegalStateException(cause);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Scheduler fire interrupted", interrupted);
+        }
         OffsetDateTime finished = OffsetDateTime.now(ZoneOffset.UTC);
         OffsetDateTime next = SchedulerJobService.computeNextRun(
             job.cronExpression(), job.timezone(), finished, finished);
-        jobs.recordRun(job.jobId(), job.revision(), finished, SchedulerCodes.RUN_OK, next);
+        jobs.recordRun(
+            job.jobId(), job.revision(), finished, SchedulerCodes.RUN_OK, next, maxConsecutiveFailures);
         jobs.appendRun(
             "run_" + UUID.randomUUID(),
             job.jobId(),
@@ -138,8 +175,8 @@ public class SchedulerJobRunner {
 
     private void finishFailed(SchedulerJobAccess.Job job, OffsetDateTime started, RuntimeException exception) {
         OffsetDateTime finished = OffsetDateTime.now(ZoneOffset.UTC);
-        OffsetDateTime next = SchedulerJobService.computeNextRun(
-            job.cronExpression(), job.timezone(), finished, finished);
+        int nextFailures = job.consecutiveFailures() + 1;
+        OffsetDateTime next = backoffNext(finished, nextFailures);
         boolean fireEvent = job.fireEventTypeId() != null && !job.fireEventTypeId().isBlank();
         boolean fireGate = job.fireGateActionId() != null && !job.fireGateActionId().isBlank();
         String fireKind = fireEvent && fireGate
@@ -147,7 +184,13 @@ public class SchedulerJobRunner {
             : (fireEvent ? SchedulerCodes.FIRE_EVENT
                 : (fireGate ? SchedulerCodes.FIRE_GATE : SchedulerCodes.FIRE_EVENT));
         try {
-            jobs.recordRun(job.jobId(), job.revision(), finished, SchedulerCodes.RUN_FAILED, next);
+            jobs.recordRun(
+                job.jobId(),
+                job.revision(),
+                finished,
+                SchedulerCodes.RUN_FAILED,
+                next,
+                maxConsecutiveFailures);
             jobs.appendRun(
                 "run_" + UUID.randomUUID(),
                 job.jobId(),
@@ -160,6 +203,11 @@ public class SchedulerJobRunner {
             exception.addSuppressed(markFailure);
         }
         log.warn("Scheduler job {} failed: {}", job.jobId(), exception.toString());
+    }
+
+    static OffsetDateTime backoffNext(OffsetDateTime from, int consecutiveFailures) {
+        long delaySeconds = Math.min(300, 1L << Math.min(8, Math.max(1, consecutiveFailures)));
+        return from.plusSeconds(delaySeconds);
     }
 
     private void publishEvent(SchedulerJobAccess.Job job) {
@@ -231,5 +279,6 @@ public class SchedulerJobRunner {
     @PreDestroy
     public void stop() {
         executor.shutdownNow();
+        fireExecutor.shutdownNow();
     }
 }

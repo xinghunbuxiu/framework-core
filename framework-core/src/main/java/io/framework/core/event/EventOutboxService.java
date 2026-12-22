@@ -19,7 +19,7 @@ import java.util.Optional;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 事件 outbox / 类型目录 / 订阅 / 投递账本 Host 薄存储（ADR-0035/0042/0129）。
+ * 事件 outbox / 类型目录 / 订阅 / 投递账本 Host 薄存储（ADR-0035/0042/0129/0146）。
  */
 @Service
 public class EventOutboxService implements EventOutboxAccess {
@@ -176,6 +176,41 @@ public class EventOutboxService implements EventOutboxAccess {
             .set(UPDATED_AT, currentOffsetDateTime())
             .where(EVENT_ID.eq(id)
                 .and(STATUS.eq(EventCodes.STATUS_PENDING))
+                .and(REVISION.eq(expectedRevision)))
+            .execute();
+        if (updated != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Event outbox revision conflict");
+        return find(id).orElseThrow();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<FailedOutboxEvent> listFailed(int limit) {
+        if (limit < 1 || limit > 500)
+            throw new IllegalArgumentException("limit must be between 1 and 500");
+        return dsl.selectFrom(OUTBOX)
+            .where(STATUS.eq(EventCodes.STATUS_FAILED))
+            .orderBy(UPDATED_AT.desc(), CREATED_AT.desc())
+            .limit(limit)
+            .fetch(this::mapFailedOutbox);
+    }
+
+    @Override
+    @Transactional
+    public OutboxEvent replayFailed(String eventId, long expectedRevision) {
+        String id = requireEventId(eventId);
+        if (expectedRevision < 1)
+            throw new IllegalArgumentException("expectedRevision must be positive");
+        OffsetDateTime now = OffsetDateTime.now();
+        int updated = dsl.update(OUTBOX)
+            .set(STATUS, EventCodes.STATUS_PENDING)
+            .set(ATTEMPT_COUNT, 0)
+            .set(NEXT_ATTEMPT_AT, now)
+            .set(LAST_ERROR, (String) null)
+            .set(REVISION, expectedRevision + 1)
+            .set(UPDATED_AT, now)
+            .where(EVENT_ID.eq(id)
+                .and(STATUS.eq(EventCodes.STATUS_FAILED))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
@@ -493,6 +528,21 @@ public class EventOutboxService implements EventOutboxAccess {
             row.get(EVENT_TYPE_ID),
             payload == null ? "{}" : payload.data(),
             row.get(STATUS),
+            row.get(REVISION),
+            row.get(CREATED_AT),
+            row.get(UPDATED_AT));
+    }
+
+    private FailedOutboxEvent mapFailedOutbox(Record row) {
+        JSONB payload = row.get(PAYLOAD_JSON);
+        Integer attempts = row.get(ATTEMPT_COUNT);
+        return new FailedOutboxEvent(
+            row.get(EVENT_ID),
+            row.get(EVENT_TYPE_ID),
+            payload == null ? "{}" : payload.data(),
+            row.get(STATUS),
+            attempts == null ? 0 : attempts,
+            row.get(LAST_ERROR),
             row.get(REVISION),
             row.get(CREATED_AT),
             row.get(UPDATED_AT));

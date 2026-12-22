@@ -92,6 +92,28 @@ public interface EventOutboxAccess {
      */
     OutboxEvent scheduleRetryOrFail(String eventId, long expectedRevision, String error, int maxAttempts);
 
+    /**
+     * 死信台：列出 outbox FAILED（ADR-0146）。
+     */
+    List<FailedOutboxEvent> listFailed(int limit);
+
+    /**
+     * 人工重放：FAILED → PENDING，清零 attempt_count，立即可再投递。
+     */
+    OutboxEvent replayFailed(String eventId, long expectedRevision);
+
+    record FailedOutboxEvent(
+        String eventId,
+        String eventTypeId,
+        String payloadJson,
+        String status,
+        int attemptCount,
+        String lastError,
+        long revision,
+        OffsetDateTime createdAt,
+        OffsetDateTime updatedAt
+    ) {}
+
     List<EventType> listEventTypes();
 
     Optional<EventType> findEventType(String eventTypeId);

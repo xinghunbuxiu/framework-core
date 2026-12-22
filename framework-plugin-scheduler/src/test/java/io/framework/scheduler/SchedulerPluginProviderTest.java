@@ -161,7 +161,7 @@ class SchedulerPluginProviderTest {
                 blankToNull(fireGateActionId),
                 blankToNull(fireGateActionId) == null ? null
                     : (fireGatePayloadJson == null || fireGatePayloadJson.isBlank() ? "{}" : fireGatePayloadJson),
-                zone, misfire, now.plusMinutes(5), null, null, null, 1L, now, now);
+                zone, misfire, now.plusMinutes(5), null, null, null, 0, 1L, now, now);
             rows.put(jobId, job);
             return job;
         }
@@ -196,7 +196,7 @@ class SchedulerPluginProviderTest {
                 blankToNull(fireGateActionId) == null ? null
                     : (fireGatePayloadJson == null || fireGatePayloadJson.isBlank() ? "{}" : fireGatePayloadJson),
                 zone, misfire, current.nextRunAt(), current.lockedUntil(),
-                current.lastRunAt(), current.lastRunStatus(),
+                current.lastRunAt(), current.lastRunStatus(), current.consecutiveFailures(),
                 expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
             rows.put(jobId, next);
             return next;
@@ -210,6 +210,7 @@ class SchedulerPluginProviderTest {
                 current.fireGateActionId(), current.fireGatePayloadJson(),
                 current.timezone(), current.misfirePolicy(),
                 current.nextRunAt(), null, current.lastRunAt(), current.lastRunStatus(),
+                current.consecutiveFailures(),
                 expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
             rows.put(jobId, next);
             return next;
@@ -235,7 +236,7 @@ class SchedulerPluginProviderTest {
                 current.fireGateActionId(), current.fireGatePayloadJson(),
                 current.timezone(), current.misfirePolicy(),
                 current.nextRunAt(), now.plusSeconds(leaseSeconds),
-                current.lastRunAt(), current.lastRunStatus(),
+                current.lastRunAt(), current.lastRunStatus(), current.consecutiveFailures(),
                 expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
             rows.put(jobId, next);
             return Optional.of(next);
@@ -247,14 +248,19 @@ class SchedulerPluginProviderTest {
             long expectedRevision,
             OffsetDateTime ranAt,
             String runStatus,
-            OffsetDateTime nextRunAt
+            OffsetDateTime nextRunAt,
+            int maxConsecutiveFailures
         ) {
             Job current = rows.get(jobId);
+            int failures = "OK".equals(runStatus) ? 0 : current.consecutiveFailures() + 1;
+            String status = current.status();
+            if (!"OK".equals(runStatus) && maxConsecutiveFailures > 0 && failures >= maxConsecutiveFailures)
+                status = "DISABLED";
             Job next = new Job(current.jobId(), current.displayName(), current.cronExpression(),
-                current.status(), current.fireEventTypeId(), current.firePayloadJson(),
+                status, current.fireEventTypeId(), current.firePayloadJson(),
                 current.fireGateActionId(), current.fireGatePayloadJson(),
                 current.timezone(), current.misfirePolicy(),
-                nextRunAt, null, ranAt, runStatus, expectedRevision + 1,
+                nextRunAt, null, ranAt, runStatus, failures, expectedRevision + 1,
                 current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
             rows.put(jobId, next);
             return next;
@@ -268,6 +274,7 @@ class SchedulerPluginProviderTest {
                 current.fireGateActionId(), current.fireGatePayloadJson(),
                 current.timezone(), current.misfirePolicy(),
                 nextRunAt, null, current.lastRunAt(), current.lastRunStatus(),
+                current.consecutiveFailures(),
                 expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
             rows.put(jobId, next);
             return next;

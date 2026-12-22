@@ -169,6 +169,73 @@
           }
         },
         {
+          "action": "event.outbox.list-failed",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "limit": { "type": "integer", "minimum": 1, "maximum": 500 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["items"],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["eventId", "eventTypeId", "payloadJson", "status", "attemptCount", "lastError", "revision"],
+                  "properties": {
+                    "eventId": { "type": "string" },
+                    "eventTypeId": { "type": "string" },
+                    "payloadJson": { "type": "string" },
+                    "status": { "type": "string" },
+                    "attemptCount": { "type": "integer", "minimum": 0 },
+                    "lastError": { "type": ["string", "null"] },
+                    "revision": { "type": "integer", "minimum": 1 }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "action": "event.outbox.replay",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["eventId", "expectedRevision"],
+            "properties": {
+              "eventId": { "type": "string", "minLength": 1, "maxLength": 64 },
+              "expectedRevision": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["found", "eventId", "eventTypeId", "payloadJson", "status", "revision"],
+            "properties": {
+              "found": { "type": "boolean" },
+              "eventId": { "type": ["string", "null"] },
+              "eventTypeId": { "type": ["string", "null"] },
+              "payloadJson": { "type": ["string", "null"] },
+              "status": { "type": ["string", "null"] },
+              "revision": { "type": ["integer", "null"] }
+            }
+          }
+        },
+        {
           "action": "event.subscription.create",
           "exposure": "EXTERNAL",
           "clientAuthentication": "REQUIRED",

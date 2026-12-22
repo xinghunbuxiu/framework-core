@@ -145,8 +145,39 @@ class EventCenterPluginProviderTest {
         assertEquals("DISABLED", disabled.path("status").asText());
     }
 
+    @Test
+    void listsFailedOutboxAndReplaysToPending() {
+        var handlers = provider.contribute(context).iterator().next().handlers();
+        var published = handlers.get(EventCenterPluginProvider.ACTION_PUBLISH)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("eventTypeId", EventCenterPluginProvider.TYPE_FRAMEWORK_PING)
+                .set("payload", JsonNodeFactory.instance.objectNode()), auth);
+        String eventId = published.path("eventId").asText();
+        outbox.markFailed(eventId, 1L);
+
+        var failed = handlers.get(EventCenterPluginProvider.ACTION_OUTBOX_LIST_FAILED)
+            .handle(JsonNodeFactory.instance.objectNode().put("limit", 10), auth);
+        assertEquals(1, failed.path("items").size());
+        assertEquals(eventId, failed.path("items").get(0).path("eventId").asText());
+        assertEquals("FAILED", failed.path("items").get(0).path("status").asText());
+
+        var replayed = handlers.get(EventCenterPluginProvider.ACTION_OUTBOX_REPLAY)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("eventId", eventId)
+                .put("expectedRevision", 2), auth);
+        assertTrue(replayed.path("found").asBoolean());
+        assertEquals("PENDING", replayed.path("status").asText());
+        assertEquals(3, replayed.path("revision").asLong());
+
+        var empty = handlers.get(EventCenterPluginProvider.ACTION_OUTBOX_LIST_FAILED)
+            .handle(JsonNodeFactory.instance.objectNode(), auth);
+        assertEquals(0, empty.path("items").size());
+    }
+
     private static final class InMemoryOutbox implements EventOutboxAccess {
         private final Map<String, OutboxEvent> rows = new ConcurrentHashMap<>();
+        private final Map<String, Integer> attempts = new ConcurrentHashMap<>();
+        private final Map<String, String> errors = new ConcurrentHashMap<>();
         private final Map<String, EventType> types = new ConcurrentHashMap<>();
         private final Map<String, Subscription> subscriptions = new ConcurrentHashMap<>();
         private final Map<String, Delivery> deliveries = new ConcurrentHashMap<>();
@@ -183,12 +214,59 @@ class EventCenterPluginProviderTest {
 
         @Override
         public OutboxEvent markFailed(String eventId, long expectedRevision) {
-            return transition(eventId, expectedRevision, "FAILED");
+            OutboxEvent failed = transition(eventId, expectedRevision, "FAILED");
+            attempts.merge(eventId, 1, Integer::sum);
+            return failed;
         }
 
         @Override
         public OutboxEvent scheduleRetryOrFail(String eventId, long expectedRevision, String error, int maxAttempts) {
+            errors.put(eventId, error);
             return markFailed(eventId, expectedRevision);
+        }
+
+        @Override
+        public List<FailedOutboxEvent> listFailed(int limit) {
+            if (limit < 1 || limit > 500)
+                throw new IllegalArgumentException("limit must be between 1 and 500");
+            List<FailedOutboxEvent> result = new ArrayList<>();
+            for (OutboxEvent event : rows.values()) {
+                if (!"FAILED".equals(event.status()))
+                    continue;
+                result.add(new FailedOutboxEvent(
+                    event.eventId(),
+                    event.eventTypeId(),
+                    event.payloadJson(),
+                    event.status(),
+                    attempts.getOrDefault(event.eventId(), 0),
+                    errors.get(event.eventId()),
+                    event.revision(),
+                    event.createdAt(),
+                    event.updatedAt()));
+                if (result.size() >= limit)
+                    break;
+            }
+            return result;
+        }
+
+        @Override
+        public OutboxEvent replayFailed(String eventId, long expectedRevision) {
+            OutboxEvent current = rows.get(eventId);
+            if (current == null || current.revision() != expectedRevision
+                || !"FAILED".equals(current.status()))
+                throw new IllegalStateException("Event outbox revision conflict");
+            OutboxEvent next = new OutboxEvent(
+                current.eventId(),
+                current.eventTypeId(),
+                current.payloadJson(),
+                "PENDING",
+                expectedRevision + 1,
+                current.createdAt(),
+                OffsetDateTime.now());
+            rows.put(eventId, next);
+            attempts.put(eventId, 0);
+            errors.remove(eventId);
+            return next;
         }
 
         @Override

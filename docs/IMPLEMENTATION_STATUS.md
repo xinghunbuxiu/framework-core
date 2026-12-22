@@ -142,11 +142,12 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Integration Sync LOCAL completion | DONE (unit) | ADR-0115/0121; ACTIVE-gated poll; INBOUND mapping apply → COMPLETED; per-job FAILED |
 | Integration Host install covers Sync accept | DONE (code) | IntegrationCenterHostInstallPostgresTest accepts sync after connection create; Docker PG smoke required locally |
 | Event Center durable outbox | DONE (unit + local PG install smoke) | ADR-0035/0129; controlled type catalog (`fw_plugin_event_type` + `event.type.register`); envelope columns; outbox retry/backoff; process-local delivery runner |
+| Event outbox dead-letter replay | DONE (unit) | ADR-0146; Gate `event.outbox.list-failed` / `event.outbox.replay`; FAILED→PENDING |
 | Event claim-before-invoke delivery | DONE (unit) | ADR-0129; `(eventId,subscriptionId)` unique; CLAIMED→DELIVERED/FAILED; ALREADY_DELIVERED skips side effects; at-least-once |
 | Scheduler jobs + runner | DONE (unit + local PG install smoke) | ADR-0036/0043/0076/0131; job CRUD + update; process-local cron runner |
 | Scheduler job update | DONE (unit) | ADR-0076; Gate `scheduler.job.update`; revision-guarded; preserves last-run history |
 | Scheduler → Event fire publish | DONE (unit) | ADR-0043; optional `fireEventTypeId`; Host ACTIVE-gated outbox append; no plugin JAR dep |
-| Scheduler real fire + recovery | PARTIAL (unit) | ADR-0131; require Event and/or Gate target; `claimDue` lease; run history; timezone + misfire SKIP/FIRE_ONCE; **no** timeout/cancel/retry backoff |
+| Scheduler real fire + recovery | DONE (unit) | ADR-0131/0147; Event/Gate target; claim lease; run history; timezone + misfire; fire timeout; failure backoff; consecutive-fail DISABLED; cancel=`disable` |
 | Organization Directory | DONE (unit + local PG install smoke) | ADR-0032/0044/0045/0073/0074; units (+ central facilities) + member/DataScope + optional Node bind + parent CONTAINS materialize |
 | Organization central facility kinds | DONE (unit) | ADR-0073; `CENTRAL_WAREHOUSE`/`CENTRAL_KITCHEN`; hierarchy + CHECK + Gate enum |
 | Organization parent CONTAINS materialize | DONE (unit) | ADR-0074/0106; bind-node auto-materialize when both Nodes ready; explicit Gate for repair; clear/disable revoke mirror |

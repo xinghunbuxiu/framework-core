@@ -136,6 +136,7 @@ public final class SchedulerPluginProvider implements FrameworkPluginProvider {
         String nextRunAt,
         String lastRunAt,
         String lastRunStatus,
+        int consecutiveFailures,
         long revision
     ) {
         static JobView from(SchedulerJobAccess.Job job) {
@@ -153,6 +154,7 @@ public final class SchedulerPluginProvider implements FrameworkPluginProvider {
                 job.nextRunAt() == null ? null : job.nextRunAt().toString(),
                 job.lastRunAt() == null ? null : job.lastRunAt().toString(),
                 job.lastRunStatus(),
+                job.consecutiveFailures(),
                 job.revision());
         }
     }
@@ -197,6 +199,7 @@ public final class SchedulerPluginProvider implements FrameworkPluginProvider {
         String nextRunAt,
         String lastRunAt,
         String lastRunStatus,
+        Integer consecutiveFailures,
         Long revision
     ) {
         static JobGetResponse found(SchedulerJobAccess.Job job) {
@@ -207,12 +210,13 @@ public final class SchedulerPluginProvider implements FrameworkPluginProvider {
                 job.nextRunAt() == null ? null : job.nextRunAt().toString(),
                 job.lastRunAt() == null ? null : job.lastRunAt().toString(),
                 job.lastRunStatus(),
+                job.consecutiveFailures(),
                 job.revision());
         }
 
         static JobGetResponse missing() {
             return new JobGetResponse(
-                false, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                false, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
         }
     }
 
