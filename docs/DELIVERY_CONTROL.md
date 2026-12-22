@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**仓库续推**：ADR-0158 Postgres purge 证明 + 隔离包 CI smoke；账本修正 password-change 已在 main。Item #5 Manifest 生产适配器仍 **EXTERNAL-BLOCKED**；Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED。
+**仓库侧可继续项已收口**：运营者隔离 live acceptance，或外部 Manifest/沙箱凭证。Payment CONFIG-READY；EMAIL/SMS/PUSH/外设/外部 LLM 仍 BLOCKED。
 
-**Next:** 回填本切片 CI；运营者按 `ISOLATED_TEST_ENVIRONMENT_PACKAGE.md` 做隔离 live acceptance；或等外部 Manifest 注册表；单实例 only。
+**Next:** 运营者按 `ISOLATED_TEST_ENVIRONMENT_PACKAGE.md` 验收；或等 `ai_business` Manifest API / 沙箱凭证；单实例 only。
 
 
 ## 8. Current checkpoint — 2026-12-22
@@ -146,7 +146,7 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Prior package HEAD: `fdd2a6538fc20d209e4829d54c219107d56dc9d5`（CI [#51034056703](https://github.com/xinghunbuxiu/framework-core/actions/runs/51034056703) success）。本切片含 Postgres purge 测试 + `ci-assemble-isolated-test-smoke`（待本 commit CI）。
+- Code HEAD: `84ea20bff904a5c9936027b79896604fa1764d30`（CI [#51036980656](https://github.com/xinghunbuxiu/framework-core/actions/runs/51036980656) success）。
 - Flyway 至 **V117**；ADR-0158/0159：**DONE**（0158 含 PG purge 证明）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。

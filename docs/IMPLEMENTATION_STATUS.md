@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Remediation ADR-0127–0159 + isolated test package + ADR-0158 PG purge / assemble CI smoke（pending tip CI）。
+- Reconciled against code: Remediation ADR-0127–0159 + isolated test package + ADR-0158 PG purge / assemble CI smoke（HEAD `84ea20b` / CI #51036980656）。
 - Reconciled on: 2026-12-22
 - Latest documentation decision: ADR-0159; isolated test package READY + CI smoke; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
