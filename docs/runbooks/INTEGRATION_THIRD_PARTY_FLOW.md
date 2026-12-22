@@ -85,11 +85,22 @@ App sync.accept (OUTBOUND) ──────────┼──► Sync job A
 - OUTBOUND execute 后 Sync job 写入 `httpStatus` + `responseJson`：
   - `body`：原始响应文本
   - `mapped`：仅当 `response` 规则非空且 body 为 JSON 对象时写入
+  - `failureKind`：非 2xx 时写入（`RATE_LIMITED` / `UPSTREAM_5XX` / `UPSTREAM_4XX` / `UPSTREAM_OTHER`，ADR-0152）
 - 2xx → `COMPLETED`；非 2xx → `FAILED`（仍尽量落 response）。
+- 传输失败（超时/DNS/网络）：抛 `http.rest[KIND]:…`，job 保持 `ACCEPTED`（可再 execute；非幂等勿盲目重试）。
+- Framework **不**自动重试；全量/增量/水位线/分页 Sync **OUT OF V1**。
 - 非 JSON 对象响应却配置了非空 `response` 规则 → fail closed。
 - INBOUND LOCAL 完成后写入 `responseJson`（无 `httpStatus`）：
   - `body`：原始 `requestJson`
   - `mapped`：`response` 规则非空时写入；缺 mapping 行 → FAILED。
+
+## 4.1 状态机（摘要）
+
+| 对象 | 状态 |
+| --- | --- |
+| CONNECTION | ACTIVE → DISABLED（delete） |
+| Webhook | ACCEPTED → COMPLETED \| FAILED |
+| Sync job | ACCEPTED → COMPLETED \| FAILED |
 
 ## 5. 最小调用顺序（OUTBOUND）
 

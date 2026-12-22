@@ -125,6 +125,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Secret Center `SYS/SECRET` | DONE (unit; PG IT needs Docker) | ADR-0028/0127; opaque handles; Key Ring by `keyVersion`; `secret.material.reencrypt` / `secret.key-ring.status`; process-local material SPI |
 | Integration CONNECTOR + CONNECTION CRUD | DONE (code) | ADR-0026/0027/0029; Host store SPI ACTIVE-gated |
 | Integration `http.rest` invoke | DONE (unit) | ADR-0034/0128; Gate invoke; Secret credential JSON; outbound SSRF DNS/IP guard; streamed 65_536 body cap; redirects NEVER |
+| Integration outbound failure taxonomy | DONE (unit) | ADR-0152; `failureKind` on non-2xx Sync; `http.rest[KIND]` transport errors; no auto-retry |
 | Integration inbound webhook accept | DONE (unit) | ADR-0107/0151; Gate `webhook.accept|get|list-accepted`; ACCEPTED ledger; duplicate soft ACK |
 | Integration webhook HMAC verify | DONE (unit) | ADR-0108/0151; optional `webhookHmacSecret`; optional `timestampEpochSeconds` ±300s; fail closed before ledger insert |
 | Integration webhook LOCAL completion | DONE (unit) | ADR-0116; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-event FAILED; list limit hard-required |

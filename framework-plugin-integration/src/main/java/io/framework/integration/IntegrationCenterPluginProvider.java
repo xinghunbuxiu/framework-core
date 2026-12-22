@@ -458,7 +458,10 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
                 throw new IllegalArgumentException("response body must be JSON object when response mapping is set");
             responseNode.set("mapped", SyncFieldMapper.apply(bodyNode.toString(), responseRules));
         }
-        String toStatus = result.statusCode() >= 200 && result.statusCode() < 300
+        boolean success = result.statusCode() >= 200 && result.statusCode() < 300;
+        if (!success)
+            responseNode.put("failureKind", OutboundFailure.fromHttpStatus(result.statusCode()).name());
+        String toStatus = success
             ? IntegrationConnectionAccess.SYNC_COMPLETED
             : IntegrationConnectionAccess.SYNC_FAILED;
         IntegrationConnectionAccess.SyncJob finished = connections().finishSyncWithHttp(

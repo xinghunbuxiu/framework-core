@@ -102,10 +102,12 @@ final class HttpRestInvoker {
             String responseType = response.headers().firstValue("content-type").orElse(null);
             return new Result(response.statusCode(), responseType, limited.text(), limited.truncated(), elapsed);
         } catch (IOException exception) {
-            throw new IllegalStateException("http.rest invoke failed: " + exception.getMessage(), exception);
+            OutboundFailure.Kind kind = OutboundFailure.fromThrowable(exception);
+            throw new IllegalStateException(OutboundFailure.message(kind, exception.getMessage()), exception);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("http.rest invoke interrupted", exception);
+            throw new IllegalStateException(
+                OutboundFailure.message(OutboundFailure.Kind.INTERRUPTED, "interrupted"), exception);
         }
     }
 

@@ -411,6 +411,57 @@ class IntegrationCenterPluginProviderTest {
     }
 
     @Test
+    void executeSyncRecordsFailureKindOnUpstream5xx() throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/down", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            byte[] response = "unavailable".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(503, response.length);
+            try (OutputStream output = exchange.getResponseBody()) {
+                output.write(response);
+            }
+        });
+        server.setExecutor(Executors.newSingleThreadExecutor());
+        server.start();
+        try {
+            String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+            secretPlaintext = "{\"baseUrl\":\"" + baseUrl + "\"}";
+            store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app");
+            var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
+            com.fasterxml.jackson.databind.node.ObjectNode mappingSpec = JsonNodeFactory.instance.objectNode();
+            mappingSpec.putArray("request");
+            mappingSpec.putArray("response");
+            handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_MAPPING_CREATE)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("connectionId", "demo.http.rest")
+                    .put("resourceType", "order")
+                    .set("spec", mappingSpec), auth);
+            com.fasterxml.jackson.databind.node.ObjectNode resource = JsonNodeFactory.instance.objectNode();
+            resource.put("connectionId", "demo.http.rest");
+            resource.put("resourceType", "order");
+            resource.put("method", "GET");
+            resource.put("path", "/down");
+            resource.set("headers", JsonNodeFactory.instance.objectNode());
+            resource.set("query", JsonNodeFactory.instance.objectNode());
+            handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_RESOURCE_CREATE).handle(resource, auth);
+            handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_ACCEPT)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("jobId", "sync_fail_5xx")
+                    .put("connectionId", "demo.http.rest")
+                    .put("direction", "OUTBOUND")
+                    .put("resourceType", "order")
+                    .set("request", JsonNodeFactory.instance.objectNode()), auth);
+            var executed = handlers.get(IntegrationCenterPluginProvider.ACTION_SYNC_EXECUTE)
+                .handle(JsonNodeFactory.instance.objectNode().put("jobId", "sync_fail_5xx"), auth);
+            assertEquals("FAILED", executed.path("status").asText());
+            assertEquals(503, executed.path("httpStatus").asInt());
+            assertTrue(executed.path("responseJson").asText().contains("UPSTREAM_5XX"));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void invokesHttpRestConnectionWithoutEchoingSecretMaterial() throws IOException {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/ping", exchange -> {

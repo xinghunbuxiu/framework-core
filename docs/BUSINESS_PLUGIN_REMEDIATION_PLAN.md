@@ -59,14 +59,14 @@
 **已有基础**：Connector、Connection、HTTP REST、Webhook、Sync、字段映射、Secret 引用等能力已有实现，具体以当前代码和 ADR 为准。
 
 **整改任务**
-- [ ] 逐条核对 Connector / Connection / Webhook / Sync 的 Action、NodeType、状态机和数据归属，补齐真实调用链文档。
+- [x] 逐条核对 Connector / Connection / Webhook / Sync 的 Action、NodeType、状态机和数据归属，补齐真实调用链文档。（`INTEGRATION_THIRD_PARTY_FLOW` / INSTALL；状态机见 ADR-0152）
 - [x] 加固出站 HTTP 安全：限制协议；解析并校验 DNS 解析结果；阻止 loopback、private、link-local、保留地址及云元数据地址；连接前后防 DNS rebinding；重定向继续禁用或逐跳重新校验。（ADR-0128；HTTPS IP pinning 仍为残差）
 - [x] 对响应体实施流式硬限制，不能先完整读入内存再截断；限制请求体、响应头、连接/读取超时。（响应头未单独限额；连接/读取超时沿用 10s）
-- [ ] 对错误响应、网络失败、超时、限流和第三方 5xx 定义稳定错误映射与重试策略；非幂等请求不得盲目重试。
-- [ ] 验证凭证只通过 Secret 引用读取；日志、异常和执行记录脱敏。
-- [ ] Sync 明确全量/增量、水位线、分页、重复数据、部分失败、取消、重跑和结果统计；未实现的模式明确标记。
+- [x] 对错误响应、网络失败、超时、限流和第三方 5xx 定义稳定错误映射与重试策略；非幂等请求不得盲目重试。（ADR-0152：`failureKind` + 进程内零自动重试）
+- [x] 验证凭证只通过 Secret 引用读取；日志、异常和执行记录脱敏。（`secretRef` + redact URI/Bearer；Gate 不回显）
+- [x] Sync 明确全量/增量、水位线、分页、重复数据、部分失败、取消、重跑和结果统计；未实现的模式明确标记。（v1=单 job 单次 execute；水位线/分页等 OUT OF V1，ADR-0152）
 - [x] Webhook 校验签名/时间戳/重放窗口（按连接器协议），并验证重复投递幂等。（HMAC ADR-0108；±300s 可选时间窗 + `eventId` 软 ACK `duplicate` ADR-0151；无强制时间戳/nonce）
-- [ ] 补齐外部连接的权限所有权和可调用范围，确认普通 App/用户不能任意配置或探测内网目标。
+- [x] 补齐外部连接的权限所有权和可调用范围，确认普通 App/用户不能任意配置或探测内网目标。（`ownerAppCode`+Secret 归属；出站 SSRF ADR-0128）
 
 **验收**：通过本地 HTTP 测试服务覆盖正常请求、超大响应、重定向到内网、DNS/IP 非法目标、超时、连接失败、重复 Webhook、分页同步和部分失败恢复。
 

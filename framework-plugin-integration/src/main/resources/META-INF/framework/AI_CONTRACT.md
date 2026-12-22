@@ -46,7 +46,7 @@ Gate/Auth 引擎、Secret 明文产品 API、其他插件领域、App 业务流�
 - `integration.connection.webhook.accept|get|list-accepted|fail`（ADR-0107/0108/0116/0117/0122/0125/0151；必填 eventId/payload/enqueueSync；可选 HMAC + timestampEpochSeconds ±300s；duplicate 软 ACK；list 必填 limit；enqueueSync 须 mapping；fail 须 expectedRevision）
 - `integration.connection.sync.accept|get|list-accepted|fail`（ADR-0114/0122/0125；必填 jobId/direction/resourceType/request/limit；accept 前须 mapping，OUTBOUND 另须模板；fail 须 expectedRevision；ACTIVE 时 INBOUND LOCAL+映射 ADR-0115/0121）
 - `integration.connection.sync.resource.create|update|delete|get|list`（ADR-0118/0119/0123/0126；必填 method/path/headers/query；delete 拒 ACCEPTED Sync；list 必填 limit）
-- `integration.connection.sync.execute`（ADR-0119/0120；OUTBOUND 须模板+映射；落 httpStatus/responseJson）
+- `integration.connection.sync.execute`（ADR-0119/0120/0152；OUTBOUND 须模板+映射；落 httpStatus/responseJson；非 2xx 带 failureKind；进程内零自动重试）
 - `integration.connection.sync.mapping.create|update|delete|get|list`（ADR-0120/0121/0122/0126；spec.request/response 必填；delete 拒 ACCEPTED Sync）
 - `integration.connector.get`
 - `integration.connector.list`
