@@ -176,7 +176,7 @@ public class FwPluginDeviceCommand extends TableImpl<FwPluginDeviceCommandRecord
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_DEVICE_COMMAND_DEVICE_STATUS);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_DEVICE_COMMAND_ACCEPTED, Indexes.IX_FW_PLUGIN_DEVICE_COMMAND_DEVICE_STATUS, Indexes.IX_FW_PLUGIN_DEVICE_COMMAND_DISPATCHED);
     }
 
     @Override
@@ -206,7 +206,7 @@ public class FwPluginDeviceCommand extends TableImpl<FwPluginDeviceCommandRecord
     public List<Check<FwPluginDeviceCommandRecord>> getChecks() {
         return Arrays.asList(
             Internal.createCheck(this, DSL.name("ck_fw_plugin_device_command_revision"), "((revision > 0))", true),
-            Internal.createCheck(this, DSL.name("ck_fw_plugin_device_command_status"), "(((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'COMPLETED'::character varying, 'FAILED'::character varying])::text[])))", true)
+            Internal.createCheck(this, DSL.name("ck_fw_plugin_device_command_status"), "(((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'DISPATCHED'::character varying, 'COMPLETED'::character varying, 'FAILED'::character varying])::text[])))", true)
         );
     }
 

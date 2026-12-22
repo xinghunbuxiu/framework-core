@@ -684,6 +684,8 @@ CREATE TABLE public.fw_plugin_ai_invocation (
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    output_json jsonb,
+    last_error character varying(1000),
     CONSTRAINT ck_fw_plugin_ai_invocation_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_ai_invocation_status CHECK (((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'COMPLETED'::character varying, 'FAILED'::character varying])::text[])))
 );
@@ -746,7 +748,7 @@ CREATE TABLE public.fw_plugin_device_command (
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     CONSTRAINT ck_fw_plugin_device_command_revision CHECK ((revision > 0)),
-    CONSTRAINT ck_fw_plugin_device_command_status CHECK (((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'COMPLETED'::character varying, 'FAILED'::character varying])::text[])))
+    CONSTRAINT ck_fw_plugin_device_command_status CHECK (((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'DISPATCHED'::character varying, 'COMPLETED'::character varying, 'FAILED'::character varying])::text[])))
 );
 
 
@@ -985,6 +987,20 @@ CREATE TABLE public.fw_plugin_messaging_channel (
 
 
 --
+-- Name: fw_plugin_messaging_inbox; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_plugin_messaging_inbox (
+    inbox_id character varying(64) NOT NULL,
+    message_id character varying(64) NOT NULL,
+    recipient_ref character varying(200) NOT NULL,
+    subject character varying(500),
+    body_json jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+);
+
+
+--
 -- Name: fw_plugin_messaging_message; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -998,8 +1014,28 @@ CREATE TABLE public.fw_plugin_messaging_message (
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    provider_ref character varying(64),
+    provider_message_id character varying(128),
+    last_error character varying(1000),
+    locked_until timestamp with time zone,
     CONSTRAINT ck_fw_plugin_messaging_message_revision CHECK ((revision > 0)),
-    CONSTRAINT ck_fw_plugin_messaging_message_status CHECK (((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'DELIVERED'::character varying, 'FAILED'::character varying])::text[])))
+    CONSTRAINT ck_fw_plugin_messaging_message_status CHECK (((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'SENDING'::character varying, 'SENT'::character varying, 'DELIVERED'::character varying, 'FAILED'::character varying, 'UNKNOWN'::character varying])::text[])))
+);
+
+
+--
+-- Name: fw_plugin_messaging_receipt; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_plugin_messaging_receipt (
+    receipt_id character varying(64) NOT NULL,
+    message_id character varying(64) NOT NULL,
+    provider_ref character varying(64) NOT NULL,
+    outcome character varying(16) NOT NULL,
+    provider_message_id character varying(128),
+    raw_payload_json jsonb,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_plugin_messaging_receipt_outcome CHECK (((outcome)::text = ANY ((ARRAY['SENT'::character varying, 'DELIVERED'::character varying, 'FAILED'::character varying, 'UNKNOWN'::character varying, 'BOUNCED'::character varying])::text[])))
 );
 
 
@@ -1197,6 +1233,8 @@ CREATE TABLE public.fw_plugin_reporting_export (
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    artifact_json jsonb,
+    last_error character varying(1000),
     CONSTRAINT ck_fw_plugin_reporting_export_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_reporting_export_status CHECK (((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'COMPLETED'::character varying, 'FAILED'::character varying])::text[])))
 );
@@ -1234,10 +1272,53 @@ CREATE TABLE public.fw_plugin_scheduler_job (
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     fire_event_type_id character varying(200),
     fire_payload_json jsonb,
+    fire_gate_action_id character varying(200),
+    fire_gate_payload_json jsonb,
+    timezone character varying(64) DEFAULT 'UTC'::character varying NOT NULL,
+    misfire_policy character varying(16) DEFAULT 'FIRE_ONCE'::character varying NOT NULL,
+    next_run_at timestamp with time zone,
+    locked_until timestamp with time zone,
+    consecutive_failures integer DEFAULT 0 NOT NULL,
+    CONSTRAINT ck_fw_plugin_scheduler_job_consecutive_failures CHECK ((consecutive_failures >= 0)),
     CONSTRAINT ck_fw_plugin_scheduler_job_fire_payload CHECK ((((fire_event_type_id IS NULL) AND (fire_payload_json IS NULL)) OR ((fire_event_type_id IS NOT NULL) AND (char_length(TRIM(BOTH FROM fire_event_type_id)) > 0)))),
+    CONSTRAINT ck_fw_plugin_scheduler_job_gate_payload CHECK ((((fire_gate_action_id IS NULL) AND (fire_gate_payload_json IS NULL)) OR ((fire_gate_action_id IS NOT NULL) AND (char_length(TRIM(BOTH FROM fire_gate_action_id)) > 0)))),
     CONSTRAINT ck_fw_plugin_scheduler_job_last_run_status CHECK (((last_run_status IS NULL) OR ((last_run_status)::text = ANY ((ARRAY['OK'::character varying, 'FAILED'::character varying])::text[])))),
+    CONSTRAINT ck_fw_plugin_scheduler_job_misfire CHECK (((misfire_policy)::text = ANY ((ARRAY['SKIP'::character varying, 'FIRE_ONCE'::character varying])::text[]))),
     CONSTRAINT ck_fw_plugin_scheduler_job_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_scheduler_job_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))
+);
+
+
+--
+-- Name: fw_plugin_scheduler_run; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_plugin_scheduler_run (
+    run_id character varying(64) NOT NULL,
+    job_id character varying(128) NOT NULL,
+    status character varying(16) NOT NULL,
+    fire_kind character varying(16) NOT NULL,
+    started_at timestamp with time zone NOT NULL,
+    finished_at timestamp with time zone,
+    error character varying(1000),
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_plugin_scheduler_run_fire_kind CHECK (((fire_kind)::text = ANY ((ARRAY['EVENT'::character varying, 'GATE'::character varying, 'BOTH'::character varying])::text[]))),
+    CONSTRAINT ck_fw_plugin_scheduler_run_status CHECK (((status)::text = ANY ((ARRAY['OK'::character varying, 'FAILED'::character varying])::text[])))
+);
+
+
+--
+-- Name: fw_plugin_search_document; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_plugin_search_document (
+    index_id character varying(128) NOT NULL,
+    document_id character varying(128) NOT NULL,
+    body_json jsonb NOT NULL,
+    revision bigint NOT NULL,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_plugin_search_document_revision CHECK ((revision > 0))
 );
 
 
@@ -1269,6 +1350,8 @@ CREATE TABLE public.fw_plugin_search_query (
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    result_json jsonb,
+    last_error character varying(1000),
     CONSTRAINT ck_fw_plugin_search_query_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_search_query_status CHECK (((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'COMPLETED'::character varying, 'FAILED'::character varying])::text[])))
 );
@@ -1311,9 +1394,10 @@ CREATE TABLE public.fw_plugin_storage_object (
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     provider_id character varying(128) NOT NULL,
+    expires_at timestamp with time zone,
     CONSTRAINT ck_fw_plugin_storage_object_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_storage_object_size CHECK ((size_bytes >= 0)),
-    CONSTRAINT ck_fw_plugin_storage_object_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))
+    CONSTRAINT ck_fw_plugin_storage_object_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying, 'PENDING'::character varying])::text[])))
 );
 
 
@@ -1353,6 +1437,8 @@ CREATE TABLE public.fw_plugin_workflow_definition (
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    graph_json jsonb DEFAULT '{"edges": [{"to": "end", "from": "start"}], "nodes": [{"id": "start", "type": "START"}, {"id": "end", "type": "END"}]}'::jsonb NOT NULL,
+    graph_version integer DEFAULT 1 NOT NULL,
     CONSTRAINT ck_fw_plugin_workflow_definition_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_workflow_definition_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))
 );
@@ -1371,8 +1457,46 @@ CREATE TABLE public.fw_plugin_workflow_instance (
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    current_node_id character varying(64),
+    context_json jsonb DEFAULT '{}'::jsonb NOT NULL,
+    graph_json jsonb,
+    graph_version integer,
+    locked_until timestamp with time zone,
     CONSTRAINT ck_fw_plugin_workflow_instance_revision CHECK ((revision > 0)),
-    CONSTRAINT ck_fw_plugin_workflow_instance_status CHECK (((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'COMPLETED'::character varying, 'FAILED'::character varying])::text[])))
+    CONSTRAINT ck_fw_plugin_workflow_instance_status CHECK (((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'RUNNING'::character varying, 'WAITING'::character varying, 'COMPLETED'::character varying, 'FAILED'::character varying, 'CANCELLED'::character varying])::text[])))
+);
+
+
+--
+-- Name: fw_plugin_workflow_step; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_plugin_workflow_step (
+    step_id character varying(64) NOT NULL,
+    instance_id character varying(64) NOT NULL,
+    node_id character varying(64) NOT NULL,
+    node_type character varying(32) NOT NULL,
+    status character varying(16) NOT NULL,
+    detail_json jsonb,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_plugin_workflow_step_status CHECK (((status)::text = ANY ((ARRAY['OK'::character varying, 'FAILED'::character varying, 'WAITING'::character varying])::text[])))
+);
+
+
+--
+-- Name: fw_plugin_workflow_task; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_plugin_workflow_task (
+    task_id character varying(64) NOT NULL,
+    instance_id character varying(64) NOT NULL,
+    node_id character varying(64) NOT NULL,
+    status character varying(16) NOT NULL,
+    assignee_ref character varying(200),
+    output_json jsonb,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    completed_at timestamp with time zone,
+    CONSTRAINT ck_fw_plugin_workflow_task_status CHECK (((status)::text = ANY ((ARRAY['OPEN'::character varying, 'COMPLETED'::character varying, 'REJECTED'::character varying])::text[])))
 );
 
 
@@ -1894,11 +2018,27 @@ ALTER TABLE ONLY public.fw_plugin_messaging_channel
 
 
 --
+-- Name: fw_plugin_messaging_inbox pk_fw_plugin_messaging_inbox; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_messaging_inbox
+    ADD CONSTRAINT pk_fw_plugin_messaging_inbox PRIMARY KEY (inbox_id);
+
+
+--
 -- Name: fw_plugin_messaging_message pk_fw_plugin_messaging_message; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.fw_plugin_messaging_message
     ADD CONSTRAINT pk_fw_plugin_messaging_message PRIMARY KEY (message_id);
+
+
+--
+-- Name: fw_plugin_messaging_receipt pk_fw_plugin_messaging_receipt; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_messaging_receipt
+    ADD CONSTRAINT pk_fw_plugin_messaging_receipt PRIMARY KEY (receipt_id);
 
 
 --
@@ -1998,6 +2138,22 @@ ALTER TABLE ONLY public.fw_plugin_scheduler_job
 
 
 --
+-- Name: fw_plugin_scheduler_run pk_fw_plugin_scheduler_run; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_scheduler_run
+    ADD CONSTRAINT pk_fw_plugin_scheduler_run PRIMARY KEY (run_id);
+
+
+--
+-- Name: fw_plugin_search_document pk_fw_plugin_search_document; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_search_document
+    ADD CONSTRAINT pk_fw_plugin_search_document PRIMARY KEY (index_id, document_id);
+
+
+--
 -- Name: fw_plugin_search_index pk_fw_plugin_search_index; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2046,6 +2202,22 @@ ALTER TABLE ONLY public.fw_plugin_workflow_instance
 
 
 --
+-- Name: fw_plugin_workflow_step pk_fw_plugin_workflow_step; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_workflow_step
+    ADD CONSTRAINT pk_fw_plugin_workflow_step PRIMARY KEY (step_id);
+
+
+--
+-- Name: fw_plugin_workflow_task pk_fw_plugin_workflow_task; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_workflow_task
+    ADD CONSTRAINT pk_fw_plugin_workflow_task PRIMARY KEY (task_id);
+
+
+--
 -- Name: fw_secret_material pk_fw_secret_material; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2091,6 +2263,22 @@ ALTER TABLE ONLY public.fw_auth_oauth_grant
 
 ALTER TABLE ONLY public.fw_node_type
     ADD CONSTRAINT uq_fw_node_type_namespace_code UNIQUE (namespace, code);
+
+
+--
+-- Name: fw_plugin_messaging_inbox uq_fw_plugin_messaging_inbox_message; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_messaging_inbox
+    ADD CONSTRAINT uq_fw_plugin_messaging_inbox_message UNIQUE (message_id);
+
+
+--
+-- Name: fw_plugin_messaging_receipt uq_fw_plugin_messaging_receipt_idempotent; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_messaging_receipt
+    ADD CONSTRAINT uq_fw_plugin_messaging_receipt_idempotent UNIQUE (message_id, provider_ref, outcome);
 
 
 --
@@ -2615,10 +2803,24 @@ CREATE INDEX ix_fw_plugin_device_active ON public.fw_plugin_device USING btree (
 
 
 --
+-- Name: ix_fw_plugin_device_command_accepted; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_device_command_accepted ON public.fw_plugin_device_command USING btree (status, created_at) WHERE ((status)::text = 'ACCEPTED'::text);
+
+
+--
 -- Name: ix_fw_plugin_device_command_device_status; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_fw_plugin_device_command_device_status ON public.fw_plugin_device_command USING btree (device_id, status, created_at);
+
+
+--
+-- Name: ix_fw_plugin_device_command_dispatched; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_device_command_dispatched ON public.fw_plugin_device_command USING btree (status, updated_at) WHERE ((status)::text = 'DISPATCHED'::text);
 
 
 --
@@ -2647,6 +2849,13 @@ CREATE INDEX ix_fw_plugin_device_use_scope ON public.fw_plugin_device_use USING 
 --
 
 CREATE INDEX ix_fw_plugin_event_delivery_event ON public.fw_plugin_event_delivery USING btree (event_id);
+
+
+--
+-- Name: ix_fw_plugin_event_outbox_failed; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_event_outbox_failed ON public.fw_plugin_event_outbox USING btree (updated_at DESC, created_at DESC) WHERE ((status)::text = 'FAILED'::text);
 
 
 --
@@ -2720,6 +2929,13 @@ CREATE INDEX ix_fw_plugin_messaging_channel_active ON public.fw_plugin_messaging
 
 
 --
+-- Name: ix_fw_plugin_messaging_inbox_recipient; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_messaging_inbox_recipient ON public.fw_plugin_messaging_inbox USING btree (recipient_ref, created_at DESC);
+
+
+--
 -- Name: ix_fw_plugin_messaging_message_accepted; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2731,6 +2947,20 @@ CREATE INDEX ix_fw_plugin_messaging_message_accepted ON public.fw_plugin_messagi
 --
 
 CREATE INDEX ix_fw_plugin_messaging_message_channel ON public.fw_plugin_messaging_message USING btree (channel_id, created_at);
+
+
+--
+-- Name: ix_fw_plugin_messaging_message_dead; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_messaging_message_dead ON public.fw_plugin_messaging_message USING btree (updated_at DESC, created_at DESC) WHERE ((status)::text = ANY (ARRAY['FAILED'::text, 'UNKNOWN'::text]));
+
+
+--
+-- Name: ix_fw_plugin_messaging_receipt_message; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_messaging_receipt_message ON public.fw_plugin_messaging_receipt USING btree (message_id, created_at DESC);
 
 
 --
@@ -2853,6 +3083,20 @@ CREATE INDEX ix_fw_plugin_scheduler_job_active ON public.fw_plugin_scheduler_job
 
 
 --
+-- Name: ix_fw_plugin_scheduler_run_job_started; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_scheduler_run_job_started ON public.fw_plugin_scheduler_run USING btree (job_id, started_at DESC);
+
+
+--
+-- Name: ix_fw_plugin_search_document_index_updated; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_search_document_index_updated ON public.fw_plugin_search_document USING btree (index_id, updated_at DESC);
+
+
+--
 -- Name: ix_fw_plugin_search_index_active; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2885,6 +3129,13 @@ CREATE INDEX ix_fw_plugin_service_grant_status ON public.fw_plugin_service_grant
 --
 
 CREATE INDEX ix_fw_plugin_storage_object_owner ON public.fw_plugin_storage_object USING btree (owner_app_code, status);
+
+
+--
+-- Name: ix_fw_plugin_storage_object_pending_expires; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_storage_object_pending_expires ON public.fw_plugin_storage_object USING btree (expires_at) WHERE ((status)::text = 'PENDING'::text);
 
 
 --
@@ -2927,6 +3178,34 @@ CREATE INDEX ix_fw_plugin_workflow_instance_accepted ON public.fw_plugin_workflo
 --
 
 CREATE INDEX ix_fw_plugin_workflow_instance_definition ON public.fw_plugin_workflow_instance USING btree (definition_id, created_at);
+
+
+--
+-- Name: ix_fw_plugin_workflow_instance_running; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_workflow_instance_running ON public.fw_plugin_workflow_instance USING btree (status, updated_at) WHERE ((status)::text = ANY ((ARRAY['RUNNING'::character varying, 'WAITING'::character varying])::text[]));
+
+
+--
+-- Name: ix_fw_plugin_workflow_step_instance; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_workflow_step_instance ON public.fw_plugin_workflow_step USING btree (instance_id, created_at);
+
+
+--
+-- Name: ix_fw_plugin_workflow_task_instance; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_workflow_task_instance ON public.fw_plugin_workflow_task USING btree (instance_id, created_at DESC);
+
+
+--
+-- Name: ix_fw_plugin_workflow_task_open; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_workflow_task_open ON public.fw_plugin_workflow_task USING btree (status, created_at) WHERE ((status)::text = 'OPEN'::text);
 
 
 --
@@ -3124,11 +3403,27 @@ ALTER TABLE ONLY public.fw_plugin_integration_webhook_event
 
 
 --
+-- Name: fw_plugin_messaging_inbox fk_fw_plugin_messaging_inbox_message; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_messaging_inbox
+    ADD CONSTRAINT fk_fw_plugin_messaging_inbox_message FOREIGN KEY (message_id) REFERENCES public.fw_plugin_messaging_message(message_id);
+
+
+--
 -- Name: fw_plugin_messaging_message fk_fw_plugin_messaging_message_channel; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.fw_plugin_messaging_message
     ADD CONSTRAINT fk_fw_plugin_messaging_message_channel FOREIGN KEY (channel_id) REFERENCES public.fw_plugin_messaging_channel(channel_id);
+
+
+--
+-- Name: fw_plugin_messaging_receipt fk_fw_plugin_messaging_receipt_message; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_messaging_receipt
+    ADD CONSTRAINT fk_fw_plugin_messaging_receipt_message FOREIGN KEY (message_id) REFERENCES public.fw_plugin_messaging_message(message_id);
 
 
 --
@@ -3180,6 +3475,22 @@ ALTER TABLE ONLY public.fw_plugin_reporting_export
 
 
 --
+-- Name: fw_plugin_scheduler_run fk_fw_plugin_scheduler_run_job; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_scheduler_run
+    ADD CONSTRAINT fk_fw_plugin_scheduler_run_job FOREIGN KEY (job_id) REFERENCES public.fw_plugin_scheduler_job(job_id);
+
+
+--
+-- Name: fw_plugin_search_document fk_fw_plugin_search_document_index; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_search_document
+    ADD CONSTRAINT fk_fw_plugin_search_document_index FOREIGN KEY (index_id) REFERENCES public.fw_plugin_search_index(index_id);
+
+
+--
 -- Name: fw_plugin_search_query fk_fw_plugin_search_query_index; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -3193,6 +3504,22 @@ ALTER TABLE ONLY public.fw_plugin_search_query
 
 ALTER TABLE ONLY public.fw_plugin_workflow_instance
     ADD CONSTRAINT fk_fw_plugin_workflow_instance_definition FOREIGN KEY (definition_id) REFERENCES public.fw_plugin_workflow_definition(definition_id);
+
+
+--
+-- Name: fw_plugin_workflow_step fk_fw_plugin_workflow_step_instance; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_workflow_step
+    ADD CONSTRAINT fk_fw_plugin_workflow_step_instance FOREIGN KEY (instance_id) REFERENCES public.fw_plugin_workflow_instance(instance_id);
+
+
+--
+-- Name: fw_plugin_workflow_task fk_fw_plugin_workflow_task_instance; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_plugin_workflow_task
+    ADD CONSTRAINT fk_fw_plugin_workflow_task_instance FOREIGN KEY (instance_id) REFERENCES public.fw_plugin_workflow_instance(instance_id);
 
 
 --

@@ -48,7 +48,9 @@ import io.framework.core.jooq.tables.FwPluginIntegrationSyncMapping;
 import io.framework.core.jooq.tables.FwPluginIntegrationSyncResource;
 import io.framework.core.jooq.tables.FwPluginIntegrationWebhookEvent;
 import io.framework.core.jooq.tables.FwPluginMessagingChannel;
+import io.framework.core.jooq.tables.FwPluginMessagingInbox;
 import io.framework.core.jooq.tables.FwPluginMessagingMessage;
+import io.framework.core.jooq.tables.FwPluginMessagingReceipt;
 import io.framework.core.jooq.tables.FwPluginNodeBinding;
 import io.framework.core.jooq.tables.FwPluginOrganizationDataScope;
 import io.framework.core.jooq.tables.FwPluginOrganizationMember;
@@ -61,6 +63,8 @@ import io.framework.core.jooq.tables.FwPluginPublisherKey;
 import io.framework.core.jooq.tables.FwPluginReportingExport;
 import io.framework.core.jooq.tables.FwPluginReportingReport;
 import io.framework.core.jooq.tables.FwPluginSchedulerJob;
+import io.framework.core.jooq.tables.FwPluginSchedulerRun;
+import io.framework.core.jooq.tables.FwPluginSearchDocument;
 import io.framework.core.jooq.tables.FwPluginSearchIndex;
 import io.framework.core.jooq.tables.FwPluginSearchQuery;
 import io.framework.core.jooq.tables.FwPluginServiceGrant;
@@ -68,6 +72,8 @@ import io.framework.core.jooq.tables.FwPluginStorageObject;
 import io.framework.core.jooq.tables.FwPluginStorageProvider;
 import io.framework.core.jooq.tables.FwPluginWorkflowDefinition;
 import io.framework.core.jooq.tables.FwPluginWorkflowInstance;
+import io.framework.core.jooq.tables.FwPluginWorkflowStep;
+import io.framework.core.jooq.tables.FwPluginWorkflowTask;
 import io.framework.core.jooq.tables.FwRuntimeEvent;
 import io.framework.core.jooq.tables.FwSecretMaterial;
 import io.framework.core.jooq.tables.FwSecretRef;
@@ -314,9 +320,19 @@ public class DefaultSchema extends SchemaImpl {
     public final FwPluginMessagingChannel FW_PLUGIN_MESSAGING_CHANNEL = FwPluginMessagingChannel.FW_PLUGIN_MESSAGING_CHANNEL;
 
     /**
+     * The table <code>fw_plugin_messaging_inbox</code>.
+     */
+    public final FwPluginMessagingInbox FW_PLUGIN_MESSAGING_INBOX = FwPluginMessagingInbox.FW_PLUGIN_MESSAGING_INBOX;
+
+    /**
      * The table <code>fw_plugin_messaging_message</code>.
      */
     public final FwPluginMessagingMessage FW_PLUGIN_MESSAGING_MESSAGE = FwPluginMessagingMessage.FW_PLUGIN_MESSAGING_MESSAGE;
+
+    /**
+     * The table <code>fw_plugin_messaging_receipt</code>.
+     */
+    public final FwPluginMessagingReceipt FW_PLUGIN_MESSAGING_RECEIPT = FwPluginMessagingReceipt.FW_PLUGIN_MESSAGING_RECEIPT;
 
     /**
      * The table <code>fw_plugin_node_binding</code>.
@@ -379,6 +395,16 @@ public class DefaultSchema extends SchemaImpl {
     public final FwPluginSchedulerJob FW_PLUGIN_SCHEDULER_JOB = FwPluginSchedulerJob.FW_PLUGIN_SCHEDULER_JOB;
 
     /**
+     * The table <code>fw_plugin_scheduler_run</code>.
+     */
+    public final FwPluginSchedulerRun FW_PLUGIN_SCHEDULER_RUN = FwPluginSchedulerRun.FW_PLUGIN_SCHEDULER_RUN;
+
+    /**
+     * The table <code>fw_plugin_search_document</code>.
+     */
+    public final FwPluginSearchDocument FW_PLUGIN_SEARCH_DOCUMENT = FwPluginSearchDocument.FW_PLUGIN_SEARCH_DOCUMENT;
+
+    /**
      * The table <code>fw_plugin_search_index</code>.
      */
     public final FwPluginSearchIndex FW_PLUGIN_SEARCH_INDEX = FwPluginSearchIndex.FW_PLUGIN_SEARCH_INDEX;
@@ -412,6 +438,16 @@ public class DefaultSchema extends SchemaImpl {
      * The table <code>fw_plugin_workflow_instance</code>.
      */
     public final FwPluginWorkflowInstance FW_PLUGIN_WORKFLOW_INSTANCE = FwPluginWorkflowInstance.FW_PLUGIN_WORKFLOW_INSTANCE;
+
+    /**
+     * The table <code>fw_plugin_workflow_step</code>.
+     */
+    public final FwPluginWorkflowStep FW_PLUGIN_WORKFLOW_STEP = FwPluginWorkflowStep.FW_PLUGIN_WORKFLOW_STEP;
+
+    /**
+     * The table <code>fw_plugin_workflow_task</code>.
+     */
+    public final FwPluginWorkflowTask FW_PLUGIN_WORKFLOW_TASK = FwPluginWorkflowTask.FW_PLUGIN_WORKFLOW_TASK;
 
     /**
      * The table <code>fw_runtime_event</code>.
@@ -488,7 +524,9 @@ public class DefaultSchema extends SchemaImpl {
             FwPluginIntegrationSyncResource.FW_PLUGIN_INTEGRATION_SYNC_RESOURCE,
             FwPluginIntegrationWebhookEvent.FW_PLUGIN_INTEGRATION_WEBHOOK_EVENT,
             FwPluginMessagingChannel.FW_PLUGIN_MESSAGING_CHANNEL,
+            FwPluginMessagingInbox.FW_PLUGIN_MESSAGING_INBOX,
             FwPluginMessagingMessage.FW_PLUGIN_MESSAGING_MESSAGE,
+            FwPluginMessagingReceipt.FW_PLUGIN_MESSAGING_RECEIPT,
             FwPluginNodeBinding.FW_PLUGIN_NODE_BINDING,
             FwPluginOrganizationDataScope.FW_PLUGIN_ORGANIZATION_DATA_SCOPE,
             FwPluginOrganizationMember.FW_PLUGIN_ORGANIZATION_MEMBER,
@@ -501,6 +539,8 @@ public class DefaultSchema extends SchemaImpl {
             FwPluginReportingExport.FW_PLUGIN_REPORTING_EXPORT,
             FwPluginReportingReport.FW_PLUGIN_REPORTING_REPORT,
             FwPluginSchedulerJob.FW_PLUGIN_SCHEDULER_JOB,
+            FwPluginSchedulerRun.FW_PLUGIN_SCHEDULER_RUN,
+            FwPluginSearchDocument.FW_PLUGIN_SEARCH_DOCUMENT,
             FwPluginSearchIndex.FW_PLUGIN_SEARCH_INDEX,
             FwPluginSearchQuery.FW_PLUGIN_SEARCH_QUERY,
             FwPluginServiceGrant.FW_PLUGIN_SERVICE_GRANT,
@@ -508,6 +548,8 @@ public class DefaultSchema extends SchemaImpl {
             FwPluginStorageProvider.FW_PLUGIN_STORAGE_PROVIDER,
             FwPluginWorkflowDefinition.FW_PLUGIN_WORKFLOW_DEFINITION,
             FwPluginWorkflowInstance.FW_PLUGIN_WORKFLOW_INSTANCE,
+            FwPluginWorkflowStep.FW_PLUGIN_WORKFLOW_STEP,
+            FwPluginWorkflowTask.FW_PLUGIN_WORKFLOW_TASK,
             FwRuntimeEvent.FW_RUNTIME_EVENT,
             FwSecretMaterial.FW_SECRET_MATERIAL,
             FwSecretRef.FW_SECRET_REF

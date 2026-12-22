@@ -7,6 +7,7 @@ package io.framework.core.jooq.tables;
 import io.framework.core.jooq.DefaultSchema;
 import io.framework.core.jooq.Indexes;
 import io.framework.core.jooq.Keys;
+import io.framework.core.jooq.tables.FwPluginSchedulerRun.FwPluginSchedulerRunPath;
 import io.framework.core.jooq.tables.records.FwPluginSchedulerJobRecord;
 
 import java.time.OffsetDateTime;
@@ -17,11 +18,15 @@ import java.util.List;
 import org.jooq.Check;
 import org.jooq.Condition;
 import org.jooq.Field;
+import org.jooq.ForeignKey;
 import org.jooq.Index;
+import org.jooq.InverseForeignKey;
 import org.jooq.JSONB;
 import org.jooq.Name;
+import org.jooq.Path;
 import org.jooq.PlainSQL;
 import org.jooq.QueryPart;
+import org.jooq.Record;
 import org.jooq.SQL;
 import org.jooq.Schema;
 import org.jooq.Select;
@@ -112,6 +117,41 @@ public class FwPluginSchedulerJob extends TableImpl<FwPluginSchedulerJobRecord> 
      */
     public final TableField<FwPluginSchedulerJobRecord, JSONB> FIRE_PAYLOAD_JSON = createField(DSL.name("fire_payload_json"), SQLDataType.JSONB, this, "");
 
+    /**
+     * The column <code>fw_plugin_scheduler_job.fire_gate_action_id</code>.
+     */
+    public final TableField<FwPluginSchedulerJobRecord, String> FIRE_GATE_ACTION_ID = createField(DSL.name("fire_gate_action_id"), SQLDataType.VARCHAR(200), this, "");
+
+    /**
+     * The column <code>fw_plugin_scheduler_job.fire_gate_payload_json</code>.
+     */
+    public final TableField<FwPluginSchedulerJobRecord, JSONB> FIRE_GATE_PAYLOAD_JSON = createField(DSL.name("fire_gate_payload_json"), SQLDataType.JSONB, this, "");
+
+    /**
+     * The column <code>fw_plugin_scheduler_job.timezone</code>.
+     */
+    public final TableField<FwPluginSchedulerJobRecord, String> TIMEZONE = createField(DSL.name("timezone"), SQLDataType.VARCHAR(64).nullable(false).defaultValue(DSL.field(DSL.raw("'UTC'::character varying"), SQLDataType.VARCHAR)), this, "");
+
+    /**
+     * The column <code>fw_plugin_scheduler_job.misfire_policy</code>.
+     */
+    public final TableField<FwPluginSchedulerJobRecord, String> MISFIRE_POLICY = createField(DSL.name("misfire_policy"), SQLDataType.VARCHAR(16).nullable(false).defaultValue(DSL.field(DSL.raw("'FIRE_ONCE'::character varying"), SQLDataType.VARCHAR)), this, "");
+
+    /**
+     * The column <code>fw_plugin_scheduler_job.next_run_at</code>.
+     */
+    public final TableField<FwPluginSchedulerJobRecord, OffsetDateTime> NEXT_RUN_AT = createField(DSL.name("next_run_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
+
+    /**
+     * The column <code>fw_plugin_scheduler_job.locked_until</code>.
+     */
+    public final TableField<FwPluginSchedulerJobRecord, OffsetDateTime> LOCKED_UNTIL = createField(DSL.name("locked_until"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
+
+    /**
+     * The column <code>fw_plugin_scheduler_job.consecutive_failures</code>.
+     */
+    public final TableField<FwPluginSchedulerJobRecord, Integer> CONSECUTIVE_FAILURES = createField(DSL.name("consecutive_failures"), SQLDataType.INTEGER.nullable(false).defaultValue(DSL.field(DSL.raw("0"), SQLDataType.INTEGER)), this, "");
+
     private FwPluginSchedulerJob(Name alias, Table<FwPluginSchedulerJobRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -141,6 +181,39 @@ public class FwPluginSchedulerJob extends TableImpl<FwPluginSchedulerJobRecord> 
         this(DSL.name("fw_plugin_scheduler_job"), null);
     }
 
+    public <O extends Record> FwPluginSchedulerJob(Table<O> path, ForeignKey<O, FwPluginSchedulerJobRecord> childPath, InverseForeignKey<O, FwPluginSchedulerJobRecord> parentPath) {
+        super(path, childPath, parentPath, FW_PLUGIN_SCHEDULER_JOB);
+    }
+
+    /**
+     * A subtype implementing {@link Path} for simplified path-based joins.
+     */
+    public static class FwPluginSchedulerJobPath extends FwPluginSchedulerJob implements Path<FwPluginSchedulerJobRecord> {
+
+        private static final long serialVersionUID = 1L;
+        public <O extends Record> FwPluginSchedulerJobPath(Table<O> path, ForeignKey<O, FwPluginSchedulerJobRecord> childPath, InverseForeignKey<O, FwPluginSchedulerJobRecord> parentPath) {
+            super(path, childPath, parentPath);
+        }
+        private FwPluginSchedulerJobPath(Name alias, Table<FwPluginSchedulerJobRecord> aliased) {
+            super(alias, aliased);
+        }
+
+        @Override
+        public FwPluginSchedulerJobPath as(String alias) {
+            return new FwPluginSchedulerJobPath(DSL.name(alias), this);
+        }
+
+        @Override
+        public FwPluginSchedulerJobPath as(Name alias) {
+            return new FwPluginSchedulerJobPath(alias, this);
+        }
+
+        @Override
+        public FwPluginSchedulerJobPath as(Table<?> alias) {
+            return new FwPluginSchedulerJobPath(alias.getQualifiedName(), this);
+        }
+    }
+
     @Override
     public Schema getSchema() {
         return aliased() ? null : DefaultSchema.DEFAULT_SCHEMA;
@@ -156,11 +229,27 @@ public class FwPluginSchedulerJob extends TableImpl<FwPluginSchedulerJobRecord> 
         return Keys.PK_FW_PLUGIN_SCHEDULER_JOB;
     }
 
+    private transient FwPluginSchedulerRunPath _fwPluginSchedulerRun;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_plugin_scheduler_run</code> table
+     */
+    public FwPluginSchedulerRunPath fwPluginSchedulerRun() {
+        if (_fwPluginSchedulerRun == null)
+            _fwPluginSchedulerRun = new FwPluginSchedulerRunPath(this, null, Keys.FW_PLUGIN_SCHEDULER_RUN__FK_FW_PLUGIN_SCHEDULER_RUN_JOB.getInverseKey());
+
+        return _fwPluginSchedulerRun;
+    }
+
     @Override
     public List<Check<FwPluginSchedulerJobRecord>> getChecks() {
         return Arrays.asList(
+            Internal.createCheck(this, DSL.name("ck_fw_plugin_scheduler_job_consecutive_failures"), "((consecutive_failures >= 0))", true),
             Internal.createCheck(this, DSL.name("ck_fw_plugin_scheduler_job_fire_payload"), "((((fire_event_type_id IS NULL) AND (fire_payload_json IS NULL)) OR ((fire_event_type_id IS NOT NULL) AND (char_length(TRIM(BOTH FROM fire_event_type_id)) > 0))))", true),
+            Internal.createCheck(this, DSL.name("ck_fw_plugin_scheduler_job_gate_payload"), "((((fire_gate_action_id IS NULL) AND (fire_gate_payload_json IS NULL)) OR ((fire_gate_action_id IS NOT NULL) AND (char_length(TRIM(BOTH FROM fire_gate_action_id)) > 0))))", true),
             Internal.createCheck(this, DSL.name("ck_fw_plugin_scheduler_job_last_run_status"), "(((last_run_status IS NULL) OR ((last_run_status)::text = ANY ((ARRAY['OK'::character varying, 'FAILED'::character varying])::text[]))))", true),
+            Internal.createCheck(this, DSL.name("ck_fw_plugin_scheduler_job_misfire"), "(((misfire_policy)::text = ANY ((ARRAY['SKIP'::character varying, 'FIRE_ONCE'::character varying])::text[])))", true),
             Internal.createCheck(this, DSL.name("ck_fw_plugin_scheduler_job_revision"), "((revision > 0))", true),
             Internal.createCheck(this, DSL.name("ck_fw_plugin_scheduler_job_status"), "(((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))", true)
         );

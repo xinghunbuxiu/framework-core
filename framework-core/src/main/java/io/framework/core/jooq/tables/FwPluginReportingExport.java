@@ -97,6 +97,16 @@ public class FwPluginReportingExport extends TableImpl<FwPluginReportingExportRe
      */
     public final TableField<FwPluginReportingExportRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_plugin_reporting_export.artifact_json</code>.
+     */
+    public final TableField<FwPluginReportingExportRecord, JSONB> ARTIFACT_JSON = createField(DSL.name("artifact_json"), SQLDataType.JSONB, this, "");
+
+    /**
+     * The column <code>fw_plugin_reporting_export.last_error</code>.
+     */
+    public final TableField<FwPluginReportingExportRecord, String> LAST_ERROR = createField(DSL.name("last_error"), SQLDataType.VARCHAR(1000), this, "");
+
     private FwPluginReportingExport(Name alias, Table<FwPluginReportingExportRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }

@@ -200,6 +200,21 @@ public class FwPluginStorageObjectRecord extends UpdatableRecordImpl<FwPluginSto
         return (String) get(11);
     }
 
+    /**
+     * Setter for <code>fw_plugin_storage_object.expires_at</code>.
+     */
+    public FwPluginStorageObjectRecord setExpiresAt(OffsetDateTime value) {
+        set(12, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_storage_object.expires_at</code>.
+     */
+    public OffsetDateTime getExpiresAt() {
+        return (OffsetDateTime) get(12);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -223,7 +238,7 @@ public class FwPluginStorageObjectRecord extends UpdatableRecordImpl<FwPluginSto
     /**
      * Create a detached, initialised FwPluginStorageObjectRecord
      */
-    public FwPluginStorageObjectRecord(String objectId, String displayName, String contentType, Long sizeBytes, String contentSha256, String storageKey, String ownerAppCode, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String providerId) {
+    public FwPluginStorageObjectRecord(String objectId, String displayName, String contentType, Long sizeBytes, String contentSha256, String storageKey, String ownerAppCode, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String providerId, OffsetDateTime expiresAt) {
         super(FwPluginStorageObject.FW_PLUGIN_STORAGE_OBJECT);
 
         setObjectId(objectId);
@@ -238,6 +253,7 @@ public class FwPluginStorageObjectRecord extends UpdatableRecordImpl<FwPluginSto
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
         setProviderId(providerId);
+        setExpiresAt(expiresAt);
         resetChangedOnNotNull();
     }
 }

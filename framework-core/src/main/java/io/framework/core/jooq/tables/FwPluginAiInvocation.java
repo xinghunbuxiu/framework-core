@@ -97,6 +97,16 @@ public class FwPluginAiInvocation extends TableImpl<FwPluginAiInvocationRecord> 
      */
     public final TableField<FwPluginAiInvocationRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_plugin_ai_invocation.output_json</code>.
+     */
+    public final TableField<FwPluginAiInvocationRecord, JSONB> OUTPUT_JSON = createField(DSL.name("output_json"), SQLDataType.JSONB, this, "");
+
+    /**
+     * The column <code>fw_plugin_ai_invocation.last_error</code>.
+     */
+    public final TableField<FwPluginAiInvocationRecord, String> LAST_ERROR = createField(DSL.name("last_error"), SQLDataType.VARCHAR(1000), this, "");
+
     private FwPluginAiInvocation(Name alias, Table<FwPluginAiInvocationRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }

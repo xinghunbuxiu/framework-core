@@ -97,6 +97,16 @@ public class FwPluginSearchQuery extends TableImpl<FwPluginSearchQueryRecord> {
      */
     public final TableField<FwPluginSearchQueryRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_plugin_search_query.result_json</code>.
+     */
+    public final TableField<FwPluginSearchQueryRecord, JSONB> RESULT_JSON = createField(DSL.name("result_json"), SQLDataType.JSONB, this, "");
+
+    /**
+     * The column <code>fw_plugin_search_query.last_error</code>.
+     */
+    public final TableField<FwPluginSearchQueryRecord, String> LAST_ERROR = createField(DSL.name("last_error"), SQLDataType.VARCHAR(1000), this, "");
+
     private FwPluginSearchQuery(Name alias, Table<FwPluginSearchQueryRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }

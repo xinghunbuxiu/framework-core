@@ -48,7 +48,9 @@ import io.framework.core.jooq.tables.FwPluginIntegrationSyncMapping;
 import io.framework.core.jooq.tables.FwPluginIntegrationSyncResource;
 import io.framework.core.jooq.tables.FwPluginIntegrationWebhookEvent;
 import io.framework.core.jooq.tables.FwPluginMessagingChannel;
+import io.framework.core.jooq.tables.FwPluginMessagingInbox;
 import io.framework.core.jooq.tables.FwPluginMessagingMessage;
+import io.framework.core.jooq.tables.FwPluginMessagingReceipt;
 import io.framework.core.jooq.tables.FwPluginNodeBinding;
 import io.framework.core.jooq.tables.FwPluginOrganizationDataScope;
 import io.framework.core.jooq.tables.FwPluginOrganizationMember;
@@ -61,6 +63,8 @@ import io.framework.core.jooq.tables.FwPluginPublisherKey;
 import io.framework.core.jooq.tables.FwPluginReportingExport;
 import io.framework.core.jooq.tables.FwPluginReportingReport;
 import io.framework.core.jooq.tables.FwPluginSchedulerJob;
+import io.framework.core.jooq.tables.FwPluginSchedulerRun;
+import io.framework.core.jooq.tables.FwPluginSearchDocument;
 import io.framework.core.jooq.tables.FwPluginSearchIndex;
 import io.framework.core.jooq.tables.FwPluginSearchQuery;
 import io.framework.core.jooq.tables.FwPluginServiceGrant;
@@ -68,6 +72,8 @@ import io.framework.core.jooq.tables.FwPluginStorageObject;
 import io.framework.core.jooq.tables.FwPluginStorageProvider;
 import io.framework.core.jooq.tables.FwPluginWorkflowDefinition;
 import io.framework.core.jooq.tables.FwPluginWorkflowInstance;
+import io.framework.core.jooq.tables.FwPluginWorkflowStep;
+import io.framework.core.jooq.tables.FwPluginWorkflowTask;
 import io.framework.core.jooq.tables.FwRuntimeEvent;
 import io.framework.core.jooq.tables.FwSecretMaterial;
 import io.framework.core.jooq.tables.FwSecretRef;
@@ -300,9 +306,19 @@ public class Tables {
     public static final FwPluginMessagingChannel FW_PLUGIN_MESSAGING_CHANNEL = FwPluginMessagingChannel.FW_PLUGIN_MESSAGING_CHANNEL;
 
     /**
+     * The table <code>fw_plugin_messaging_inbox</code>.
+     */
+    public static final FwPluginMessagingInbox FW_PLUGIN_MESSAGING_INBOX = FwPluginMessagingInbox.FW_PLUGIN_MESSAGING_INBOX;
+
+    /**
      * The table <code>fw_plugin_messaging_message</code>.
      */
     public static final FwPluginMessagingMessage FW_PLUGIN_MESSAGING_MESSAGE = FwPluginMessagingMessage.FW_PLUGIN_MESSAGING_MESSAGE;
+
+    /**
+     * The table <code>fw_plugin_messaging_receipt</code>.
+     */
+    public static final FwPluginMessagingReceipt FW_PLUGIN_MESSAGING_RECEIPT = FwPluginMessagingReceipt.FW_PLUGIN_MESSAGING_RECEIPT;
 
     /**
      * The table <code>fw_plugin_node_binding</code>.
@@ -365,6 +381,16 @@ public class Tables {
     public static final FwPluginSchedulerJob FW_PLUGIN_SCHEDULER_JOB = FwPluginSchedulerJob.FW_PLUGIN_SCHEDULER_JOB;
 
     /**
+     * The table <code>fw_plugin_scheduler_run</code>.
+     */
+    public static final FwPluginSchedulerRun FW_PLUGIN_SCHEDULER_RUN = FwPluginSchedulerRun.FW_PLUGIN_SCHEDULER_RUN;
+
+    /**
+     * The table <code>fw_plugin_search_document</code>.
+     */
+    public static final FwPluginSearchDocument FW_PLUGIN_SEARCH_DOCUMENT = FwPluginSearchDocument.FW_PLUGIN_SEARCH_DOCUMENT;
+
+    /**
      * The table <code>fw_plugin_search_index</code>.
      */
     public static final FwPluginSearchIndex FW_PLUGIN_SEARCH_INDEX = FwPluginSearchIndex.FW_PLUGIN_SEARCH_INDEX;
@@ -398,6 +424,16 @@ public class Tables {
      * The table <code>fw_plugin_workflow_instance</code>.
      */
     public static final FwPluginWorkflowInstance FW_PLUGIN_WORKFLOW_INSTANCE = FwPluginWorkflowInstance.FW_PLUGIN_WORKFLOW_INSTANCE;
+
+    /**
+     * The table <code>fw_plugin_workflow_step</code>.
+     */
+    public static final FwPluginWorkflowStep FW_PLUGIN_WORKFLOW_STEP = FwPluginWorkflowStep.FW_PLUGIN_WORKFLOW_STEP;
+
+    /**
+     * The table <code>fw_plugin_workflow_task</code>.
+     */
+    public static final FwPluginWorkflowTask FW_PLUGIN_WORKFLOW_TASK = FwPluginWorkflowTask.FW_PLUGIN_WORKFLOW_TASK;
 
     /**
      * The table <code>fw_runtime_event</code>.

@@ -156,6 +156,66 @@ public class FwPluginMessagingMessageRecord extends UpdatableRecordImpl<FwPlugin
         return (OffsetDateTime) get(8);
     }
 
+    /**
+     * Setter for <code>fw_plugin_messaging_message.provider_ref</code>.
+     */
+    public FwPluginMessagingMessageRecord setProviderRef(String value) {
+        set(9, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_messaging_message.provider_ref</code>.
+     */
+    public String getProviderRef() {
+        return (String) get(9);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_messaging_message.provider_message_id</code>.
+     */
+    public FwPluginMessagingMessageRecord setProviderMessageId(String value) {
+        set(10, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_messaging_message.provider_message_id</code>.
+     */
+    public String getProviderMessageId() {
+        return (String) get(10);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_messaging_message.last_error</code>.
+     */
+    public FwPluginMessagingMessageRecord setLastError(String value) {
+        set(11, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_messaging_message.last_error</code>.
+     */
+    public String getLastError() {
+        return (String) get(11);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_messaging_message.locked_until</code>.
+     */
+    public FwPluginMessagingMessageRecord setLockedUntil(OffsetDateTime value) {
+        set(12, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_messaging_message.locked_until</code>.
+     */
+    public OffsetDateTime getLockedUntil() {
+        return (OffsetDateTime) get(12);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -179,7 +239,7 @@ public class FwPluginMessagingMessageRecord extends UpdatableRecordImpl<FwPlugin
     /**
      * Create a detached, initialised FwPluginMessagingMessageRecord
      */
-    public FwPluginMessagingMessageRecord(String messageId, String channelId, String recipientRef, String subject, JSONB bodyJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public FwPluginMessagingMessageRecord(String messageId, String channelId, String recipientRef, String subject, JSONB bodyJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String providerRef, String providerMessageId, String lastError, OffsetDateTime lockedUntil) {
         super(FwPluginMessagingMessage.FW_PLUGIN_MESSAGING_MESSAGE);
 
         setMessageId(messageId);
@@ -191,6 +251,10 @@ public class FwPluginMessagingMessageRecord extends UpdatableRecordImpl<FwPlugin
         setRevision(revision);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setProviderRef(providerRef);
+        setProviderMessageId(providerMessageId);
+        setLastError(lastError);
+        setLockedUntil(lockedUntil);
         resetChangedOnNotNull();
     }
 }

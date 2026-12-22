@@ -8,6 +8,7 @@ import io.framework.core.jooq.tables.FwPluginWorkflowDefinition;
 
 import java.time.OffsetDateTime;
 
+import org.jooq.JSONB;
 import org.jooq.Record1;
 import org.jooq.impl.UpdatableRecordImpl;
 
@@ -110,6 +111,36 @@ public class FwPluginWorkflowDefinitionRecord extends UpdatableRecordImpl<FwPlug
         return (OffsetDateTime) get(5);
     }
 
+    /**
+     * Setter for <code>fw_plugin_workflow_definition.graph_json</code>.
+     */
+    public FwPluginWorkflowDefinitionRecord setGraphJson(JSONB value) {
+        set(6, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_workflow_definition.graph_json</code>.
+     */
+    public JSONB getGraphJson() {
+        return (JSONB) get(6);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_workflow_definition.graph_version</code>.
+     */
+    public FwPluginWorkflowDefinitionRecord setGraphVersion(Integer value) {
+        set(7, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_workflow_definition.graph_version</code>.
+     */
+    public Integer getGraphVersion() {
+        return (Integer) get(7);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -133,7 +164,7 @@ public class FwPluginWorkflowDefinitionRecord extends UpdatableRecordImpl<FwPlug
     /**
      * Create a detached, initialised FwPluginWorkflowDefinitionRecord
      */
-    public FwPluginWorkflowDefinitionRecord(String definitionId, String displayName, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public FwPluginWorkflowDefinitionRecord(String definitionId, String displayName, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, JSONB graphJson, Integer graphVersion) {
         super(FwPluginWorkflowDefinition.FW_PLUGIN_WORKFLOW_DEFINITION);
 
         setDefinitionId(definitionId);
@@ -142,6 +173,8 @@ public class FwPluginWorkflowDefinitionRecord extends UpdatableRecordImpl<FwPlug
         setRevision(revision);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setGraphJson(graphJson);
+        setGraphVersion(graphVersion);
         resetChangedOnNotNull();
     }
 }

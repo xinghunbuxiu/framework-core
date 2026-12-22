@@ -8,6 +8,8 @@ import io.framework.core.jooq.DefaultSchema;
 import io.framework.core.jooq.Indexes;
 import io.framework.core.jooq.Keys;
 import io.framework.core.jooq.tables.FwPluginMessagingChannel.FwPluginMessagingChannelPath;
+import io.framework.core.jooq.tables.FwPluginMessagingInbox.FwPluginMessagingInboxPath;
+import io.framework.core.jooq.tables.FwPluginMessagingReceipt.FwPluginMessagingReceiptPath;
 import io.framework.core.jooq.tables.records.FwPluginMessagingMessageRecord;
 
 import java.time.OffsetDateTime;
@@ -107,6 +109,26 @@ public class FwPluginMessagingMessage extends TableImpl<FwPluginMessagingMessage
      */
     public final TableField<FwPluginMessagingMessageRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_plugin_messaging_message.provider_ref</code>.
+     */
+    public final TableField<FwPluginMessagingMessageRecord, String> PROVIDER_REF = createField(DSL.name("provider_ref"), SQLDataType.VARCHAR(64), this, "");
+
+    /**
+     * The column <code>fw_plugin_messaging_message.provider_message_id</code>.
+     */
+    public final TableField<FwPluginMessagingMessageRecord, String> PROVIDER_MESSAGE_ID = createField(DSL.name("provider_message_id"), SQLDataType.VARCHAR(128), this, "");
+
+    /**
+     * The column <code>fw_plugin_messaging_message.last_error</code>.
+     */
+    public final TableField<FwPluginMessagingMessageRecord, String> LAST_ERROR = createField(DSL.name("last_error"), SQLDataType.VARCHAR(1000), this, "");
+
+    /**
+     * The column <code>fw_plugin_messaging_message.locked_until</code>.
+     */
+    public final TableField<FwPluginMessagingMessageRecord, OffsetDateTime> LOCKED_UNTIL = createField(DSL.name("locked_until"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
+
     private FwPluginMessagingMessage(Name alias, Table<FwPluginMessagingMessageRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -178,7 +200,7 @@ public class FwPluginMessagingMessage extends TableImpl<FwPluginMessagingMessage
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_MESSAGING_MESSAGE_ACCEPTED, Indexes.IX_FW_PLUGIN_MESSAGING_MESSAGE_CHANNEL);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_MESSAGING_MESSAGE_ACCEPTED, Indexes.IX_FW_PLUGIN_MESSAGING_MESSAGE_CHANNEL, Indexes.IX_FW_PLUGIN_MESSAGING_MESSAGE_DEAD);
     }
 
     @Override
@@ -204,11 +226,37 @@ public class FwPluginMessagingMessage extends TableImpl<FwPluginMessagingMessage
         return _fwPluginMessagingChannel;
     }
 
+    private transient FwPluginMessagingInboxPath _fwPluginMessagingInbox;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_plugin_messaging_inbox</code> table
+     */
+    public FwPluginMessagingInboxPath fwPluginMessagingInbox() {
+        if (_fwPluginMessagingInbox == null)
+            _fwPluginMessagingInbox = new FwPluginMessagingInboxPath(this, null, Keys.FW_PLUGIN_MESSAGING_INBOX__FK_FW_PLUGIN_MESSAGING_INBOX_MESSAGE.getInverseKey());
+
+        return _fwPluginMessagingInbox;
+    }
+
+    private transient FwPluginMessagingReceiptPath _fwPluginMessagingReceipt;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_plugin_messaging_receipt</code> table
+     */
+    public FwPluginMessagingReceiptPath fwPluginMessagingReceipt() {
+        if (_fwPluginMessagingReceipt == null)
+            _fwPluginMessagingReceipt = new FwPluginMessagingReceiptPath(this, null, Keys.FW_PLUGIN_MESSAGING_RECEIPT__FK_FW_PLUGIN_MESSAGING_RECEIPT_MESSAGE.getInverseKey());
+
+        return _fwPluginMessagingReceipt;
+    }
+
     @Override
     public List<Check<FwPluginMessagingMessageRecord>> getChecks() {
         return Arrays.asList(
             Internal.createCheck(this, DSL.name("ck_fw_plugin_messaging_message_revision"), "((revision > 0))", true),
-            Internal.createCheck(this, DSL.name("ck_fw_plugin_messaging_message_status"), "(((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'DELIVERED'::character varying, 'FAILED'::character varying])::text[])))", true)
+            Internal.createCheck(this, DSL.name("ck_fw_plugin_messaging_message_status"), "(((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'SENDING'::character varying, 'SENT'::character varying, 'DELIVERED'::character varying, 'FAILED'::character varying, 'UNKNOWN'::character varying])::text[])))", true)
         );
     }
 

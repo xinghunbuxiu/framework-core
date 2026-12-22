@@ -141,6 +141,81 @@ public class FwPluginWorkflowInstanceRecord extends UpdatableRecordImpl<FwPlugin
         return (OffsetDateTime) get(7);
     }
 
+    /**
+     * Setter for <code>fw_plugin_workflow_instance.current_node_id</code>.
+     */
+    public FwPluginWorkflowInstanceRecord setCurrentNodeId(String value) {
+        set(8, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_workflow_instance.current_node_id</code>.
+     */
+    public String getCurrentNodeId() {
+        return (String) get(8);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_workflow_instance.context_json</code>.
+     */
+    public FwPluginWorkflowInstanceRecord setContextJson(JSONB value) {
+        set(9, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_workflow_instance.context_json</code>.
+     */
+    public JSONB getContextJson() {
+        return (JSONB) get(9);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_workflow_instance.graph_json</code>.
+     */
+    public FwPluginWorkflowInstanceRecord setGraphJson(JSONB value) {
+        set(10, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_workflow_instance.graph_json</code>.
+     */
+    public JSONB getGraphJson() {
+        return (JSONB) get(10);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_workflow_instance.graph_version</code>.
+     */
+    public FwPluginWorkflowInstanceRecord setGraphVersion(Integer value) {
+        set(11, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_workflow_instance.graph_version</code>.
+     */
+    public Integer getGraphVersion() {
+        return (Integer) get(11);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_workflow_instance.locked_until</code>.
+     */
+    public FwPluginWorkflowInstanceRecord setLockedUntil(OffsetDateTime value) {
+        set(12, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_workflow_instance.locked_until</code>.
+     */
+    public OffsetDateTime getLockedUntil() {
+        return (OffsetDateTime) get(12);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -164,7 +239,7 @@ public class FwPluginWorkflowInstanceRecord extends UpdatableRecordImpl<FwPlugin
     /**
      * Create a detached, initialised FwPluginWorkflowInstanceRecord
      */
-    public FwPluginWorkflowInstanceRecord(String instanceId, String definitionId, String businessKey, JSONB inputJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public FwPluginWorkflowInstanceRecord(String instanceId, String definitionId, String businessKey, JSONB inputJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String currentNodeId, JSONB contextJson, JSONB graphJson, Integer graphVersion, OffsetDateTime lockedUntil) {
         super(FwPluginWorkflowInstance.FW_PLUGIN_WORKFLOW_INSTANCE);
 
         setInstanceId(instanceId);
@@ -175,6 +250,11 @@ public class FwPluginWorkflowInstanceRecord extends UpdatableRecordImpl<FwPlugin
         setRevision(revision);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setCurrentNodeId(currentNodeId);
+        setContextJson(contextJson);
+        setGraphJson(graphJson);
+        setGraphVersion(graphVersion);
+        setLockedUntil(lockedUntil);
         resetChangedOnNotNull();
     }
 }

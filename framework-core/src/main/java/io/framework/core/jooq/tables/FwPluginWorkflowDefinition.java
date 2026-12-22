@@ -21,6 +21,7 @@ import org.jooq.Field;
 import org.jooq.ForeignKey;
 import org.jooq.Index;
 import org.jooq.InverseForeignKey;
+import org.jooq.JSONB;
 import org.jooq.Name;
 import org.jooq.Path;
 import org.jooq.PlainSQL;
@@ -90,6 +91,16 @@ public class FwPluginWorkflowDefinition extends TableImpl<FwPluginWorkflowDefini
      * The column <code>fw_plugin_workflow_definition.updated_at</code>.
      */
     public final TableField<FwPluginWorkflowDefinitionRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
+
+    /**
+     * The column <code>fw_plugin_workflow_definition.graph_json</code>.
+     */
+    public final TableField<FwPluginWorkflowDefinitionRecord, JSONB> GRAPH_JSON = createField(DSL.name("graph_json"), SQLDataType.JSONB.nullable(false).defaultValue(DSL.field(DSL.raw("'{\"edges\": [{\"to\": \"end\", \"from\": \"start\"}], \"nodes\": [{\"id\": \"start\", \"type\": \"START\"}, {\"id\": \"end\", \"type\": \"END\"}]}'::jsonb"), SQLDataType.JSONB)), this, "");
+
+    /**
+     * The column <code>fw_plugin_workflow_definition.graph_version</code>.
+     */
+    public final TableField<FwPluginWorkflowDefinitionRecord, Integer> GRAPH_VERSION = createField(DSL.name("graph_version"), SQLDataType.INTEGER.nullable(false).defaultValue(DSL.field(DSL.raw("1"), SQLDataType.INTEGER)), this, "");
 
     private FwPluginWorkflowDefinition(Name alias, Table<FwPluginWorkflowDefinitionRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);

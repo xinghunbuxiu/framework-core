@@ -7,6 +7,7 @@ package io.framework.core.jooq.tables;
 import io.framework.core.jooq.DefaultSchema;
 import io.framework.core.jooq.Indexes;
 import io.framework.core.jooq.Keys;
+import io.framework.core.jooq.tables.FwPluginSearchDocument.FwPluginSearchDocumentPath;
 import io.framework.core.jooq.tables.FwPluginSearchQuery.FwPluginSearchQueryPath;
 import io.framework.core.jooq.tables.records.FwPluginSearchIndexRecord;
 
@@ -166,6 +167,19 @@ public class FwPluginSearchIndex extends TableImpl<FwPluginSearchIndexRecord> {
     @Override
     public UniqueKey<FwPluginSearchIndexRecord> getPrimaryKey() {
         return Keys.PK_FW_PLUGIN_SEARCH_INDEX;
+    }
+
+    private transient FwPluginSearchDocumentPath _fwPluginSearchDocument;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_plugin_search_document</code> table
+     */
+    public FwPluginSearchDocumentPath fwPluginSearchDocument() {
+        if (_fwPluginSearchDocument == null)
+            _fwPluginSearchDocument = new FwPluginSearchDocumentPath(this, null, Keys.FW_PLUGIN_SEARCH_DOCUMENT__FK_FW_PLUGIN_SEARCH_DOCUMENT_INDEX.getInverseKey());
+
+        return _fwPluginSearchDocument;
     }
 
     private transient FwPluginSearchQueryPath _fwPluginSearchQuery;

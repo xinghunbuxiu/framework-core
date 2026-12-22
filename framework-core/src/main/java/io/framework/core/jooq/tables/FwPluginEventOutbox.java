@@ -163,7 +163,7 @@ public class FwPluginEventOutbox extends TableImpl<FwPluginEventOutboxRecord> {
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_EVENT_OUTBOX_PENDING);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_EVENT_OUTBOX_FAILED, Indexes.IX_FW_PLUGIN_EVENT_OUTBOX_PENDING);
     }
 
     @Override

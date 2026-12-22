@@ -186,6 +186,111 @@ public class FwPluginSchedulerJobRecord extends UpdatableRecordImpl<FwPluginSche
         return (JSONB) get(10);
     }
 
+    /**
+     * Setter for <code>fw_plugin_scheduler_job.fire_gate_action_id</code>.
+     */
+    public FwPluginSchedulerJobRecord setFireGateActionId(String value) {
+        set(11, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_scheduler_job.fire_gate_action_id</code>.
+     */
+    public String getFireGateActionId() {
+        return (String) get(11);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_scheduler_job.fire_gate_payload_json</code>.
+     */
+    public FwPluginSchedulerJobRecord setFireGatePayloadJson(JSONB value) {
+        set(12, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_scheduler_job.fire_gate_payload_json</code>.
+     */
+    public JSONB getFireGatePayloadJson() {
+        return (JSONB) get(12);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_scheduler_job.timezone</code>.
+     */
+    public FwPluginSchedulerJobRecord setTimezone(String value) {
+        set(13, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_scheduler_job.timezone</code>.
+     */
+    public String getTimezone() {
+        return (String) get(13);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_scheduler_job.misfire_policy</code>.
+     */
+    public FwPluginSchedulerJobRecord setMisfirePolicy(String value) {
+        set(14, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_scheduler_job.misfire_policy</code>.
+     */
+    public String getMisfirePolicy() {
+        return (String) get(14);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_scheduler_job.next_run_at</code>.
+     */
+    public FwPluginSchedulerJobRecord setNextRunAt(OffsetDateTime value) {
+        set(15, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_scheduler_job.next_run_at</code>.
+     */
+    public OffsetDateTime getNextRunAt() {
+        return (OffsetDateTime) get(15);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_scheduler_job.locked_until</code>.
+     */
+    public FwPluginSchedulerJobRecord setLockedUntil(OffsetDateTime value) {
+        set(16, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_scheduler_job.locked_until</code>.
+     */
+    public OffsetDateTime getLockedUntil() {
+        return (OffsetDateTime) get(16);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_scheduler_job.consecutive_failures</code>.
+     */
+    public FwPluginSchedulerJobRecord setConsecutiveFailures(Integer value) {
+        set(17, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_scheduler_job.consecutive_failures</code>.
+     */
+    public Integer getConsecutiveFailures() {
+        return (Integer) get(17);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -209,7 +314,7 @@ public class FwPluginSchedulerJobRecord extends UpdatableRecordImpl<FwPluginSche
     /**
      * Create a detached, initialised FwPluginSchedulerJobRecord
      */
-    public FwPluginSchedulerJobRecord(String jobId, String displayName, String cronExpression, String status, OffsetDateTime lastRunAt, String lastRunStatus, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String fireEventTypeId, JSONB firePayloadJson) {
+    public FwPluginSchedulerJobRecord(String jobId, String displayName, String cronExpression, String status, OffsetDateTime lastRunAt, String lastRunStatus, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String fireEventTypeId, JSONB firePayloadJson, String fireGateActionId, JSONB fireGatePayloadJson, String timezone, String misfirePolicy, OffsetDateTime nextRunAt, OffsetDateTime lockedUntil, Integer consecutiveFailures) {
         super(FwPluginSchedulerJob.FW_PLUGIN_SCHEDULER_JOB);
 
         setJobId(jobId);
@@ -223,6 +328,13 @@ public class FwPluginSchedulerJobRecord extends UpdatableRecordImpl<FwPluginSche
         setUpdatedAt(updatedAt);
         setFireEventTypeId(fireEventTypeId);
         setFirePayloadJson(firePayloadJson);
+        setFireGateActionId(fireGateActionId);
+        setFireGatePayloadJson(fireGatePayloadJson);
+        setTimezone(timezone);
+        setMisfirePolicy(misfirePolicy);
+        setNextRunAt(nextRunAt);
+        setLockedUntil(lockedUntil);
+        setConsecutiveFailures(consecutiveFailures);
         resetChangedOnNotNull();
     }
 }

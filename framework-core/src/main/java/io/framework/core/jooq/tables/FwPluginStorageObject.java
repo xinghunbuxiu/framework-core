@@ -116,6 +116,11 @@ public class FwPluginStorageObject extends TableImpl<FwPluginStorageObjectRecord
      */
     public final TableField<FwPluginStorageObjectRecord, String> PROVIDER_ID = createField(DSL.name("provider_id"), SQLDataType.VARCHAR(128).nullable(false), this, "");
 
+    /**
+     * The column <code>fw_plugin_storage_object.expires_at</code>.
+     */
+    public final TableField<FwPluginStorageObjectRecord, OffsetDateTime> EXPIRES_AT = createField(DSL.name("expires_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
+
     private FwPluginStorageObject(Name alias, Table<FwPluginStorageObjectRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -152,7 +157,7 @@ public class FwPluginStorageObject extends TableImpl<FwPluginStorageObjectRecord
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_STORAGE_OBJECT_OWNER, Indexes.IX_FW_PLUGIN_STORAGE_OBJECT_PROVIDER, Indexes.IX_FW_PLUGIN_STORAGE_OBJECT_SHA);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_STORAGE_OBJECT_OWNER, Indexes.IX_FW_PLUGIN_STORAGE_OBJECT_PENDING_EXPIRES, Indexes.IX_FW_PLUGIN_STORAGE_OBJECT_PROVIDER, Indexes.IX_FW_PLUGIN_STORAGE_OBJECT_SHA);
     }
 
     @Override
@@ -165,7 +170,7 @@ public class FwPluginStorageObject extends TableImpl<FwPluginStorageObjectRecord
         return Arrays.asList(
             Internal.createCheck(this, DSL.name("ck_fw_plugin_storage_object_revision"), "((revision > 0))", true),
             Internal.createCheck(this, DSL.name("ck_fw_plugin_storage_object_size"), "((size_bytes >= 0))", true),
-            Internal.createCheck(this, DSL.name("ck_fw_plugin_storage_object_status"), "(((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))", true)
+            Internal.createCheck(this, DSL.name("ck_fw_plugin_storage_object_status"), "(((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying, 'PENDING'::character varying])::text[])))", true)
         );
     }
 

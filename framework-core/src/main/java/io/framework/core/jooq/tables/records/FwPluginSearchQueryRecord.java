@@ -126,6 +126,36 @@ public class FwPluginSearchQueryRecord extends UpdatableRecordImpl<FwPluginSearc
         return (OffsetDateTime) get(6);
     }
 
+    /**
+     * Setter for <code>fw_plugin_search_query.result_json</code>.
+     */
+    public FwPluginSearchQueryRecord setResultJson(JSONB value) {
+        set(7, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_search_query.result_json</code>.
+     */
+    public JSONB getResultJson() {
+        return (JSONB) get(7);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_search_query.last_error</code>.
+     */
+    public FwPluginSearchQueryRecord setLastError(String value) {
+        set(8, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_search_query.last_error</code>.
+     */
+    public String getLastError() {
+        return (String) get(8);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -149,7 +179,7 @@ public class FwPluginSearchQueryRecord extends UpdatableRecordImpl<FwPluginSearc
     /**
      * Create a detached, initialised FwPluginSearchQueryRecord
      */
-    public FwPluginSearchQueryRecord(String queryId, String indexId, JSONB queryJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public FwPluginSearchQueryRecord(String queryId, String indexId, JSONB queryJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, JSONB resultJson, String lastError) {
         super(FwPluginSearchQuery.FW_PLUGIN_SEARCH_QUERY);
 
         setQueryId(queryId);
@@ -159,6 +189,8 @@ public class FwPluginSearchQueryRecord extends UpdatableRecordImpl<FwPluginSearc
         setRevision(revision);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setResultJson(resultJson);
+        setLastError(lastError);
         resetChangedOnNotNull();
     }
 }

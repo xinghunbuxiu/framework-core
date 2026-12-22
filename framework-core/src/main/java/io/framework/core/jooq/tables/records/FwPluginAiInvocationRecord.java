@@ -126,6 +126,36 @@ public class FwPluginAiInvocationRecord extends UpdatableRecordImpl<FwPluginAiIn
         return (OffsetDateTime) get(6);
     }
 
+    /**
+     * Setter for <code>fw_plugin_ai_invocation.output_json</code>.
+     */
+    public FwPluginAiInvocationRecord setOutputJson(JSONB value) {
+        set(7, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_ai_invocation.output_json</code>.
+     */
+    public JSONB getOutputJson() {
+        return (JSONB) get(7);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_ai_invocation.last_error</code>.
+     */
+    public FwPluginAiInvocationRecord setLastError(String value) {
+        set(8, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_ai_invocation.last_error</code>.
+     */
+    public String getLastError() {
+        return (String) get(8);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -149,7 +179,7 @@ public class FwPluginAiInvocationRecord extends UpdatableRecordImpl<FwPluginAiIn
     /**
      * Create a detached, initialised FwPluginAiInvocationRecord
      */
-    public FwPluginAiInvocationRecord(String invocationId, String modelId, JSONB inputJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public FwPluginAiInvocationRecord(String invocationId, String modelId, JSONB inputJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, JSONB outputJson, String lastError) {
         super(FwPluginAiInvocation.FW_PLUGIN_AI_INVOCATION);
 
         setInvocationId(invocationId);
@@ -159,6 +189,8 @@ public class FwPluginAiInvocationRecord extends UpdatableRecordImpl<FwPluginAiIn
         setRevision(revision);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setOutputJson(outputJson);
+        setLastError(lastError);
         resetChangedOnNotNull();
     }
 }

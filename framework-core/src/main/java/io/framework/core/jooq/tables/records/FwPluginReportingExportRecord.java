@@ -126,6 +126,36 @@ public class FwPluginReportingExportRecord extends UpdatableRecordImpl<FwPluginR
         return (OffsetDateTime) get(6);
     }
 
+    /**
+     * Setter for <code>fw_plugin_reporting_export.artifact_json</code>.
+     */
+    public FwPluginReportingExportRecord setArtifactJson(JSONB value) {
+        set(7, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_reporting_export.artifact_json</code>.
+     */
+    public JSONB getArtifactJson() {
+        return (JSONB) get(7);
+    }
+
+    /**
+     * Setter for <code>fw_plugin_reporting_export.last_error</code>.
+     */
+    public FwPluginReportingExportRecord setLastError(String value) {
+        set(8, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_reporting_export.last_error</code>.
+     */
+    public String getLastError() {
+        return (String) get(8);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -149,7 +179,7 @@ public class FwPluginReportingExportRecord extends UpdatableRecordImpl<FwPluginR
     /**
      * Create a detached, initialised FwPluginReportingExportRecord
      */
-    public FwPluginReportingExportRecord(String exportId, String reportId, JSONB paramsJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public FwPluginReportingExportRecord(String exportId, String reportId, JSONB paramsJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, JSONB artifactJson, String lastError) {
         super(FwPluginReportingExport.FW_PLUGIN_REPORTING_EXPORT);
 
         setExportId(exportId);
@@ -159,6 +189,8 @@ public class FwPluginReportingExportRecord extends UpdatableRecordImpl<FwPluginR
         setRevision(revision);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setArtifactJson(artifactJson);
+        setLastError(lastError);
         resetChangedOnNotNull();
     }
 }

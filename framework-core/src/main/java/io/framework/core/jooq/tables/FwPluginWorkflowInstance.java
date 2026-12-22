@@ -8,6 +8,8 @@ import io.framework.core.jooq.DefaultSchema;
 import io.framework.core.jooq.Indexes;
 import io.framework.core.jooq.Keys;
 import io.framework.core.jooq.tables.FwPluginWorkflowDefinition.FwPluginWorkflowDefinitionPath;
+import io.framework.core.jooq.tables.FwPluginWorkflowStep.FwPluginWorkflowStepPath;
+import io.framework.core.jooq.tables.FwPluginWorkflowTask.FwPluginWorkflowTaskPath;
 import io.framework.core.jooq.tables.records.FwPluginWorkflowInstanceRecord;
 
 import java.time.OffsetDateTime;
@@ -102,6 +104,31 @@ public class FwPluginWorkflowInstance extends TableImpl<FwPluginWorkflowInstance
      */
     public final TableField<FwPluginWorkflowInstanceRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_plugin_workflow_instance.current_node_id</code>.
+     */
+    public final TableField<FwPluginWorkflowInstanceRecord, String> CURRENT_NODE_ID = createField(DSL.name("current_node_id"), SQLDataType.VARCHAR(64), this, "");
+
+    /**
+     * The column <code>fw_plugin_workflow_instance.context_json</code>.
+     */
+    public final TableField<FwPluginWorkflowInstanceRecord, JSONB> CONTEXT_JSON = createField(DSL.name("context_json"), SQLDataType.JSONB.nullable(false).defaultValue(DSL.field(DSL.raw("'{}'::jsonb"), SQLDataType.JSONB)), this, "");
+
+    /**
+     * The column <code>fw_plugin_workflow_instance.graph_json</code>.
+     */
+    public final TableField<FwPluginWorkflowInstanceRecord, JSONB> GRAPH_JSON = createField(DSL.name("graph_json"), SQLDataType.JSONB, this, "");
+
+    /**
+     * The column <code>fw_plugin_workflow_instance.graph_version</code>.
+     */
+    public final TableField<FwPluginWorkflowInstanceRecord, Integer> GRAPH_VERSION = createField(DSL.name("graph_version"), SQLDataType.INTEGER, this, "");
+
+    /**
+     * The column <code>fw_plugin_workflow_instance.locked_until</code>.
+     */
+    public final TableField<FwPluginWorkflowInstanceRecord, OffsetDateTime> LOCKED_UNTIL = createField(DSL.name("locked_until"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
+
     private FwPluginWorkflowInstance(Name alias, Table<FwPluginWorkflowInstanceRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -173,7 +200,7 @@ public class FwPluginWorkflowInstance extends TableImpl<FwPluginWorkflowInstance
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_WORKFLOW_INSTANCE_ACCEPTED, Indexes.IX_FW_PLUGIN_WORKFLOW_INSTANCE_DEFINITION);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_WORKFLOW_INSTANCE_ACCEPTED, Indexes.IX_FW_PLUGIN_WORKFLOW_INSTANCE_DEFINITION, Indexes.IX_FW_PLUGIN_WORKFLOW_INSTANCE_RUNNING);
     }
 
     @Override
@@ -199,11 +226,37 @@ public class FwPluginWorkflowInstance extends TableImpl<FwPluginWorkflowInstance
         return _fwPluginWorkflowDefinition;
     }
 
+    private transient FwPluginWorkflowStepPath _fwPluginWorkflowStep;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_plugin_workflow_step</code> table
+     */
+    public FwPluginWorkflowStepPath fwPluginWorkflowStep() {
+        if (_fwPluginWorkflowStep == null)
+            _fwPluginWorkflowStep = new FwPluginWorkflowStepPath(this, null, Keys.FW_PLUGIN_WORKFLOW_STEP__FK_FW_PLUGIN_WORKFLOW_STEP_INSTANCE.getInverseKey());
+
+        return _fwPluginWorkflowStep;
+    }
+
+    private transient FwPluginWorkflowTaskPath _fwPluginWorkflowTask;
+
+    /**
+     * Get the implicit to-many join path to the
+     * <code>public.fw_plugin_workflow_task</code> table
+     */
+    public FwPluginWorkflowTaskPath fwPluginWorkflowTask() {
+        if (_fwPluginWorkflowTask == null)
+            _fwPluginWorkflowTask = new FwPluginWorkflowTaskPath(this, null, Keys.FW_PLUGIN_WORKFLOW_TASK__FK_FW_PLUGIN_WORKFLOW_TASK_INSTANCE.getInverseKey());
+
+        return _fwPluginWorkflowTask;
+    }
+
     @Override
     public List<Check<FwPluginWorkflowInstanceRecord>> getChecks() {
         return Arrays.asList(
             Internal.createCheck(this, DSL.name("ck_fw_plugin_workflow_instance_revision"), "((revision > 0))", true),
-            Internal.createCheck(this, DSL.name("ck_fw_plugin_workflow_instance_status"), "(((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'COMPLETED'::character varying, 'FAILED'::character varying])::text[])))", true)
+            Internal.createCheck(this, DSL.name("ck_fw_plugin_workflow_instance_status"), "(((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'RUNNING'::character varying, 'WAITING'::character varying, 'COMPLETED'::character varying, 'FAILED'::character varying, 'CANCELLED'::character varying])::text[])))", true)
         );
     }
 
