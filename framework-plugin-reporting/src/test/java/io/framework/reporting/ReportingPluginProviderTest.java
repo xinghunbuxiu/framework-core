@@ -150,19 +150,19 @@ class ReportingPluginProviderTest {
         assertEquals("ACCEPTED", accepted.path("status").asText());
 
         var got = handlers.get(ReportingPluginProvider.ACTION_EXPORT_GET)
-            .handle(JsonNodeFactory.instance.objectNode().put("exportId", "exp_001"), auth);
+            .handle(JsonNodeFactory.instance.objectNode().put("exportId", "exp_001"), callerAuth);
         assertTrue(got.path("found").asBoolean());
         assertTrue(got.path("paramsJson").asText().contains("\"day\""));
         assertTrue(got.path("paramsJson").asText().contains("\"ownerAppCode\":\"" + OWNER + "\""));
 
         assertFalse(handlers.get(ReportingPluginProvider.ACTION_EXPORT_GET)
-            .handle(JsonNodeFactory.instance.objectNode().put("exportId", "missing"), auth)
+            .handle(JsonNodeFactory.instance.objectNode().put("exportId", "missing"), callerAuth)
             .path("found").asBoolean());
 
         var cancelled = handlers.get(ReportingPluginProvider.ACTION_EXPORT_CANCEL)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("exportId", "exp_001")
-                .put("expectedRevision", 1), auth);
+                .put("expectedRevision", 1), callerAuth);
         assertTrue(cancelled.path("cancelled").asBoolean());
         assertEquals("FAILED", cancelled.path("status").asText());
         assertEquals("CANCELLED", cancelled.path("lastError").asText());
@@ -185,10 +185,43 @@ class ReportingPluginProviderTest {
                     .put("ownerAppCode", "victim.app")), callerAuth);
 
         var got = handlers.get(ReportingPluginProvider.ACTION_EXPORT_GET)
-            .handle(JsonNodeFactory.instance.objectNode().put("exportId", "exp_stamp"), auth);
+            .handle(JsonNodeFactory.instance.objectNode().put("exportId", "exp_stamp"), callerAuth);
         assertTrue(got.path("found").asBoolean());
         assertTrue(got.path("paramsJson").asText().contains("\"ownerAppCode\":\"" + OWNER + "\""));
         assertFalse(got.path("paramsJson").asText().contains("victim.app"));
+    }
+
+    @Test
+    void getAndCancelHideForeignOrUnscopedExports() {
+        var handlers = provider.contribute(context).iterator().next().handlers();
+        handlers.get(ReportingPluginProvider.ACTION_REPORT_CREATE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("reportId", "demo.daily")
+                .put("displayName", "Daily"), auth);
+
+        handlers.get(ReportingPluginProvider.ACTION_EXPORT_ACCEPT)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("exportId", "exp_owner")
+                .put("reportId", "demo.daily")
+                .set("params", JsonNodeFactory.instance.objectNode()), callerAuth);
+
+        AuthenticatedContext otherApp = new AuthenticatedContext(null, null, null, Map.of(
+            CallerApps.ATTR_APP_NODE_ID, UUID.fromString("bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee").toString(),
+            CallerApps.ATTR_APP_CODE, "other.app"));
+
+        assertFalse(handlers.get(ReportingPluginProvider.ACTION_EXPORT_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("exportId", "exp_owner"), otherApp)
+            .path("found").asBoolean());
+
+        assertThrows(IllegalArgumentException.class, () ->
+            handlers.get(ReportingPluginProvider.ACTION_EXPORT_CANCEL)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("exportId", "exp_owner")
+                    .put("expectedRevision", 1), otherApp));
+
+        assertThrows(CallerApps.CallerAppRequiredException.class, () ->
+            handlers.get(ReportingPluginProvider.ACTION_EXPORT_GET)
+                .handle(JsonNodeFactory.instance.objectNode().put("exportId", "exp_owner"), auth));
     }
 
     @Test

@@ -520,7 +520,7 @@ public class StorageObjectService implements StorageObjectAccess {
         if (!provider.providerId().equals(pending.get(O_PROVIDER)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "provider mismatch");
         if (!owner.equals(pending.get(O_OWNER)))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "pending object owner mismatch");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pending object not found");
         if (!key.equals(pending.get(O_KEY)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "storageKey mismatch");
         OffsetDateTime expires = pending.get(O_EXPIRES);

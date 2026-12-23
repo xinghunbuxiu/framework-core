@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0161 ensureDefault 拒外站抢占 + reserved local id + Host 404（HEAD `fd094fd` / CI #51322623368）。
+- Reconciled against code: ADR-0161 Reporting get/cancel CallerApp + confirm 404（pending commit/CI）。
 - Reconciled on: 2026-12-23
 - Latest documentation decision: ADR-0161 (APP storage tenancy + trusted CallerApp); ADR-0160 connector catalog; ADR-0159 audit; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
@@ -155,7 +155,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Organization parent CONTAINS materialize | DONE (unit) | ADR-0074/0106; bind-node auto-materialize when both Nodes ready; explicit Gate for repair; clear/disable revoke mirror |
 | Payment Account + scope USES | DONE (unit + local PG install smoke) | ADR-0038; payment-only account; opaque scopeRefs resolve; exclusive SPI |
 | File & Storage upload | PARTIAL (unit + local PG install smoke) | ADR-0039/0041/0139/0160/0161; put/presign/PENDING/disable-purge; trusted CallerApp（非请求体 ownerAppCode）; PROVIDER `owner_app_code` + per-APP LOCAL default lazy ensure; Connection owner match; `s3.compatible` + connection-lookup; **no live S3/MinIO acceptance** |
-| Storage APP tenancy + CallerApp | PARTIAL (unit + Host PG) | ADR-0161; ensureDefault 拒外站 `storage.local.<app>` 抢占；create 保留 ID；Host 错 owner→404；Reporting CallerApp stamp；缺 live S3 / 存量 `appCode` |
+| Storage APP tenancy + CallerApp | PARTIAL (unit + Host PG) | ADR-0161; ensureDefault 拒抢占；Host 错 owner→404（含 confirm）；Reporting accept/get/cancel 均绑 CallerApp；缺 live S3 / 存量 `appCode`；objectId 全局 CONFLICT 仍 PARTIAL |
 | Storage lifecycle PENDING + purge | PARTIAL (unit) | ADR-0139; PENDING reservation; confirm key match; LOCAL purge; expired meta Runner; S3 delete needs creds |
 | Event bus Kafka/Redpanda produce | PARTIAL (producer-only) | ADR-0040/0129; `framework.event.bus.mode=noop\|kafka`; **explicitly producer-only** — no consumer group/offset/ack/rebalance; process-local fan-out remains the subscription path |
 | Business SPI ACTIVE registration | DONE (unit) | Exclusive Host store SPIs register only while owning plugin ACTIVE |

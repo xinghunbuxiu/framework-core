@@ -158,19 +158,23 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode getExport(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         ExportGetRequest request = read(input, ExportGetRequest.class);
         return reports().findExport(request.exportId())
+            .filter(export -> ownedByCaller(export, owner))
             .<JsonNode>map(export -> mapper.valueToTree(ExportGetResponse.found(export)))
             .orElseGet(() -> mapper.valueToTree(ExportGetResponse.missing()));
     }
 
     private JsonNode cancelExport(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         ExportCancelRequest request = read(input, ExportCancelRequest.class);
         if (request.exportId() == null || request.exportId().isBlank())
             throw new IllegalArgumentException("exportId is required");
         if (request.expectedRevision() == null || request.expectedRevision() < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         ReportingReportAccess.Export current = reports().findExport(request.exportId())
+            .filter(export -> ownedByCaller(export, owner))
             .orElseThrow(() -> new IllegalArgumentException("export not found"));
         if (!"ACCEPTED".equals(current.status()))
             throw new IllegalArgumentException("export is not ACCEPTED");
@@ -178,6 +182,24 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
             request.exportId(), request.expectedRevision(), "CANCELLED");
         return mapper.valueToTree(new ExportCancelResponse(
             true, failed.exportId(), failed.status(), failed.lastError(), failed.revision()));
+    }
+
+    /** accept 时戳记的 owner；无戳记（存量）fail closed，避免跨 APP 读/取消。 */
+    boolean ownedByCaller(ReportingReportAccess.Export export, String ownerAppCode) {
+        if (export == null || ownerAppCode == null || ownerAppCode.isBlank())
+            return false;
+        String stamped = stampedOwnerAppCode(export.paramsJson());
+        return ownerAppCode.equals(stamped);
+    }
+
+    String stampedOwnerAppCode(String paramsJson) {
+        try {
+            JsonNode params = mapper.readTree(
+                paramsJson == null || paramsJson.isBlank() ? "{}" : paramsJson);
+            return textField(params, "ownerAppCode");
+        } catch (Exception exception) {
+            return null;
+        }
     }
 
     private ReportingReportAccess reports() {
