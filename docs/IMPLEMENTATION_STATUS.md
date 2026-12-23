@@ -4,7 +4,7 @@
 - Branch: `main` only
 - Reconciled against code: Remediation ADR-0127–0160 + Storage connectionId + isolated test package（HEAD `2829f31` / CI #51106423457）。
 - Reconciled on: 2026-12-22
-- Latest documentation decision: ADR-0160 (extensible Integration connector catalog + PROVIDER connectionId); ADR-0159 audit; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
+- Latest documentation decision: ADR-0161 (APP storage tenancy + trusted CallerApp); ADR-0160 connector catalog; ADR-0159 audit; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
 - Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — 配置层收口 + CI 绿；外部 BLOCKED 仍诚实标注
 
@@ -154,7 +154,8 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Organization central facility kinds | DONE (unit) | ADR-0073; `CENTRAL_WAREHOUSE`/`CENTRAL_KITCHEN`; hierarchy + CHECK + Gate enum |
 | Organization parent CONTAINS materialize | DONE (unit) | ADR-0074/0106; bind-node auto-materialize when both Nodes ready; explicit Gate for repair; clear/disable revoke mirror |
 | Payment Account + scope USES | DONE (unit + local PG install smoke) | ADR-0038; payment-only account; opaque scopeRefs resolve; exclusive SPI |
-| File & Storage upload | PARTIAL (unit + local PG install smoke) | ADR-0039/0041/0139/0160; put/presign/PENDING/disable-purge; `s3.compatible` catalog; PROVIDER `connectionId`优先 + legacy `credentialSecretRef`; connection-lookup shared SPI; **no live S3/MinIO acceptance** |
+| File & Storage upload | PARTIAL (unit + local PG install smoke) | ADR-0039/0041/0139/0160/0161; put/presign/PENDING/disable-purge; trusted CallerApp（非请求体 ownerAppCode）; PROVIDER `owner_app_code` + per-APP LOCAL default lazy ensure; Connection owner match; `s3.compatible` + connection-lookup; **no live S3/MinIO acceptance** |
+| Storage APP tenancy + CallerApp | PARTIAL (unit) | ADR-0161; `CallerApp`/`CallerApps` + Host resolver from APP `attributes.appCode`; SERVICE token attrs enrich; Gate reject mismatch/foreign connection; V119 schema; APP Node 缺 appCode 时 Storage fail closed |
 | Storage lifecycle PENDING + purge | PARTIAL (unit) | ADR-0139; PENDING reservation; confirm key match; LOCAL purge; expired meta Runner; S3 delete needs creds |
 | Event bus Kafka/Redpanda produce | PARTIAL (producer-only) | ADR-0040/0129; `framework.event.bus.mode=noop\|kafka`; **explicitly producer-only** — no consumer group/offset/ack/rebalance; process-local fan-out remains the subscription path |
 | Business SPI ACTIVE registration | DONE (unit) | Exclusive Host store SPIs register only while owning plugin ACTIVE |

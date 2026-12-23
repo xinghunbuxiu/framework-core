@@ -2,6 +2,7 @@ package io.framework.storage;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.app.CallerApps;
 import io.framework.api.integration.IntegrationConnectionLookup;
 import io.framework.api.plugin.FrameworkPluginProvider;
 import io.framework.api.plugin.NodeContribution;
@@ -17,7 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * 存储插件：PROVIDER 配置 + OBJECT 目录（ADR-0039/0041）。
+ * 存储插件：PROVIDER 配置 + OBJECT 目录（ADR-0039/0041/0161）。
  */
 public final class StorageObjectPluginProvider implements FrameworkPluginProvider {
     public static final String PLUGIN_ID = "io.framework.storage";
@@ -91,6 +92,7 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
 
     private JsonNode put(JsonNode input, AuthenticatedContext context) {
         PutRequest request = read(input, PutRequest.class);
+        String owner = CallerApps.requireOwnerAppCode(context, request.ownerAppCode());
         if (request.contentBase64() == null || request.contentBase64().isBlank())
             throw new IllegalArgumentException("contentBase64 is required");
         byte[] content;
@@ -99,27 +101,31 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
         } catch (IllegalArgumentException exception) {
             throw new IllegalArgumentException("contentBase64 is invalid", exception);
         }
-        StorageObjectAccess.S3Credentials credentials = resolveCredentials(request.providerId());
+        StorageObjectAccess.Provider provider = resolveProviderForCaller(request.providerId(), owner);
+        StorageObjectAccess.S3Credentials credentials = resolveCredentials(provider);
         return mapper.valueToTree(ObjectView.from(objects().put(
             request.objectId(),
             request.displayName(),
             request.contentType(),
-            request.ownerAppCode(),
-            blankToNull(request.providerId()),
+            owner,
+            provider.providerId(),
             credentials,
             content)));
     }
 
     private JsonNode get(JsonNode input, AuthenticatedContext context) {
         GetRequest request = read(input, GetRequest.class);
+        String owner = CallerApps.require(context).ownerAppCode();
         return objects().findActive(request.objectId())
+            .filter(meta -> owner.equals(meta.ownerAppCode()))
             .<JsonNode>map(meta -> mapper.valueToTree(GetResponse.found(meta)))
             .orElseGet(() -> mapper.valueToTree(GetResponse.missing()));
     }
 
     private JsonNode list(JsonNode input, AuthenticatedContext context) {
         ListRequest request = read(input, ListRequest.class);
-        List<ObjectView> items = objects().listActive(request.ownerAppCode()).stream()
+        String owner = CallerApps.requireOwnerAppCode(context, request.ownerAppCode());
+        List<ObjectView> items = objects().listActive(owner).stream()
             .map(ObjectView::from)
             .toList();
         return mapper.valueToTree(new ListResponse(items));
@@ -127,34 +133,40 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
 
     private JsonNode disable(JsonNode input, AuthenticatedContext context) {
         DisableRequest request = read(input, DisableRequest.class);
+        String owner = CallerApps.require(context).ownerAppCode();
+        StorageObjectAccess.ObjectMeta active = objects().findActive(request.objectId())
+            .orElseThrow(() -> new IllegalArgumentException("Object not found"));
+        if (!owner.equals(active.ownerAppCode()))
+            throw new IllegalArgumentException("Object not found");
         StorageObjectAccess.S3Credentials credentials = null;
-        var active = objects().findActive(request.objectId());
-        if (active.isPresent()) {
-            StorageObjectAccess.Provider provider =
-                objects().findActiveProvider(active.get().providerId()).orElse(null);
-            if (provider != null && StorageObjectAccess.TYPE_S3.equals(provider.providerType()))
-                credentials = requireS3Credentials(provider);
-        }
+        StorageObjectAccess.Provider provider =
+            objects().findActiveProvider(active.providerId()).orElse(null);
+        if (provider != null && StorageObjectAccess.TYPE_S3.equals(provider.providerType()))
+            credentials = requireS3Credentials(provider);
         return mapper.valueToTree(ObjectView.from(objects().disable(
             request.objectId(), request.expectedRevision(), credentials)));
     }
 
     private JsonNode presignPut(JsonNode input, AuthenticatedContext context) {
         PresignPutRequest request = read(input, PresignPutRequest.class);
-        StorageObjectAccess.S3Credentials credentials = requireS3Credentials(request.providerId());
+        String owner = CallerApps.requireOwnerAppCode(context, request.ownerAppCode());
+        StorageObjectAccess.Provider provider = resolveProviderForCaller(request.providerId(), owner);
+        StorageObjectAccess.S3Credentials credentials = requireS3Credentials(provider);
         return mapper.valueToTree(PresignView.from(objects().presignPut(
             request.objectId(),
             request.displayName(),
             request.contentType(),
-            request.ownerAppCode(),
-            blankToNull(request.providerId()),
+            owner,
+            provider.providerId(),
             credentials,
             request.expireSeconds() == null ? 0 : request.expireSeconds())));
     }
 
     private JsonNode presignGet(JsonNode input, AuthenticatedContext context) {
         PresignGetRequest request = read(input, PresignGetRequest.class);
+        String owner = CallerApps.require(context).ownerAppCode();
         StorageObjectAccess.ObjectMeta meta = objects().findActive(request.objectId())
+            .filter(row -> owner.equals(row.ownerAppCode()))
             .orElseThrow(() -> new IllegalArgumentException("Object not found"));
         StorageObjectAccess.S3Credentials credentials = requireS3Credentials(meta.providerId());
         return mapper.valueToTree(PresignView.from(objects().presignGet(
@@ -165,12 +177,14 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
 
     private JsonNode confirmPresign(JsonNode input, AuthenticatedContext context) {
         ConfirmPresignRequest request = read(input, ConfirmPresignRequest.class);
+        String owner = CallerApps.requireOwnerAppCode(context, request.ownerAppCode());
+        assertProviderOwned(request.providerId(), owner);
         return mapper.valueToTree(ObjectView.from(objects().confirmPresignedPut(
             request.objectId(),
             request.providerId(),
             request.displayName(),
             request.contentType(),
-            request.ownerAppCode(),
+            owner,
             request.storageKey(),
             request.sizeBytes(),
             request.contentSha256())));
@@ -178,12 +192,13 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
 
     private JsonNode createProvider(JsonNode input, AuthenticatedContext context) {
         ProviderCreateRequest request = read(input, ProviderCreateRequest.class);
+        String owner = CallerApps.requireOwnerAppCode(context, request.ownerAppCode());
         String connectionId = blankToNull(request.connectionId());
         String secretRef = blankToNull(request.credentialSecretRef());
         if (connectionId != null)
-            assertUsableS3Connection(connectionId, request.ownerAppCode());
+            assertUsableS3Connection(connectionId, owner);
         if (secretRef != null)
-            secrets().assertUsableByOwnerApp(secretRef, request.ownerAppCode());
+            secrets().assertUsableByOwnerApp(secretRef, owner);
         return mapper.valueToTree(ProviderView.from(objects().createProvider(
             request.providerId(),
             request.displayName(),
@@ -195,16 +210,14 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
             request.domain(),
             secretRef,
             connectionId,
+            owner,
             request.makeDefault() != null && request.makeDefault())));
     }
 
     private JsonNode updateProvider(JsonNode input, AuthenticatedContext context) {
         ProviderUpdateRequest request = read(input, ProviderUpdateRequest.class);
-        StorageObjectAccess.Provider current = objects().findActiveProvider(request.providerId())
-            .orElseThrow(() -> new IllegalArgumentException("Provider not found"));
-        String ownerHint = request.ownerAppCode() == null || request.ownerAppCode().isBlank()
-            ? "framework.storage"
-            : request.ownerAppCode();
+        String owner = CallerApps.requireOwnerAppCode(context, request.ownerAppCode());
+        StorageObjectAccess.Provider current = assertProviderOwned(request.providerId(), owner);
         String connectionId = request.connectionId() == null
             ? current.connectionId()
             : blankToNull(request.connectionId());
@@ -216,9 +229,9 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
         if (request.connectionId() != null && request.connectionId().isBlank())
             connectionId = null;
         if (connectionId != null)
-            assertUsableS3Connection(connectionId, ownerHint);
+            assertUsableS3Connection(connectionId, owner);
         if (secret != null)
-            secrets().assertUsableByOwnerApp(secret, ownerHint);
+            secrets().assertUsableByOwnerApp(secret, owner);
         return mapper.valueToTree(ProviderView.from(objects().updateProvider(
             request.providerId(),
             request.displayName(),
@@ -234,19 +247,24 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
 
     private JsonNode disableProvider(JsonNode input, AuthenticatedContext context) {
         ProviderDisableRequest request = read(input, ProviderDisableRequest.class);
+        String owner = CallerApps.require(context).ownerAppCode();
+        assertProviderOwned(request.providerId(), owner);
         return mapper.valueToTree(ProviderView.from(objects().disableProvider(
             request.providerId(), request.expectedRevision())));
     }
 
     private JsonNode getProvider(JsonNode input, AuthenticatedContext context) {
         ProviderGetRequest request = read(input, ProviderGetRequest.class);
+        String owner = CallerApps.require(context).ownerAppCode();
         return objects().findActiveProvider(request.providerId())
+            .filter(provider -> owner.equals(provider.ownerAppCode()))
             .<JsonNode>map(provider -> mapper.valueToTree(ProviderGetResponse.found(provider)))
             .orElseGet(() -> mapper.valueToTree(ProviderGetResponse.missing()));
     }
 
     private JsonNode listProviders(JsonNode input, AuthenticatedContext context) {
-        List<ProviderView> items = objects().listActiveProviders().stream()
+        String owner = CallerApps.require(context).ownerAppCode();
+        List<ProviderView> items = objects().listActiveProviders(owner).stream()
             .map(ProviderView::from)
             .toList();
         return mapper.valueToTree(new ProviderListResponse(items));
@@ -254,19 +272,21 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
 
     private JsonNode setDefaultProvider(JsonNode input, AuthenticatedContext context) {
         ProviderDisableRequest request = read(input, ProviderDisableRequest.class);
+        String owner = CallerApps.require(context).ownerAppCode();
+        assertProviderOwned(request.providerId(), owner);
         return mapper.valueToTree(ProviderView.from(objects().setDefaultProvider(
             request.providerId(), request.expectedRevision())));
     }
 
-    private StorageObjectAccess.S3Credentials resolveCredentials(String providerId) {
-        StorageObjectAccess.Provider provider = resolveProvider(providerId);
+    private StorageObjectAccess.S3Credentials resolveCredentials(StorageObjectAccess.Provider provider) {
         if (StorageObjectAccess.TYPE_LOCAL.equals(provider.providerType()))
             return null;
         return requireS3Credentials(provider);
     }
 
     private StorageObjectAccess.S3Credentials requireS3Credentials(String providerId) {
-        return requireS3Credentials(resolveProvider(providerId));
+        return requireS3Credentials(objects().findActiveProvider(providerId)
+            .orElseThrow(() -> new IllegalArgumentException("Provider not found")));
     }
 
     private StorageObjectAccess.S3Credentials requireS3Credentials(StorageObjectAccess.Provider provider) {
@@ -278,6 +298,9 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
                 .orElseThrow(() -> new IllegalArgumentException("connectionId not found or inactive"));
             if (!CONNECTOR_S3_COMPATIBLE.equals(connection.connectorId()))
                 throw new IllegalArgumentException("connectionId must use connector " + CONNECTOR_S3_COMPATIBLE);
+            if (provider.ownerAppCode() != null && !provider.ownerAppCode().isBlank()
+                && !provider.ownerAppCode().equals(connection.ownerAppCode()))
+                throw new IllegalArgumentException("connectionId ownerAppCode does not match provider owner");
             secretRef = connection.secretRef();
         } else if (provider.credentialSecretRef() != null && !provider.credentialSecretRef().isBlank()) {
             secretRef = provider.credentialSecretRef();
@@ -294,15 +317,23 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
             .orElseThrow(() -> new IllegalArgumentException("connectionId not found or inactive"));
         if (!CONNECTOR_S3_COMPATIBLE.equals(connection.connectorId()))
             throw new IllegalArgumentException("connectionId must use connector " + CONNECTOR_S3_COMPATIBLE);
+        if (!ownerAppCode.equals(connection.ownerAppCode()))
+            throw new IllegalArgumentException("connectionId ownerAppCode does not match authenticated App");
         secrets().assertUsableByOwnerApp(connection.secretRef(), ownerAppCode);
     }
 
-    private StorageObjectAccess.Provider resolveProvider(String providerId) {
+    private StorageObjectAccess.Provider resolveProviderForCaller(String providerId, String ownerAppCode) {
         if (providerId == null || providerId.isBlank())
-            return objects().findDefaultProvider()
-                .orElseThrow(() -> new IllegalArgumentException("No default storage provider"));
-        return objects().findActiveProvider(providerId.trim())
+            return objects().ensureDefaultLocalProvider(ownerAppCode);
+        return assertProviderOwned(providerId.trim(), ownerAppCode);
+    }
+
+    private StorageObjectAccess.Provider assertProviderOwned(String providerId, String ownerAppCode) {
+        StorageObjectAccess.Provider provider = objects().findActiveProvider(providerId)
             .orElseThrow(() -> new IllegalArgumentException("Provider not found"));
+        if (provider.ownerAppCode() == null || !ownerAppCode.equals(provider.ownerAppCode()))
+            throw new IllegalArgumentException("Provider not found");
+        return provider;
     }
 
     private StorageObjectAccess objects() {
@@ -358,6 +389,7 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
         String domain,
         String credentialSecretRef,
         String connectionId,
+        String ownerAppCode,
         boolean isDefault,
         String status,
         long revision
@@ -367,7 +399,7 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
                 provider.providerId(), provider.displayName(), provider.providerType(),
                 provider.endpoint(), provider.region(), provider.bucketName(), provider.prefix(),
                 provider.domain(), provider.credentialSecretRef(), provider.connectionId(),
-                provider.isDefault(), provider.status(), provider.revision());
+                provider.ownerAppCode(), provider.isDefault(), provider.status(), provider.revision());
         }
     }
 
@@ -490,6 +522,7 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
         String domain,
         String credentialSecretRef,
         String connectionId,
+        String ownerAppCode,
         Boolean isDefault,
         String status,
         Long revision
@@ -498,12 +531,13 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
             return new ProviderGetResponse(true, provider.providerId(), provider.displayName(),
                 provider.providerType(), provider.endpoint(), provider.region(), provider.bucketName(),
                 provider.prefix(), provider.domain(), provider.credentialSecretRef(),
-                provider.connectionId(), provider.isDefault(), provider.status(), provider.revision());
+                provider.connectionId(), provider.ownerAppCode(), provider.isDefault(),
+                provider.status(), provider.revision());
         }
 
         static ProviderGetResponse missing() {
             return new ProviderGetResponse(false, null, null, null, null, null, null, null, null,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
         }
     }
 

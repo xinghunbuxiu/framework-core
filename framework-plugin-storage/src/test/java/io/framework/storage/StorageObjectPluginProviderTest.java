@@ -1,6 +1,7 @@
 package io.framework.storage;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.CallerApps;
 import io.framework.api.integration.IntegrationConnectionLookup;
 import io.framework.api.node.NodeHandler;
 import io.framework.api.plugin.NodeContribution;
@@ -16,13 +17,18 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class StorageObjectPluginProviderTest {
+    private static final UUID APP_NODE = UUID.fromString("00000000-0000-4000-8000-000000000111");
+    private static final String OWNER = "demo.app";
+
     private final StorageObjectPluginProvider provider = new StorageObjectPluginProvider();
     private final InMemoryStore store = new InMemoryStore();
     private final InMemoryConnections connections = new InMemoryConnections();
@@ -63,24 +69,38 @@ class StorageObjectPluginProviderTest {
     }
 
     @Test
-    void putUsesDefaultLocalProvider() {
-        AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+    void putUsesPerAppDefaultLocalProvider() {
+        AuthenticatedContext auth = callerAuth();
         var put = objectHandlers.get(StorageObjectPluginProvider.ACTION_PUT).handle(
             JsonNodeFactory.instance.objectNode()
                 .put("objectId", "file.demo")
                 .put("displayName", "demo.txt")
                 .put("contentType", "text/plain")
-                .put("ownerAppCode", "demo.app")
+                .put("ownerAppCode", OWNER)
                 .put("contentBase64", Base64.getEncoder().encodeToString("hello".getBytes())),
             auth);
         assertEquals("file.demo", put.path("objectId").asText());
-        assertEquals("storage.local.default", put.path("providerId").asText());
+        assertEquals("storage.local.demo.app", put.path("providerId").asText());
         assertEquals(5, put.path("sizeBytes").asInt());
     }
 
     @Test
+    void putRejectsMismatchedOwnerAppCode() {
+        AuthenticatedContext auth = callerAuth();
+        assertThrows(CallerApps.CallerAppMismatchException.class, () ->
+            objectHandlers.get(StorageObjectPluginProvider.ACTION_PUT).handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("objectId", "file.demo")
+                    .put("displayName", "demo.txt")
+                    .put("contentType", "text/plain")
+                    .put("ownerAppCode", "other.app")
+                    .put("contentBase64", Base64.getEncoder().encodeToString("hello".getBytes())),
+                auth));
+    }
+
+    @Test
     void createS3ProviderRequiresSecret() {
-        AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+        AuthenticatedContext auth = callerAuth();
         var created = providerHandlers.get(StorageObjectPluginProvider.ACTION_PROVIDER_CREATE).handle(
             JsonNodeFactory.instance.objectNode()
                 .put("providerId", "storage.rustfs.main")
@@ -89,11 +109,12 @@ class StorageObjectPluginProviderTest {
                 .put("endpoint", "http://127.0.0.1:9000")
                 .put("bucketName", "ruoyi")
                 .put("credentialSecretRef", "secret:rustfs")
-                .put("ownerAppCode", "demo.app")
+                .put("ownerAppCode", OWNER)
                 .put("makeDefault", false),
             auth);
         assertEquals("storage.rustfs.main", created.path("providerId").asText());
         assertEquals("S3", created.path("providerType").asText());
+        assertEquals(OWNER, created.path("ownerAppCode").asText());
         assertTrue(providerHandlers.containsKey(StorageObjectPluginProvider.ACTION_PROVIDER_LIST));
     }
 
@@ -104,10 +125,10 @@ class StorageObjectPluginProviderTest {
             StorageObjectPluginProvider.CONNECTOR_S3_COMPATIBLE,
             "MinIO",
             "secret:minio-ak",
-            "demo.app",
+            OWNER,
             "{\"endpoint\":\"http://127.0.0.1:9000\",\"region\":\"us-east-1\"}",
             "ACTIVE"));
-        AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+        AuthenticatedContext auth = callerAuth();
         var created = providerHandlers.get(StorageObjectPluginProvider.ACTION_PROVIDER_CREATE).handle(
             JsonNodeFactory.instance.objectNode()
                 .put("providerId", "storage.minio.via.connection")
@@ -115,13 +136,43 @@ class StorageObjectPluginProviderTest {
                 .put("providerType", "S3")
                 .put("bucketName", "uploads")
                 .put("connectionId", "conn.minio.demo")
-                .put("ownerAppCode", "demo.app")
+                .put("ownerAppCode", OWNER)
                 .put("makeDefault", false),
             auth);
         assertEquals("storage.minio.via.connection", created.path("providerId").asText());
         assertEquals("conn.minio.demo", created.path("connectionId").asText());
         assertTrue(created.path("credentialSecretRef").isNull()
             || created.path("credentialSecretRef").asText().isBlank());
+    }
+
+    @Test
+    void createS3ProviderRejectsForeignConnection() {
+        connections.put(new IntegrationConnectionLookup.ConnectionSnapshot(
+            "conn.other",
+            StorageObjectPluginProvider.CONNECTOR_S3_COMPATIBLE,
+            "Other",
+            "secret:other",
+            "other.app",
+            "{\"endpoint\":\"http://127.0.0.1:9000\"}",
+            "ACTIVE"));
+        AuthenticatedContext auth = callerAuth();
+        assertThrows(IllegalArgumentException.class, () ->
+            providerHandlers.get(StorageObjectPluginProvider.ACTION_PROVIDER_CREATE).handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("providerId", "storage.minio.foreign")
+                    .put("displayName", "Foreign")
+                    .put("providerType", "S3")
+                    .put("bucketName", "uploads")
+                    .put("connectionId", "conn.other")
+                    .put("ownerAppCode", OWNER)
+                    .put("makeDefault", false),
+                auth));
+    }
+
+    private static AuthenticatedContext callerAuth() {
+        return new AuthenticatedContext(null, null, null, Map.of(
+            CallerApps.ATTR_APP_NODE_ID, APP_NODE.toString(),
+            CallerApps.ATTR_APP_CODE, OWNER));
     }
 
     private static final class InMemoryConnections implements IntegrationConnectionLookup {
@@ -144,22 +195,19 @@ class StorageObjectPluginProviderTest {
         private final ConcurrentHashMap<String, Provider> providers = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, ObjectMeta> objects = new ConcurrentHashMap<>();
 
-        InMemoryStore() {
-            OffsetDateTime now = OffsetDateTime.now();
-            providers.put("storage.local.default", new Provider(
-                "storage.local.default", "Local", TYPE_LOCAL, null, null, null, null, null, null, null,
-                true, "ACTIVE", 1L, now, now));
-        }
-
         @Override
         public Provider createProvider(String providerId, String displayName, String providerType,
                                        String endpoint, String region, String bucketName, String prefix,
                                        String domain, String credentialSecretRef, String connectionId,
-                                       boolean makeDefault) {
+                                       String ownerAppCode, boolean makeDefault) {
             OffsetDateTime now = OffsetDateTime.now();
+            if (makeDefault)
+                providers.replaceAll((id, provider) -> ownerAppCode.equals(provider.ownerAppCode())
+                    ? copy(provider, false, provider.status(), provider.revision())
+                    : provider);
             Provider provider = new Provider(providerId, displayName, providerType, endpoint, region,
-                bucketName, prefix, domain, credentialSecretRef, connectionId, makeDefault, "ACTIVE",
-                1L, now, now);
+                bucketName, prefix, domain, credentialSecretRef, connectionId, ownerAppCode, makeDefault,
+                "ACTIVE", 1L, now, now);
             providers.put(providerId, provider);
             return provider;
         }
@@ -170,8 +218,8 @@ class StorageObjectPluginProviderTest {
                                        String credentialSecretRef, String connectionId, long expectedRevision) {
             Provider current = providers.get(providerId);
             Provider next = new Provider(providerId, displayName, current.providerType(), endpoint, region,
-                bucketName, prefix, domain, credentialSecretRef, connectionId, current.isDefault(), "ACTIVE",
-                expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
+                bucketName, prefix, domain, credentialSecretRef, connectionId, current.ownerAppCode(),
+                current.isDefault(), "ACTIVE", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
             providers.put(providerId, next);
             return next;
         }
@@ -179,26 +227,18 @@ class StorageObjectPluginProviderTest {
         @Override
         public Provider disableProvider(String providerId, long expectedRevision) {
             Provider current = providers.get(providerId);
-            Provider next = new Provider(current.providerId(), current.displayName(), current.providerType(),
-                current.endpoint(), current.region(), current.bucketName(), current.prefix(), current.domain(),
-                current.credentialSecretRef(), current.connectionId(), false, "DISABLED", expectedRevision + 1,
-                current.createdAt(), OffsetDateTime.now());
+            Provider next = copy(current, false, "DISABLED", expectedRevision + 1);
             providers.put(providerId, next);
             return next;
         }
 
         @Override
         public Provider setDefaultProvider(String providerId, long expectedRevision) {
-            providers.replaceAll((id, provider) -> new Provider(
-                provider.providerId(), provider.displayName(), provider.providerType(), provider.endpoint(),
-                provider.region(), provider.bucketName(), provider.prefix(), provider.domain(),
-                provider.credentialSecretRef(), provider.connectionId(), false, provider.status(),
-                provider.revision(), provider.createdAt(), provider.updatedAt()));
             Provider current = providers.get(providerId);
-            Provider next = new Provider(current.providerId(), current.displayName(), current.providerType(),
-                current.endpoint(), current.region(), current.bucketName(), current.prefix(), current.domain(),
-                current.credentialSecretRef(), current.connectionId(), true, "ACTIVE", expectedRevision + 1,
-                current.createdAt(), OffsetDateTime.now());
+            providers.replaceAll((id, provider) -> current.ownerAppCode().equals(provider.ownerAppCode())
+                ? copy(provider, false, provider.status(), provider.revision())
+                : provider);
+            Provider next = copy(current, true, "ACTIVE", expectedRevision + 1);
             providers.put(providerId, next);
             return next;
         }
@@ -215,13 +255,36 @@ class StorageObjectPluginProviderTest {
             return providers.values().stream()
                 .filter(Provider::isDefault)
                 .filter(provider -> "ACTIVE".equals(provider.status()))
+                .filter(provider -> provider.ownerAppCode() == null)
                 .findFirst();
         }
 
         @Override
+        public Optional<Provider> findDefaultProvider(String ownerAppCode) {
+            return providers.values().stream()
+                .filter(Provider::isDefault)
+                .filter(provider -> "ACTIVE".equals(provider.status()))
+                .filter(provider -> ownerAppCode.equals(provider.ownerAppCode()))
+                .findFirst();
+        }
+
+        @Override
+        public Provider ensureDefaultLocalProvider(String ownerAppCode) {
+            return findDefaultProvider(ownerAppCode).orElseGet(() ->
+                createProvider("storage.local." + ownerAppCode, "Local", TYPE_LOCAL,
+                    null, null, null, "apps/" + ownerAppCode + "/", null, null, null, ownerAppCode, true));
+        }
+
+        @Override
         public List<Provider> listActiveProviders() {
+            return listActiveProviders(null);
+        }
+
+        @Override
+        public List<Provider> listActiveProviders(String ownerAppCode) {
             return providers.values().stream()
                 .filter(provider -> "ACTIVE".equals(provider.status()))
+                .filter(provider -> ownerAppCode == null || ownerAppCode.equals(provider.ownerAppCode()))
                 .toList();
         }
 
@@ -229,7 +292,7 @@ class StorageObjectPluginProviderTest {
         public ObjectMeta put(String objectId, String displayName, String contentType, String ownerAppCode,
                             String providerId, S3Credentials credentials, byte[] content) {
             Provider provider = providerId == null || providerId.isBlank()
-                ? findDefaultProvider().orElseThrow()
+                ? ensureDefaultLocalProvider(ownerAppCode)
                 : findActiveProvider(providerId).orElseThrow();
             OffsetDateTime now = OffsetDateTime.now();
             ObjectMeta meta = new ObjectMeta(objectId, provider.providerId(), displayName, contentType,
@@ -265,7 +328,9 @@ class StorageObjectPluginProviderTest {
 
         @Override
         public List<ObjectMeta> listActive(String ownerAppCode) {
-            return List.copyOf(objects.values());
+            return objects.values().stream()
+                .filter(meta -> ownerAppCode == null || ownerAppCode.equals(meta.ownerAppCode()))
+                .toList();
         }
 
         @Override
@@ -286,6 +351,14 @@ class StorageObjectPluginProviderTest {
         @Override
         public byte[] openMaterial(String objectId, S3Credentials credentials) {
             return new byte[0];
+        }
+
+        private static Provider copy(Provider provider, boolean isDefault, String status, long revision) {
+            return new Provider(
+                provider.providerId(), provider.displayName(), provider.providerType(), provider.endpoint(),
+                provider.region(), provider.bucketName(), provider.prefix(), provider.domain(),
+                provider.credentialSecretRef(), provider.connectionId(), provider.ownerAppCode(),
+                isDefault, status, revision, provider.createdAt(), OffsetDateTime.now());
         }
     }
 }

@@ -34,7 +34,7 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 存储 Host 薄层：provider/object 元数据 + LOCAL/S3 blob I/O + 生命周期（ADR-0039/0041/0139/0160）。
+ * 存储 Host 薄层：provider/object 元数据 + LOCAL/S3 blob I/O + 生命周期（ADR-0039/0041/0139/0160/0161）。
  */
 @Service
 public class StorageObjectService implements StorageObjectAccess {
@@ -55,6 +55,7 @@ public class StorageObjectService implements StorageObjectAccess {
     private static final Field<String> P_DOMAIN = DSL.field(DSL.name("domain"), String.class);
     private static final Field<String> P_SECRET = DSL.field(DSL.name("credential_secret_ref"), String.class);
     private static final Field<String> P_CONNECTION = DSL.field(DSL.name("connection_id"), String.class);
+    private static final Field<String> P_OWNER = DSL.field(DSL.name("owner_app_code"), String.class);
     private static final Field<Boolean> P_DEFAULT = DSL.field(DSL.name("is_default"), Boolean.class);
     private static final Field<String> P_STATUS = DSL.field(DSL.name("status"), String.class);
     private static final Field<Long> P_REVISION = DSL.field(DSL.name("revision"), Long.class);
@@ -107,11 +108,13 @@ public class StorageObjectService implements StorageObjectAccess {
         String domain,
         String credentialSecretRef,
         String connectionId,
+        String ownerAppCode,
         boolean makeDefault
     ) {
         String id = requireId(providerId, "providerId");
         String name = requireDisplayName(displayName);
         String type = requireProviderType(providerType);
+        String owner = requireOwnerAppCode(ownerAppCode);
         String secret = optionalText(credentialSecretRef, 200, "credentialSecretRef");
         String connection = optionalText(connectionId, 128, "connectionId");
         validateCredentialBinding(type, secret, connection);
@@ -123,6 +126,9 @@ public class StorageObjectService implements StorageObjectAccess {
                 resolvedEndpoint = configText(bound.configJson(), "endpoint");
             if (resolvedRegion == null)
                 resolvedRegion = configText(bound.configJson(), "region");
+            if (!owner.equals(bound.ownerAppCode()))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "connectionId ownerAppCode does not match provider owner");
         }
         if (TYPE_S3.equals(type) && resolvedEndpoint == null)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "S3 provider requires endpoint");
@@ -133,7 +139,7 @@ public class StorageObjectService implements StorageObjectAccess {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider already exists");
 
         if (makeDefault)
-            clearDefaultFlags();
+            clearDefaultFlags(owner);
 
         OffsetDateTime now = OffsetDateTime.now();
         dsl.insertInto(PROVIDER)
@@ -147,6 +153,7 @@ public class StorageObjectService implements StorageObjectAccess {
             .set(P_DOMAIN, optionalText(domain, 500, "domain"))
             .set(P_SECRET, secret)
             .set(P_CONNECTION, connection)
+            .set(P_OWNER, owner)
             .set(P_DEFAULT, makeDefault)
             .set(P_STATUS, StorageCodes.STATUS_ACTIVE)
             .set(P_REVISION, 1L)
@@ -191,6 +198,10 @@ public class StorageObjectService implements StorageObjectAccess {
             IntegrationConnectionAccess.Connection bound = requireS3CompatibleConnection(connection);
             resolvedEndpoint = firstNonBlank(resolvedEndpoint, configText(bound.configJson(), "endpoint"));
             resolvedRegion = firstNonBlank(resolvedRegion, configText(bound.configJson(), "region"));
+            if (current.ownerAppCode() != null && !current.ownerAppCode().isBlank()
+                && !current.ownerAppCode().equals(bound.ownerAppCode()))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "connectionId ownerAppCode does not match provider owner");
         }
         if (TYPE_S3.equals(current.providerType()) && resolvedEndpoint == null)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "S3 provider requires endpoint");
@@ -247,8 +258,8 @@ public class StorageObjectService implements StorageObjectAccess {
     @Transactional
     public Provider setDefaultProvider(String providerId, long expectedRevision) {
         String id = requireId(providerId, "providerId");
-        requireActiveProviderForUpdate(id, expectedRevision);
-        clearDefaultFlags();
+        Provider current = requireActiveProviderForUpdate(id, expectedRevision);
+        clearDefaultFlags(current.ownerAppCode());
         int updated = dsl.update(PROVIDER)
             .set(P_DEFAULT, true)
             .set(P_REVISION, expectedRevision + 1)
@@ -276,16 +287,77 @@ public class StorageObjectService implements StorageObjectAccess {
     @Transactional(readOnly = true)
     public Optional<Provider> findDefaultProvider() {
         Record row = dsl.selectFrom(PROVIDER)
+            .where(P_DEFAULT.eq(true)
+                .and(P_STATUS.eq(StorageCodes.STATUS_ACTIVE))
+                .and(P_OWNER.isNull()))
+            .fetchOne();
+        if (row != null)
+            return Optional.of(toProvider(row));
+        // Fallback: legacy seed row may still be the only default.
+        row = dsl.selectFrom(PROVIDER)
             .where(P_DEFAULT.eq(true).and(P_STATUS.eq(StorageCodes.STATUS_ACTIVE)))
+            .orderBy(P_ID.asc())
+            .limit(1)
             .fetchOne();
         return Optional.ofNullable(row).map(this::toProvider);
     }
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<Provider> findDefaultProvider(String ownerAppCode) {
+        String owner = requireOwnerAppCode(ownerAppCode);
+        Record row = dsl.selectFrom(PROVIDER)
+            .where(P_DEFAULT.eq(true)
+                .and(P_STATUS.eq(StorageCodes.STATUS_ACTIVE))
+                .and(P_OWNER.eq(owner)))
+            .fetchOne();
+        return Optional.ofNullable(row).map(this::toProvider);
+    }
+
+    @Override
+    @Transactional
+    public Provider ensureDefaultLocalProvider(String ownerAppCode) {
+        String owner = requireOwnerAppCode(ownerAppCode);
+        Optional<Provider> existing = findDefaultProvider(owner);
+        if (existing.isPresent())
+            return existing.get();
+        String providerId = "storage.local." + owner;
+        Optional<Provider> byId = findActiveProvider(providerId);
+        if (byId.isPresent()) {
+            Provider current = byId.get();
+            if (current.isDefault())
+                return current;
+            return setDefaultProvider(current.providerId(), current.revision());
+        }
+        return createProvider(
+            providerId,
+            "Local store for " + owner,
+            TYPE_LOCAL,
+            null,
+            null,
+            null,
+            "apps/" + owner + "/",
+            null,
+            null,
+            null,
+            owner,
+            true);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<Provider> listActiveProviders() {
+        return listActiveProviders(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Provider> listActiveProviders(String ownerAppCode) {
+        Condition condition = P_STATUS.eq(StorageCodes.STATUS_ACTIVE);
+        if (ownerAppCode != null && !ownerAppCode.isBlank())
+            condition = condition.and(P_OWNER.eq(ownerAppCode.trim()));
         return dsl.selectFrom(PROVIDER)
-            .where(P_STATUS.eq(StorageCodes.STATUS_ACTIVE))
+            .where(condition)
             .orderBy(P_ID.asc())
             .fetch(this::toProvider);
     }
@@ -572,11 +644,14 @@ public class StorageObjectService implements StorageObjectAccess {
             new ResponseStatusException(HttpStatus.BAD_REQUEST, "providerId not found or inactive"));
     }
 
-    private void clearDefaultFlags() {
+    private void clearDefaultFlags(String ownerAppCode) {
+        Condition ownerMatch = ownerAppCode == null || ownerAppCode.isBlank()
+            ? P_OWNER.isNull()
+            : P_OWNER.eq(ownerAppCode.trim());
         dsl.update(PROVIDER)
             .set(P_DEFAULT, false)
             .set(P_UPDATED, currentOffsetDateTime())
-            .where(P_DEFAULT.eq(true))
+            .where(P_DEFAULT.eq(true).and(ownerMatch))
             .execute();
     }
 
@@ -686,6 +761,7 @@ public class StorageObjectService implements StorageObjectAccess {
             row.get(P_DOMAIN),
             row.get(P_SECRET),
             row.get(P_CONNECTION),
+            row.get(P_OWNER),
             def != null && def,
             row.get(P_STATUS),
             row.get(P_REVISION),
@@ -718,6 +794,7 @@ public class StorageObjectService implements StorageObjectAccess {
             provider.domain(),
             provider.credentialSecretRef(),
             provider.connectionId(),
+            provider.ownerAppCode(),
             provider.isDefault(),
             provider.status(),
             provider.revision(),

@@ -7,10 +7,12 @@ import java.util.Optional;
 /**
  * 对象与存储后端目录。Gate 响应不含对象字节与密钥明文。
  *
- * <p>服务标识：{@code framework.storage.object} / {@code 1.0.0}（ADR-0039/0041/0139/0160）。
+ * <p>服务标识：{@code framework.storage.object} / {@code 1.0.0}（ADR-0039/0041/0139/0160/0161）。
  *
  * <p>S3 PROVIDER 凭证：优先 {@code connectionId}（Integration {@code s3.compatible}）；
  * 遗留 {@code credentialSecretRef} 仍可用直至迁移完成。二者互斥。
+ *
+ * <p>ADR-0161：PROVIDER 按 {@code ownerAppCode} 归属；默认 LOCAL 按 APP 懒创建。
  */
 public interface StorageObjectAccess {
 
@@ -28,6 +30,7 @@ public interface StorageObjectAccess {
         String domain,
         String credentialSecretRef,
         String connectionId,
+        String ownerAppCode,
         boolean isDefault,
         String status,
         long revision,
@@ -72,6 +75,7 @@ public interface StorageObjectAccess {
         String domain,
         String credentialSecretRef,
         String connectionId,
+        String ownerAppCode,
         boolean makeDefault
     );
 
@@ -94,9 +98,21 @@ public interface StorageObjectAccess {
 
     Optional<Provider> findActiveProvider(String providerId);
 
+    /** Legacy global default（无 owner 或平台遗留 {@code storage.local.default}）。 */
     Optional<Provider> findDefaultProvider();
 
+    /** 指定 APP 的默认 ACTIVE Provider。 */
+    Optional<Provider> findDefaultProvider(String ownerAppCode);
+
+    /**
+     * 懒创建该 APP 的 LOCAL 默认空间（{@code storage.local.<appCode>}，prefix {@code apps/<appCode>/}）。
+     */
+    Provider ensureDefaultLocalProvider(String ownerAppCode);
+
     List<Provider> listActiveProviders();
+
+    /** 按归属过滤 ACTIVE Provider；{@code ownerAppCode} 为空则全部。 */
+    List<Provider> listActiveProviders(String ownerAppCode);
 
     /**
      * @param providerId 可选；空则用默认 ACTIVE provider

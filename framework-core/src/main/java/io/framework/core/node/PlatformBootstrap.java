@@ -34,6 +34,11 @@ public class PlatformBootstrap implements ApplicationRunner {
 
     private static final JSONB EMPTY_OBJECT_SCHEMA =
         JSONB.valueOf("{\"type\":\"object\",\"additionalProperties\":false}");
+    /** SYS/APP Node attributes: stable appCode for CallerApp / storage tenancy (ADR-0161). */
+    private static final JSONB APP_ATTRIBUTES_SCHEMA = JSONB.valueOf(
+        "{\"type\":\"object\",\"properties\":{\"appCode\":{\"type\":\"string\",\"minLength\":3,"
+            + "\"maxLength\":128,\"pattern\":\"^[a-z][a-z0-9]*([.][a-z0-9][a-z0-9_-]*)*$\"}},"
+            + "\"additionalProperties\":false}");
     private static final JSONB EMPTY_OBJECT = JSONB.valueOf("{}");
     private static final JSONB EMPTY_RELATION_RULES = JSONB.valueOf("{\"schemaVersion\":2,\"outgoing\":[]}");
 
@@ -99,7 +104,7 @@ public class PlatformBootstrap implements ApplicationRunner {
             .doNothing()
             .execute();
 
-        insertSystemType(APP_TYPE_ID, NodeCodes.TYPE_APP, "Application", """
+        insertSystemType(APP_TYPE_ID, NodeCodes.TYPE_APP, "Application", APP_ATTRIBUTES_SCHEMA, """
             {"schemaVersion":2,"outgoing":[
               {"type":"SYS.APP_SERVICE_IDENTITY","targetTypes":["SYS/SERVICE_IDENTITY"],
                "cardinality":"ONE_TO_ONE","uniqueness":"GLOBAL","allowSelf":false,
@@ -131,6 +136,7 @@ public class PlatformBootstrap implements ApplicationRunner {
                  "required":["reason"],"additionalProperties":false}}
             ]}
             """, "Framework-managed application identity type");
+        ensureAppAttributesSchema();
         assertAppSuspensionRelationRule();
 
         insertSystemType(APP_INSTANCE_TYPE_ID, NodeCodes.TYPE_APP_INSTANCE, "Application Instance", """
@@ -371,13 +377,28 @@ public class PlatformBootstrap implements ApplicationRunner {
             throw new IllegalStateException("APP NodeType must declare the reserved APP.SUSPENDED relation rule");
     }
 
+    private void ensureAppAttributesSchema() {
+        dsl.update(Tables.FW_NODE_TYPE)
+            .set(Tables.FW_NODE_TYPE.ATTRIBUTES_SCHEMA, APP_ATTRIBUTES_SCHEMA)
+            .set(Tables.FW_NODE_TYPE.UPDATED_AT, org.jooq.impl.DSL.currentOffsetDateTime())
+            .where(Tables.FW_NODE_TYPE.ID.eq(APP_TYPE_ID)
+                .and(Tables.FW_NODE_TYPE.NAMESPACE.eq(NodeCodes.NAMESPACE_SYS))
+                .and(Tables.FW_NODE_TYPE.CODE.eq(NodeCodes.TYPE_APP)))
+            .execute();
+    }
+
     private void insertSystemType(UUID id, String code, String name, String relationRules, String description) {
+        insertSystemType(id, code, name, EMPTY_OBJECT_SCHEMA, relationRules, description);
+    }
+
+    private void insertSystemType(UUID id, String code, String name, JSONB attributesSchema,
+                                  String relationRules, String description) {
         dsl.insertInto(Tables.FW_NODE_TYPE)
             .columns(Tables.FW_NODE_TYPE.ID, Tables.FW_NODE_TYPE.NAMESPACE, Tables.FW_NODE_TYPE.CODE, Tables.FW_NODE_TYPE.NAME, Tables.FW_NODE_TYPE.REGISTERED_BY_NODE_ID,
                 Tables.FW_NODE_TYPE.STATUS, Tables.FW_NODE_TYPE.ATTRIBUTES_SCHEMA, Tables.FW_NODE_TYPE.RELATION_RULES,
                 Tables.FW_NODE_TYPE.LIFECYCLE_RULES, Tables.FW_NODE_TYPE.PARENT_RULES, Tables.FW_NODE_TYPE.DESCRIPTION)
             .values(id, NodeCodes.NAMESPACE_SYS, code, name, PLATFORM_NODE_ID,
-                NodeTypeStatus.ACTIVE.code(), EMPTY_OBJECT_SCHEMA,
+                NodeTypeStatus.ACTIVE.code(), attributesSchema,
                 JSONB.valueOf(relationRules), EMPTY_OBJECT, EMPTY_OBJECT, description)
             .onConflict(Tables.FW_NODE_TYPE.ID)
             .doNothing()

@@ -1,6 +1,8 @@
 package io.framework.core.auth.service;
 
+import io.framework.api.app.CallerApps;
 import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.app.CallerAppResolver;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -18,6 +20,9 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -26,12 +31,14 @@ public class ServiceTokenService {
     private static final String ISSUER = "framework-core";
     private static final long TTL_SECONDS = 300;
     private final ServiceCredentialService credentials;
+    private final CallerAppResolver callerApps;
     private final ObjectMapper mapper;
     private final byte[] signingKey;
     private final String gateAudience;
     private final SecureRandom random = new SecureRandom();
 
-    public ServiceTokenService(ServiceCredentialService credentials, ObjectMapper mapper,
+    public ServiceTokenService(ServiceCredentialService credentials, CallerAppResolver callerApps,
+        ObjectMapper mapper,
         @Value("${framework.auth.service-token-signing-secret:}") String secret,
         @Value("${framework.auth.gate-audience-uri:}") String gateAudience) {
         if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
@@ -44,6 +51,7 @@ public class ServiceTokenService {
                 "framework.auth.gate-audience-uri must be configured for this deployment");
         }
         this.credentials = credentials;
+        this.callerApps = Objects.requireNonNull(callerApps, "callerApps");
         this.mapper = mapper;
         this.signingKey = secret.getBytes(StandardCharsets.UTF_8);
         this.gateAudience = audience;
@@ -106,11 +114,14 @@ public class ServiceTokenService {
                 || current.instanceRevision() != c.path("ir").asLong(-1)
                 || current.identityRevision() != c.path("sr").asLong(-1)) throw unauthorized();
 
-            return new AuthenticatedContext(current.clientId(), current.identityNodeId(), null,
-                java.util.Map.of("appNodeId", current.appNodeId().toString(),
-                    "instanceNodeId", current.instanceNodeId().toString(),
-                    "credentialId", current.credentialId().toString(),
-                    "tokenId", c.path("jti").asText()));
+            Map<String, Object> attributes = new LinkedHashMap<>();
+            attributes.put(CallerApps.ATTR_APP_NODE_ID, current.appNodeId().toString());
+            attributes.put("instanceNodeId", current.instanceNodeId().toString());
+            attributes.put("credentialId", current.credentialId().toString());
+            attributes.put("tokenId", c.path("jti").asText());
+            callerApps.find(current.appNodeId()).ifPresent(caller ->
+                attributes.put(CallerApps.ATTR_APP_CODE, caller.ownerAppCode()));
+            return new AuthenticatedContext(current.clientId(), current.identityNodeId(), null, attributes);
         } catch (ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
