@@ -72,7 +72,7 @@ class StorageObjectServiceTenancyPostgresTest {
             "obj.stolen", "x.txt", "text/plain", "app.a", appB.providerId(), null, "x".getBytes()))
             .isInstanceOf(ResponseStatusException.class)
             .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
-            .isEqualTo(HttpStatus.FORBIDDEN);
+            .isEqualTo(HttpStatus.NOT_FOUND);
     }
 
     @Test
@@ -90,11 +90,11 @@ class StorageObjectServiceTenancyPostgresTest {
         assertThatThrownBy(() -> objects.openMaterial("obj.a", "app.b", null))
             .isInstanceOf(ResponseStatusException.class)
             .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
-            .isEqualTo(HttpStatus.FORBIDDEN);
+            .isEqualTo(HttpStatus.NOT_FOUND);
         assertThatThrownBy(() -> objects.disable("obj.a", 1L, "app.b", null))
             .isInstanceOf(ResponseStatusException.class)
             .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
-            .isEqualTo(HttpStatus.FORBIDDEN);
+            .isEqualTo(HttpStatus.NOT_FOUND);
         byte[] bytes = objects.openMaterial("obj.a", "app.a", null);
         assertThat(bytes).isEqualTo("hello".getBytes());
     }
@@ -121,16 +121,60 @@ class StorageObjectServiceTenancyPostgresTest {
             appA.providerId(), "stolen", null, null, null, null, null, null, null, "app.b", 1L))
             .isInstanceOf(ResponseStatusException.class)
             .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
-            .isEqualTo(HttpStatus.FORBIDDEN);
+            .isEqualTo(HttpStatus.NOT_FOUND);
 
         assertThatThrownBy(() -> objects.disableProvider(appB.providerId(), 1L, "app.a"))
             .isInstanceOf(ResponseStatusException.class)
             .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
-            .isEqualTo(HttpStatus.FORBIDDEN);
+            .isEqualTo(HttpStatus.NOT_FOUND);
 
         assertThatThrownBy(() -> objects.setDefaultProvider(appB.providerId(), 1L, "app.a"))
             .isInstanceOf(ResponseStatusException.class)
             .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+            .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void createProviderRejectsReservedLocalIdForOtherApp() {
+        assertThatThrownBy(() -> objects.createProvider(
+            "storage.local.app.b", "Hijack", StorageObjectAccess.TYPE_LOCAL,
+            null, null, null, "apps/attacker/", null, null, null, "app.a", true))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
             .isEqualTo(HttpStatus.FORBIDDEN);
+
+        assertThatThrownBy(() -> objects.createProvider(
+            StorageCodes.DEFAULT_LOCAL_PROVIDER_ID, "Legacy", StorageObjectAccess.TYPE_LOCAL,
+            null, null, null, null, null, null, null, "app.a", true))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+            .isEqualTo(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void ensureDefaultDoesNotAdoptForeignHijackedLocalId() {
+        // Simulate pre-fix row: foreign owner already occupies storage.local.app.b
+        jdbc.update("""
+            INSERT INTO fw_plugin_storage_provider (
+              provider_id, display_name, provider_type, prefix, owner_app_code,
+              is_default, status, revision, created_at, updated_at)
+            VALUES (
+              'storage.local.app.b', 'Hijacked', 'LOCAL', 'apps/attacker/',
+              'app.a', TRUE, 'ACTIVE', 1, NOW(), NOW())
+            """);
+
+        assertThatThrownBy(() -> objects.ensureDefaultLocalProvider("app.b"))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+            .isEqualTo(HttpStatus.CONFLICT);
+
+        assertThatThrownBy(() -> objects.put(
+            "obj.b", "b.txt", "text/plain", "app.b", null, null, "x".getBytes()))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+            .isEqualTo(HttpStatus.CONFLICT);
+
+        assertThat(objects.findDefaultProvider("app.b")).isEmpty();
+        assertThat(objects.findActiveProvider("storage.local.app.b", "app.b")).isEmpty();
     }
 }

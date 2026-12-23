@@ -135,7 +135,7 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**仓库侧 ADR-0161 Reporting+Provider SPI**：export.accept 戳可信 `ownerAppCode`；Provider Host update/disable/setDefault/find 强制 owner。live MinIO/RustFS 仍 PARTIAL/BLOCKED。
+**仓库侧 ADR-0161 ensureDefault 抢占**：拒外站占用 `storage.local.<app>`；保留 ID；Host 错 owner 统一 404。live MinIO/RustFS 仍 PARTIAL/BLOCKED。
 
 **Next:** 运营者隔离验收 / live MinIO/RustFS；或为存量 APP 补写 `attributes.appCode`；单实例 only。
 
@@ -146,8 +146,8 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `a0f3653`；CI [#51318955445](https://github.com/xinghunbuxiu/framework-core/actions/runs/51318955445) success（Reporting CallerApp stamp + Provider Host SPI owner）。
-- Flyway 至 **V120**；ADR-0158/0159/0160：**DONE**；ADR-0161：**PARTIAL**（Gate+Host 读写 + Reporting 绑定 + Provider SPI owner；缺 live S3；存量 APP 需 `appCode`）。
+- Code HEAD: pending（ensureDefault 拒抢占 + reserved local id + Host 404）；CI pending。
+- Flyway 至 **V120**；ADR-0158/0159/0160：**DONE**；ADR-0161：**PARTIAL**（含 ensure 抢占闭合；缺 live S3；存量 APP 需 `appCode`；objectId 全局 CONFLICT 仍 PARTIAL）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
 

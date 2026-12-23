@@ -115,6 +115,7 @@ public class StorageObjectService implements StorageObjectAccess {
         String name = requireDisplayName(displayName);
         String type = requireProviderType(providerType);
         String owner = requireOwnerAppCode(ownerAppCode);
+        assertLocalProviderIdAllowed(id, owner);
         String secret = optionalText(credentialSecretRef, 200, "credentialSecretRef");
         String connection = optionalText(connectionId, 128, "connectionId");
         validateCredentialBinding(type, secret, connection);
@@ -334,13 +335,17 @@ public class StorageObjectService implements StorageObjectAccess {
         if (existing.isPresent())
             return existing.get();
         String providerId = "storage.local." + owner;
-        Optional<Provider> byId = findActiveProvider(providerId);
+        Optional<Provider> byId = findActiveProvider(providerId, owner);
         if (byId.isPresent()) {
             Provider current = byId.get();
             if (current.isDefault())
                 return current;
             return setDefaultProvider(current.providerId(), current.revision(), owner);
         }
+        // ID occupied by another App: fail closed (do not adopt foreign provider).
+        if (findActiveProvider(providerId).isPresent())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Default local provider id is owned by another App");
         try {
             return createProvider(
                 providerId,
@@ -359,7 +364,7 @@ public class StorageObjectService implements StorageObjectAccess {
             // Concurrent ensure: peer won insert / default unique index.
             if (exception.getStatusCode() == HttpStatus.CONFLICT) {
                 return findDefaultProvider(owner)
-                    .or(() -> findActiveProvider(providerId))
+                    .or(() -> findActiveProvider(providerId, owner))
                     .orElseThrow(() -> exception);
             }
             throw exception;
@@ -574,10 +579,8 @@ public class StorageObjectService implements StorageObjectAccess {
         if (expectedRevision < 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expectedRevision must be positive");
         Record row = dsl.selectFrom(OBJECT).where(O_ID.eq(id)).forUpdate().fetchOne();
-        if (row == null)
+        if (row == null || !owner.equals(row.get(O_OWNER)))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found");
-        if (!owner.equals(row.get(O_OWNER)))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Object does not belong to the requested App");
         if (StorageCodes.STATUS_DISABLED.equals(row.get(O_STATUS)))
             return toMeta(row);
         if (!StorageCodes.STATUS_ACTIVE.equals(row.get(O_STATUS)))
@@ -688,8 +691,7 @@ public class StorageObjectService implements StorageObjectAccess {
         Provider provider = findActiveProvider(providerId).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.BAD_REQUEST, "providerId not found or inactive"));
         if (provider.ownerAppCode() == null || !owner.equals(provider.ownerAppCode()))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                "Provider does not belong to the requested App");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "providerId not found or inactive");
         return provider;
     }
 
@@ -716,8 +718,7 @@ public class StorageObjectService implements StorageObjectAccess {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider revision conflict");
         Provider current = toProvider(row);
         if (current.ownerAppCode() == null || !ownerAppCode.equals(current.ownerAppCode()))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                "Provider does not belong to the requested App");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Provider not found");
         return current;
     }
 
@@ -725,12 +726,25 @@ public class StorageObjectService implements StorageObjectAccess {
         Record row = dsl.selectFrom(OBJECT)
             .where(O_ID.eq(id).and(O_STATUS.eq(StorageCodes.STATUS_ACTIVE)))
             .fetchOne();
-        if (row == null)
+        if (row == null || !ownerAppCode.equals(row.get(O_OWNER)))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found");
-        if (!ownerAppCode.equals(row.get(O_OWNER)))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                "Object does not belong to the requested App");
         return row;
+    }
+
+    /**
+     * {@code storage.local.<appCode>} is reserved for that App's lazy default;
+     * {@code storage.local.default} is platform legacy and not creatable via SPI.
+     */
+    private static void assertLocalProviderIdAllowed(String providerId, String ownerAppCode) {
+        if (!providerId.startsWith("storage.local."))
+            return;
+        if (StorageCodes.DEFAULT_LOCAL_PROVIDER_ID.equals(providerId))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Legacy default local provider id is reserved");
+        String expected = "storage.local." + ownerAppCode;
+        if (!expected.equals(providerId))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Reserved local provider id must be storage.local.<ownerAppCode>");
     }
 
     private void purgeBlobIfUnreferenced(
