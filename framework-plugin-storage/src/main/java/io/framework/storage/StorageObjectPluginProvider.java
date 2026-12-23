@@ -116,8 +116,7 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
     private JsonNode get(JsonNode input, AuthenticatedContext context) {
         GetRequest request = read(input, GetRequest.class);
         String owner = CallerApps.require(context).ownerAppCode();
-        return objects().findActive(request.objectId())
-            .filter(meta -> owner.equals(meta.ownerAppCode()))
+        return objects().findActive(request.objectId(), owner)
             .<JsonNode>map(meta -> mapper.valueToTree(GetResponse.found(meta)))
             .orElseGet(() -> mapper.valueToTree(GetResponse.missing()));
     }
@@ -134,17 +133,15 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
     private JsonNode disable(JsonNode input, AuthenticatedContext context) {
         DisableRequest request = read(input, DisableRequest.class);
         String owner = CallerApps.require(context).ownerAppCode();
-        StorageObjectAccess.ObjectMeta active = objects().findActive(request.objectId())
+        StorageObjectAccess.ObjectMeta active = objects().findActive(request.objectId(), owner)
             .orElseThrow(() -> new IllegalArgumentException("Object not found"));
-        if (!owner.equals(active.ownerAppCode()))
-            throw new IllegalArgumentException("Object not found");
         StorageObjectAccess.S3Credentials credentials = null;
         StorageObjectAccess.Provider provider =
             objects().findActiveProvider(active.providerId()).orElse(null);
         if (provider != null && StorageObjectAccess.TYPE_S3.equals(provider.providerType()))
             credentials = requireS3Credentials(provider);
         return mapper.valueToTree(ObjectView.from(objects().disable(
-            request.objectId(), request.expectedRevision(), credentials)));
+            request.objectId(), request.expectedRevision(), owner, credentials)));
     }
 
     private JsonNode presignPut(JsonNode input, AuthenticatedContext context) {
@@ -165,12 +162,12 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
     private JsonNode presignGet(JsonNode input, AuthenticatedContext context) {
         PresignGetRequest request = read(input, PresignGetRequest.class);
         String owner = CallerApps.require(context).ownerAppCode();
-        StorageObjectAccess.ObjectMeta meta = objects().findActive(request.objectId())
-            .filter(row -> owner.equals(row.ownerAppCode()))
+        StorageObjectAccess.ObjectMeta meta = objects().findActive(request.objectId(), owner)
             .orElseThrow(() -> new IllegalArgumentException("Object not found"));
         StorageObjectAccess.S3Credentials credentials = requireS3Credentials(meta.providerId());
         return mapper.valueToTree(PresignView.from(objects().presignGet(
             request.objectId(),
+            owner,
             credentials,
             request.expireSeconds() == null ? 0 : request.expireSeconds())));
     }

@@ -12,7 +12,7 @@ import java.util.Optional;
  * <p>S3 PROVIDER 凭证：优先 {@code connectionId}（Integration {@code s3.compatible}）；
  * 遗留 {@code credentialSecretRef} 仍可用直至迁移完成。二者互斥。
  *
- * <p>ADR-0161：PROVIDER 按 {@code ownerAppCode} 归属；默认 LOCAL 按 APP 懒创建。
+ * <p>ADR-0161：PROVIDER / OBJECT 读写均按 {@code ownerAppCode} 归属；默认 LOCAL 按 APP 懒创建。
  */
 public interface StorageObjectAccess {
 
@@ -115,7 +115,7 @@ public interface StorageObjectAccess {
     List<Provider> listActiveProviders(String ownerAppCode);
 
     /**
-     * @param providerId 可选；空则用默认 ACTIVE provider
+     * @param providerId 可选；空则用该 APP 默认 LOCAL provider
      * @param credentials S3 必填；LOCAL 可 null
      */
     ObjectMeta put(
@@ -140,6 +140,7 @@ public interface StorageObjectAccess {
 
     Presign presignGet(
         String objectId,
+        String ownerAppCode,
         S3Credentials credentials,
         int expireSeconds
     );
@@ -159,24 +160,26 @@ public interface StorageObjectAccess {
         String contentSha256
     );
 
-    Optional<ObjectMeta> findActive(String objectId);
+    /** ACTIVE 对象且 {@code ownerAppCode} 匹配时返回；否则 empty。 */
+    Optional<ObjectMeta> findActive(String objectId, String ownerAppCode);
 
+    /** 仅返回指定 APP 的 ACTIVE 对象；{@code ownerAppCode} 必填。 */
     List<ObjectMeta> listActive(String ownerAppCode);
 
     /**
      * ACTIVE→DISABLED 并尽力 purge blob（LOCAL 立即删；S3 需凭证）。
      * 已 DISABLED 时幂等返回。{@code credentials} 对 LOCAL 可 null。
      */
-    ObjectMeta disable(String objectId, long expectedRevision, S3Credentials credentials);
+    ObjectMeta disable(String objectId, long expectedRevision, String ownerAppCode, S3Credentials credentials);
 
-    /** @see #disable(String, long, S3Credentials) */
-    default ObjectMeta disable(String objectId, long expectedRevision) {
-        return disable(objectId, expectedRevision, null);
+    /** @see #disable(String, long, String, S3Credentials) */
+    default ObjectMeta disable(String objectId, long expectedRevision, String ownerAppCode) {
+        return disable(objectId, expectedRevision, ownerAppCode, null);
     }
 
     /** 清理过期 PENDING；返回删除行数。S3 删除需凭证（按 provider 分组由调用方传入时可为 null 仅删元数据）。 */
     int purgeExpiredPending(S3Credentials credentials);
 
-    /** 进程内读取；禁止经 Gate 返回。 */
-    byte[] openMaterial(String objectId, S3Credentials credentials);
+    /** 进程内读取；禁止经 Gate 返回。必须匹配 {@code ownerAppCode}。 */
+    byte[] openMaterial(String objectId, String ownerAppCode, S3Credentials credentials);
 }

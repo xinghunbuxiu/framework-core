@@ -343,7 +343,8 @@ class StorageObjectPluginProviderTest {
         }
 
         @Override
-        public Presign presignGet(String objectId, S3Credentials credentials, int expireSeconds) {
+        public Presign presignGet(String objectId, String ownerAppCode, S3Credentials credentials, int expireSeconds) {
+            findActive(objectId, ownerAppCode).orElseThrow();
             return new Presign("http://example/get", "GET", objectId, "p", "key", 1L);
         }
 
@@ -357,20 +358,26 @@ class StorageObjectPluginProviderTest {
         }
 
         @Override
-        public Optional<ObjectMeta> findActive(String objectId) {
-            return Optional.ofNullable(objects.get(objectId));
+        public Optional<ObjectMeta> findActive(String objectId, String ownerAppCode) {
+            ObjectMeta meta = objects.get(objectId);
+            if (meta == null || !ownerAppCode.equals(meta.ownerAppCode()))
+                return Optional.empty();
+            return Optional.of(meta);
         }
 
         @Override
         public List<ObjectMeta> listActive(String ownerAppCode) {
+            if (ownerAppCode == null || ownerAppCode.isBlank())
+                throw new IllegalArgumentException("ownerAppCode is required");
             return objects.values().stream()
-                .filter(meta -> ownerAppCode == null || ownerAppCode.equals(meta.ownerAppCode()))
+                .filter(meta -> ownerAppCode.equals(meta.ownerAppCode()))
                 .toList();
         }
 
         @Override
-        public ObjectMeta disable(String objectId, long expectedRevision, S3Credentials credentials) {
-            ObjectMeta current = objects.get(objectId);
+        public ObjectMeta disable(String objectId, long expectedRevision, String ownerAppCode,
+                                  S3Credentials credentials) {
+            ObjectMeta current = findActive(objectId, ownerAppCode).orElseThrow();
             ObjectMeta next = new ObjectMeta(current.objectId(), current.providerId(), current.displayName(),
                 current.contentType(), current.sizeBytes(), current.contentSha256(), current.ownerAppCode(),
                 "DISABLED", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
@@ -384,7 +391,8 @@ class StorageObjectPluginProviderTest {
         }
 
         @Override
-        public byte[] openMaterial(String objectId, S3Credentials credentials) {
+        public byte[] openMaterial(String objectId, String ownerAppCode, S3Credentials credentials) {
+            findActive(objectId, ownerAppCode).orElseThrow();
             return new byte[0];
         }
 

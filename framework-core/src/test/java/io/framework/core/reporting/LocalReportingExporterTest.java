@@ -127,7 +127,7 @@ class LocalReportingExporterTest {
             .thenReturn(new StorageObjectAccess.ObjectMeta(
                 "rpt.ex_3", "local.default", "report-export-ex_3", "text/csv",
                 12L, "sha", "io.framework.reporting", "ACTIVE", 1L, now, now));
-        when(storage.presignGet(eq("rpt.ex_3"), isNull(), eq(120)))
+        when(storage.presignGet(eq("rpt.ex_3"), eq("io.framework.reporting"), isNull(), eq(120)))
             .thenReturn(new StorageObjectAccess.Presign(
                 "http://example/get", "GET", "rpt.ex_3", "local.default", "key", 1_700_000_000L));
 

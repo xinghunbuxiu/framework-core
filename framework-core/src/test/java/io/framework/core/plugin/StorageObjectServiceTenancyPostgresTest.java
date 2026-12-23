@@ -82,4 +82,30 @@ class StorageObjectServiceTenancyPostgresTest {
         assertThat(meta.providerId()).isEqualTo("storage.local.app.a");
         assertThat(meta.providerId()).isNotEqualTo(StorageCodes.DEFAULT_LOCAL_PROVIDER_ID);
     }
+
+    @Test
+    void readAndDisableRejectForeignOwner() {
+        objects.put("obj.a", "a.txt", "text/plain", "app.a", null, null, "hello".getBytes());
+        assertThat(objects.findActive("obj.a", "app.b")).isEmpty();
+        assertThatThrownBy(() -> objects.openMaterial("obj.a", "app.b", null))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+            .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThatThrownBy(() -> objects.disable("obj.a", 1L, "app.b", null))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+            .isEqualTo(HttpStatus.FORBIDDEN);
+        byte[] bytes = objects.openMaterial("obj.a", "app.a", null);
+        assertThat(bytes).isEqualTo("hello".getBytes());
+    }
+
+    @Test
+    void listActiveRequiresOwnerAndScopes() {
+        objects.put("obj.a", "a.txt", "text/plain", "app.a", null, null, "a".getBytes());
+        objects.put("obj.b", "b.txt", "text/plain", "app.b", null, null, "b".getBytes());
+        assertThat(objects.listActive("app.a")).extracting(StorageObjectAccess.ObjectMeta::objectId)
+            .containsExactly("obj.a");
+        assertThatThrownBy(() -> objects.listActive(" "))
+            .isInstanceOf(ResponseStatusException.class);
+    }
 }

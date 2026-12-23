@@ -329,19 +329,29 @@ public class StorageObjectService implements StorageObjectAccess {
                 return current;
             return setDefaultProvider(current.providerId(), current.revision());
         }
-        return createProvider(
-            providerId,
-            "Local store for " + owner,
-            TYPE_LOCAL,
-            null,
-            null,
-            null,
-            "apps/" + owner + "/",
-            null,
-            null,
-            null,
-            owner,
-            true);
+        try {
+            return createProvider(
+                providerId,
+                "Local store for " + owner,
+                TYPE_LOCAL,
+                null,
+                null,
+                null,
+                "apps/" + owner + "/",
+                null,
+                null,
+                null,
+                owner,
+                true);
+        } catch (ResponseStatusException exception) {
+            // Concurrent ensure: peer won insert / default unique index.
+            if (exception.getStatusCode() == HttpStatus.CONFLICT) {
+                return findDefaultProvider(owner)
+                    .or(() -> findActiveProvider(providerId))
+                    .orElseThrow(() -> exception);
+            }
+            throw exception;
+        }
     }
 
     @Override
@@ -442,9 +452,15 @@ public class StorageObjectService implements StorageObjectAccess {
 
     @Override
     @Transactional(readOnly = true)
-    public Presign presignGet(String objectId, S3Credentials credentials, int expireSeconds) {
+    public Presign presignGet(
+        String objectId,
+        String ownerAppCode,
+        S3Credentials credentials,
+        int expireSeconds
+    ) {
+        String owner = requireOwnerAppCode(ownerAppCode);
         String id = requireId(objectId, "objectId");
-        Record row = requireActiveObjectRow(id);
+        Record row = requireActiveObjectRowOwned(id, owner);
         Provider provider = effectiveForIo(findActiveProvider(row.get(O_PROVIDER))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "provider inactive")));
         if (!TYPE_S3.equals(provider.providerType()))
@@ -507,15 +523,18 @@ public class StorageObjectService implements StorageObjectAccess {
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Object revision conflict");
-        return findActive(id).orElseThrow();
+        return findActive(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<ObjectMeta> findActive(String objectId) {
+    public Optional<ObjectMeta> findActive(String objectId, String ownerAppCode) {
+        String owner = requireOwnerAppCode(ownerAppCode);
         String id = requireId(objectId, "objectId");
         Record row = dsl.selectFrom(OBJECT)
-            .where(O_ID.eq(id).and(O_STATUS.eq(StorageCodes.STATUS_ACTIVE)))
+            .where(O_ID.eq(id)
+                .and(O_STATUS.eq(StorageCodes.STATUS_ACTIVE))
+                .and(O_OWNER.eq(owner)))
             .fetchOne();
         return Optional.ofNullable(row).map(this::toMeta);
     }
@@ -523,24 +542,30 @@ public class StorageObjectService implements StorageObjectAccess {
     @Override
     @Transactional(readOnly = true)
     public List<ObjectMeta> listActive(String ownerAppCode) {
-        Condition condition = O_STATUS.eq(StorageCodes.STATUS_ACTIVE);
-        if (ownerAppCode != null && !ownerAppCode.isBlank())
-            condition = condition.and(O_OWNER.eq(ownerAppCode.trim()));
+        String owner = requireOwnerAppCode(ownerAppCode);
         return dsl.selectFrom(OBJECT)
-            .where(condition)
+            .where(O_STATUS.eq(StorageCodes.STATUS_ACTIVE).and(O_OWNER.eq(owner)))
             .orderBy(O_ID.asc())
             .fetch(this::toMeta);
     }
 
     @Override
     @Transactional
-    public ObjectMeta disable(String objectId, long expectedRevision, S3Credentials credentials) {
+    public ObjectMeta disable(
+        String objectId,
+        long expectedRevision,
+        String ownerAppCode,
+        S3Credentials credentials
+    ) {
+        String owner = requireOwnerAppCode(ownerAppCode);
         String id = requireId(objectId, "objectId");
         if (expectedRevision < 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expectedRevision must be positive");
         Record row = dsl.selectFrom(OBJECT).where(O_ID.eq(id)).forUpdate().fetchOne();
         if (row == null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found");
+        if (!owner.equals(row.get(O_OWNER)))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Object does not belong to the requested App");
         if (StorageCodes.STATUS_DISABLED.equals(row.get(O_STATUS)))
             return toMeta(row);
         if (!StorageCodes.STATUS_ACTIVE.equals(row.get(O_STATUS)))
@@ -599,9 +624,10 @@ public class StorageObjectService implements StorageObjectAccess {
 
     @Override
     @Transactional(readOnly = true)
-    public byte[] openMaterial(String objectId, S3Credentials credentials) {
+    public byte[] openMaterial(String objectId, String ownerAppCode, S3Credentials credentials) {
+        String owner = requireOwnerAppCode(ownerAppCode);
         String id = requireId(objectId, "objectId");
-        Record row = requireActiveObjectRow(id);
+        Record row = requireActiveObjectRowOwned(id, owner);
         Provider provider = effectiveForIo(findActiveProvider(row.get(O_PROVIDER))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "provider inactive")));
         String key = row.get(O_KEY);
@@ -636,15 +662,7 @@ public class StorageObjectService implements StorageObjectAccess {
             .set(O_UPDATED, now)
             .setNull(O_EXPIRES)
             .execute();
-        return findActive(id).orElseThrow();
-    }
-
-    private Provider resolveProvider(String providerId) {
-        if (providerId == null || providerId.isBlank())
-            return findDefaultProvider().orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.BAD_REQUEST, "No default storage provider"));
-        return findActiveProvider(providerId).orElseThrow(() ->
-            new ResponseStatusException(HttpStatus.BAD_REQUEST, "providerId not found or inactive"));
+        return findActive(id, owner).orElseThrow();
     }
 
     /**
@@ -687,12 +705,15 @@ public class StorageObjectService implements StorageObjectAccess {
         return toProvider(row);
     }
 
-    private Record requireActiveObjectRow(String id) {
+    private Record requireActiveObjectRowOwned(String id, String ownerAppCode) {
         Record row = dsl.selectFrom(OBJECT)
             .where(O_ID.eq(id).and(O_STATUS.eq(StorageCodes.STATUS_ACTIVE)))
             .fetchOne();
         if (row == null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found");
+        if (!ownerAppCode.equals(row.get(O_OWNER)))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Object does not belong to the requested App");
         return row;
     }
 

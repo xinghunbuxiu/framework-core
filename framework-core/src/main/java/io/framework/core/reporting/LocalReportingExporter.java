@@ -134,7 +134,8 @@ public class LocalReportingExporter {
             return new StoragePersist(meta.objectId(), null, 0L);
         if (expireSeconds > 3600)
             throw new IllegalArgumentException("downloadPresignSeconds must be 1..3600");
-        StorageObjectAccess.Presign presign = storage.presignGet(meta.objectId(), null, expireSeconds);
+        StorageObjectAccess.Presign presign = storage.presignGet(
+            meta.objectId(), meta.ownerAppCode(), null, expireSeconds);
         return new StoragePersist(meta.objectId(), presign.url(), presign.expiresAtEpochSeconds());
     }
 
