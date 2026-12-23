@@ -3282,6 +3282,13 @@ CREATE UNIQUE INDEX uq_fw_node_single_platform ON public.fw_node USING btree (ty
 
 
 --
+-- Name: ux_fw_node_attr_app_code; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX ux_fw_node_attr_app_code ON public.fw_node_attr USING btree (((attributes ->> 'appCode'::text))) WHERE ((attributes ? 'appCode'::text) AND (NULLIF(btrim((attributes ->> 'appCode'::text)), ''::text) IS NOT NULL));
+
+
+--
 -- Name: ux_fw_plugin_device_framework_node; Type: INDEX; Schema: public; Owner: -
 --
 
