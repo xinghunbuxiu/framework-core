@@ -48,7 +48,10 @@ class StorageObjectPluginProviderTest {
                 if (StorageObjectPluginProvider.SERVICE_SECRET.equals(serviceId))
                     return (T) new SecretMaterialAccess() {
                         @Override public void assertRegistered(String secretRef) {}
-                        @Override public void assertUsableByOwnerApp(String secretRef, String ownerAppCode) {}
+                        @Override public void assertUsableByOwnerApp(String secretRef, String ownerAppCode) {
+                            if (!OWNER.equals(ownerAppCode))
+                                throw new IllegalArgumentException("secret owner mismatch");
+                        }
                         @Override public boolean hasMaterial(String secretRef) { return true; }
                         @Override public String resolvePlaintext(String secretRef) {
                             return "{\"accessKey\":\"ak\",\"secretKey\":\"sk\"}";
@@ -143,6 +146,36 @@ class StorageObjectPluginProviderTest {
         assertEquals("conn.minio.demo", created.path("connectionId").asText());
         assertTrue(created.path("credentialSecretRef").isNull()
             || created.path("credentialSecretRef").asText().isBlank());
+    }
+
+    @Test
+    void putRejectsForeignProvider() {
+        store.createProvider("storage.local.other.app", "Other", StorageObjectAccess.TYPE_LOCAL,
+            null, null, null, "apps/other.app/", null, null, null, "other.app", true);
+        AuthenticatedContext auth = callerAuth();
+        assertThrows(IllegalArgumentException.class, () ->
+            objectHandlers.get(StorageObjectPluginProvider.ACTION_PUT).handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("objectId", "file.stolen")
+                    .put("displayName", "x")
+                    .put("contentType", "text/plain")
+                    .put("ownerAppCode", OWNER)
+                    .put("providerId", "storage.local.other.app")
+                    .put("contentBase64", Base64.getEncoder().encodeToString("x".getBytes())),
+                auth));
+    }
+
+    @Test
+    void getHidesForeignObject() {
+        store.put("file.a", "a", "text/plain", OWNER, null, null, "a".getBytes());
+        store.put("file.b", "b", "text/plain", "other.app", null, null, "b".getBytes());
+        AuthenticatedContext auth = callerAuth();
+        var missing = objectHandlers.get(StorageObjectPluginProvider.ACTION_GET).handle(
+            JsonNodeFactory.instance.objectNode().put("objectId", "file.b"), auth);
+        assertEquals(false, missing.path("found").asBoolean());
+        var found = objectHandlers.get(StorageObjectPluginProvider.ACTION_GET).handle(
+            JsonNodeFactory.instance.objectNode().put("objectId", "file.a"), auth);
+        assertEquals(true, found.path("found").asBoolean());
     }
 
     @Test
@@ -294,6 +327,8 @@ class StorageObjectPluginProviderTest {
             Provider provider = providerId == null || providerId.isBlank()
                 ? ensureDefaultLocalProvider(ownerAppCode)
                 : findActiveProvider(providerId).orElseThrow();
+            if (provider.ownerAppCode() == null || !ownerAppCode.equals(provider.ownerAppCode()))
+                throw new IllegalArgumentException("Provider does not belong to the requested App");
             OffsetDateTime now = OffsetDateTime.now();
             ObjectMeta meta = new ObjectMeta(objectId, provider.providerId(), displayName, contentType,
                 content.length, "sha", ownerAppCode, "ACTIVE", 1L, now, now);

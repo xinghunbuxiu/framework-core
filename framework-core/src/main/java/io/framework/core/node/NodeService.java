@@ -57,11 +57,25 @@ public class NodeService {
         if (!initialAttributes.isObject())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Node attributes must be a JSON object");
         schemaValidator.validate(type.attributesSchema(), initialAttributes);
+        assertUniqueAppCode(request.typeId(), id, initialAttributes);
         String attributes;
         try { attributes = objectMapper.writeValueAsString(initialAttributes); }
         catch (Exception e) { throw new IllegalArgumentException("Cannot serialize Node attributes", e); }
         repository.insert(id, request, attributes);
         return repository.find(id).orElseThrow();
+    }
+
+    private void assertUniqueAppCode(UUID typeId, UUID nodeId, JsonNode attributes) {
+        if (!PlatformBootstrap.APP_TYPE_ID.equals(typeId))
+            return;
+        JsonNode code = attributes.get("appCode");
+        if (code == null || !code.isTextual())
+            return;
+        String appCode = code.asText().trim();
+        if (appCode.isEmpty())
+            return;
+        if (repository.appCodeTaken(appCode, nodeId))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "attributes.appCode already in use");
     }
 
     private void lockActiveOwnerAndParent(UUID ownerNodeId, UUID parentNodeId) {

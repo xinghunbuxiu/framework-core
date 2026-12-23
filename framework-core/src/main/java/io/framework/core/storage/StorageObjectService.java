@@ -378,10 +378,10 @@ public class StorageObjectService implements StorageObjectAccess {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "content is required");
         if (content.length > StorageCodes.MAX_PUT_BYTES)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "content exceeds max put size");
-        Provider provider = effectiveForIo(resolveProvider(providerId));
+        String owner = requireOwnerAppCode(ownerAppCode);
+        Provider provider = effectiveForIo(resolveProviderForOwner(providerId, owner));
         String name = requireDisplayName(displayName);
         String type = requireContentType(contentType);
-        String owner = requireOwnerAppCode(ownerAppCode);
         String sha = sha256(content);
         String key = storageKey(provider, sha);
 
@@ -410,8 +410,8 @@ public class StorageObjectService implements StorageObjectAccess {
         String id = requireId(objectId, "objectId");
         requireDisplayName(displayName);
         String type = requireContentType(contentType);
-        requireOwnerAppCode(ownerAppCode);
-        Provider provider = effectiveForIo(resolveProvider(providerId));
+        String owner = requireOwnerAppCode(ownerAppCode);
+        Provider provider = effectiveForIo(resolveProviderForOwner(providerId, owner));
         if (!TYPE_S3.equals(provider.providerType()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "presign requires S3 provider");
         if (dsl.fetchExists(dsl.selectOne().from(OBJECT).where(O_ID.eq(id))))
@@ -430,7 +430,7 @@ public class StorageObjectService implements StorageObjectAccess {
             .set(O_SIZE, 0L)
             .set(O_SHA, StorageCodes.PENDING_SHA_PLACEHOLDER)
             .set(O_KEY, key)
-            .set(O_OWNER, requireOwnerAppCode(ownerAppCode))
+            .set(O_OWNER, owner)
             .set(O_STATUS, StorageCodes.STATUS_PENDING)
             .set(O_REVISION, 1L)
             .set(O_CREATED, created)
@@ -468,7 +468,8 @@ public class StorageObjectService implements StorageObjectAccess {
         String contentSha256
     ) {
         String id = requireId(objectId, "objectId");
-        Provider provider = resolveProvider(providerId);
+        String owner = requireOwnerAppCode(ownerAppCode);
+        Provider provider = resolveProviderForOwner(providerId, owner);
         if (!TYPE_S3.equals(provider.providerType()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "confirmPresignedPut requires S3");
         if (storageKey == null || storageKey.isBlank())
@@ -485,6 +486,8 @@ public class StorageObjectService implements StorageObjectAccess {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Object is not pending");
         if (!provider.providerId().equals(pending.get(O_PROVIDER)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "provider mismatch");
+        if (!owner.equals(pending.get(O_OWNER)))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "pending object owner mismatch");
         if (!key.equals(pending.get(O_KEY)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "storageKey mismatch");
         OffsetDateTime expires = pending.get(O_EXPIRES);
@@ -495,7 +498,7 @@ public class StorageObjectService implements StorageObjectAccess {
             .set(O_CTYPE, requireContentType(contentType))
             .set(O_SIZE, sizeBytes)
             .set(O_SHA, contentSha256)
-            .set(O_OWNER, requireOwnerAppCode(ownerAppCode))
+            .set(O_OWNER, owner)
             .set(O_STATUS, StorageCodes.STATUS_ACTIVE)
             .setNull(O_EXPIRES)
             .set(O_REVISION, pending.get(O_REVISION) + 1)
@@ -642,6 +645,22 @@ public class StorageObjectService implements StorageObjectAccess {
                 new ResponseStatusException(HttpStatus.BAD_REQUEST, "No default storage provider"));
         return findActiveProvider(providerId).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.BAD_REQUEST, "providerId not found or inactive"));
+    }
+
+    /**
+     * Resolve provider for an owning App (ADR-0161). Blank id → per-APP LOCAL default.
+     * Explicit id must be ACTIVE and owned by {@code ownerAppCode}.
+     */
+    private Provider resolveProviderForOwner(String providerId, String ownerAppCode) {
+        String owner = requireOwnerAppCode(ownerAppCode);
+        if (providerId == null || providerId.isBlank())
+            return ensureDefaultLocalProvider(owner);
+        Provider provider = findActiveProvider(providerId).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.BAD_REQUEST, "providerId not found or inactive"));
+        if (provider.ownerAppCode() == null || !owner.equals(provider.ownerAppCode()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Provider does not belong to the requested App");
+        return provider;
     }
 
     private void clearDefaultFlags(String ownerAppCode) {

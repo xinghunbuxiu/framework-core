@@ -308,7 +308,10 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
             throw new IllegalArgumentException("Provider connectionId or credentialSecretRef is required");
         }
         SecretMaterialAccess secrets = secrets();
-        secrets.assertRegistered(secretRef);
+        String owner = provider.ownerAppCode();
+        if (owner == null || owner.isBlank())
+            throw new IllegalArgumentException("Provider ownerAppCode is required for S3 credentials");
+        secrets.assertUsableByOwnerApp(secretRef, owner);
         return S3Credential.parse(secrets.resolvePlaintext(secretRef));
     }
 

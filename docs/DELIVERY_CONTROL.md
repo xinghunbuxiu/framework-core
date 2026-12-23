@@ -135,7 +135,7 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**仓库侧 ADR-0161 落地（本片）**：CallerApp + PROVIDER `owner_app_code` + per-APP LOCAL default；Storage Gate 信任令牌上下文；Connection owner 匹配。APP 缺 `attributes.appCode` 时 Storage fail closed。live MinIO/RustFS 仍 PARTIAL/BLOCKED。
+**仓库侧 ADR-0161  hardening**：Host SPI provider↔owner；空 providerId→per-APP default；V120 `appCode` 唯一；S3 I/O `assertUsableByOwnerApp`；跨 APP 否定测。live MinIO/RustFS 仍 PARTIAL/BLOCKED。
 
 **Next:** 运营者隔离验收 / live MinIO/RustFS；或为存量 APP 补写 `attributes.appCode`；单实例 only。
 

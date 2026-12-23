@@ -46,6 +46,17 @@ public class NodeRepository implements NodeAvailability {
         return dsl.fetchExists(selectOne().from(Tables.FW_NODE).where(Tables.FW_NODE.ID.eq(id)));
     }
 
+    /** True when another Node already stores the same attributes.appCode (ADR-0161). */
+    public boolean appCodeTaken(String appCode, UUID excludingNodeId) {
+        if (appCode == null || appCode.isBlank())
+            return false;
+        Condition condition = org.jooq.impl.DSL.condition(
+            "{0}->>'appCode' = {1}", Tables.FW_NODE_ATTR.ATTRIBUTES, appCode.trim());
+        if (excludingNodeId != null)
+            condition = condition.and(Tables.FW_NODE_ATTR.NODE_ID.ne(excludingNodeId));
+        return dsl.fetchExists(selectOne().from(Tables.FW_NODE_ATTR).where(condition));
+    }
+
     public Optional<NodeDtos.NodeView> findForUpdate(UUID id) {
         return Optional.ofNullable(dsl.select(
                 Tables.FW_NODE.ID, Tables.FW_NODE.TYPE_ID, Tables.FW_NODE.NAME, Tables.FW_NODE.STATUS, Tables.FW_NODE.OWNER_NODE_ID, Tables.FW_NODE.PARENT_NODE_ID,
