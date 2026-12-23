@@ -2,8 +2,8 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Remediation ADR-0127–0160 + Storage connectionId + isolated test package（HEAD `2829f31` / CI #51106423457）。
-- Reconciled on: 2026-12-22
+- Reconciled against code: ADR-0161 CallerApp storage tenancy（HEAD `6a5d3ad` / feature `a5c1836` / CI #51305383742）。
+- Reconciled on: 2026-12-23
 - Latest documentation decision: ADR-0161 (APP storage tenancy + trusted CallerApp); ADR-0160 connector catalog; ADR-0159 audit; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
 - Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — 配置层收口 + CI 绿；外部 BLOCKED 仍诚实标注

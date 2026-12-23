@@ -137,7 +137,7 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 **仓库侧 ADR-0161 落地（本片）**：CallerApp + PROVIDER `owner_app_code` + per-APP LOCAL default；Storage Gate 信任令牌上下文；Connection owner 匹配。APP 缺 `attributes.appCode` 时 Storage fail closed。live MinIO/RustFS 仍 PARTIAL/BLOCKED。
 
-**Next:** push 后核对 CI；运营者隔离验收 / live S3；或为存量 APP 补写 `appCode`。
+**Next:** 运营者隔离验收 / live MinIO/RustFS；或为存量 APP 补写 `attributes.appCode`；单实例 only。
 
 
 ## 8. Current checkpoint — 2026-12-23
@@ -146,8 +146,8 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `a5c1836`（ADR-0161；CI pending push）。prior `2829f31` / CI [#51106423457](https://github.com/xinghunbuxiu/framework-core/actions/runs/51106423457)。
-- Flyway 至 **V119**；ADR-0158/0159/0160：**DONE**；ADR-0161：**PARTIAL**（unit + schema；缺 live S3；存量 APP 需 `appCode`）。
+- Code HEAD: `6a5d3ad`（含 ADR-0161 `a5c1836` + schema sync）；CI [#51305383742](https://github.com/xinghunbuxiu/framework-core/actions/runs/51305383742) / [#51305411969](https://github.com/xinghunbuxiu/framework-core/actions/runs/51305411969) success。
+- Flyway 至 **V119**；ADR-0158/0159/0160：**DONE**；ADR-0161：**PARTIAL**（unit + CI；缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
 
