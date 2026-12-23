@@ -146,7 +146,7 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: pending ADR-0161 commit（prior `2829f31` / CI [#51106423457](https://github.com/xinghunbuxiu/framework-core/actions/runs/51106423457)）。
+- Code HEAD: `a5c1836`（ADR-0161；CI pending push）。prior `2829f31` / CI [#51106423457](https://github.com/xinghunbuxiu/framework-core/actions/runs/51106423457)。
 - Flyway 至 **V119**；ADR-0158/0159/0160：**DONE**；ADR-0161：**PARTIAL**（unit + schema；缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
