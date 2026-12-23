@@ -146,7 +146,7 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: pending（Reporting CallerApp stamp + Provider Host SPI owner）；CI pending。
+- Code HEAD: `a0f3653`；CI [#51318955445](https://github.com/xinghunbuxiu/framework-core/actions/runs/51318955445) success（Reporting CallerApp stamp + Provider Host SPI owner）。
 - Flyway 至 **V120**；ADR-0158/0159/0160：**DONE**；ADR-0161：**PARTIAL**（Gate+Host 读写 + Reporting 绑定 + Provider SPI owner；缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
