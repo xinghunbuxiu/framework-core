@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0161 ensureDefault 拒外站抢占 + reserved local id + Host 404（pending commit/CI）。
+- Reconciled against code: ADR-0161 ensureDefault 拒外站抢占 + reserved local id + Host 404（HEAD `fd094fd` / CI #51322623368）。
 - Reconciled on: 2026-12-23
 - Latest documentation decision: ADR-0161 (APP storage tenancy + trusted CallerApp); ADR-0160 connector catalog; ADR-0159 audit; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
