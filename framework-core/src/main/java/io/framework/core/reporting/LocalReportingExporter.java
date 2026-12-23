@@ -103,6 +103,11 @@ public class LocalReportingExporter {
         String contentType,
         byte[] bytes
     ) {
+        // Must be stamped at reporting.export.accept from CallerApps (ADR-0161); never trust client default.
+        String owner = textOrNull(params, "ownerAppCode");
+        if (owner == null)
+            throw new IllegalArgumentException(
+                "params.ownerAppCode is required for persistStorage (stamped at export.accept)");
         if (!exclusiveHostStores.isRegisteredForOwner(STORAGE_PLUGIN_ID))
             throw new IllegalStateException(
                 "Storage plugin inactive; cannot persistStorage for export " + export.exportId());
@@ -116,9 +121,6 @@ public class LocalReportingExporter {
             objectId = sanitizeObjectId("rpt." + export.exportId());
         if (!OBJECT_ID.matcher(objectId).matches())
             throw new IllegalArgumentException("Invalid storageObjectId");
-        String owner = textOrNull(params, "ownerAppCode");
-        if (owner == null)
-            owner = "io.framework.reporting";
         String providerId = textOrNull(params, "providerId");
         String displayName = "report-export-" + export.exportId();
         StorageObjectAccess.ObjectMeta meta = storage.put(

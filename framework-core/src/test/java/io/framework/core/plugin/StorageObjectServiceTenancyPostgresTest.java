@@ -108,4 +108,29 @@ class StorageObjectServiceTenancyPostgresTest {
         assertThatThrownBy(() -> objects.listActive(" "))
             .isInstanceOf(ResponseStatusException.class);
     }
+
+    @Test
+    void providerMutationsAndFindRequireOwner() {
+        StorageObjectAccess.Provider appA = objects.ensureDefaultLocalProvider("app.a");
+        StorageObjectAccess.Provider appB = objects.ensureDefaultLocalProvider("app.b");
+
+        assertThat(objects.findActiveProvider(appA.providerId(), "app.a")).isPresent();
+        assertThat(objects.findActiveProvider(appA.providerId(), "app.b")).isEmpty();
+
+        assertThatThrownBy(() -> objects.updateProvider(
+            appA.providerId(), "stolen", null, null, null, null, null, null, null, "app.b", 1L))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+            .isEqualTo(HttpStatus.FORBIDDEN);
+
+        assertThatThrownBy(() -> objects.disableProvider(appB.providerId(), 1L, "app.a"))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+            .isEqualTo(HttpStatus.FORBIDDEN);
+
+        assertThatThrownBy(() -> objects.setDefaultProvider(appB.providerId(), 1L, "app.a"))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+            .isEqualTo(HttpStatus.FORBIDDEN);
+    }
 }

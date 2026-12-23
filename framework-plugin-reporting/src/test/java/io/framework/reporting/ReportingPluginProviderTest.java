@@ -1,6 +1,7 @@
 package io.framework.reporting;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.CallerApps;
 import io.framework.api.organization.OrganizationDirectoryAccess;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -39,7 +41,12 @@ class ReportingPluginProviderTest {
 
         @Override public Map<String, String> configuration() { return Map.of(); }
     };
+    private static final UUID APP_NODE = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+    private static final String OWNER = "app.reports";
     private final AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+    private final AuthenticatedContext callerAuth = new AuthenticatedContext(null, null, null, Map.of(
+        CallerApps.ATTR_APP_NODE_ID, APP_NODE.toString(),
+        CallerApps.ATTR_APP_CODE, OWNER));
 
     @Test
     void contributesReportNode() {
@@ -102,7 +109,7 @@ class ReportingPluginProviderTest {
                 .put("reportId", "demo.daily")
                 .set("params", JsonNodeFactory.instance.objectNode()
                     .put("unitId", "unit.store.a")
-                    .put("humanRef", "human-alice")), auth);
+                    .put("humanRef", "human-alice")), callerAuth);
         assertTrue(accepted.path("accepted").asBoolean());
     }
 
@@ -122,7 +129,7 @@ class ReportingPluginProviderTest {
                     .put("reportId", "demo.daily")
                     .set("params", JsonNodeFactory.instance.objectNode()
                         .put("unitId", "unit.store.b")
-                        .put("humanRef", "human-alice")), auth));
+                        .put("humanRef", "human-alice")), callerAuth));
     }
 
     @Test
@@ -137,7 +144,7 @@ class ReportingPluginProviderTest {
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("exportId", "exp_001")
                 .put("reportId", "demo.daily")
-                .set("params", JsonNodeFactory.instance.objectNode().put("day", "2026-12-17")), auth);
+                .set("params", JsonNodeFactory.instance.objectNode().put("day", "2026-12-17")), callerAuth);
         assertTrue(accepted.path("accepted").asBoolean());
         assertEquals("exp_001", accepted.path("exportId").asText());
         assertEquals("ACCEPTED", accepted.path("status").asText());
@@ -146,6 +153,7 @@ class ReportingPluginProviderTest {
             .handle(JsonNodeFactory.instance.objectNode().put("exportId", "exp_001"), auth);
         assertTrue(got.path("found").asBoolean());
         assertTrue(got.path("paramsJson").asText().contains("\"day\""));
+        assertTrue(got.path("paramsJson").asText().contains("\"ownerAppCode\":\"" + OWNER + "\""));
 
         assertFalse(handlers.get(ReportingPluginProvider.ACTION_EXPORT_GET)
             .handle(JsonNodeFactory.instance.objectNode().put("exportId", "missing"), auth)
@@ -158,6 +166,45 @@ class ReportingPluginProviderTest {
         assertTrue(cancelled.path("cancelled").asBoolean());
         assertEquals("FAILED", cancelled.path("status").asText());
         assertEquals("CANCELLED", cancelled.path("lastError").asText());
+    }
+
+    @Test
+    void stampsTrustedOwnerAndOverwritesClientOwnerAppCode() {
+        var handlers = provider.contribute(context).iterator().next().handlers();
+        handlers.get(ReportingPluginProvider.ACTION_REPORT_CREATE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("reportId", "demo.daily")
+                .put("displayName", "Daily"), auth);
+
+        handlers.get(ReportingPluginProvider.ACTION_EXPORT_ACCEPT)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("exportId", "exp_stamp")
+                .put("reportId", "demo.daily")
+                .set("params", JsonNodeFactory.instance.objectNode()
+                    .put("persistStorage", true)
+                    .put("ownerAppCode", "victim.app")), callerAuth);
+
+        var got = handlers.get(ReportingPluginProvider.ACTION_EXPORT_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("exportId", "exp_stamp"), auth);
+        assertTrue(got.path("found").asBoolean());
+        assertTrue(got.path("paramsJson").asText().contains("\"ownerAppCode\":\"" + OWNER + "\""));
+        assertFalse(got.path("paramsJson").asText().contains("victim.app"));
+    }
+
+    @Test
+    void rejectsExportAcceptWithoutCallerApp() {
+        var handlers = provider.contribute(context).iterator().next().handlers();
+        handlers.get(ReportingPluginProvider.ACTION_REPORT_CREATE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("reportId", "demo.daily")
+                .put("displayName", "Daily"), auth);
+
+        assertThrows(CallerApps.CallerAppRequiredException.class, () ->
+            handlers.get(ReportingPluginProvider.ACTION_EXPORT_ACCEPT)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("exportId", "exp_no_caller")
+                    .put("reportId", "demo.daily")
+                    .set("params", JsonNodeFactory.instance.objectNode()), auth));
     }
 
     @Test
@@ -175,7 +222,7 @@ class ReportingPluginProviderTest {
         assertThrows(IllegalArgumentException.class, () ->
             handlers.get(ReportingPluginProvider.ACTION_EXPORT_ACCEPT)
                 .handle(JsonNodeFactory.instance.objectNode()
-                    .put("reportId", "demo.disabled"), auth));
+                    .put("reportId", "demo.disabled"), callerAuth));
     }
 
     private static final class InMemoryReports implements ReportingReportAccess {

@@ -89,14 +89,18 @@ public interface StorageObjectAccess {
         String domain,
         String credentialSecretRef,
         String connectionId,
+        String ownerAppCode,
         long expectedRevision
     );
 
-    Provider disableProvider(String providerId, long expectedRevision);
+    Provider disableProvider(String providerId, long expectedRevision, String ownerAppCode);
 
-    Provider setDefaultProvider(String providerId, long expectedRevision);
+    Provider setDefaultProvider(String providerId, long expectedRevision, String ownerAppCode);
 
     Optional<Provider> findActiveProvider(String providerId);
+
+    /** ACTIVE Provider 且 {@code ownerAppCode} 匹配时返回；否则 empty。 */
+    Optional<Provider> findActiveProvider(String providerId, String ownerAppCode);
 
     /** Legacy global default（无 owner 或平台遗留 {@code storage.local.default}）。 */
     Optional<Provider> findDefaultProvider();

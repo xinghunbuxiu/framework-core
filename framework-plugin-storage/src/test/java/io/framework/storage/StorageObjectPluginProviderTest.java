@@ -248,8 +248,9 @@ class StorageObjectPluginProviderTest {
         @Override
         public Provider updateProvider(String providerId, String displayName, String endpoint, String region,
                                        String bucketName, String prefix, String domain,
-                                       String credentialSecretRef, String connectionId, long expectedRevision) {
-            Provider current = providers.get(providerId);
+                                       String credentialSecretRef, String connectionId, String ownerAppCode,
+                                       long expectedRevision) {
+            Provider current = findActiveProvider(providerId, ownerAppCode).orElseThrow();
             Provider next = new Provider(providerId, displayName, current.providerType(), endpoint, region,
                 bucketName, prefix, domain, credentialSecretRef, connectionId, current.ownerAppCode(),
                 current.isDefault(), "ACTIVE", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
@@ -258,16 +259,16 @@ class StorageObjectPluginProviderTest {
         }
 
         @Override
-        public Provider disableProvider(String providerId, long expectedRevision) {
-            Provider current = providers.get(providerId);
+        public Provider disableProvider(String providerId, long expectedRevision, String ownerAppCode) {
+            Provider current = findActiveProvider(providerId, ownerAppCode).orElseThrow();
             Provider next = copy(current, false, "DISABLED", expectedRevision + 1);
             providers.put(providerId, next);
             return next;
         }
 
         @Override
-        public Provider setDefaultProvider(String providerId, long expectedRevision) {
-            Provider current = providers.get(providerId);
+        public Provider setDefaultProvider(String providerId, long expectedRevision, String ownerAppCode) {
+            Provider current = findActiveProvider(providerId, ownerAppCode).orElseThrow();
             providers.replaceAll((id, provider) -> current.ownerAppCode().equals(provider.ownerAppCode())
                 ? copy(provider, false, provider.status(), provider.revision())
                 : provider);
@@ -281,6 +282,12 @@ class StorageObjectPluginProviderTest {
             Provider provider = providers.get(providerId);
             if (provider == null || !"ACTIVE".equals(provider.status())) return Optional.empty();
             return Optional.of(provider);
+        }
+
+        @Override
+        public Optional<Provider> findActiveProvider(String providerId, String ownerAppCode) {
+            return findActiveProvider(providerId)
+                .filter(provider -> ownerAppCode.equals(provider.ownerAppCode()));
         }
 
         @Override

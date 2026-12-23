@@ -76,7 +76,7 @@ class LocalReportingExporterTest {
                 "text/csv",
                 12L,
                 "sha",
-                "io.framework.reporting",
+                "app.reports",
                 "ACTIVE",
                 1L,
                 now,
@@ -87,7 +87,7 @@ class LocalReportingExporterTest {
         ReportingReportAccess.Export export = new ReportingReportAccess.Export(
             "ex_2",
             "demo.sales",
-            "{\"persistStorage\":true}",
+            "{\"persistStorage\":true,\"ownerAppCode\":\"app.reports\"}",
             "ACCEPTED",
             null,
             null,
@@ -101,10 +101,39 @@ class LocalReportingExporterTest {
             eq("rpt.ex_2"),
             eq("report-export-ex_2"),
             eq("text/csv"),
-            eq("io.framework.reporting"),
+            eq("app.reports"),
             isNull(),
             isNull(),
             any(byte[].class));
+    }
+
+    @Test
+    void persistStorageRejectsMissingOwnerAppCode() throws Exception {
+        ReportingReportService reports = mock(ReportingReportService.class);
+        ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
+        PluginServiceRegistry services = mock(PluginServiceRegistry.class);
+        ObjectMapper mapper = new ObjectMapper();
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        when(reports.findActive("demo.sales")).thenReturn(Optional.of(
+            new ReportingReportAccess.Report("demo.sales", "Sales", "ACTIVE", 1L, now, now)));
+        when(lifecycle.isRegisteredForOwner("io.framework.storage")).thenReturn(true);
+
+        LocalReportingExporter exporter = new LocalReportingExporter(
+            reports, lifecycle, services, mapper);
+        ReportingReportAccess.Export export = new ReportingReportAccess.Export(
+            "ex_missing_owner",
+            "demo.sales",
+            "{\"persistStorage\":true}",
+            "ACCEPTED",
+            null,
+            null,
+            1L,
+            now,
+            now);
+
+        IllegalArgumentException thrown = org.junit.jupiter.api.Assertions.assertThrows(
+            IllegalArgumentException.class, () -> exporter.export(export));
+        assertTrue(thrown.getMessage().contains("ownerAppCode"));
     }
 
     @Test
@@ -126,8 +155,8 @@ class LocalReportingExporterTest {
             anyString(), anyString(), anyString(), anyString(), isNull(), isNull(), any(byte[].class)))
             .thenReturn(new StorageObjectAccess.ObjectMeta(
                 "rpt.ex_3", "local.default", "report-export-ex_3", "text/csv",
-                12L, "sha", "io.framework.reporting", "ACTIVE", 1L, now, now));
-        when(storage.presignGet(eq("rpt.ex_3"), eq("io.framework.reporting"), isNull(), eq(120)))
+                12L, "sha", "app.reports", "ACTIVE", 1L, now, now));
+        when(storage.presignGet(eq("rpt.ex_3"), eq("app.reports"), isNull(), eq(120)))
             .thenReturn(new StorageObjectAccess.Presign(
                 "http://example/get", "GET", "rpt.ex_3", "local.default", "key", 1_700_000_000L));
 
@@ -136,7 +165,7 @@ class LocalReportingExporterTest {
         ReportingReportAccess.Export export = new ReportingReportAccess.Export(
             "ex_3",
             "demo.sales",
-            "{\"persistStorage\":true,\"downloadPresignSeconds\":120}",
+            "{\"persistStorage\":true,\"downloadPresignSeconds\":120,\"ownerAppCode\":\"app.reports\"}",
             "ACCEPTED",
             null,
             null,

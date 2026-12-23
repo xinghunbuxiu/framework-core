@@ -39,7 +39,7 @@ Gate/Auth 引擎、Secret 明文产品 API、其他插件领域、App 业务流�
 
 ## Gate 动作（当前）
 
-- `reporting.export.accept`（`params.unitId` DataScope ADR-0140；`persistStorage`/`downloadPresignSeconds` ADR-0144/0154）
+- `reporting.export.accept`（`params.unitId` DataScope ADR-0140；`persistStorage`/`downloadPresignSeconds` ADR-0144/0154；ADR-0161 在 accept 时用 CallerApp 覆盖写入 `params.ownerAppCode`，异步落盘不得信任客户端伪造）
 - `reporting.export.cancel`（ACCEPTED→FAILED CANCELLED，ADR-0154）
 - `reporting.export.get`
 - `reporting.report.create`

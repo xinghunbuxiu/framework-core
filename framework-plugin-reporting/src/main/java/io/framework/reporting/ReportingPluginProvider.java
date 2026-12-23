@@ -2,6 +2,8 @@ package io.framework.reporting;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.framework.api.app.CallerApps;
 import io.framework.api.organization.OrganizationDirectoryAccess;
 import io.framework.api.plugin.FrameworkPluginProvider;
 import io.framework.api.plugin.NodeContribution;
@@ -89,12 +91,12 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode acceptExport(JsonNode input, AuthenticatedContext context) {
+        // Async completion has no AuthenticatedContext — stamp trusted owner here (ADR-0161).
+        String owner = CallerApps.require(context).ownerAppCode();
         ExportAcceptRequest request = read(input, ExportAcceptRequest.class);
         if (reports().findActive(request.reportId()).isEmpty())
             throw new IllegalArgumentException("reportId not found or inactive");
-        JsonNode params = request.params() == null || request.params().isNull()
-            ? mapper.createObjectNode()
-            : request.params();
+        ObjectNode params = stampOwnerAppCode(request.params(), owner);
         requireDataScopeIfUnitClaimed(params, context);
         String exportId = request.exportId() == null || request.exportId().isBlank()
             ? "exp_" + UUID.randomUUID()
@@ -104,6 +106,22 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
             exportId, request.reportId(), paramsJson);
         return mapper.valueToTree(new ExportAcceptResponse(
             true, stored.exportId(), stored.reportId(), stored.status()));
+    }
+
+    /**
+     * 覆盖客户端伪造的 {@code ownerAppCode}；异步导出只信任此字段。
+     */
+    ObjectNode stampOwnerAppCode(JsonNode params, String ownerAppCode) {
+        ObjectNode stamped;
+        if (params == null || params.isNull() || params.isMissingNode()) {
+            stamped = mapper.createObjectNode();
+        } else if (params instanceof ObjectNode objectNode) {
+            stamped = objectNode.deepCopy();
+        } else {
+            stamped = mapper.createObjectNode();
+        }
+        stamped.put("ownerAppCode", ownerAppCode);
+        return stamped;
     }
 
     /**

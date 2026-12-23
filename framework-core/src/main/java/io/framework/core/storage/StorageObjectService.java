@@ -175,10 +175,12 @@ public class StorageObjectService implements StorageObjectAccess {
         String domain,
         String credentialSecretRef,
         String connectionId,
+        String ownerAppCode,
         long expectedRevision
     ) {
         String id = requireId(providerId, "providerId");
-        Provider current = requireActiveProviderForUpdate(id, expectedRevision);
+        String owner = requireOwnerAppCode(ownerAppCode);
+        Provider current = requireActiveProviderForUpdate(id, expectedRevision, owner);
         String name = requireDisplayName(displayName);
         String secret = credentialSecretRef == null
             ? current.credentialSecretRef()
@@ -231,12 +233,13 @@ public class StorageObjectService implements StorageObjectAccess {
 
     @Override
     @Transactional
-    public Provider disableProvider(String providerId, long expectedRevision) {
+    public Provider disableProvider(String providerId, long expectedRevision, String ownerAppCode) {
         String id = requireId(providerId, "providerId");
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (StorageCodes.DEFAULT_LOCAL_PROVIDER_ID.equals(id))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "Default local provider cannot be disabled");
-        requireActiveProviderForUpdate(id, expectedRevision);
+        requireActiveProviderForUpdate(id, expectedRevision, owner);
         int updated = dsl.update(PROVIDER)
             .set(P_STATUS, StorageCodes.STATUS_DISABLED)
             .set(P_DEFAULT, false)
@@ -256,9 +259,10 @@ public class StorageObjectService implements StorageObjectAccess {
 
     @Override
     @Transactional
-    public Provider setDefaultProvider(String providerId, long expectedRevision) {
+    public Provider setDefaultProvider(String providerId, long expectedRevision, String ownerAppCode) {
         String id = requireId(providerId, "providerId");
-        Provider current = requireActiveProviderForUpdate(id, expectedRevision);
+        String owner = requireOwnerAppCode(ownerAppCode);
+        Provider current = requireActiveProviderForUpdate(id, expectedRevision, owner);
         clearDefaultFlags(current.ownerAppCode());
         int updated = dsl.update(PROVIDER)
             .set(P_DEFAULT, true)
@@ -270,7 +274,7 @@ public class StorageObjectService implements StorageObjectAccess {
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider revision conflict");
-        return findActiveProvider(id).orElseThrow();
+        return findActiveProvider(id, owner).orElseThrow();
     }
 
     @Override
@@ -281,6 +285,14 @@ public class StorageObjectService implements StorageObjectAccess {
             .where(P_ID.eq(id).and(P_STATUS.eq(StorageCodes.STATUS_ACTIVE)))
             .fetchOne();
         return Optional.ofNullable(row).map(this::toProvider);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Provider> findActiveProvider(String providerId, String ownerAppCode) {
+        String owner = requireOwnerAppCode(ownerAppCode);
+        return findActiveProvider(providerId)
+            .filter(provider -> owner.equals(provider.ownerAppCode()));
     }
 
     @Override
@@ -327,7 +339,7 @@ public class StorageObjectService implements StorageObjectAccess {
             Provider current = byId.get();
             if (current.isDefault())
                 return current;
-            return setDefaultProvider(current.providerId(), current.revision());
+            return setDefaultProvider(current.providerId(), current.revision(), owner);
         }
         try {
             return createProvider(
@@ -692,7 +704,7 @@ public class StorageObjectService implements StorageObjectAccess {
             .execute();
     }
 
-    private Provider requireActiveProviderForUpdate(String id, long expectedRevision) {
+    private Provider requireActiveProviderForUpdate(String id, long expectedRevision, String ownerAppCode) {
         if (expectedRevision < 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expectedRevision must be positive");
         Record row = dsl.selectFrom(PROVIDER).where(P_ID.eq(id)).forUpdate().fetchOne();
@@ -702,7 +714,11 @@ public class StorageObjectService implements StorageObjectAccess {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider is not active");
         if (row.get(P_REVISION) == null || row.get(P_REVISION) != expectedRevision)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider revision conflict");
-        return toProvider(row);
+        Provider current = toProvider(row);
+        if (current.ownerAppCode() == null || !ownerAppCode.equals(current.ownerAppCode()))
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                "Provider does not belong to the requested App");
+        return current;
     }
 
     private Record requireActiveObjectRowOwned(String id, String ownerAppCode) {
