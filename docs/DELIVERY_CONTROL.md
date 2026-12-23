@@ -146,7 +146,7 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: pending（ensureDefault 拒抢占 + reserved local id + Host 404）；CI pending。
+- Code HEAD: `fd094fd`；CI [#51322623368](https://github.com/xinghunbuxiu/framework-core/actions/runs/51322623368) success（ensureDefault 拒抢占 + reserved local id + Host 404）。
 - Flyway 至 **V120**；ADR-0158/0159/0160：**DONE**；ADR-0161：**PARTIAL**（含 ensure 抢占闭合；缺 live S3；存量 APP 需 `appCode`；objectId 全局 CONFLICT 仍 PARTIAL）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
