@@ -146,8 +146,8 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `6a5d3ad`（含 ADR-0161 `a5c1836` + schema sync）；CI [#51305383742](https://github.com/xinghunbuxiu/framework-core/actions/runs/51305383742) / [#51305411969](https://github.com/xinghunbuxiu/framework-core/actions/runs/51305411969) success。
-- Flyway 至 **V119**；ADR-0158/0159/0160：**DONE**；ADR-0161：**PARTIAL**（unit + CI；缺 live S3；存量 APP 需 `appCode`）。
+- Code HEAD: `adbcccc`（含 hardening `cf5ea71` + schema sync）；CI [#51310358619](https://github.com/xinghunbuxiu/framework-core/actions/runs/51310358619) success。
+- Flyway 至 **V120**；ADR-0158/0159/0160：**DONE**；ADR-0161：**PARTIAL**（Host/Gate 纵深 + CI；缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
 

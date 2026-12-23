@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0161 CallerApp storage tenancy（HEAD `6a5d3ad` / feature `a5c1836` / CI #51305383742）。
+- Reconciled against code: ADR-0161 hardening（HEAD `adbcccc` / `cf5ea71` / CI #51310358619）。
 - Reconciled on: 2026-12-23
 - Latest documentation decision: ADR-0161 (APP storage tenancy + trusted CallerApp); ADR-0160 connector catalog; ADR-0159 audit; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
