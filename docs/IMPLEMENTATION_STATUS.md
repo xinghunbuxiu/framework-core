@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0161 Reporting get/cancel CallerApp + confirm 404（pending commit/CI）。
+- Reconciled against code: ADR-0161 Reporting get/cancel CallerApp + confirm 404（HEAD `e162cf7` / CI #51331265183）。
 - Reconciled on: 2026-12-23
 - Latest documentation decision: ADR-0161 (APP storage tenancy + trusted CallerApp); ADR-0160 connector catalog; ADR-0159 audit; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
