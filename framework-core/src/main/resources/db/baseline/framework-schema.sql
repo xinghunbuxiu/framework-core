@@ -1422,6 +1422,7 @@ CREATE TABLE public.fw_plugin_storage_provider (
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     connection_id character varying(128),
+    owner_app_code character varying(200),
     CONSTRAINT ck_fw_plugin_storage_provider_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_storage_provider_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[]))),
     CONSTRAINT ck_fw_plugin_storage_provider_type CHECK (((provider_type)::text = ANY ((ARRAY['LOCAL'::character varying, 'S3'::character varying])::text[])))
@@ -3162,6 +3163,13 @@ CREATE INDEX ix_fw_plugin_storage_provider_connection ON public.fw_plugin_storag
 
 
 --
+-- Name: ix_fw_plugin_storage_provider_owner; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_storage_provider_owner ON public.fw_plugin_storage_provider USING btree (owner_app_code, status);
+
+
+--
 -- Name: ix_fw_plugin_storage_provider_status; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3309,10 +3317,10 @@ CREATE UNIQUE INDEX ux_fw_plugin_payment_account_framework_node ON public.fw_plu
 
 
 --
--- Name: ux_fw_plugin_storage_provider_default; Type: INDEX; Schema: public; Owner: -
+-- Name: ux_fw_plugin_storage_provider_default_per_app; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX ux_fw_plugin_storage_provider_default ON public.fw_plugin_storage_provider USING btree (is_default) WHERE ((is_default = true) AND ((status)::text = 'ACTIVE'::text));
+CREATE UNIQUE INDEX ux_fw_plugin_storage_provider_default_per_app ON public.fw_plugin_storage_provider USING btree (COALESCE(owner_app_code, ''::character varying)) WHERE ((is_default = true) AND ((status)::text = 'ACTIVE'::text));
 
 
 --

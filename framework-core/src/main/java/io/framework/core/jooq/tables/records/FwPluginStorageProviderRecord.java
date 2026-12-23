@@ -245,6 +245,21 @@ public class FwPluginStorageProviderRecord extends UpdatableRecordImpl<FwPluginS
         return (String) get(14);
     }
 
+    /**
+     * Setter for <code>fw_plugin_storage_provider.owner_app_code</code>.
+     */
+    public FwPluginStorageProviderRecord setOwnerAppCode(String value) {
+        set(15, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_storage_provider.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(15);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
@@ -268,7 +283,7 @@ public class FwPluginStorageProviderRecord extends UpdatableRecordImpl<FwPluginS
     /**
      * Create a detached, initialised FwPluginStorageProviderRecord
      */
-    public FwPluginStorageProviderRecord(String providerId, String displayName, String providerType, String endpoint, String region, String bucketName, String prefix, String domain, String credentialSecretRef, Boolean isDefault, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String connectionId) {
+    public FwPluginStorageProviderRecord(String providerId, String displayName, String providerType, String endpoint, String region, String bucketName, String prefix, String domain, String credentialSecretRef, Boolean isDefault, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String connectionId, String ownerAppCode) {
         super(FwPluginStorageProvider.FW_PLUGIN_STORAGE_PROVIDER);
 
         setProviderId(providerId);
@@ -286,6 +301,7 @@ public class FwPluginStorageProviderRecord extends UpdatableRecordImpl<FwPluginS
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
         setConnectionId(connectionId);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }
