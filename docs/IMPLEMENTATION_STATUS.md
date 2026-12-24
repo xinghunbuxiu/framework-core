@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0169 Auth 自然过期持久化（V127；待本提交 CI）；Manifest 仍 EXTERNAL-BLOCKED。
+- Reconciled against code: ADR-0169 Auth 自然过期持久化（V127；CI #51618235227 on `c38dce5`）；Manifest 仍 EXTERNAL-BLOCKED。
 - Reconciled on: 2026-12-24
 - Latest documentation decision: ADR-0169；ADR-0168/0167；生产 Manifest EXTERNAL-BLOCKED（`APP_MANIFEST_PRODUCTION_RESOLVER.md`）
 - Production deployment: not authorized
