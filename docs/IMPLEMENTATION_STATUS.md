@@ -126,7 +126,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Integration CONNECTOR + CONNECTION CRUD | DONE (code) | ADR-0026/0027/0029/0161/0164; Host store SPI ACTIVE-gated；`(owner, connectionId)` PK；Connection Gate list/get/mutate 按 CallerApp owner；错主/缺失同 not-found |
 | Integration `http.rest` invoke | DONE (unit) | ADR-0034/0128; Gate invoke; Secret credential JSON; outbound SSRF DNS/IP guard; streamed 65_536 body cap; redirects NEVER |
 | Integration outbound failure taxonomy | DONE (unit) | ADR-0152; `failureKind` on non-2xx Sync; `http.rest[KIND]` transport errors; no auto-retry |
-| Integration inbound webhook accept | DONE (unit) | ADR-0107/0151; Gate `webhook.accept|get|list-accepted`; ACCEPTED ledger; duplicate soft ACK |
+| Integration inbound webhook accept | DONE (unit) | ADR-0107/0151/0164; Gate `webhook.accept|get|list-accepted`; `(owner, eventId)` PK；ACCEPTED ledger; duplicate soft ACK |
 | Integration webhook HMAC verify | DONE (unit) | ADR-0108/0151; optional `webhookHmacSecret`; optional `timestampEpochSeconds` ±300s; fail closed before ledger insert |
 | Integration webhook LOCAL completion | DONE (unit) | ADR-0116; ACTIVE-gated poll; ACCEPTED→COMPLETED noop; per-event FAILED; list limit hard-required |
 | Integration webhook→Sync fan-out | DONE (unit) | ADR-0117; required eventId/payload/enqueueSync; atomic INBOUND Sync same id; no id mint |
@@ -140,7 +140,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Integration catalog delete ACCEPTED guard | DONE (unit) | ADR-0126; mapping/resource delete blocked while ACCEPTED Sync for resourceType |
 | Integration http.rest foundation | DONE (unit) | ADR-0026…0126; see INTEGRATION_THIRD_PARTY_FLOW.md; OUTBOUND auto-runner/retries/other connectors post-foundation |
 | Integration extensible connector catalog | DONE | ADR-0160; shared SPI; first-party Host ACTIVE register (`http.rest`/`s3.compatible`); third-party start/stop hot register after grant; Connection optional `configJson`; CI #51094781412 |
-| Integration Sync accept ledger | DONE (unit) | ADR-0114; `fw_plugin_integration_sync_job`; required jobId/direction/resourceType/request + required list limit |
+| Integration Sync accept ledger | DONE (unit) | ADR-0114/0164; `fw_plugin_integration_sync_job`；`(owner, jobId)` PK；required jobId/direction/resourceType/request + required list limit |
 | Integration Sync LOCAL completion | DONE (unit) | ADR-0115/0121; ACTIVE-gated poll; INBOUND mapping apply → COMPLETED; per-job FAILED |
 | Integration Host install covers Sync accept | DONE (code) | IntegrationCenterHostInstallPostgresTest accepts sync after connection create; Docker PG smoke required locally |
 | Event Center durable outbox | DONE (unit + local PG install smoke) | ADR-0035/0129; controlled type catalog (`fw_plugin_event_type` + `event.type.register`); envelope columns; outbox retry/backoff; process-local delivery runner |
