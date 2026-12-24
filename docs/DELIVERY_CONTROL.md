@@ -148,7 +148,7 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: pending ADR-0169 Auth natural expiry（follows `67d05a3`）；prior CI [#51614323810](https://github.com/xinghunbuxiu/framework-core/actions/runs/51614323810) on `67d05a3` green；feature CI [#51609095838](https://github.com/xinghunbuxiu/framework-core/actions/runs/51609095838) on `2dc39f9`。
+- Code HEAD: `b2327df`（ADR-0169 Auth natural expiry）；prior CI [#51614323810](https://github.com/xinghunbuxiu/framework-core/actions/runs/51614323810) on `67d05a3` green；feature CI [#51609095838](https://github.com/xinghunbuxiu/framework-core/actions/runs/51609095838) on `2dc39f9`。
 - Flyway 至 **V127**；ADR-0158…0160/0163…0169：**DONE**（0169 待本提交 CI）；ADR-0161/0162：**PARTIAL**（S3 兼容 live TC 已绿；生产桶仍运维侧）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010；handoff `APP_MANIFEST_PRODUCTION_RESOLVER.md`）。
