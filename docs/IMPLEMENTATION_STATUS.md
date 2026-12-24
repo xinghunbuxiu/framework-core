@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0167 Core AppScope — Messaging/Storage/Device/Payment/Integration/Reporting + Workflow/Search/AI/Scheduler（V126；local HostInstall green；CI pending）。
+- Reconciled against code: ADR-0167 Core AppScope — Messaging/Storage/Device/Payment/Integration/Reporting + Workflow/Search/AI/Scheduler（HEAD `5a57267` / CI #51589036956）。
 - Reconciled on: 2026-12-24
 - Latest documentation decision: ADR-0167 (Core isolation + platform relations; plugins no tenancy); ADR-0166; ADR-0165; ADR-0164; ADR-0163; ADR-0162; ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized

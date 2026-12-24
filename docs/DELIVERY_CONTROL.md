@@ -146,7 +146,7 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: pending push（ADR-0167 Workflow/Search/AI/Scheduler AppScope + Flyway V126；local HostInstall/unit green）。Prior CI [#51570649963](https://github.com/xinghunbuxiu/framework-core/actions/runs/51570649963) on `f7b141b`。
+- Code HEAD: `5a57267`；CI [#51589036956](https://github.com/xinghunbuxiu/framework-core/actions/runs/51589036956) success（ADR-0167 Workflow/Search/AI/Scheduler AppScope + Flyway V126）。
 - Flyway 至 **V126**；ADR-0158/0159/0160/0163/0164/0165/0166：**DONE**；ADR-0167：**PARTIAL**（Gate/`AppScope` + 上述业务 Host 已迁；Event/Organization 共享模式待明示）；ADR-0161/0162：**PARTIAL**（缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
