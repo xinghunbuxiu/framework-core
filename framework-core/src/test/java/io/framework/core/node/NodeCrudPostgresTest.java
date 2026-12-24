@@ -145,7 +145,9 @@ class NodeCrudPostgresTest {
     @Test
     void appRegistrationAtomicallyCreatesThreeActiveNodesAndTheirSystemRelations() {
         var registration = appRegistryService.register(
+            "integration.test.app",
             "Integration Test App", "Integration Test Instance", "Integration Test Service", "test app");
+        assertThat(registration.appCode()).isEqualTo("integration.test.app");
 
         var app = service.get(registration.appNodeId());
         var instance = service.get(registration.instanceNodeId());

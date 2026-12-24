@@ -117,17 +117,21 @@ public class CoreNodeRegistrar {
                 """, nodePageSchema()),
             entry(APP_REGISTER, """
                 {"type":"object","additionalProperties":false,
-                 "required":["appName","instanceName","identityName"],
-                 "properties":{"appName":{"type":"string","minLength":1,"maxLength":200},
+                 "required":["appCode","appName","instanceName","identityName"],
+                 "properties":{
+                   "appCode":{"type":"string","minLength":3,"maxLength":128,
+                     "pattern":"^[a-z][a-z0-9]*([.][a-z0-9][a-z0-9_-]*)*$"},
+                   "appName":{"type":"string","minLength":1,"maxLength":200},
                    "instanceName":{"type":"string","minLength":1,"maxLength":200},
                    "identityName":{"type":"string","minLength":1,"maxLength":200},
                    "description":{"type":["string","null"],"maxLength":1000}}}
                 """, """
                 {"type":"object","additionalProperties":false,
-                 "required":["appNodeId","instanceNodeId","identityNodeId","appName","instanceName","identityName","relationIds"],
+                 "required":["appNodeId","instanceNodeId","identityNodeId","appCode","appName","instanceName","identityName","relationIds"],
                  "properties":{"appNodeId":{"type":"string","format":"uuid"},
                    "instanceNodeId":{"type":"string","format":"uuid"},
                    "identityNodeId":{"type":"string","format":"uuid"},
+                   "appCode":{"type":"string"},
                    "appName":{"type":"string"},"instanceName":{"type":"string"},"identityName":{"type":"string"},
                    "relationIds":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"string","format":"uuid"}}}}
                 """),
@@ -253,7 +257,7 @@ public class CoreNodeRegistrar {
             Map.entry(APP_REGISTER, admin((input, context) -> {
                 AppRegisterRequest request = read(input, AppRegisterRequest.class);
                 return mapper.valueToTree(apps.register(
-                    request.appName(), request.instanceName(),
+                    request.appCode(), request.appName(), request.instanceName(),
                     request.identityName(), request.description()));
             })),
             Map.entry(APP_LIST, admin((input, context) -> {
@@ -529,7 +533,7 @@ public class CoreNodeRegistrar {
     private record NodeListRequest(UUID parentId, UUID typeId, String status, int page, int size) {}
 
     private record AppRegisterRequest(
-        String appName, String instanceName, String identityName, String description) {}
+        String appCode, String appName, String instanceName, String identityName, String description) {}
 
     private record PageRequest(int page, int size) {}
 
