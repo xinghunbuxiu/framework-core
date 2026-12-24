@@ -154,7 +154,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Organization central facility kinds | DONE (unit) | ADR-0073; `CENTRAL_WAREHOUSE`/`CENTRAL_KITCHEN`; hierarchy + CHECK + Gate enum |
 | Organization parent CONTAINS materialize | DONE (unit) | ADR-0074/0106; bind-node auto-materialize when both Nodes ready; explicit Gate for repair; clear/disable revoke mirror |
 | Payment Account + scope USES | DONE (unit + local PG install smoke) | ADR-0038/0165; `(owner, accountId)` PK；CallerApp Gate；opaque scopeRefs resolve; exclusive SPI |
-| File & Storage upload | PARTIAL (unit + MinIO TC) | ADR-0039/0041/0139/0160/0161/0164; LOCAL DONE；`S3CompatibleBlobStoreMinioTest` put/get/delete/presign（Testcontainers MinIO）；RustFS 同 S3 API；生产/外部 MinIO 运维环境仍非本仓库验收 |
+| File & Storage upload | PARTIAL (unit + S3 TC) | ADR-0039/0041/0139/0160/0161/0164; LOCAL DONE；`S3CompatibleBlobStoreMinioTest` put/get/delete/presign（Testcontainers Adobe S3Mock；同 path-style 客户端覆盖 MinIO/RustFS）；生产桶仍非本仓库验收 |
 | Storage APP tenancy + CallerApp | PARTIAL (unit + Host PG) | ADR-0161/0162/0164; APP_OWNED PK；激活 SYS/APP 强制 `appCode`；attr 写唯一校验；存量补码 runbook `APP_CODE_BACKFILL.md`；生产 Manifest/registry 仍 PARTIAL |
 | Storage lifecycle PENDING + purge | PARTIAL (unit) | ADR-0139; PENDING reservation; confirm key match; LOCAL purge; expired meta Runner; S3 delete needs creds |
 | Event bus Kafka/Redpanda produce | PARTIAL (producer-only) | ADR-0040/0129; `framework.event.bus.mode=noop\|kafka`; **explicitly producer-only** — no consumer group/offset/ack/rebalance; process-local fan-out remains the subscription path |
