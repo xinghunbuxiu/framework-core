@@ -22,13 +22,12 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 消息通道、发送受理与 Provider 投递 Host 薄存储（ADR-0046/0052/0059/0078/0132/0149）。
+ * 消息通道、发送受理与 Provider 投递 Host 薄存储（ADR-0046/0052/0059/0078/0132/0149/0166）。
  */
 @Service
 public class MessagingChannelService implements MessagingChannelAccess {
     private static final Pattern CHANNEL_ID =
         Pattern.compile("^[a-z][a-z0-9]*([.][a-z0-9][a-z0-9_-]*)*$");
-    /** scheme:value，如 user:alice / email:a@b.c / phone:+8610 */
     private static final Pattern RECIPIENT_REF_PATTERN =
         Pattern.compile("^[a-z][a-z0-9_]*:[^\\s]{1,180}$");
     private static final Set<String> KINDS = Set.of(KIND_EMAIL, KIND_SMS, KIND_IN_APP, KIND_PUSH);
@@ -41,6 +40,7 @@ public class MessagingChannelService implements MessagingChannelAccess {
 
     private static final Table<?> CHANNEL = DSL.table(DSL.name("fw_plugin_messaging_channel"));
     private static final Field<String> CHANNEL_ID_COL = DSL.field(DSL.name("channel_id"), String.class);
+    private static final Field<String> OWNER_APP_CODE = DSL.field(DSL.name("owner_app_code"), String.class);
     private static final Field<String> CHANNEL_KIND = DSL.field(DSL.name("channel_kind"), String.class);
     private static final Field<String> DISPLAY_NAME = DSL.field(DSL.name("display_name"), String.class);
     private static final Field<String> STATUS = DSL.field(DSL.name("status"), String.class);
@@ -79,15 +79,18 @@ public class MessagingChannelService implements MessagingChannelAccess {
 
     @Override
     @Transactional
-    public Channel create(String channelId, String channelKind, String displayName) {
+    public Channel create(String channelId, String channelKind, String displayName, String ownerAppCode) {
         String id = requireId(channelId);
         String kind = requireKind(channelKind);
         String name = requireDisplayName(displayName);
-        if (dsl.fetchExists(dsl.selectOne().from(CHANNEL).where(CHANNEL_ID_COL.eq(id))))
+        String owner = requireOwner(ownerAppCode);
+        if (dsl.fetchExists(dsl.selectOne().from(CHANNEL)
+            .where(OWNER_APP_CODE.eq(owner).and(CHANNEL_ID_COL.eq(id)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Channel already exists");
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         dsl.insertInto(CHANNEL)
             .set(CHANNEL_ID_COL, id)
+            .set(OWNER_APP_CODE, owner)
             .set(CHANNEL_KIND, kind)
             .set(DISPLAY_NAME, name)
             .set(STATUS, MessagingCodes.STATUS_ACTIVE)
@@ -95,13 +98,14 @@ public class MessagingChannelService implements MessagingChannelAccess {
             .set(CREATED_AT, now)
             .set(UPDATED_AT, now)
             .execute();
-        return find(id).orElseThrow();
+        return findActive(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public Channel update(String channelId, String displayName, long expectedRevision) {
+    public Channel update(String channelId, String displayName, long expectedRevision, String ownerAppCode) {
         String id = requireId(channelId);
+        String owner = requireOwner(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         String name = requireDisplayName(displayName);
@@ -109,55 +113,77 @@ public class MessagingChannelService implements MessagingChannelAccess {
             .set(DISPLAY_NAME, name)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(CHANNEL_ID_COL.eq(id)
+            .where(OWNER_APP_CODE.eq(owner)
+                .and(CHANNEL_ID_COL.eq(id))
                 .and(STATUS.eq(MessagingCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Channel revision conflict");
-        return find(id).orElseThrow();
+        return find(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public Channel disable(String channelId, long expectedRevision) {
+    public Channel disable(String channelId, long expectedRevision, String ownerAppCode) {
         String id = requireId(channelId);
+        String owner = requireOwner(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         int updated = dsl.update(CHANNEL)
             .set(STATUS, MessagingCodes.STATUS_DISABLED)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(CHANNEL_ID_COL.eq(id)
+            .where(OWNER_APP_CODE.eq(owner)
+                .and(CHANNEL_ID_COL.eq(id))
                 .and(STATUS.eq(MessagingCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Channel revision conflict");
-        return find(id).orElseThrow();
+        return find(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<Channel> listActive() {
+    public List<Channel> listActive(String ownerAppCode) {
+        var condition = STATUS.eq(MessagingCodes.STATUS_ACTIVE);
+        if (ownerAppCode != null && !ownerAppCode.isBlank())
+            condition = condition.and(OWNER_APP_CODE.eq(ownerAppCode.trim()));
         return dsl.selectFrom(CHANNEL)
-            .where(STATUS.eq(MessagingCodes.STATUS_ACTIVE))
-            .orderBy(CHANNEL_ID_COL.asc())
+            .where(condition)
+            .orderBy(OWNER_APP_CODE.asc(), CHANNEL_ID_COL.asc())
             .fetch(this::mapChannel);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Channel> find(String channelId) {
+    public Optional<Channel> find(String channelId, String ownerAppCode) {
         String id = requireId(channelId);
-        return Optional.ofNullable(dsl.selectFrom(CHANNEL).where(CHANNEL_ID_COL.eq(id)).fetchOne())
+        String owner = requireOwner(ownerAppCode);
+        return Optional.ofNullable(dsl.selectFrom(CHANNEL)
+            .where(OWNER_APP_CODE.eq(owner).and(CHANNEL_ID_COL.eq(id)))
+            .fetchOne())
             .map(this::mapChannel);
     }
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<Channel> findActive(String channelId, String ownerAppCode) {
+        return find(channelId, ownerAppCode)
+            .filter(channel -> MessagingCodes.STATUS_ACTIVE.equals(channel.status()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<Channel> findActive(String channelId) {
-        return find(channelId).filter(channel -> MessagingCodes.STATUS_ACTIVE.equals(channel.status()));
+        String id = requireId(channelId);
+        var rows = dsl.selectFrom(CHANNEL)
+            .where(CHANNEL_ID_COL.eq(id).and(STATUS.eq(MessagingCodes.STATUS_ACTIVE)))
+            .fetch(this::mapChannel);
+        if (rows.size() != 1)
+            return Optional.empty();
+        return Optional.of(rows.get(0));
     }
 
     @Override
@@ -165,23 +191,27 @@ public class MessagingChannelService implements MessagingChannelAccess {
     public Message appendAccepted(
         String messageId,
         String channelId,
+        String ownerAppCode,
         String recipientRef,
         String subject,
         String bodyJson
     ) {
         String mid = requireMessageId(messageId);
         String channel = requireId(channelId);
-        if (findActive(channel).isEmpty())
+        String owner = requireOwner(ownerAppCode);
+        if (findActive(channel, owner).isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "channelId not found or inactive");
         String recipient = requireRecipient(recipientRef);
         String subj = optionalSubject(subject);
         String body = requireBody(bodyJson);
-        if (dsl.fetchExists(dsl.selectOne().from(MESSAGE).where(MESSAGE_ID.eq(mid))))
+        if (dsl.fetchExists(dsl.selectOne().from(MESSAGE)
+            .where(OWNER_APP_CODE.eq(owner).and(MESSAGE_ID.eq(mid)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Message already exists");
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         dsl.insertInto(MESSAGE)
             .set(MESSAGE_ID, mid)
             .set(CHANNEL_ID_COL, channel)
+            .set(OWNER_APP_CODE, owner)
             .set(RECIPIENT_REF, recipient)
             .set(SUBJECT, subj)
             .set(BODY_JSON, JSONB.valueOf(body))
@@ -194,14 +224,17 @@ public class MessagingChannelService implements MessagingChannelAccess {
             .set(CREATED_AT, now)
             .set(UPDATED_AT, now)
             .execute();
-        return findMessage(mid).orElseThrow();
+        return findMessage(mid, owner).orElseThrow();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Message> findMessage(String messageId) {
+    public Optional<Message> findMessage(String messageId, String ownerAppCode) {
         String mid = requireMessageId(messageId);
-        return Optional.ofNullable(dsl.selectFrom(MESSAGE).where(MESSAGE_ID.eq(mid)).fetchOne())
+        String owner = requireOwner(ownerAppCode);
+        return Optional.ofNullable(dsl.selectFrom(MESSAGE)
+            .where(OWNER_APP_CODE.eq(owner).and(MESSAGE_ID.eq(mid)))
+            .fetchOne())
             .map(this::mapMessage);
     }
 
@@ -219,11 +252,13 @@ public class MessagingChannelService implements MessagingChannelAccess {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Message> listFailedOrUnknown(int limit) {
+    public List<Message> listFailedOrUnknown(String ownerAppCode, int limit) {
+        String owner = requireOwner(ownerAppCode);
         if (limit < 1 || limit > 500)
             throw new IllegalArgumentException("limit must be 1..500");
         return dsl.selectFrom(MESSAGE)
-            .where(STATUS.in(MessagingCodes.MESSAGE_FAILED, MessagingCodes.MESSAGE_UNKNOWN))
+            .where(OWNER_APP_CODE.eq(owner)
+                .and(STATUS.in(MessagingCodes.MESSAGE_FAILED, MessagingCodes.MESSAGE_UNKNOWN)))
             .orderBy(UPDATED_AT.desc(), CREATED_AT.desc())
             .limit(limit)
             .fetch(this::mapMessage);
@@ -231,8 +266,9 @@ public class MessagingChannelService implements MessagingChannelAccess {
 
     @Override
     @Transactional
-    public Message replayFailedOrUnknown(String messageId, long expectedRevision) {
+    public Message replayFailedOrUnknown(String messageId, String ownerAppCode, long expectedRevision) {
         String mid = requireMessageId(messageId);
+        String owner = requireOwner(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
@@ -244,24 +280,27 @@ public class MessagingChannelService implements MessagingChannelAccess {
             .setNull(PROVIDER_MESSAGE_ID)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, now)
-            .where(MESSAGE_ID.eq(mid)
+            .where(OWNER_APP_CODE.eq(owner)
+                .and(MESSAGE_ID.eq(mid))
                 .and(STATUS.in(MessagingCodes.MESSAGE_FAILED, MessagingCodes.MESSAGE_UNKNOWN))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Message revision conflict");
-        return findMessage(mid).orElseThrow();
+        return findMessage(mid, owner).orElseThrow();
     }
 
     @Override
     @Transactional
     public Optional<Message> claimSending(
         String messageId,
+        String ownerAppCode,
         long expectedRevision,
         OffsetDateTime now,
         int leaseSeconds
     ) {
         String mid = requireMessageId(messageId);
+        String owner = requireOwner(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         if (now == null)
@@ -274,75 +313,68 @@ public class MessagingChannelService implements MessagingChannelAccess {
             .set(LOCKED_UNTIL, leaseUntil)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(MESSAGE_ID.eq(mid)
+            .where(OWNER_APP_CODE.eq(owner)
+                .and(MESSAGE_ID.eq(mid))
                 .and(STATUS.eq(MessagingCodes.MESSAGE_ACCEPTED))
                 .and(REVISION.eq(expectedRevision))
                 .and(LOCKED_UNTIL.isNull().or(LOCKED_UNTIL.lt(now))))
             .execute();
         if (updated != 1)
             return Optional.empty();
-        return findMessage(mid);
+        return findMessage(mid, owner);
     }
 
     @Override
     @Transactional
     public Message markSent(
-        String messageId,
-        long expectedRevision,
-        String providerRef,
-        String providerMessageId
+        String messageId, String ownerAppCode, long expectedRevision,
+        String providerRef, String providerMessageId
     ) {
         return finishFromSending(
-            messageId, expectedRevision, MessagingCodes.MESSAGE_SENT, providerRef, providerMessageId, null);
-    }
-
-    @Override
-    @Transactional
-    public Message markDelivered(
-        String messageId,
-        long expectedRevision,
-        String providerRef,
-        String providerMessageId
-    ) {
-        return finishFromSending(
-            messageId, expectedRevision, MessagingCodes.MESSAGE_DELIVERED,
+            messageId, ownerAppCode, expectedRevision, MessagingCodes.MESSAGE_SENT,
             providerRef, providerMessageId, null);
     }
 
     @Override
     @Transactional
-    public Message markFailed(String messageId, long expectedRevision, String error) {
+    public Message markDelivered(
+        String messageId, String ownerAppCode, long expectedRevision,
+        String providerRef, String providerMessageId
+    ) {
         return finishFromSending(
-            messageId, expectedRevision, MessagingCodes.MESSAGE_FAILED,
+            messageId, ownerAppCode, expectedRevision, MessagingCodes.MESSAGE_DELIVERED,
+            providerRef, providerMessageId, null);
+    }
+
+    @Override
+    @Transactional
+    public Message markFailed(String messageId, String ownerAppCode, long expectedRevision, String error) {
+        return finishFromSending(
+            messageId, ownerAppCode, expectedRevision, MessagingCodes.MESSAGE_FAILED,
             MessagingCodes.PROVIDER_NONE, null, error);
     }
 
     @Override
     @Transactional
     public Message markUnknown(
-        String messageId,
-        long expectedRevision,
-        String providerRef,
-        String providerMessageId,
-        String error
+        String messageId, String ownerAppCode, long expectedRevision,
+        String providerRef, String providerMessageId, String error
     ) {
         return finishFromSending(
-            messageId, expectedRevision, MessagingCodes.MESSAGE_UNKNOWN,
+            messageId, ownerAppCode, expectedRevision, MessagingCodes.MESSAGE_UNKNOWN,
             providerRef, providerMessageId, error);
     }
 
     @Override
     @Transactional
     public InboxItem appendInbox(
-        String inboxId,
-        String messageId,
-        String recipientRef,
-        String subject,
-        String bodyJson
+        String inboxId, String messageId, String ownerAppCode,
+        String recipientRef, String subject, String bodyJson
     ) {
         if (inboxId == null || inboxId.isBlank() || inboxId.length() > 64)
             throw new IllegalArgumentException("inboxId is required (max 64)");
         String mid = requireMessageId(messageId);
+        String owner = requireOwner(ownerAppCode);
         String recipient = requireRecipient(recipientRef);
         String subj = optionalSubject(subject);
         String body = requireBody(bodyJson);
@@ -350,22 +382,24 @@ public class MessagingChannelService implements MessagingChannelAccess {
         dsl.insertInto(INBOX)
             .set(INBOX_ID, inboxId.trim())
             .set(MESSAGE_ID, mid)
+            .set(OWNER_APP_CODE, owner)
             .set(RECIPIENT_REF, recipient)
             .set(SUBJECT, subj)
             .set(BODY_JSON, JSONB.valueOf(body))
             .set(CREATED_AT, now)
             .execute();
-        return new InboxItem(inboxId.trim(), mid, recipient, subj, body, now);
+        return new InboxItem(inboxId.trim(), mid, owner, recipient, subj, body, now);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<InboxItem> listInbox(String recipientRef, int limit) {
+    public List<InboxItem> listInbox(String recipientRef, String ownerAppCode, int limit) {
         String recipient = requireRecipient(recipientRef);
+        String owner = requireOwner(ownerAppCode);
         if (limit < 1 || limit > 200)
             throw new IllegalArgumentException("limit must be 1..200");
         return dsl.selectFrom(INBOX)
-            .where(RECIPIENT_REF.eq(recipient))
+            .where(OWNER_APP_CODE.eq(owner).and(RECIPIENT_REF.eq(recipient)))
             .orderBy(CREATED_AT.desc())
             .limit(limit)
             .fetch(row -> {
@@ -373,6 +407,7 @@ public class MessagingChannelService implements MessagingChannelAccess {
                 return new InboxItem(
                     row.get(INBOX_ID),
                     row.get(MESSAGE_ID),
+                    row.get(OWNER_APP_CODE),
                     row.get(RECIPIENT_REF),
                     row.get(SUBJECT),
                     body == null ? "{}" : body.data(),
@@ -383,16 +418,13 @@ public class MessagingChannelService implements MessagingChannelAccess {
     @Override
     @Transactional
     public Receipt appendReceipt(
-        String receiptId,
-        String messageId,
-        String providerRef,
-        String outcome,
-        String providerMessageId,
-        String rawPayloadJson
+        String receiptId, String messageId, String ownerAppCode,
+        String providerRef, String outcome, String providerMessageId, String rawPayloadJson
     ) {
         if (receiptId == null || receiptId.isBlank() || receiptId.length() > 64)
             throw new IllegalArgumentException("receiptId is required (max 64)");
         String mid = requireMessageId(messageId);
+        String owner = requireOwner(ownerAppCode);
         String provider = requireProviderRef(providerRef);
         if (outcome == null || !RECEIPT_OUTCOMES.contains(outcome))
             throw new IllegalArgumentException("Invalid receipt outcome");
@@ -404,45 +436,47 @@ public class MessagingChannelService implements MessagingChannelAccess {
         int inserted = dsl.insertInto(RECEIPT)
             .set(RECEIPT_ID, receiptId.trim())
             .set(MESSAGE_ID, mid)
+            .set(OWNER_APP_CODE, owner)
             .set(PROVIDER_REF, provider)
             .set(OUTCOME, outcome)
             .set(PROVIDER_MESSAGE_ID, providerMid)
             .set(RAW_PAYLOAD_JSON, payload == null ? null : JSONB.valueOf(payload))
             .set(CREATED_AT, now)
-            .onConflict(MESSAGE_ID, PROVIDER_REF, OUTCOME)
+            .onConflict(OWNER_APP_CODE, MESSAGE_ID, PROVIDER_REF, OUTCOME)
             .doNothing()
             .execute();
         if (inserted == 0) {
             return dsl.selectFrom(RECEIPT)
-                .where(MESSAGE_ID.eq(mid).and(PROVIDER_REF.eq(provider)).and(OUTCOME.eq(outcome)))
+                .where(OWNER_APP_CODE.eq(owner)
+                    .and(MESSAGE_ID.eq(mid))
+                    .and(PROVIDER_REF.eq(provider))
+                    .and(OUTCOME.eq(outcome)))
                 .fetchOptional(this::mapReceipt)
                 .orElseThrow();
         }
-        return new Receipt(receiptId.trim(), mid, provider, outcome, providerMid, payload, now);
+        return new Receipt(receiptId.trim(), mid, owner, provider, outcome, providerMid, payload, now);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<Receipt> listReceipts(String messageId, int limit) {
+    public List<Receipt> listReceipts(String messageId, String ownerAppCode, int limit) {
         String mid = requireMessageId(messageId);
+        String owner = requireOwner(ownerAppCode);
         if (limit < 1 || limit > 200)
             throw new IllegalArgumentException("limit must be 1..200");
         return dsl.selectFrom(RECEIPT)
-            .where(MESSAGE_ID.eq(mid))
+            .where(OWNER_APP_CODE.eq(owner).and(MESSAGE_ID.eq(mid)))
             .orderBy(CREATED_AT.desc())
             .limit(limit)
             .fetch(this::mapReceipt);
     }
 
     private Message finishFromSending(
-        String messageId,
-        long expectedRevision,
-        String toStatus,
-        String providerRef,
-        String providerMessageId,
-        String error
+        String messageId, String ownerAppCode, long expectedRevision, String toStatus,
+        String providerRef, String providerMessageId, String error
     ) {
         String mid = requireMessageId(messageId);
+        String owner = requireOwner(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         String provider = requireProviderRef(providerRef);
@@ -456,13 +490,14 @@ public class MessagingChannelService implements MessagingChannelAccess {
             .setNull(LOCKED_UNTIL)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(MESSAGE_ID.eq(mid)
+            .where(OWNER_APP_CODE.eq(owner)
+                .and(MESSAGE_ID.eq(mid))
                 .and(STATUS.eq(MessagingCodes.MESSAGE_SENDING))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Message revision conflict");
-        return findMessage(mid).orElseThrow();
+        return findMessage(mid, owner).orElseThrow();
     }
 
     private Channel mapChannel(Record row) {
@@ -470,6 +505,7 @@ public class MessagingChannelService implements MessagingChannelAccess {
             row.get(CHANNEL_ID_COL),
             row.get(CHANNEL_KIND),
             row.get(DISPLAY_NAME),
+            row.get(OWNER_APP_CODE),
             row.get(STATUS),
             row.get(REVISION),
             row.get(CREATED_AT),
@@ -481,6 +517,7 @@ public class MessagingChannelService implements MessagingChannelAccess {
         return new Message(
             row.get(MESSAGE_ID),
             row.get(CHANNEL_ID_COL),
+            row.get(OWNER_APP_CODE),
             row.get(RECIPIENT_REF),
             row.get(SUBJECT),
             body == null ? "{}" : body.data(),
@@ -499,11 +536,18 @@ public class MessagingChannelService implements MessagingChannelAccess {
         return new Receipt(
             row.get(RECEIPT_ID),
             row.get(MESSAGE_ID),
+            row.get(OWNER_APP_CODE),
             row.get(PROVIDER_REF),
             row.get(OUTCOME),
             row.get(PROVIDER_MESSAGE_ID),
             raw == null ? null : raw.data(),
             row.get(CREATED_AT));
+    }
+
+    private static String requireOwner(String ownerAppCode) {
+        if (ownerAppCode == null || ownerAppCode.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ownerAppCode is required");
+        return ownerAppCode.trim();
     }
 
     private static String requireId(String channelId) {

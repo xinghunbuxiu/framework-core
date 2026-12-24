@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0165 Payment account/order/refund APP scope（HEAD `7d4beaf` / CI #51546403366）。
+- Reconciled against code: ADR-0166 Device/Messaging ID APP scope（pending CI after push）。
 - Reconciled on: 2026-12-24
-- Latest documentation decision: ADR-0165 (payment accountId/orderId/refundId per-APP); ADR-0164; ADR-0163; ADR-0162; ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
+- Latest documentation decision: ADR-0166 (deviceId/commandId + channelId/messageId per-APP); ADR-0165; ADR-0164; ADR-0163; ADR-0162; ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
 - Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — 配置层收口 + CI 绿；外部 BLOCKED 仍诚实标注
 
@@ -201,15 +201,16 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Payment channel refund sync | DONE (unit) | ADR-0098; Gate `payment.refund.sync-channel`；微信 refundquery / 支付宝 refund.query |
 | Payment channel bill download | DONE (unit) | ADR-0099; Gate `payment.account.download-bill`；微信 downloadbill CSV / 支付宝 bill.downloadurl.query |
 | Payment channel fund-flow download | DONE (unit) | ADR-0100; Gate `payment.account.download-fund-flow`；微信 downloadfundflow / 支付宝 signcustomer |
-| Device registry catalog + scope USES | DONE (unit) | ADR-0101; 插件 `io.framework.device`；Gate CRUD/bind/resolve；无 OTA/指令 |
-| Device heartbeat / presence | DONE (unit) | ADR-0102; Gate `device.heartbeat`；presence + lastSeenAt；不递增 revision |
-| Device command accept ledger | DONE (unit) | ADR-0103/0156; Gate accept/list/complete/fail；Runner ACCEPTED→DISPATCHED→COMPLETED/FAILED + timeout |
+| Device registry catalog + scope USES | DONE (unit) | ADR-0101/0166; `(owner, deviceId)` PK；CallerApp Gate；opaque scopeRefs resolve |
+| Device heartbeat / presence | DONE (unit) | ADR-0102/0166; Gate `device.heartbeat`；presence + lastSeenAt；不递增 revision |
+| Device command accept ledger | DONE (unit) | ADR-0103/0156/0166; `(owner, commandId)`；Gate accept/list/complete/fail；Runner 按行 owner 收口 |
 | Device local command transport | PARTIAL (unit) | ADR-0137; Runner + LocalDeviceTransport; `local:` externalRef ACK; non-local BLOCKED; **not** MQTT/vendor protocol |
 | Device USES reify + Core relation mirror | DONE (unit) | ADR-0105/0104; `reify-scope` auto-materialize; `relation_id`; unbind revokes; UNIT USES→DEVICE rules at install |
 | Payment Host install covers order/refund | DONE (local PG) | PaymentAccountHostInstallPostgresTest accepts order+refund after account bind |
-| Messaging channel plugin | DONE (unit) | ADR-0046/0078; CHANNEL CRUD + update first-slice |
-| Messaging channel update | DONE (unit) | ADR-0078; Gate `messaging.channel.update`; displayName only; kind immutable |
-| Messaging send accept ledger | DONE (unit) | ADR-0052; `messaging.message.send\|get`; ACCEPTED durable |
+| Messaging channel plugin | DONE (unit) | ADR-0046/0078/0166; `(owner, channelId)` PK；CallerApp Gate |
+| Messaging channel update | DONE (unit) | ADR-0078/0166; Gate `messaging.channel.update`; displayName only; kind immutable |
+| Messaging send accept ledger | DONE (unit) | ADR-0052/0166; `(owner, messageId)`；`messaging.message.send\|get`; ACCEPTED durable |
+| Device / Messaging APP ID scope | DONE (unit) | ADR-0166; Flyway V125；错主≡缺失；Host runner 全局 poll + 行 owner；Workflow MESSAGE id-only 唯一 ACTIVE |
 | Messaging LOCAL delivery runner | SUPERSEDED | ADR-0059 noop replaced by ADR-0132 Provider path |
 | Messaging Provider send + receipts | PARTIAL (unit) | ADR-0132/0149; IN_APP DELIVERED; EMAIL/SMS/PUSH BLOCKED; recipient scheme; Gate list-failed/replay; **no** SMTP/SMS/Push adapters/templates |
 | Workflow definition plugin | DONE (unit) | ADR-0047/0079; DEFINITION CRUD + update first-slice |

@@ -87,7 +87,8 @@ public class DeviceCommandDeliveryRunner {
         for (DeviceAccess.Command command : devices.listAcceptedCommands(batchSize)) {
             DeviceAccess.Command dispatched;
             try {
-                dispatched = devices.markCommandDispatched(command.commandId(), command.revision());
+                dispatched = devices.markCommandDispatched(
+                    command.commandId(), command.ownerAppCode(), command.revision());
             } catch (RuntimeException exception) {
                 log.warn("Device command dispatch claim failed for {}: {}",
                     command.commandId(), DiagnosticRedaction.redact(exception.toString()));
@@ -95,12 +96,14 @@ public class DeviceCommandDeliveryRunner {
             }
             try {
                 String result = transport.deliver(dispatched);
-                devices.markCommandCompleted(dispatched.commandId(), dispatched.revision(), result);
+                devices.markCommandCompleted(
+                    dispatched.commandId(), dispatched.ownerAppCode(), dispatched.revision(), result);
             } catch (RuntimeException exception) {
                 String safe = DiagnosticRedaction.redact(exception.toString());
                 try {
                     String failure = "{\"transport\":\"none\",\"error\":" + jsonString(safe) + "}";
-                    devices.markCommandFailed(dispatched.commandId(), dispatched.revision(), failure);
+                    devices.markCommandFailed(
+                        dispatched.commandId(), dispatched.ownerAppCode(), dispatched.revision(), failure);
                 } catch (RuntimeException markFailure) {
                     exception.addSuppressed(markFailure);
                 }
@@ -116,7 +119,8 @@ public class DeviceCommandDeliveryRunner {
             try {
                 String failure = "{\"transport\":\"none\",\"error\":\"TIMED_OUT\","
                     + "\"dispatchTimeoutSeconds\":" + dispatchTimeoutSeconds + "}";
-                devices.markCommandFailed(stale.commandId(), stale.revision(), failure);
+                devices.markCommandFailed(
+                    stale.commandId(), stale.ownerAppCode(), stale.revision(), failure);
             } catch (RuntimeException exception) {
                 log.warn("Device command timeout fail failed for {}: {}",
                     stale.commandId(), DiagnosticRedaction.redact(exception.toString()));

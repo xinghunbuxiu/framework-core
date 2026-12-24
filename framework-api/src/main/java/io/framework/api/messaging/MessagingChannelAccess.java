@@ -5,7 +5,10 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 消息中心：通道目录 + 发送受理账本 + Provider 投递（ADR-0046/0052/0059/0078/0132）。
+ * 消息中心：通道目录 + 发送受理账本 + Provider 投递（ADR-0046/0052/0059/0078/0132/0166）。
+ *
+ * <p>{@code channelId} / {@code messageId} / inbox / receipt 均为 APP 内唯一
+ * （PK 含 {@code ownerAppCode}）；错主与不存在不可区分。
  *
  * <p>服务标识：{@code framework.messaging.channel} / {@code 1.0.0}。
  */
@@ -20,6 +23,7 @@ public interface MessagingChannelAccess {
         String channelId,
         String channelKind,
         String displayName,
+        String ownerAppCode,
         String status,
         long revision,
         OffsetDateTime createdAt,
@@ -29,6 +33,7 @@ public interface MessagingChannelAccess {
     record Message(
         String messageId,
         String channelId,
+        String ownerAppCode,
         String recipientRef,
         String subject,
         String bodyJson,
@@ -45,6 +50,7 @@ public interface MessagingChannelAccess {
     record InboxItem(
         String inboxId,
         String messageId,
+        String ownerAppCode,
         String recipientRef,
         String subject,
         String bodyJson,
@@ -54,6 +60,7 @@ public interface MessagingChannelAccess {
     record Receipt(
         String receiptId,
         String messageId,
+        String ownerAppCode,
         String providerRef,
         String outcome,
         String providerMessageId,
@@ -61,45 +68,48 @@ public interface MessagingChannelAccess {
         OffsetDateTime createdAt
     ) {}
 
-    Channel create(String channelId, String channelKind, String displayName);
+    Channel create(String channelId, String channelKind, String displayName, String ownerAppCode);
 
-    Channel update(String channelId, String displayName, long expectedRevision);
+    Channel update(String channelId, String displayName, long expectedRevision, String ownerAppCode);
 
-    Channel disable(String channelId, long expectedRevision);
+    Channel disable(String channelId, long expectedRevision, String ownerAppCode);
 
-    List<Channel> listActive();
+    /**
+     * Host-internal enumeration；{@code ownerAppCode} 可空表示不过滤归属。
+     * Gate 必须传入 CallerApp owner。
+     */
+    List<Channel> listActive(String ownerAppCode);
 
-    Optional<Channel> find(String channelId);
+    Optional<Channel> find(String channelId, String ownerAppCode);
 
+    Optional<Channel> findActive(String channelId, String ownerAppCode);
+
+    /**
+     * Host-internal id-only lookup. Ambiguous when multiple Apps share {@code channelId}.
+     */
     Optional<Channel> findActive(String channelId);
 
     Message appendAccepted(
         String messageId,
         String channelId,
+        String ownerAppCode,
         String recipientRef,
         String subject,
         String bodyJson
     );
 
-    Optional<Message> findMessage(String messageId);
+    Optional<Message> findMessage(String messageId, String ownerAppCode);
 
+    /** Host runner poll：全局 ACCEPTED 队列。 */
     List<Message> listAccepted(int limit);
 
-    /**
-     * 死信：FAILED / UNKNOWN（ADR-0149）。
-     */
-    List<Message> listFailedOrUnknown(int limit);
+    List<Message> listFailedOrUnknown(String ownerAppCode, int limit);
 
-    /**
-     * 人工重放：FAILED/UNKNOWN → ACCEPTED，清 last_error / lock。
-     */
-    Message replayFailedOrUnknown(String messageId, long expectedRevision);
+    Message replayFailedOrUnknown(String messageId, String ownerAppCode, long expectedRevision);
 
-    /**
-     * ACCEPTED → SENDING 领取租约；冲突或非 ACCEPTED 返回 empty。
-     */
     Optional<Message> claimSending(
         String messageId,
+        String ownerAppCode,
         long expectedRevision,
         OffsetDateTime now,
         int leaseSeconds
@@ -107,6 +117,7 @@ public interface MessagingChannelAccess {
 
     Message markSent(
         String messageId,
+        String ownerAppCode,
         long expectedRevision,
         String providerRef,
         String providerMessageId
@@ -114,15 +125,17 @@ public interface MessagingChannelAccess {
 
     Message markDelivered(
         String messageId,
+        String ownerAppCode,
         long expectedRevision,
         String providerRef,
         String providerMessageId
     );
 
-    Message markFailed(String messageId, long expectedRevision, String error);
+    Message markFailed(String messageId, String ownerAppCode, long expectedRevision, String error);
 
     Message markUnknown(
         String messageId,
+        String ownerAppCode,
         long expectedRevision,
         String providerRef,
         String providerMessageId,
@@ -132,21 +145,23 @@ public interface MessagingChannelAccess {
     InboxItem appendInbox(
         String inboxId,
         String messageId,
+        String ownerAppCode,
         String recipientRef,
         String subject,
         String bodyJson
     );
 
-    List<InboxItem> listInbox(String recipientRef, int limit);
+    List<InboxItem> listInbox(String recipientRef, String ownerAppCode, int limit);
 
     Receipt appendReceipt(
         String receiptId,
         String messageId,
+        String ownerAppCode,
         String providerRef,
         String outcome,
         String providerMessageId,
         String rawPayloadJson
     );
 
-    List<Receipt> listReceipts(String messageId, int limit);
+    List<Receipt> listReceipts(String messageId, String ownerAppCode, int limit);
 }

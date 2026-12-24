@@ -19,6 +19,8 @@ import static org.mockito.Mockito.when;
 
 class DeviceCommandDeliveryRunnerTest {
 
+    private static final String OWNER = "demo.app";
+
     @Test
     void deliversAndMarksCompletedWhenOwnerPluginActive() {
         DeviceRegistryService devices = mock(DeviceRegistryService.class);
@@ -27,23 +29,24 @@ class DeviceCommandDeliveryRunnerTest {
         when(lifecycle.isRegisteredForOwner("io.framework.device")).thenReturn(true);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         DeviceAccess.Command accepted = new DeviceAccess.Command(
-            "cmd_1", "dev.local", "PRINT", "{}", null, "ACCEPTED", 1L, now, now);
+            "cmd_1", "dev.local", OWNER, "PRINT", "{}", null, "ACCEPTED", 1L, now, now);
         DeviceAccess.Command dispatched = new DeviceAccess.Command(
-            "cmd_1", "dev.local", "PRINT", "{}", null, "DISPATCHED", 2L, now, now);
+            "cmd_1", "dev.local", OWNER, "PRINT", "{}", null, "DISPATCHED", 2L, now, now);
         when(devices.listAcceptedCommands(50)).thenReturn(List.of(accepted));
-        when(devices.markCommandDispatched("cmd_1", 1L)).thenReturn(dispatched);
+        when(devices.markCommandDispatched("cmd_1", OWNER, 1L)).thenReturn(dispatched);
         when(devices.listDispatchedOlderThan(any(), eq(50))).thenReturn(List.of());
         when(transport.deliver(dispatched)).thenReturn("{\"transport\":\"local\",\"acked\":true}");
-        when(devices.markCommandCompleted(anyString(), anyLong(), anyString())).thenReturn(dispatched);
+        when(devices.markCommandCompleted(anyString(), anyString(), anyLong(), anyString()))
+            .thenReturn(dispatched);
 
         DeviceCommandDeliveryRunner runner =
             new DeviceCommandDeliveryRunner(devices, transport, lifecycle, 200, 50, 300);
         runner.drainOnce();
 
-        verify(devices).markCommandDispatched("cmd_1", 1L);
+        verify(devices).markCommandDispatched("cmd_1", OWNER, 1L);
         verify(transport).deliver(dispatched);
-        verify(devices).markCommandCompleted(eq("cmd_1"), eq(2L), anyString());
-        verify(devices, never()).markCommandFailed(anyString(), anyLong(), anyString());
+        verify(devices).markCommandCompleted(eq("cmd_1"), eq(OWNER), eq(2L), anyString());
+        verify(devices, never()).markCommandFailed(anyString(), anyString(), anyLong(), anyString());
     }
 
     @Test
@@ -67,21 +70,22 @@ class DeviceCommandDeliveryRunnerTest {
         when(lifecycle.isRegisteredForOwner("io.framework.device")).thenReturn(true);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         DeviceAccess.Command accepted = new DeviceAccess.Command(
-            "cmd_2", "dev.hw", "PRINT", "{}", null, "ACCEPTED", 2L, now, now);
+            "cmd_2", "dev.hw", OWNER, "PRINT", "{}", null, "ACCEPTED", 2L, now, now);
         DeviceAccess.Command dispatched = new DeviceAccess.Command(
-            "cmd_2", "dev.hw", "PRINT", "{}", null, "DISPATCHED", 3L, now, now);
+            "cmd_2", "dev.hw", OWNER, "PRINT", "{}", null, "DISPATCHED", 3L, now, now);
         when(devices.listAcceptedCommands(50)).thenReturn(List.of(accepted));
-        when(devices.markCommandDispatched("cmd_2", 2L)).thenReturn(dispatched);
+        when(devices.markCommandDispatched("cmd_2", OWNER, 2L)).thenReturn(dispatched);
         when(devices.listDispatchedOlderThan(any(), eq(50))).thenReturn(List.of());
         when(transport.deliver(dispatched)).thenThrow(new RuntimeException("BLOCKED"));
-        when(devices.markCommandFailed(anyString(), anyLong(), anyString())).thenReturn(dispatched);
+        when(devices.markCommandFailed(anyString(), anyString(), anyLong(), anyString()))
+            .thenReturn(dispatched);
 
         DeviceCommandDeliveryRunner runner =
             new DeviceCommandDeliveryRunner(devices, transport, lifecycle, 200, 50, 300);
         runner.drainOnce();
 
-        verify(devices).markCommandFailed(eq("cmd_2"), eq(3L), anyString());
-        verify(devices, never()).markCommandCompleted(anyString(), anyLong(), anyString());
+        verify(devices).markCommandFailed(eq("cmd_2"), eq(OWNER), eq(3L), anyString());
+        verify(devices, never()).markCommandCompleted(anyString(), anyString(), anyLong(), anyString());
     }
 
     @Test
@@ -92,16 +96,16 @@ class DeviceCommandDeliveryRunnerTest {
         when(lifecycle.isRegisteredForOwner("io.framework.device")).thenReturn(true);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         DeviceAccess.Command stale = new DeviceAccess.Command(
-            "cmd_stale", "dev.local", "PRINT", "{}", null, "DISPATCHED", 4L, now, now);
+            "cmd_stale", "dev.local", OWNER, "PRINT", "{}", null, "DISPATCHED", 4L, now, now);
         when(devices.listAcceptedCommands(50)).thenReturn(List.of());
         when(devices.listDispatchedOlderThan(any(), eq(50))).thenReturn(List.of(stale));
-        when(devices.markCommandFailed(anyString(), anyLong(), anyString())).thenReturn(stale);
+        when(devices.markCommandFailed(anyString(), anyString(), anyLong(), anyString())).thenReturn(stale);
 
         DeviceCommandDeliveryRunner runner =
             new DeviceCommandDeliveryRunner(devices, transport, lifecycle, 200, 50, 300);
         runner.drainOnce();
 
-        verify(devices).markCommandFailed(eq("cmd_stale"), eq(4L), anyString());
+        verify(devices).markCommandFailed(eq("cmd_stale"), eq(OWNER), eq(4L), anyString());
         verify(transport, never()).deliver(any());
     }
 }

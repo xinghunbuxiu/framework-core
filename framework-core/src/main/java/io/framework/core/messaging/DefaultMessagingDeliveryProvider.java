@@ -25,6 +25,7 @@ public class DefaultMessagingDeliveryProvider implements MessagingDeliveryProvid
             channels.appendInbox(
                 "inbox_" + UUID.randomUUID(),
                 message.messageId(),
+                message.ownerAppCode(),
                 message.recipientRef(),
                 message.subject(),
                 message.bodyJson());

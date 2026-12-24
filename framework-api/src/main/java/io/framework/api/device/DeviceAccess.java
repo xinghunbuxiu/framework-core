@@ -5,7 +5,11 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 设备登记目录 + opaque scope USES + 心跳 + 指令受理/投递 + 关系物化（ADR-0101/0102/0103/0104/0105/0137）。
+ * 设备登记目录 + opaque scope USES + 心跳 + 指令受理/投递 + 关系物化
+ * （ADR-0101/0102/0103/0104/0105/0137/0166）。
+ *
+ * <p>{@code deviceId} / {@code commandId} 均为 APP 内唯一（PK 含 {@code ownerAppCode}）；
+ * 错主与不存在不可区分。
  *
  * <p>服务标识：{@code framework.device.registry} / {@code 1.0.0}。
  */
@@ -48,6 +52,7 @@ public interface DeviceAccess {
     record ScopeBinding(
         String scopeRef,
         String deviceId,
+        String ownerAppCode,
         String sourceNodeId,
         String targetNodeId,
         String relationId,
@@ -71,49 +76,56 @@ public interface DeviceAccess {
         String displayName,
         String externalRef,
         String credentialSecretRef,
-        long expectedRevision
+        long expectedRevision,
+        String ownerAppCode
     );
 
-    Device disable(String deviceId, long expectedRevision);
+    Device disable(String deviceId, long expectedRevision, String ownerAppCode);
 
-    Device bindFrameworkNode(String deviceId, String frameworkNodeId, long expectedRevision);
+    Device bindFrameworkNode(
+        String deviceId, String frameworkNodeId, long expectedRevision, String ownerAppCode
+    );
 
-    Device clearFrameworkNode(String deviceId, long expectedRevision);
+    Device clearFrameworkNode(String deviceId, long expectedRevision, String ownerAppCode);
 
-    List<Device> listActive(String deviceKind);
+    /**
+     * Host-internal enumeration；{@code ownerAppCode} 可空表示不过滤归属。
+     * Gate 必须传入 CallerApp owner。
+     */
+    List<Device> listActive(String deviceKind, String ownerAppCode);
 
-    Optional<Device> find(String deviceId);
-
+    /**
+     * Host-internal id-only lookup. Ambiguous when multiple Apps share {@code deviceId}
+     * (ADR-0166); returns only when exactly one ACTIVE match exists.
+     */
     Optional<Device> findActive(String deviceId);
 
-    /** {@code sourceNodeId} 可空；若设备已 bind-node 且传入 source，则投影并按 ADR-0104 自动物化。 */
-    ScopeBinding bindScope(String scopeRef, String deviceId, String sourceNodeId);
+    Optional<Device> findActive(String deviceId, String ownerAppCode);
 
-    ScopeBinding unbindScope(String scopeRef, String deviceId, long expectedRevision);
+    Optional<Device> find(String deviceId, String ownerAppCode);
 
-    /**
-     * 写入投影后按 ADR-0104 自动物化 Core {@code fw_node_relation}。
-     */
-    ScopeBinding reifyScope(String scopeRef, String deviceId, String sourceNodeId, long expectedRevision);
+    ScopeBinding bindScope(String scopeRef, String deviceId, String ownerAppCode, String sourceNodeId);
 
-    /**
-     * 将已投影的 ACTIVE USES 镜像写入 Core {@code fw_node_relation}（ADR-0105；修复/重物化）。
-     */
-    ScopeBinding materializeRelation(String scopeRef, String deviceId, long expectedRevision);
+    ScopeBinding unbindScope(
+        String scopeRef, String deviceId, String ownerAppCode, long expectedRevision
+    );
+
+    ScopeBinding reifyScope(
+        String scopeRef, String deviceId, String ownerAppCode, String sourceNodeId, long expectedRevision
+    );
+
+    ScopeBinding materializeRelation(
+        String scopeRef, String deviceId, String ownerAppCode, long expectedRevision
+    );
 
     List<ScopeBinding> listActiveBindingsByScope(String scopeRef);
 
-    /**
-     * 上报心跳 / 在线态（ADR-0102）。不递增 revision；设备须 ACTIVE。
-     *
-     * @param presence 可空，默认 {@link #PRESENCE_ONLINE}
-     * @param seenAt 可空，默认服务端当前时间
-     */
-    Device recordHeartbeat(String deviceId, String presence, OffsetDateTime seenAt);
+    Device recordHeartbeat(String deviceId, String ownerAppCode, String presence, OffsetDateTime seenAt);
 
     record Command(
         String commandId,
         String deviceId,
+        String ownerAppCode,
         String commandType,
         String payloadJson,
         String resultJson,
@@ -123,30 +135,30 @@ public interface DeviceAccess {
         OffsetDateTime updatedAt
     ) {}
 
-    /** 设备须 ACTIVE；写入 ACCEPTED，不执行外设（ADR-0103）。 */
     Command appendAcceptedCommand(
         String commandId,
         String deviceId,
+        String ownerAppCode,
         String commandType,
         String payloadJson
     );
 
-    Optional<Command> findCommand(String commandId);
+    Optional<Command> findCommand(String commandId, String ownerAppCode);
 
-    List<Command> listAcceptedCommands(String deviceId, int limit);
+    List<Command> listAcceptedCommands(String deviceId, String ownerAppCode, int limit);
 
     /** Host runner poll：全局 ACCEPTED 队列（ADR-0137）。 */
     List<Command> listAcceptedCommands(int limit);
 
-    /** Host runner：ACCEPTED → DISPATCHED（ADR-0156）。 */
-    Command markCommandDispatched(String commandId, long expectedRevision);
+    Command markCommandDispatched(String commandId, String ownerAppCode, long expectedRevision);
 
-    /**
-     * Host runner：DISPATCHED 且 {@code updated_at} 早于截止时间的陈旧命令（ADR-0156）。
-     */
     List<Command> listDispatchedOlderThan(OffsetDateTime updatedBefore, int limit);
 
-    Command markCommandCompleted(String commandId, long expectedRevision, String resultJson);
+    Command markCommandCompleted(
+        String commandId, String ownerAppCode, long expectedRevision, String resultJson
+    );
 
-    Command markCommandFailed(String commandId, long expectedRevision, String resultJson);
+    Command markCommandFailed(
+        String commandId, String ownerAppCode, long expectedRevision, String resultJson
+    );
 }

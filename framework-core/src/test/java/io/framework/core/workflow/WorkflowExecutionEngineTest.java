@@ -145,7 +145,13 @@ class WorkflowExecutionEngineTest {
             eq(MessagingChannelAccessConfiguration.SERVICE_ID),
             eq(MessagingChannelAccessConfiguration.CONTRACT_VERSION),
             eq(MessagingChannelAccess.class))).thenReturn(Optional.of(channels));
-        when(channels.appendAccepted(anyString(), anyString(), anyString(), anyString(), anyString()))
+        OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
+        when(channels.findActive("ch.inapp")).thenReturn(Optional.of(
+            new MessagingChannelAccess.Channel(
+                "ch.inapp", MessagingChannelAccess.KIND_IN_APP, "InApp", "demo.app",
+                "ACTIVE", 1L, now, now)));
+        when(channels.appendAccepted(
+            anyString(), anyString(), anyString(), anyString(), anyString(), anyString()))
             .thenAnswer(invocation -> null);
 
         WorkflowExecutionEngine engine = engine(
@@ -155,7 +161,8 @@ class WorkflowExecutionEngineTest {
 
         assertEquals(WorkflowCodes.INSTANCE_COMPLETED, done.status());
         verify(channels).appendAccepted(
-            anyString(), eq("ch.inapp"), eq("user:alice"), eq("workflow:wf_msg"), anyString());
+            anyString(), eq("ch.inapp"), eq("demo.app"), eq("user:alice"),
+            eq("workflow:wf_msg"), anyString());
         assertTrue(definitions.steps.stream().anyMatch(s ->
             WorkflowCodes.NODE_MESSAGE.equals(s.nodeType())));
     }

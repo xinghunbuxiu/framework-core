@@ -172,10 +172,15 @@ public class WorkflowExecutionEngine {
                 MessagingChannelAccessConfiguration.CONTRACT_VERSION,
                 MessagingChannelAccess.class)
             .orElseThrow(() -> new IllegalStateException("Messaging channel SPI unavailable"));
+        // ADR-0166: MESSAGE resolves channel by id-only when unique ACTIVE across Apps.
+        MessagingChannelAccess.Channel channel = channels.findActive(node.actionId())
+            .orElseThrow(() -> new IllegalStateException(
+                "channelId not found, inactive, or ambiguous across Apps: " + node.actionId()));
         String messageId = "msg_" + UUID.randomUUID();
         channels.appendAccepted(
             messageId,
-            node.actionId(),
+            channel.channelId(),
+            channel.ownerAppCode(),
             node.assigneeRef(),
             "workflow:" + instanceId,
             writeContext(context));

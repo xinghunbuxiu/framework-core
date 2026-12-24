@@ -22,12 +22,12 @@ class LocalDeviceTransportTest {
         DeviceRegistryService devices = mock(DeviceRegistryService.class);
         ObjectMapper mapper = new ObjectMapper();
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        when(devices.findActive("dev.local")).thenReturn(Optional.of(new DeviceAccess.Device(
+        when(devices.findActive("dev.local", "app.demo")).thenReturn(Optional.of(new DeviceAccess.Device(
             "dev.local", "Local", "TERMINAL", "local:sim-1", null, "app.demo", null,
             "ACTIVE", "ONLINE", now, 1L, now, now)));
         LocalDeviceTransport transport = new LocalDeviceTransport(devices, mapper);
         DeviceAccess.Command command = new DeviceAccess.Command(
-            "cmd_1", "dev.local", "PRINT", "{}", null, "ACCEPTED", 1L, now, now);
+            "cmd_1", "dev.local", "app.demo", "PRINT", "{}", null, "ACCEPTED", 1L, now, now);
 
         JsonNode result = mapper.readTree(transport.deliver(command));
         assertEquals("local", result.path("transport").asText());
@@ -40,12 +40,12 @@ class LocalDeviceTransportTest {
         DeviceRegistryService devices = mock(DeviceRegistryService.class);
         ObjectMapper mapper = new ObjectMapper();
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        when(devices.findActive("dev.hw")).thenReturn(Optional.of(new DeviceAccess.Device(
+        when(devices.findActive("dev.hw", "app.demo")).thenReturn(Optional.of(new DeviceAccess.Device(
             "dev.hw", "HW", "PRINTER", "mqtt://broker/device", null, "app.demo", null,
             "ACTIVE", "ONLINE", now, 1L, now, now)));
         LocalDeviceTransport transport = new LocalDeviceTransport(devices, mapper);
         DeviceAccess.Command command = new DeviceAccess.Command(
-            "cmd_2", "dev.hw", "PRINT", "{}", null, "ACCEPTED", 1L, now, now);
+            "cmd_2", "dev.hw", "app.demo", "PRINT", "{}", null, "ACCEPTED", 1L, now, now);
 
         IllegalStateException error = assertThrows(IllegalStateException.class,
             () -> transport.deliver(command));

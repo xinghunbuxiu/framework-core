@@ -2,6 +2,7 @@ package io.framework.device;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.app.CallerApps;
 import io.framework.api.device.DeviceAccess;
 import io.framework.api.plugin.FrameworkPluginProvider;
 import io.framework.api.plugin.NodeContribution;
@@ -83,36 +84,40 @@ public final class DevicePluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode listDevices(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         DeviceListRequest request = read(input, DeviceListRequest.class);
-        List<DeviceView> items = devices().listActive(request.deviceKind()).stream()
+        List<DeviceView> items = devices().listActive(request.deviceKind(), owner).stream()
             .map(DeviceView::from)
             .toList();
         return mapper.valueToTree(new DeviceListResponse(items));
     }
 
     private JsonNode getDevice(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         DeviceGetRequest request = read(input, DeviceGetRequest.class);
-        return devices().find(request.deviceId())
+        return devices().find(request.deviceId(), owner)
             .<JsonNode>map(device -> mapper.valueToTree(DeviceGetResponse.found(device)))
             .orElseGet(() -> mapper.valueToTree(DeviceGetResponse.missing()));
     }
 
     private JsonNode createDevice(JsonNode input, AuthenticatedContext context) {
         DeviceCreateRequest request = read(input, DeviceCreateRequest.class);
+        String owner = CallerApps.requireOwnerAppCode(context, request.ownerAppCode());
         String kind = DeviceRules.requireKind(request.deviceKind());
-        assertSecretIfPresent(request.credentialSecretRef(), request.ownerAppCode());
+        assertSecretIfPresent(request.credentialSecretRef(), owner);
         return mapper.valueToTree(DeviceView.from(devices().create(
             request.deviceId(),
             request.displayName(),
             kind,
             request.externalRef(),
             request.credentialSecretRef(),
-            request.ownerAppCode())));
+            owner)));
     }
 
     private JsonNode updateDevice(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         DeviceUpdateRequest request = read(input, DeviceUpdateRequest.class);
-        DeviceAccess.Device current = devices().findActive(request.deviceId())
+        DeviceAccess.Device current = devices().findActive(request.deviceId(), owner)
             .orElseThrow(() -> new IllegalArgumentException("deviceId not found or inactive"));
         assertSecretIfPresent(request.credentialSecretRef(), current.ownerAppCode());
         return mapper.valueToTree(DeviceView.from(devices().update(
@@ -120,69 +125,81 @@ public final class DevicePluginProvider implements FrameworkPluginProvider {
             request.displayName(),
             request.externalRef(),
             request.credentialSecretRef(),
-            request.expectedRevision())));
+            request.expectedRevision(),
+            owner)));
     }
 
     private JsonNode disableDevice(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         DeviceDisableRequest request = read(input, DeviceDisableRequest.class);
         return mapper.valueToTree(DeviceView.from(devices().disable(
-            request.deviceId(), request.expectedRevision())));
+            request.deviceId(), request.expectedRevision(), owner)));
     }
 
     private JsonNode bindNode(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         BindNodeRequest request = read(input, BindNodeRequest.class);
         return mapper.valueToTree(DeviceView.from(devices().bindFrameworkNode(
-            request.deviceId(), request.frameworkNodeId(), request.expectedRevision())));
+            request.deviceId(), request.frameworkNodeId(), request.expectedRevision(), owner)));
     }
 
     private JsonNode clearNode(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         ClearNodeRequest request = read(input, ClearNodeRequest.class);
         return mapper.valueToTree(DeviceView.from(devices().clearFrameworkNode(
-            request.deviceId(), request.expectedRevision())));
+            request.deviceId(), request.expectedRevision(), owner)));
     }
 
     private JsonNode bindScope(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         BindScopeRequest request = read(input, BindScopeRequest.class);
         return mapper.valueToTree(BindingView.from(devices().bindScope(
-            request.scopeRef(), request.deviceId(), request.sourceNodeId())));
+            request.scopeRef(), request.deviceId(), owner, request.sourceNodeId())));
     }
 
     private JsonNode unbindScope(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         UnbindScopeRequest request = read(input, UnbindScopeRequest.class);
         return mapper.valueToTree(BindingView.from(devices().unbindScope(
-            request.scopeRef(), request.deviceId(), request.expectedRevision())));
+            request.scopeRef(), request.deviceId(), owner, request.expectedRevision())));
     }
 
     private JsonNode reifyScope(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         ReifyScopeRequest request = read(input, ReifyScopeRequest.class);
         return mapper.valueToTree(BindingView.from(devices().reifyScope(
-            request.scopeRef(), request.deviceId(), request.sourceNodeId(), request.expectedRevision())));
+            request.scopeRef(), request.deviceId(), owner, request.sourceNodeId(), request.expectedRevision())));
     }
 
     private JsonNode materializeRelation(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         MaterializeRelationRequest request = read(input, MaterializeRelationRequest.class);
         return mapper.valueToTree(BindingView.from(devices().materializeRelation(
-            request.scopeRef(), request.deviceId(), request.expectedRevision())));
+            request.scopeRef(), request.deviceId(), owner, request.expectedRevision())));
     }
 
     private JsonNode listBindings(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         ListBindingsRequest request = read(input, ListBindingsRequest.class);
         List<BindingView> items = devices().listActiveBindingsByScope(request.scopeRef()).stream()
+            .filter(binding -> owner.equals(binding.ownerAppCode()))
             .map(BindingView::from)
             .toList();
         return mapper.valueToTree(new BindingListResponse(items));
     }
 
     private JsonNode resolveDevice(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         DeviceResolveRequest request = read(input, DeviceResolveRequest.class);
         String kind = DeviceRules.requireKind(request.deviceKind());
-        List<DeviceAccess.Device> kindDevices = devices().listActive(kind);
+        List<DeviceAccess.Device> kindDevices = devices().listActive(kind, owner);
         List<String> preferred = new ArrayList<>();
         if (request.scopeRefs() != null) {
             for (String scopeRef : request.scopeRefs()) {
                 if (scopeRef == null || scopeRef.isBlank())
                     continue;
                 devices().listActiveBindingsByScope(scopeRef.trim()).stream()
+                    .filter(binding -> owner.equals(binding.ownerAppCode()))
                     .map(DeviceAccess.ScopeBinding::deviceId)
                     .forEach(preferred::add);
             }
@@ -192,15 +209,17 @@ public final class DevicePluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode heartbeat(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         HeartbeatRequest request = read(input, HeartbeatRequest.class);
         OffsetDateTime seenAt = null;
         if (request.seenAt() != null && !request.seenAt().isBlank())
             seenAt = OffsetDateTime.parse(request.seenAt().trim());
         return mapper.valueToTree(DeviceView.from(devices().recordHeartbeat(
-            request.deviceId(), request.presence(), seenAt)));
+            request.deviceId(), owner, request.presence(), seenAt)));
     }
 
     private JsonNode acceptCommand(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         CommandAcceptRequest request = read(input, CommandAcceptRequest.class);
         String commandId = request.commandId() == null || request.commandId().isBlank()
             ? "cmd_" + UUID.randomUUID()
@@ -209,43 +228,47 @@ public final class DevicePluginProvider implements FrameworkPluginProvider {
             ? "{}"
             : request.payload().toString();
         DeviceAccess.Command stored = devices().appendAcceptedCommand(
-            commandId, request.deviceId(), request.commandType(), payloadJson);
+            commandId, request.deviceId(), owner, request.commandType(), payloadJson);
         return mapper.valueToTree(new CommandAcceptResponse(
             true, stored.commandId(), stored.deviceId(), stored.status()));
     }
 
     private JsonNode getCommand(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         CommandGetRequest request = read(input, CommandGetRequest.class);
-        return devices().findCommand(request.commandId())
+        return devices().findCommand(request.commandId(), owner)
             .<JsonNode>map(command -> mapper.valueToTree(CommandGetResponse.found(command)))
             .orElseGet(() -> mapper.valueToTree(CommandGetResponse.missing()));
     }
 
     private JsonNode listAcceptedCommands(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         CommandListAcceptedRequest request = read(input, CommandListAcceptedRequest.class);
         int limit = request.limit() == null || request.limit() < 1 ? 50 : request.limit();
-        List<CommandView> items = devices().listAcceptedCommands(request.deviceId(), limit).stream()
+        List<CommandView> items = devices().listAcceptedCommands(request.deviceId(), owner, limit).stream()
             .map(CommandView::from)
             .toList();
         return mapper.valueToTree(new CommandListResponse(items));
     }
 
     private JsonNode completeCommand(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         CommandCompleteRequest request = read(input, CommandCompleteRequest.class);
         String resultJson = request.result() == null || request.result().isNull()
             ? null
             : request.result().toString();
         return mapper.valueToTree(CommandView.from(devices().markCommandCompleted(
-            request.commandId(), request.expectedRevision(), resultJson)));
+            request.commandId(), owner, request.expectedRevision(), resultJson)));
     }
 
     private JsonNode failCommand(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         CommandCompleteRequest request = read(input, CommandCompleteRequest.class);
         String resultJson = request.result() == null || request.result().isNull()
             ? null
             : request.result().toString();
         return mapper.valueToTree(CommandView.from(devices().markCommandFailed(
-            request.commandId(), request.expectedRevision(), resultJson)));
+            request.commandId(), owner, request.expectedRevision(), resultJson)));
     }
 
     private void assertSecretIfPresent(String secretRef, String ownerAppCode) {

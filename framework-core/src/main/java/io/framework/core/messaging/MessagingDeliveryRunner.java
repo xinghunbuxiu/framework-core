@@ -19,7 +19,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 单实例 Provider 投递：ACCEPTED → claim SENDING → Provider.send → SENT/DELIVERED/FAILED/UNKNOWN（ADR-0132）。
+ * 单实例 Provider 投递：ACCEPTED → claim SENDING → Provider.send → SENT/DELIVERED/FAILED/UNKNOWN（ADR-0132/0166）。
  * 仅在 {@code io.framework.messaging} ACTIVE（独占 SPI 已注册）时工作。
  */
 @Component
@@ -76,22 +76,25 @@ public class MessagingDeliveryRunner {
             return;
         for (MessagingChannelAccess.Message accepted : channels.listAccepted(batchSize)) {
             Optional<MessagingChannelAccess.Message> claimed = channels.claimSending(
-                accepted.messageId(), accepted.revision(), now, CLAIM_LEASE_SECONDS);
+                accepted.messageId(), accepted.ownerAppCode(), accepted.revision(), now, CLAIM_LEASE_SECONDS);
             if (claimed.isEmpty())
                 continue;
             MessagingChannelAccess.Message sending = claimed.get();
             try {
-                MessagingChannelAccess.Channel channel = channels.findActive(sending.channelId())
+                MessagingChannelAccess.Channel channel = channels.findActive(
+                        sending.channelId(), sending.ownerAppCode())
                     .orElseThrow(() -> new IllegalStateException(
                         "channel inactive: " + sending.channelId()));
                 MessagingDeliveryProvider.SendResult result = provider.send(sending, channel);
                 applyResult(sending, result);
             } catch (RuntimeException exception) {
                 try {
-                    channels.markFailed(sending.messageId(), sending.revision(), exception.toString());
+                    channels.markFailed(
+                        sending.messageId(), sending.ownerAppCode(), sending.revision(), exception.toString());
                     channels.appendReceipt(
                         "rcpt_" + UUID.randomUUID(),
                         sending.messageId(),
+                        sending.ownerAppCode(),
                         MessagingCodes.PROVIDER_NONE,
                         MessagingCodes.RECEIPT_FAILED,
                         null,
@@ -114,13 +117,15 @@ public class MessagingDeliveryRunner {
         String providerRef = result.providerRef() == null || result.providerRef().isBlank()
             ? MessagingCodes.PROVIDER_NONE
             : result.providerRef();
+        String owner = sending.ownerAppCode();
         switch (result.outcome()) {
             case DELIVERED -> {
                 channels.markDelivered(
-                    sending.messageId(), sending.revision(), providerRef, result.providerMessageId());
+                    sending.messageId(), owner, sending.revision(), providerRef, result.providerMessageId());
                 channels.appendReceipt(
                     "rcpt_" + UUID.randomUUID(),
                     sending.messageId(),
+                    owner,
                     providerRef,
                     MessagingCodes.RECEIPT_DELIVERED,
                     result.providerMessageId(),
@@ -128,10 +133,11 @@ public class MessagingDeliveryRunner {
             }
             case SENT -> {
                 channels.markSent(
-                    sending.messageId(), sending.revision(), providerRef, result.providerMessageId());
+                    sending.messageId(), owner, sending.revision(), providerRef, result.providerMessageId());
                 channels.appendReceipt(
                     "rcpt_" + UUID.randomUUID(),
                     sending.messageId(),
+                    owner,
                     providerRef,
                     MessagingCodes.RECEIPT_SENT,
                     result.providerMessageId(),
@@ -139,11 +145,12 @@ public class MessagingDeliveryRunner {
             }
             case FAILED -> {
                 channels.markFailed(
-                    sending.messageId(), sending.revision(),
+                    sending.messageId(), owner, sending.revision(),
                     result.error() == null ? "provider failed" : result.error());
                 channels.appendReceipt(
                     "rcpt_" + UUID.randomUUID(),
                     sending.messageId(),
+                    owner,
                     providerRef,
                     MessagingCodes.RECEIPT_FAILED,
                     result.providerMessageId(),
@@ -152,12 +159,13 @@ public class MessagingDeliveryRunner {
             }
             case UNKNOWN -> {
                 channels.markUnknown(
-                    sending.messageId(), sending.revision(),
+                    sending.messageId(), owner, sending.revision(),
                     providerRef, result.providerMessageId(),
                     result.error() == null ? "provider result unknown" : result.error());
                 channels.appendReceipt(
                     "rcpt_" + UUID.randomUUID(),
                     sending.messageId(),
+                    owner,
                     providerRef,
                     MessagingCodes.RECEIPT_UNKNOWN,
                     result.providerMessageId(),

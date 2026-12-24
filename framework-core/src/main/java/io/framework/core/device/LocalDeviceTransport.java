@@ -27,7 +27,7 @@ public class LocalDeviceTransport {
     public String deliver(DeviceAccess.Command command) {
         if (command == null)
             throw new IllegalArgumentException("command is required");
-        DeviceAccess.Device device = devices.findActive(command.deviceId())
+        DeviceAccess.Device device = devices.findActive(command.deviceId(), command.ownerAppCode())
             .orElseThrow(() -> new IllegalStateException("device inactive: " + command.deviceId()));
         String externalRef = device.externalRef() == null ? "" : device.externalRef().trim();
         if (!externalRef.startsWith(LOCAL_PREFIX)) {

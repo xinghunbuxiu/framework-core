@@ -2,6 +2,7 @@ package io.framework.messaging;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.app.CallerApps;
 import io.framework.api.messaging.MessagingChannelAccess;
 import io.framework.api.plugin.FrameworkPluginProvider;
 import io.framework.api.plugin.NodeContribution;
@@ -66,38 +67,44 @@ public final class MessagingPluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode listChannels(JsonNode input, AuthenticatedContext context) {
-        List<ChannelView> items = channels().listActive().stream().map(ChannelView::from).toList();
+        String owner = CallerApps.require(context).ownerAppCode();
+        List<ChannelView> items = channels().listActive(owner).stream().map(ChannelView::from).toList();
         return mapper.valueToTree(new ChannelListResponse(items));
     }
 
     private JsonNode getChannel(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         ChannelGetRequest request = read(input, ChannelGetRequest.class);
-        return channels().find(request.channelId())
+        return channels().find(request.channelId(), owner)
             .<JsonNode>map(channel -> mapper.valueToTree(ChannelGetResponse.found(channel)))
             .orElseGet(() -> mapper.valueToTree(ChannelGetResponse.missing()));
     }
 
     private JsonNode createChannel(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         ChannelCreateRequest request = read(input, ChannelCreateRequest.class);
         return mapper.valueToTree(ChannelView.from(channels().create(
-            request.channelId(), request.channelKind(), request.displayName())));
+            request.channelId(), request.channelKind(), request.displayName(), owner)));
     }
 
     private JsonNode updateChannel(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         ChannelUpdateRequest request = read(input, ChannelUpdateRequest.class);
         return mapper.valueToTree(ChannelView.from(channels().update(
-            request.channelId(), request.displayName(), request.expectedRevision())));
+            request.channelId(), request.displayName(), request.expectedRevision(), owner)));
     }
 
     private JsonNode disableChannel(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         ChannelDisableRequest request = read(input, ChannelDisableRequest.class);
         return mapper.valueToTree(ChannelView.from(channels().disable(
-            request.channelId(), request.expectedRevision())));
+            request.channelId(), request.expectedRevision(), owner)));
     }
 
     private JsonNode sendMessage(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         MessageSendRequest request = read(input, MessageSendRequest.class);
-        if (channels().findActive(request.channelId()).isEmpty())
+        if (channels().findActive(request.channelId(), owner).isEmpty())
             throw new IllegalArgumentException("channelId not found or inactive");
         String messageId = request.messageId() == null || request.messageId().isBlank()
             ? "msg_" + UUID.randomUUID()
@@ -108,6 +115,7 @@ public final class MessagingPluginProvider implements FrameworkPluginProvider {
         MessagingChannelAccess.Message stored = channels().appendAccepted(
             messageId,
             request.channelId(),
+            owner,
             request.recipientRef(),
             request.subject(),
             bodyJson);
@@ -116,41 +124,46 @@ public final class MessagingPluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode getMessage(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         MessageGetRequest request = read(input, MessageGetRequest.class);
-        return channels().findMessage(request.messageId())
+        return channels().findMessage(request.messageId(), owner)
             .<JsonNode>map(message -> mapper.valueToTree(MessageGetResponse.found(message)))
             .orElseGet(() -> mapper.valueToTree(MessageGetResponse.missing()));
     }
 
     private JsonNode listFailedMessages(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         MessageListFailedRequest request = read(input, MessageListFailedRequest.class);
         int limit = request.limit() == null ? 50 : request.limit();
-        List<MessageListItem> items = channels().listFailedOrUnknown(limit).stream()
+        List<MessageListItem> items = channels().listFailedOrUnknown(owner, limit).stream()
             .map(MessageListItem::from)
             .toList();
         return mapper.valueToTree(new MessageListResponse(items));
     }
 
     private JsonNode replayMessage(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         MessageReplayRequest request = read(input, MessageReplayRequest.class);
         MessagingChannelAccess.Message replayed = channels().replayFailedOrUnknown(
-            request.messageId(), request.expectedRevision());
+            request.messageId(), owner, request.expectedRevision());
         return mapper.valueToTree(MessageGetResponse.found(replayed));
     }
 
     private JsonNode listReceipts(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         MessageReceiptsRequest request = read(input, MessageReceiptsRequest.class);
         int limit = request.limit() == null ? 50 : request.limit();
-        List<ReceiptView> items = channels().listReceipts(request.messageId(), limit).stream()
+        List<ReceiptView> items = channels().listReceipts(request.messageId(), owner, limit).stream()
             .map(ReceiptView::from)
             .toList();
         return mapper.valueToTree(new ReceiptListResponse(items));
     }
 
     private JsonNode listInbox(JsonNode input, AuthenticatedContext context) {
+        String owner = CallerApps.require(context).ownerAppCode();
         InboxListRequest request = read(input, InboxListRequest.class);
         int limit = request.limit() == null ? 50 : request.limit();
-        List<InboxView> items = channels().listInbox(request.recipientRef(), limit).stream()
+        List<InboxView> items = channels().listInbox(request.recipientRef(), owner, limit).stream()
             .map(InboxView::from)
             .toList();
         return mapper.valueToTree(new InboxListResponse(items));

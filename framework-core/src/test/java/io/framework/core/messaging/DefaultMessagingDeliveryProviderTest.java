@@ -16,18 +16,21 @@ import static org.mockito.Mockito.when;
 
 class DefaultMessagingDeliveryProviderTest {
 
+    private static final String OWNER = "demo.app";
+
     @Test
     void inAppWritesInboxAndReturnsDelivered() {
         MessagingChannelService channels = mock(MessagingChannelService.class);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         MessagingChannelAccess.Message message = new MessagingChannelAccess.Message(
-            "msg_1", "demo.inapp", "user:1", "Hi", "{\"t\":1}", "SENDING",
+            "msg_1", "demo.inapp", OWNER, "user:1", "Hi", "{\"t\":1}", "SENDING",
             null, null, null, null, 2L, now, now);
         MessagingChannelAccess.Channel channel = new MessagingChannelAccess.Channel(
-            "demo.inapp", MessagingChannelAccess.KIND_IN_APP, "InApp", "ACTIVE", 1L, now, now);
-        when(channels.appendInbox(anyString(), eq("msg_1"), eq("user:1"), eq("Hi"), eq("{\"t\":1}")))
+            "demo.inapp", MessagingChannelAccess.KIND_IN_APP, "InApp", OWNER, "ACTIVE", 1L, now, now);
+        when(channels.appendInbox(
+            anyString(), eq("msg_1"), eq(OWNER), eq("user:1"), eq("Hi"), eq("{\"t\":1}")))
             .thenReturn(new MessagingChannelAccess.InboxItem(
-                "inbox_1", "msg_1", "user:1", "Hi", "{\"t\":1}", now));
+                "inbox_1", "msg_1", OWNER, "user:1", "Hi", "{\"t\":1}", now));
 
         DefaultMessagingDeliveryProvider provider = new DefaultMessagingDeliveryProvider(channels);
         MessagingDeliveryProvider.SendResult result = provider.send(message, channel);
@@ -35,7 +38,8 @@ class DefaultMessagingDeliveryProviderTest {
         assertEquals(MessagingDeliveryProvider.Outcome.DELIVERED, result.outcome());
         assertEquals(MessagingCodes.PROVIDER_IN_APP, result.providerRef());
         assertEquals("inapp_msg_1", result.providerMessageId());
-        verify(channels).appendInbox(anyString(), eq("msg_1"), eq("user:1"), eq("Hi"), eq("{\"t\":1}"));
+        verify(channels).appendInbox(
+            anyString(), eq("msg_1"), eq(OWNER), eq("user:1"), eq("Hi"), eq("{\"t\":1}"));
     }
 
     @Test
@@ -43,10 +47,10 @@ class DefaultMessagingDeliveryProviderTest {
         MessagingChannelService channels = mock(MessagingChannelService.class);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         MessagingChannelAccess.Message message = new MessagingChannelAccess.Message(
-            "msg_2", "demo.email", "user:1", null, "{}", "SENDING",
+            "msg_2", "demo.email", OWNER, "user:1", null, "{}", "SENDING",
             null, null, null, null, 2L, now, now);
         MessagingChannelAccess.Channel channel = new MessagingChannelAccess.Channel(
-            "demo.email", MessagingChannelAccess.KIND_EMAIL, "Email", "ACTIVE", 1L, now, now);
+            "demo.email", MessagingChannelAccess.KIND_EMAIL, "Email", OWNER, "ACTIVE", 1L, now, now);
 
         DefaultMessagingDeliveryProvider provider = new DefaultMessagingDeliveryProvider(channels);
         MessagingDeliveryProvider.SendResult result = provider.send(message, channel);

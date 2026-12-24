@@ -2,6 +2,7 @@ package io.framework.core.plugin;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.CallerApps;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.plugin.PluginManifest;
 import io.framework.api.security.AuthenticatedContext;
@@ -32,6 +33,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -82,6 +84,8 @@ class MessagingHostInstallPostgresTest {
             coordinator.shutdown();
         } catch (RuntimeException ignored) {
         }
+        jdbc.update("DELETE FROM fw_plugin_messaging_receipt");
+        jdbc.update("DELETE FROM fw_plugin_messaging_inbox");
         jdbc.update("DELETE FROM fw_plugin_messaging_message");
         jdbc.update("DELETE FROM fw_plugin_messaging_channel");
         jdbc.update("DELETE FROM fw_plugin_service_grant WHERE plugin_id=?", PLUGIN_ID);
@@ -157,7 +161,9 @@ class MessagingHostInstallPostgresTest {
     }
 
     private AuthenticatedContext auth() {
-        return new AuthenticatedContext(null, null, null, Map.of());
+        return new AuthenticatedContext(null, null, null, Map.of(
+            CallerApps.ATTR_APP_NODE_ID, UUID.fromString("aaaaaaaa-aaaa-bbbb-cccc-dddddddddddd").toString(),
+            CallerApps.ATTR_APP_CODE, "demo.app"));
     }
 
     private Path resolvePackagedPluginJar() {

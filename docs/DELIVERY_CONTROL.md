@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**仓库侧租户预言机继续收口**：ADR-0165 Payment `accountId`/`orderId`/`refundId` 按 APP + CallerApp。仍开放：Device/Messaging/Workflow/Search/AI/Scheduler/Event/Organization 全局 ID；live MinIO/RustFS 仍 PARTIAL/BLOCKED；存量 APP 需 `appCode`。
+**仓库侧租户预言机继续收口**：ADR-0166 Device/Messaging 业务 ID 按 APP + CallerApp（本切片）。仍开放：Workflow/Search/AI/Scheduler/Event/Organization 全局 ID；live MinIO/RustFS 仍 PARTIAL/BLOCKED；存量 APP 需 `appCode`。
 
-**Next:** Device `deviceId`/`commandId` APP 作用域；或 Messaging 加 owner；或运营者隔离 / live MinIO/RustFS；存量 APP 补 `attributes.appCode`；单实例 only。
+**Next:** Workflow/Search/AI/Scheduler/Event/Organization APP 作用域；或运营者隔离 / live MinIO/RustFS；存量 APP 补 `attributes.appCode`；单实例 only。
 
 
 ## 8. Current checkpoint — 2026-12-24
@@ -146,8 +146,8 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `7d4beaf`；CI [#51546403366](https://github.com/xinghunbuxiu/framework-core/actions/runs/51546403366) success（ADR-0165 Payment APP 作用域 + schema sync）。
-- Flyway 至 **V124**；ADR-0158/0159/0160/0163/0164/0165：**DONE**；ADR-0161/0162：**PARTIAL**（对象/Provider/Connection/Reporting/Payment 租户边界已收；缺 live S3；存量 APP 需 `appCode`）。
+- Code HEAD: pending push（ADR-0166 Device/Messaging APP 作用域）；CI 待绿后回填。
+- Flyway 至 **V125**；ADR-0158/0159/0160/0163/0164/0165/0166：**DONE**（0166 unit 已绿，CI 待验证）；ADR-0161/0162：**PARTIAL**（对象/Provider/Connection/Reporting/Payment/Device/Messaging 租户边界已收；缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
 

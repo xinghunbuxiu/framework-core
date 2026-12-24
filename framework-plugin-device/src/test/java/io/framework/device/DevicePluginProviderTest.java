@@ -1,6 +1,7 @@
 package io.framework.device;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.CallerApps;
 import io.framework.api.device.DeviceAccess;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -57,7 +59,10 @@ class DevicePluginProviderTest {
             return Map.of();
         }
     };
-    private final AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+    private static final String OWNER = "demo.app";
+    private final AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of(
+        CallerApps.ATTR_APP_NODE_ID, UUID.fromString("00000000-0000-4000-8000-000000000222").toString(),
+        CallerApps.ATTR_APP_CODE, OWNER));
 
     @Test
     void contributesDeviceActions() {
@@ -270,10 +275,18 @@ class DevicePluginProviderTest {
         private final Map<String, Device> devices = new ConcurrentHashMap<>();
         private final Map<String, ScopeBinding> bindings = new ConcurrentHashMap<>();
         private final Map<String, Command> commands = new ConcurrentHashMap<>();
-        private final java.util.Set<String> revokedRelationIds = ConcurrentHashMap.newKeySet();
+        final Set<String> revokedRelationIds = ConcurrentHashMap.newKeySet();
 
-        private static String key(String scope, String device) {
-            return scope + "\0" + device;
+        private static String deviceKey(String ownerAppCode, String deviceId) {
+            return ownerAppCode + "\0" + deviceId;
+        }
+
+        private static String bindingKey(String ownerAppCode, String scope, String device) {
+            return ownerAppCode + "\0" + scope + "\0" + device;
+        }
+
+        private static String commandKey(String ownerAppCode, String commandId) {
+            return ownerAppCode + "\0" + commandId;
         }
 
         @Override
@@ -289,7 +302,7 @@ class DevicePluginProviderTest {
             Device device = new Device(
                 deviceId, displayName, deviceKind, blank(externalRef), blank(credentialSecretRef),
                 ownerAppCode, null, STATUS_ACTIVE, PRESENCE_UNKNOWN, null, 1L, now, now);
-            devices.put(deviceId, device);
+            devices.put(deviceKey(ownerAppCode, deviceId), device);
             return device;
         }
 
@@ -299,9 +312,10 @@ class DevicePluginProviderTest {
             String displayName,
             String externalRef,
             String credentialSecretRef,
-            long expectedRevision
+            long expectedRevision,
+            String ownerAppCode
         ) {
-            Device current = requireActive(deviceId);
+            Device current = requireActive(deviceId, ownerAppCode);
             if (current.revision() != expectedRevision)
                 throw new IllegalStateException("revision conflict");
             Device next = new Device(
@@ -309,13 +323,13 @@ class DevicePluginProviderTest {
                 blank(credentialSecretRef), current.ownerAppCode(), current.frameworkNodeId(),
                 current.status(), current.presence(), current.lastSeenAt(),
                 current.revision() + 1, current.createdAt(), OffsetDateTime.now());
-            devices.put(deviceId, next);
+            devices.put(deviceKey(ownerAppCode, deviceId), next);
             return next;
         }
 
         @Override
-        public Device disable(String deviceId, long expectedRevision) {
-            Device current = requireActive(deviceId);
+        public Device disable(String deviceId, long expectedRevision, String ownerAppCode) {
+            Device current = requireActive(deviceId, ownerAppCode);
             if (current.revision() != expectedRevision)
                 throw new IllegalStateException("revision conflict");
             Device next = new Device(
@@ -323,13 +337,15 @@ class DevicePluginProviderTest {
                 current.credentialSecretRef(), current.ownerAppCode(), current.frameworkNodeId(),
                 STATUS_DISABLED, current.presence(), current.lastSeenAt(),
                 current.revision() + 1, current.createdAt(), OffsetDateTime.now());
-            devices.put(deviceId, next);
+            devices.put(deviceKey(ownerAppCode, deviceId), next);
             return next;
         }
 
         @Override
-        public Device bindFrameworkNode(String deviceId, String frameworkNodeId, long expectedRevision) {
-            Device current = requireActive(deviceId);
+        public Device bindFrameworkNode(
+            String deviceId, String frameworkNodeId, long expectedRevision, String ownerAppCode
+        ) {
+            Device current = requireActive(deviceId, ownerAppCode);
             if (current.revision() != expectedRevision)
                 throw new IllegalStateException("revision conflict");
             Device next = new Device(
@@ -337,13 +353,13 @@ class DevicePluginProviderTest {
                 current.credentialSecretRef(), current.ownerAppCode(), frameworkNodeId,
                 current.status(), current.presence(), current.lastSeenAt(),
                 current.revision() + 1, current.createdAt(), OffsetDateTime.now());
-            devices.put(deviceId, next);
+            devices.put(deviceKey(ownerAppCode, deviceId), next);
             return next;
         }
 
         @Override
-        public Device clearFrameworkNode(String deviceId, long expectedRevision) {
-            Device current = requireActive(deviceId);
+        public Device clearFrameworkNode(String deviceId, long expectedRevision, String ownerAppCode) {
+            Device current = requireActive(deviceId, ownerAppCode);
             if (current.revision() != expectedRevision)
                 throw new IllegalStateException("revision conflict");
             Device next = new Device(
@@ -351,73 +367,92 @@ class DevicePluginProviderTest {
                 current.credentialSecretRef(), current.ownerAppCode(), null,
                 current.status(), current.presence(), current.lastSeenAt(),
                 current.revision() + 1, current.createdAt(), OffsetDateTime.now());
-            devices.put(deviceId, next);
+            devices.put(deviceKey(ownerAppCode, deviceId), next);
             return next;
         }
 
         @Override
-        public List<Device> listActive(String deviceKind) {
+        public List<Device> listActive(String deviceKind, String ownerAppCode) {
             return devices.values().stream()
                 .filter(d -> STATUS_ACTIVE.equals(d.status()))
+                .filter(d -> ownerAppCode == null || ownerAppCode.equals(d.ownerAppCode()))
                 .filter(d -> deviceKind == null || deviceKind.isBlank() || deviceKind.equals(d.deviceKind()))
                 .sorted((a, b) -> a.deviceId().compareTo(b.deviceId()))
                 .toList();
         }
 
         @Override
-        public Optional<Device> find(String deviceId) {
-            return Optional.ofNullable(devices.get(deviceId));
+        public Optional<Device> find(String deviceId, String ownerAppCode) {
+            return Optional.ofNullable(devices.get(deviceKey(ownerAppCode, deviceId)));
+        }
+
+        @Override
+        public Optional<Device> findActive(String deviceId, String ownerAppCode) {
+            return find(deviceId, ownerAppCode).filter(d -> STATUS_ACTIVE.equals(d.status()));
         }
 
         @Override
         public Optional<Device> findActive(String deviceId) {
-            return find(deviceId).filter(d -> STATUS_ACTIVE.equals(d.status()));
+            List<Device> matches = devices.values().stream()
+                .filter(d -> deviceId.equals(d.deviceId()) && STATUS_ACTIVE.equals(d.status()))
+                .toList();
+            return matches.size() == 1 ? Optional.of(matches.get(0)) : Optional.empty();
         }
 
         @Override
-        public ScopeBinding bindScope(String scopeRef, String deviceId, String sourceNodeId) {
-            Device device = requireActive(deviceId);
+        public ScopeBinding bindScope(
+            String scopeRef, String deviceId, String ownerAppCode, String sourceNodeId
+        ) {
+            Device device = requireActive(deviceId, ownerAppCode);
             OffsetDateTime now = OffsetDateTime.now();
             String source = blank(sourceNodeId);
             String target = source == null ? null : device.frameworkNodeId();
             ScopeBinding binding = new ScopeBinding(
-                scopeRef, deviceId, source, target, null, STATUS_ACTIVE, 1L, now, now);
-            bindings.put(key(scopeRef, deviceId), binding);
-            return source == null ? binding : materializeRelation(scopeRef, deviceId, binding.revision());
+                scopeRef, deviceId, ownerAppCode, source, target, null, STATUS_ACTIVE, 1L, now, now);
+            bindings.put(bindingKey(ownerAppCode, scopeRef, deviceId), binding);
+            return source == null
+                ? binding
+                : materializeRelation(scopeRef, deviceId, ownerAppCode, binding.revision());
         }
 
         @Override
-        public ScopeBinding unbindScope(String scopeRef, String deviceId, long expectedRevision) {
-            ScopeBinding current = bindings.get(key(scopeRef, deviceId));
+        public ScopeBinding unbindScope(
+            String scopeRef, String deviceId, String ownerAppCode, long expectedRevision
+        ) {
+            ScopeBinding current = bindings.get(bindingKey(ownerAppCode, scopeRef, deviceId));
             if (current == null || current.revision() != expectedRevision)
                 throw new IllegalStateException("binding conflict");
             if (current.relationId() != null)
                 revokedRelationIds.add(current.relationId());
             ScopeBinding next = new ScopeBinding(
-                current.scopeRef(), current.deviceId(), current.sourceNodeId(), current.targetNodeId(),
+                current.scopeRef(), current.deviceId(), current.ownerAppCode(),
+                current.sourceNodeId(), current.targetNodeId(),
                 current.relationId(), STATUS_DISABLED, current.revision() + 1,
                 current.createdAt(), OffsetDateTime.now());
-            bindings.put(key(scopeRef, deviceId), next);
+            bindings.put(bindingKey(ownerAppCode, scopeRef, deviceId), next);
             return next;
         }
 
         @Override
         public ScopeBinding reifyScope(
-            String scopeRef, String deviceId, String sourceNodeId, long expectedRevision
+            String scopeRef, String deviceId, String ownerAppCode,
+            String sourceNodeId, long expectedRevision
         ) {
-            Device device = requireActive(deviceId);
-            ScopeBinding current = bindings.get(key(scopeRef, deviceId));
+            Device device = requireActive(deviceId, ownerAppCode);
+            ScopeBinding current = bindings.get(bindingKey(ownerAppCode, scopeRef, deviceId));
             ScopeBinding projected = new ScopeBinding(
-                scopeRef, deviceId, sourceNodeId, device.frameworkNodeId(),
+                scopeRef, deviceId, ownerAppCode, sourceNodeId, device.frameworkNodeId(),
                 current == null ? null : current.relationId(), STATUS_ACTIVE, expectedRevision + 1,
                 OffsetDateTime.now(), OffsetDateTime.now());
-            bindings.put(key(scopeRef, deviceId), projected);
-            return materializeRelation(scopeRef, deviceId, projected.revision());
+            bindings.put(bindingKey(ownerAppCode, scopeRef, deviceId), projected);
+            return materializeRelation(scopeRef, deviceId, ownerAppCode, projected.revision());
         }
 
         @Override
-        public ScopeBinding materializeRelation(String scopeRef, String deviceId, long expectedRevision) {
-            ScopeBinding current = bindings.get(key(scopeRef, deviceId));
+        public ScopeBinding materializeRelation(
+            String scopeRef, String deviceId, String ownerAppCode, long expectedRevision
+        ) {
+            ScopeBinding current = bindings.get(bindingKey(ownerAppCode, scopeRef, deviceId));
             if (current == null || !STATUS_ACTIVE.equals(current.status()))
                 throw new IllegalArgumentException("binding not found or inactive");
             if (current.sourceNodeId() == null || current.targetNodeId() == null)
@@ -425,10 +460,10 @@ class DevicePluginProviderTest {
             if (current.revision() != expectedRevision)
                 throw new IllegalStateException("binding conflict");
             ScopeBinding next = new ScopeBinding(
-                scopeRef, deviceId, current.sourceNodeId(), current.targetNodeId(),
+                scopeRef, deviceId, ownerAppCode, current.sourceNodeId(), current.targetNodeId(),
                 "33333333-3333-3333-3333-333333333333", STATUS_ACTIVE, expectedRevision + 1,
                 current.createdAt(), OffsetDateTime.now());
-            bindings.put(key(scopeRef, deviceId), next);
+            bindings.put(bindingKey(ownerAppCode, scopeRef, deviceId), next);
             return next;
         }
 
@@ -443,15 +478,17 @@ class DevicePluginProviderTest {
         }
 
         @Override
-        public Device recordHeartbeat(String deviceId, String presence, OffsetDateTime seenAt) {
-            Device current = requireActive(deviceId);
+        public Device recordHeartbeat(
+            String deviceId, String ownerAppCode, String presence, OffsetDateTime seenAt
+        ) {
+            Device current = requireActive(deviceId, ownerAppCode);
             String code = presence == null || presence.isBlank() ? PRESENCE_ONLINE : presence.trim();
             OffsetDateTime seen = seenAt == null ? OffsetDateTime.now() : seenAt;
             Device next = new Device(
                 current.deviceId(), current.displayName(), current.deviceKind(), current.externalRef(),
                 current.credentialSecretRef(), current.ownerAppCode(), current.frameworkNodeId(),
                 current.status(), code, seen, current.revision(), current.createdAt(), OffsetDateTime.now());
-            devices.put(deviceId, next);
+            devices.put(deviceKey(ownerAppCode, deviceId), next);
             return next;
         }
 
@@ -459,27 +496,29 @@ class DevicePluginProviderTest {
         public Command appendAcceptedCommand(
             String commandId,
             String deviceId,
+            String ownerAppCode,
             String commandType,
             String payloadJson
         ) {
-            requireActive(deviceId);
+            requireActive(deviceId, ownerAppCode);
             OffsetDateTime now = OffsetDateTime.now();
             Command command = new Command(
-                commandId, deviceId, commandType,
+                commandId, deviceId, ownerAppCode, commandType,
                 payloadJson == null || payloadJson.isBlank() ? "{}" : payloadJson,
                 null, COMMAND_ACCEPTED, 1L, now, now);
-            commands.put(commandId, command);
+            commands.put(commandKey(ownerAppCode, commandId), command);
             return command;
         }
 
         @Override
-        public Optional<Command> findCommand(String commandId) {
-            return Optional.ofNullable(commands.get(commandId));
+        public Optional<Command> findCommand(String commandId, String ownerAppCode) {
+            return Optional.ofNullable(commands.get(commandKey(ownerAppCode, commandId)));
         }
 
         @Override
-        public List<Command> listAcceptedCommands(String deviceId, int limit) {
+        public List<Command> listAcceptedCommands(String deviceId, String ownerAppCode, int limit) {
             return commands.values().stream()
+                .filter(c -> ownerAppCode.equals(c.ownerAppCode()))
                 .filter(c -> deviceId.equals(c.deviceId()) && COMMAND_ACCEPTED.equals(c.status()))
                 .limit(limit)
                 .toList();
@@ -494,8 +533,10 @@ class DevicePluginProviderTest {
         }
 
         @Override
-        public Command markCommandDispatched(String commandId, long expectedRevision) {
-            return transition(commandId, expectedRevision, COMMAND_DISPATCHED, null,
+        public Command markCommandDispatched(
+            String commandId, String ownerAppCode, long expectedRevision
+        ) {
+            return transition(commandId, ownerAppCode, expectedRevision, COMMAND_DISPATCHED, null,
                 Set.of(COMMAND_ACCEPTED));
         }
 
@@ -509,37 +550,44 @@ class DevicePluginProviderTest {
         }
 
         @Override
-        public Command markCommandCompleted(String commandId, long expectedRevision, String resultJson) {
-            return transition(commandId, expectedRevision, COMMAND_COMPLETED, resultJson,
+        public Command markCommandCompleted(
+            String commandId, String ownerAppCode, long expectedRevision, String resultJson
+        ) {
+            return transition(commandId, ownerAppCode, expectedRevision, COMMAND_COMPLETED, resultJson,
                 Set.of(COMMAND_ACCEPTED, COMMAND_DISPATCHED));
         }
 
         @Override
-        public Command markCommandFailed(String commandId, long expectedRevision, String resultJson) {
-            return transition(commandId, expectedRevision, COMMAND_FAILED, resultJson,
+        public Command markCommandFailed(
+            String commandId, String ownerAppCode, long expectedRevision, String resultJson
+        ) {
+            return transition(commandId, ownerAppCode, expectedRevision, COMMAND_FAILED, resultJson,
                 Set.of(COMMAND_ACCEPTED, COMMAND_DISPATCHED));
         }
 
         private Command transition(
             String commandId,
+            String ownerAppCode,
             long expectedRevision,
             String status,
             String resultJson,
             Set<String> fromStatuses
         ) {
-            Command current = commands.get(commandId);
+            Command current = commands.get(commandKey(ownerAppCode, commandId));
             if (current == null || current.revision() != expectedRevision
                 || !fromStatuses.contains(current.status()))
                 throw new IllegalStateException("command conflict");
             Command next = new Command(
-                current.commandId(), current.deviceId(), current.commandType(), current.payloadJson(),
+                current.commandId(), current.deviceId(), current.ownerAppCode(),
+                current.commandType(), current.payloadJson(),
                 resultJson, status, current.revision() + 1, current.createdAt(), OffsetDateTime.now());
-            commands.put(commandId, next);
+            commands.put(commandKey(ownerAppCode, commandId), next);
             return next;
         }
 
-        private Device requireActive(String deviceId) {
-            return findActive(deviceId).orElseThrow(() -> new IllegalStateException("inactive"));
+        private Device requireActive(String deviceId, String ownerAppCode) {
+            return findActive(deviceId, ownerAppCode)
+                .orElseThrow(() -> new IllegalStateException("inactive"));
         }
 
         private static String blank(String value) {
