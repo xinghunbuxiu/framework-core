@@ -146,8 +146,8 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: pending push（MinIO TC live S3 + APP activate `appCode`）。Prior `8284e64` / CI [#51595931955](https://github.com/xinghunbuxiu/framework-core/actions/runs/51595931955)。
-- Flyway 至 **V126**；ADR-0158/0159/0160/0163/0164/0165/0166/0168：**DONE**；ADR-0167：**DONE**；ADR-0161/0162：**PARTIAL**（MinIO TC 已绿；生产 S3/Manifest 与存量补码运维仍开放）。
+- Code HEAD: `2dc39f9`；CI [#51609095838](https://github.com/xinghunbuxiu/framework-core/actions/runs/51609095838) success（S3Mock live TC + `core.app.register` appCode）。
+- Flyway 至 **V126**；ADR-0158/0159/0160/0163/0164/0165/0166/0168：**DONE**；ADR-0167：**DONE**；ADR-0161/0162：**PARTIAL**（S3 兼容 live TC 已绿；生产桶/Manifest registry 与存量补码运维仍开放）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
 

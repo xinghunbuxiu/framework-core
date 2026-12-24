@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: MinIO Testcontainers live S3 + APP activate appCode gate（HEAD pending CI）。
+- Reconciled against code: S3 live TC + APP `appCode` gate（HEAD `2dc39f9` / CI #51609095838）。
 - Reconciled on: 2026-12-24
 - Latest documentation decision: ADR-0168; ADR-0167; ADR-0161 live MinIO TC; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
