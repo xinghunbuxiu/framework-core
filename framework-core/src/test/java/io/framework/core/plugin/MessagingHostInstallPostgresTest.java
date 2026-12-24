@@ -2,6 +2,7 @@ package io.framework.core.plugin;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.AppScope;
 import io.framework.api.app.CallerApps;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.plugin.PluginManifest;
@@ -131,26 +132,31 @@ class MessagingHostInstallPostgresTest {
         assertThat(gate.find("messaging.message.send")).isNotNull();
         assertThat(gate.find("messaging.channel.update")).isNotNull();
 
-        var created = gate.find("messaging.channel.create").handler().handle(
-            JsonNodeFactory.instance.objectNode()
-                .put("channelId", "msg.email.default")
-                .put("channelKind", "EMAIL")
-                .put("displayName", "Default email"),
-            auth());
-        assertThat(created.path("channelId").asText()).isEqualTo("msg.email.default");
-        assertThat(created.path("status").asText()).isEqualTo("ACTIVE");
+        AppScope.enter(auth());
+        try {
+            var created = gate.find("messaging.channel.create").handler().handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("channelId", "msg.email.default")
+                    .put("channelKind", "EMAIL")
+                    .put("displayName", "Default email"),
+                auth());
+            assertThat(created.path("channelId").asText()).isEqualTo("msg.email.default");
+            assertThat(created.path("status").asText()).isEqualTo("ACTIVE");
 
-        var accepted = gate.find("messaging.message.send").handler().handle(
-            JsonNodeFactory.instance.objectNode()
-                .put("messageId", "msg_host_1")
-                .put("channelId", "msg.email.default")
-                .put("recipientRef", "user:host-smoke")
-                .put("subject", "host smoke")
-                .set("body", JsonNodeFactory.instance.objectNode().put("ok", true)),
-            auth());
-        assertThat(accepted.path("accepted").asBoolean()).isTrue();
-        assertThat(accepted.path("messageId").asText()).isEqualTo("msg_host_1");
-        assertThat(accepted.path("status").asText()).isEqualTo("ACCEPTED");
+            var accepted = gate.find("messaging.message.send").handler().handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("messageId", "msg_host_1")
+                    .put("channelId", "msg.email.default")
+                    .put("recipientRef", "user:host-smoke")
+                    .put("subject", "host smoke")
+                    .set("body", JsonNodeFactory.instance.objectNode().put("ok", true)),
+                auth());
+            assertThat(accepted.path("accepted").asBoolean()).isTrue();
+            assertThat(accepted.path("messageId").asText()).isEqualTo("msg_host_1");
+            assertThat(accepted.path("status").asText()).isEqualTo("ACCEPTED");
+        } finally {
+            AppScope.clear();
+        }
     }
 
     private PluginContext context(String pluginId, PluginManifest manifest) {

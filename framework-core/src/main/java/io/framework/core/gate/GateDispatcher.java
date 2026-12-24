@@ -1,5 +1,6 @@
 package io.framework.core.gate;
 
+import io.framework.api.app.AppScope;
 import io.framework.api.node.NodeManifest;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.node.NodeAvailability;
@@ -81,9 +82,15 @@ public class GateDispatcher {
             validate(declaration.inputSchema(), request.input(), "input");
             AuthenticatedContext context = security.authenticateAndAuthorize(declaration, request);
             authenticated[0] = context;
-            JsonNode output = registered.handler().handle(request.input(), context);
-            validate(declaration.outputSchema(), output, "output");
-            return output;
+            // ADR-0167: Core binds AppScope; Host stores isolate; plugins do not stamp owner.
+            AppScope.enterIfPresent(context);
+            try {
+                JsonNode output = registered.handler().handle(request.input(), context);
+                validate(declaration.outputSchema(), output, "output");
+                return output;
+            } finally {
+                AppScope.clear();
+            }
         }
     }
 

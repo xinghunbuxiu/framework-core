@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**仓库侧租户预言机继续收口**：ADR-0166 Device/Messaging 业务 ID 按 APP + CallerApp（本切片）。仍开放：Workflow/Search/AI/Scheduler/Event/Organization 全局 ID；live MinIO/RustFS 仍 PARTIAL/BLOCKED；存量 APP 需 `appCode`。
+**平台分层收口（ADR-0167）**：隔离与鉴权归 Core/关系；插件不参与租户。`AppScope` + Gate 绑定已试点 Messaging Host。停「逐插件加 owner」主线。
 
-**Next:** Workflow/Search/AI/Scheduler/Event/Organization APP 作用域；或运营者隔离 / live MinIO/RustFS；存量 APP 补 `attributes.appCode`；单实例 only。
+**Next:** 将其余 APP 租用 Host 存迁到 `AppScope`（Device/Payment/… 去插件侧 `CallerApps`）；Workflow/Search/AI/Scheduler Host 表由 Core 收口；Event/Organization 按共享模式明示；live MinIO/RustFS；存量 APP 补 `appCode`；单实例 only。
 
 
 ## 8. Current checkpoint — 2026-12-24
@@ -146,8 +146,8 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `df06970`；CI [#51556175648](https://github.com/xinghunbuxiu/framework-core/actions/runs/51556175648) success（ADR-0166 Device/Messaging APP 作用域 + schema sync）。
-- Flyway 至 **V125**；ADR-0158/0159/0160/0163/0164/0165/0166：**DONE**；ADR-0161/0162：**PARTIAL**（对象/Provider/Connection/Reporting/Payment/Device/Messaging 租户边界已收；缺 live S3；存量 APP 需 `appCode`）。
+- Code HEAD: pending（ADR-0167 AppScope + Messaging 试点）；CI 待绿后回填。
+- Flyway 至 **V125**；ADR-0158/0159/0160/0163/0164/0165/0166：**DONE**；ADR-0167：**PARTIAL**（契约 + Gate/`AppScope` + Messaging Host 试点）；ADR-0161/0162：**PARTIAL**（缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
 

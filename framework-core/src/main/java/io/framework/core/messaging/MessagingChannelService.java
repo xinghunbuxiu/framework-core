@@ -1,5 +1,6 @@
 package io.framework.core.messaging;
 
+import io.framework.api.app.AppScope;
 import io.framework.api.messaging.MessagingChannelAccess;
 import org.jooq.DSLContext;
 import org.jooq.Field;
@@ -148,8 +149,9 @@ public class MessagingChannelService implements MessagingChannelAccess {
     @Transactional(readOnly = true)
     public List<Channel> listActive(String ownerAppCode) {
         var condition = STATUS.eq(MessagingCodes.STATUS_ACTIVE);
-        if (ownerAppCode != null && !ownerAppCode.isBlank())
-            condition = condition.and(OWNER_APP_CODE.eq(ownerAppCode.trim()));
+        String ownerFilter = resolveOwnerFilter(ownerAppCode);
+        if (ownerFilter != null)
+            condition = condition.and(OWNER_APP_CODE.eq(ownerFilter));
         return dsl.selectFrom(CHANNEL)
             .where(condition)
             .orderBy(OWNER_APP_CODE.asc(), CHANNEL_ID_COL.asc())
@@ -544,9 +546,25 @@ public class MessagingChannelService implements MessagingChannelAccess {
             row.get(CREATED_AT));
     }
 
+    /** ADR-0167: AppScope 绑定时强制本 App；未绑定（runner）须显式 owner。 */
     private static String requireOwner(String ownerAppCode) {
+        try {
+            return AppScope.resolveOwnerAppCode(ownerAppCode);
+        } catch (AppScope.AppScopeRequiredException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        } catch (AppScope.AppScopeMismatchException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        }
+    }
+
+    /**
+     * Gate 路径（AppScope 已绑定）始终按本 App 过滤；Host 内部未绑定且 owner 为空可不过滤。
+     */
+    private static String resolveOwnerFilter(String ownerAppCode) {
+        if (AppScope.isBound())
+            return requireOwner(ownerAppCode);
         if (ownerAppCode == null || ownerAppCode.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ownerAppCode is required");
+            return null;
         return ownerAppCode.trim();
     }
 

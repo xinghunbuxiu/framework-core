@@ -1,6 +1,6 @@
 # 一等插件编写约定
 
-- Relates to: ADR-0004, ADR-0038, ADR-0069, ADR-0084
+- Relates to: ADR-0004, ADR-0038, ADR-0069, ADR-0084, ADR-0167
 - Audience: 新增或变更 `io.framework.*` 插件的工程师 / AI
 
 这是引入新 Framework 能力插件的**唯一**批准路径。
@@ -16,6 +16,9 @@
 2. 撰写 ADR：所有权、NodeType(s)、Gate actions、数据所有权、non-goals。
 3. 决定 Host 薄存储（`fw_plugin_*` + 独占 SPI）还是纯 Gate 门面。
 4. 以 `io.framework.*` 下的 reverse-DNS 命名 `pluginId`（一等插件）。
+5. **租户/隔离不是插件的事（ADR-0167）**：App 注册后由平台 Gate/Auth 与关系表授权；
+   Core `AppScope` + Host 存做行隔离。插件只写本插件业务，禁止 `CallerApps.require` /
+   请求体 `ownerAppCode` / 手写跨 App 分支。
 
 ## 2. 模块规则
 
@@ -26,6 +29,7 @@
 | 经 Gate / Host SPI 调用其他能力 | 插件→插件 Maven/JAR 业务依赖 |
 | 不透明调用方上下文（ids、scopeRefs） | 在表中嵌入另一插件的领域树 |
 | 可信一等 shaded JAR + `.sha256` | 任意上传 / 调用方提供的制品路径 |
+| 假定 Core 已绑定 `AppScope`（Gate 路径） | 在 handler 里自己拼租户 / 猜别的 App |
 
 ## 3. 必需包布局
 

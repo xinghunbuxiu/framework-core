@@ -1,11 +1,14 @@
 package io.framework.messaging;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.AppScope;
 import io.framework.api.app.CallerApps;
 import io.framework.api.messaging.MessagingChannelAccess;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.security.AuthenticatedContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
@@ -42,6 +45,16 @@ class MessagingPluginProviderTest {
     private final AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of(
         CallerApps.ATTR_APP_NODE_ID, UUID.fromString("00000000-0000-4000-8000-000000000222").toString(),
         CallerApps.ATTR_APP_CODE, OWNER));
+
+    @BeforeEach
+    void enterAppScope() {
+        AppScope.enter(auth);
+    }
+
+    @AfterEach
+    void clearAppScope() {
+        AppScope.clear();
+    }
 
     @Test
     void contributesChannelNode() {
@@ -206,12 +219,23 @@ class MessagingPluginProviderTest {
             return ownerAppCode + "\0" + messageId;
         }
 
+        private static String owner(String ownerAppCode) {
+            return AppScope.resolveOwnerAppCode(ownerAppCode);
+        }
+
+        private static String ownerFilter(String ownerAppCode) {
+            if (AppScope.isBound())
+                return AppScope.resolveOwnerAppCode(ownerAppCode);
+            return ownerAppCode == null || ownerAppCode.isBlank() ? null : ownerAppCode.trim();
+        }
+
         @Override
         public Channel create(String channelId, String channelKind, String displayName, String ownerAppCode) {
+            String resolved = owner(ownerAppCode);
             Channel channel = new Channel(
-                channelId, channelKind, displayName, ownerAppCode, "ACTIVE", 1L,
+                channelId, channelKind, displayName, resolved, "ACTIVE", 1L,
                 OffsetDateTime.now(ZoneOffset.UTC), OffsetDateTime.now(ZoneOffset.UTC));
-            rows.put(channelKey(ownerAppCode, channelId), channel);
+            rows.put(channelKey(resolved, channelId), channel);
             return channel;
         }
 
@@ -219,37 +243,40 @@ class MessagingPluginProviderTest {
         public Channel update(
             String channelId, String displayName, long expectedRevision, String ownerAppCode
         ) {
-            Channel current = requireOwnedChannel(channelId, ownerAppCode);
+            String resolved = owner(ownerAppCode);
+            Channel current = requireOwnedChannel(channelId, resolved);
             if (current.revision() != expectedRevision || !"ACTIVE".equals(current.status()))
                 throw new IllegalStateException("Channel revision conflict");
             Channel next = new Channel(
                 current.channelId(), current.channelKind(), displayName, current.ownerAppCode(),
                 "ACTIVE", expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
-            rows.put(channelKey(ownerAppCode, channelId), next);
+            rows.put(channelKey(resolved, channelId), next);
             return next;
         }
 
         @Override
         public Channel disable(String channelId, long expectedRevision, String ownerAppCode) {
-            Channel current = requireOwnedChannel(channelId, ownerAppCode);
+            String resolved = owner(ownerAppCode);
+            Channel current = requireOwnedChannel(channelId, resolved);
             Channel next = new Channel(
                 current.channelId(), current.channelKind(), current.displayName(), current.ownerAppCode(),
                 "DISABLED", expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
-            rows.put(channelKey(ownerAppCode, channelId), next);
+            rows.put(channelKey(resolved, channelId), next);
             return next;
         }
 
         @Override
         public List<Channel> listActive(String ownerAppCode) {
+            String filter = ownerFilter(ownerAppCode);
             return rows.values().stream()
                 .filter(channel -> "ACTIVE".equals(channel.status()))
-                .filter(channel -> ownerAppCode == null || ownerAppCode.equals(channel.ownerAppCode()))
+                .filter(channel -> filter == null || filter.equals(channel.ownerAppCode()))
                 .toList();
         }
 
         @Override
         public Optional<Channel> find(String channelId, String ownerAppCode) {
-            return Optional.ofNullable(rows.get(channelKey(ownerAppCode, channelId)));
+            return Optional.ofNullable(rows.get(channelKey(owner(ownerAppCode), channelId)));
         }
 
         @Override
@@ -278,17 +305,18 @@ class MessagingPluginProviderTest {
             if (recipientRef == null || !recipientRef.matches("^[a-z][a-z0-9_]*:[^\\s]{1,180}$"))
                 throw new IllegalArgumentException(
                     "recipientRef must be scheme:value (e.g. user:alice, email:a@b.c)");
+            String resolved = owner(ownerAppCode);
             Message message = new Message(
-                messageId, channelId, ownerAppCode, recipientRef, subject, bodyJson, "ACCEPTED",
+                messageId, channelId, resolved, recipientRef, subject, bodyJson, "ACCEPTED",
                 null, null, null, null, 1L,
                 OffsetDateTime.now(ZoneOffset.UTC), OffsetDateTime.now(ZoneOffset.UTC));
-            messages.put(messageKey(ownerAppCode, messageId), message);
+            messages.put(messageKey(resolved, messageId), message);
             return message;
         }
 
         @Override
         public Optional<Message> findMessage(String messageId, String ownerAppCode) {
-            return Optional.ofNullable(messages.get(messageKey(ownerAppCode, messageId)));
+            return Optional.ofNullable(messages.get(messageKey(owner(ownerAppCode), messageId)));
         }
 
         @Override
@@ -301,8 +329,9 @@ class MessagingPluginProviderTest {
 
         @Override
         public List<Message> listFailedOrUnknown(String ownerAppCode, int limit) {
+            String resolved = owner(ownerAppCode);
             return messages.values().stream()
-                .filter(message -> ownerAppCode.equals(message.ownerAppCode()))
+                .filter(message -> resolved.equals(message.ownerAppCode()))
                 .filter(message -> "FAILED".equals(message.status()) || "UNKNOWN".equals(message.status()))
                 .limit(limit)
                 .toList();
@@ -312,7 +341,8 @@ class MessagingPluginProviderTest {
         public Message replayFailedOrUnknown(
             String messageId, String ownerAppCode, long expectedRevision
         ) {
-            Message current = requireOwnedMessage(messageId, ownerAppCode);
+            String resolved = owner(ownerAppCode);
+            Message current = requireOwnedMessage(messageId, resolved);
             if (current.revision() != expectedRevision
                 || (!"FAILED".equals(current.status()) && !"UNKNOWN".equals(current.status())))
                 throw new IllegalStateException("Message revision conflict");
@@ -321,7 +351,7 @@ class MessagingPluginProviderTest {
                 current.recipientRef(), current.subject(), current.bodyJson(), "ACCEPTED",
                 null, null, null, null, expectedRevision + 1, current.createdAt(),
                 OffsetDateTime.now(ZoneOffset.UTC));
-            messages.put(messageKey(ownerAppCode, messageId), next);
+            messages.put(messageKey(resolved, messageId), next);
             return next;
         }
 
@@ -330,13 +360,14 @@ class MessagingPluginProviderTest {
             String messageId, String ownerAppCode, long expectedRevision,
             OffsetDateTime now, int leaseSeconds
         ) {
-            Message current = messages.get(messageKey(ownerAppCode, messageId));
+            String resolved = owner(ownerAppCode);
+            Message current = messages.get(messageKey(resolved, messageId));
             if (current == null || current.revision() != expectedRevision
                 || !"ACCEPTED".equals(current.status()))
                 return Optional.empty();
             Message next = copy(current, "SENDING", expectedRevision + 1, now.plusSeconds(leaseSeconds),
                 current.providerRef(), current.providerMessageId(), current.lastError());
-            messages.put(messageKey(ownerAppCode, messageId), next);
+            messages.put(messageKey(resolved, messageId), next);
             return Optional.of(next);
         }
 
@@ -379,8 +410,9 @@ class MessagingPluginProviderTest {
             String inboxId, String messageId, String ownerAppCode,
             String recipientRef, String subject, String bodyJson
         ) {
+            String resolved = owner(ownerAppCode);
             InboxItem item = new InboxItem(
-                inboxId, messageId, ownerAppCode, recipientRef, subject, bodyJson,
+                inboxId, messageId, resolved, recipientRef, subject, bodyJson,
                 OffsetDateTime.now(ZoneOffset.UTC));
             inbox.add(item);
             return item;
@@ -388,8 +420,9 @@ class MessagingPluginProviderTest {
 
         @Override
         public List<InboxItem> listInbox(String recipientRef, String ownerAppCode, int limit) {
+            String resolved = owner(ownerAppCode);
             return inbox.stream()
-                .filter(item -> ownerAppCode.equals(item.ownerAppCode()))
+                .filter(item -> resolved.equals(item.ownerAppCode()))
                 .filter(item -> item.recipientRef().equals(recipientRef))
                 .limit(limit)
                 .toList();
@@ -400,8 +433,9 @@ class MessagingPluginProviderTest {
             String receiptId, String messageId, String ownerAppCode,
             String providerRef, String outcome, String providerMessageId, String rawPayloadJson
         ) {
+            String resolved = owner(ownerAppCode);
             Receipt receipt = new Receipt(
-                receiptId, messageId, ownerAppCode, providerRef, outcome, providerMessageId,
+                receiptId, messageId, resolved, providerRef, outcome, providerMessageId,
                 rawPayloadJson, OffsetDateTime.now(ZoneOffset.UTC));
             receipts.add(receipt);
             return receipt;
@@ -409,8 +443,9 @@ class MessagingPluginProviderTest {
 
         @Override
         public List<Receipt> listReceipts(String messageId, String ownerAppCode, int limit) {
+            String resolved = owner(ownerAppCode);
             return receipts.stream()
-                .filter(receipt -> ownerAppCode.equals(receipt.ownerAppCode()))
+                .filter(receipt -> resolved.equals(receipt.ownerAppCode()))
                 .filter(receipt -> receipt.messageId().equals(messageId))
                 .limit(limit)
                 .toList();
@@ -435,10 +470,11 @@ class MessagingPluginProviderTest {
             String providerMessageId,
             String error
         ) {
-            Message current = requireOwnedMessage(messageId, ownerAppCode);
+            String resolved = owner(ownerAppCode);
+            Message current = requireOwnedMessage(messageId, resolved);
             Message next = copy(current, status, expectedRevision + 1, null,
                 providerRef, providerMessageId, error);
-            messages.put(messageKey(ownerAppCode, messageId), next);
+            messages.put(messageKey(resolved, messageId), next);
             return next;
         }
 

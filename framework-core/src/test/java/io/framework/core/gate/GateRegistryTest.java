@@ -1,20 +1,50 @@
 package io.framework.core.gate;
 
+import io.framework.api.app.AppScope;
+import io.framework.api.app.CallerApps;
 import io.framework.api.node.NodeManifest;
 import io.framework.api.security.AuthenticatedContext;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 import java.util.UUID;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.*;
 
 class GateRegistryTest {
     private final ObjectMapper mapper = new ObjectMapper();
+
+    @AfterEach
+    void clearAppScope() {
+        AppScope.clear();
+    }
+
+    @Test
+    void bindsAppScopeDuringDispatchAndClearsAfter() throws Exception {
+        GateRegistry registry = new GateRegistry(new GateRuntimeRegistry());
+        UUID nodeId = UUID.randomUUID();
+        AtomicReference<String> seenOwner = new AtomicReference<>();
+        registry.register(new NodeManifest("1", nodeId, "APP.DEMO", java.util.List.of(entry("demo.echo"))),
+            Map.of("demo.echo", (input, context) -> {
+                seenOwner.set(AppScope.requireOwnerAppCode());
+                return input;
+            }));
+        GateDispatcher dispatcher = new GateDispatcher(registry, (declaration, request) ->
+            new AuthenticatedContext("client", UUID.randomUUID(), null, Map.of(
+                CallerApps.ATTR_APP_NODE_ID, "aaaaaaaa-aaaa-bbbb-cccc-dddddddddddd",
+                CallerApps.ATTR_APP_CODE, "demo.app")),
+            ignored -> true);
+        dispatcher.dispatch(new InvocationRequest("demo.echo",
+            mapper.readTree("{\"message\":\"hello\"}"), "Bearer token", null, null, UUID.randomUUID()));
+        assertThat(seenOwner).hasValue("demo.app");
+        assertThat(AppScope.isBound()).isFalse();
+    }
 
     @Test
     void registersAndUnregistersAllEntriesForANode() throws Exception {
