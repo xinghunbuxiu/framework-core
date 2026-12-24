@@ -2,6 +2,7 @@ package io.framework.core.storage;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.app.AppScope;
 import io.framework.api.integration.IntegrationConnectionAccess;
 import io.framework.api.storage.StorageObjectAccess;
 import io.framework.core.integration.FirstPartyConnectorContributionLifecycle;
@@ -34,7 +35,8 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 存储 Host 薄层：provider/object 元数据 + LOCAL/S3 blob I/O + 生命周期（ADR-0039/0041/0139/0160/0161）。
+ * 存储 Host 薄层：provider/object 元数据 + LOCAL/S3 blob I/O + 生命周期
+ * （ADR-0039/0041/0139/0160/0161/0167）。
  */
 @Service
 public class StorageObjectService implements StorageObjectAccess {
@@ -385,8 +387,9 @@ public class StorageObjectService implements StorageObjectAccess {
     @Transactional(readOnly = true)
     public List<Provider> listActiveProviders(String ownerAppCode) {
         Condition condition = P_STATUS.eq(StorageCodes.STATUS_ACTIVE);
-        if (ownerAppCode != null && !ownerAppCode.isBlank())
-            condition = condition.and(P_OWNER.eq(ownerAppCode.trim()));
+        String ownerFilter = resolveOwnerFilter(ownerAppCode);
+        if (ownerFilter != null)
+            condition = condition.and(P_OWNER.eq(ownerFilter));
         return dsl.selectFrom(PROVIDER)
             .where(condition)
             .orderBy(P_ID.asc())
@@ -1035,9 +1038,22 @@ public class StorageObjectService implements StorageObjectAccess {
         return type;
     }
 
+    /** ADR-0167: AppScope 绑定时强制本 App；未绑定须显式 owner。 */
     private static String requireOwnerAppCode(String ownerAppCode) {
+        try {
+            return AppScope.resolveOwnerAppCode(ownerAppCode);
+        } catch (AppScope.AppScopeRequiredException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        } catch (AppScope.AppScopeMismatchException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        }
+    }
+
+    private static String resolveOwnerFilter(String ownerAppCode) {
+        if (AppScope.isBound())
+            return requireOwnerAppCode(ownerAppCode);
         if (ownerAppCode == null || ownerAppCode.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ownerAppCode is required");
+            return null;
         return ownerAppCode.trim();
     }
 

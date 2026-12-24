@@ -211,7 +211,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Messaging channel update | DONE (unit) | ADR-0078/0166; Gate `messaging.channel.update`; displayName only; kind immutable |
 | Messaging send accept ledger | DONE (unit) | ADR-0052/0166; `(owner, messageId)`；`messaging.message.send\|get`; ACCEPTED durable |
 | Device / Messaging APP ID scope | DONE (unit) | ADR-0166; Flyway V125；错主≡缺失；Host runner 全局 poll + 行 owner；Workflow MESSAGE id-only 唯一 ACTIVE |
-| Core AppScope + relation isolation | PARTIAL (unit) | ADR-0167; Gate 绑定 AppScope；Messaging Host/Plugin 试点（插件不 require CallerApp）；其余插件 Host 待迁 |
+| Core AppScope + relation isolation | PARTIAL (unit) | ADR-0167; Gate 绑定 AppScope；Messaging + Storage Host/Plugin 试点（插件不 require CallerApp）；其余插件 Host 待迁 |
 | Messaging LOCAL delivery runner | SUPERSEDED | ADR-0059 noop replaced by ADR-0132 Provider path |
 | Messaging Provider send + receipts | PARTIAL (unit) | ADR-0132/0149; IN_APP DELIVERED; EMAIL/SMS/PUSH BLOCKED; recipient scheme; Gate list-failed/replay; **no** SMTP/SMS/Push adapters/templates |
 | Workflow definition plugin | DONE (unit) | ADR-0047/0079; DEFINITION CRUD + update first-slice |

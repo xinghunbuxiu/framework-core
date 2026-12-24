@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**平台分层收口（ADR-0167）**：隔离与鉴权归 Core/关系；插件不参与租户。`AppScope` + Gate 绑定已试点 Messaging Host。停「逐插件加 owner」主线。
+**平台分层收口（ADR-0167）**：隔离与鉴权归 Core/关系；插件不参与租户。`AppScope` + Gate 绑定已试点 Messaging + Storage Host。停「逐插件加 owner」主线。
 
-**Next:** 将其余 APP 租用 Host 存迁到 `AppScope`（Device/Payment/… 去插件侧 `CallerApps`）；Workflow/Search/AI/Scheduler Host 表由 Core 收口；Event/Organization 按共享模式明示；live MinIO/RustFS；存量 APP 补 `appCode`；单实例 only。
+**Next:** Device/Payment/Integration/Reporting 去插件侧 `CallerApps`；Workflow/Search/AI/Scheduler Host 表由 Core 收口；Event/Organization 按共享模式明示；live MinIO/RustFS；存量 APP 补 `appCode`；单实例 only。
 
 
 ## 8. Current checkpoint — 2026-12-24

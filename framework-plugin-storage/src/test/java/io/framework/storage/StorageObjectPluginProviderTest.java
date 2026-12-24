@@ -1,6 +1,7 @@
 package io.framework.storage;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.AppScope;
 import io.framework.api.app.CallerApps;
 import io.framework.api.integration.IntegrationConnectionLookup;
 import io.framework.api.node.NodeHandler;
@@ -9,6 +10,7 @@ import io.framework.api.plugin.PluginContext;
 import io.framework.api.secret.SecretMaterialAccess;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.api.storage.StorageObjectAccess;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -69,6 +71,12 @@ class StorageObjectPluginProviderTest {
             .collect(Collectors.toMap(NodeContribution::contributionKey, c -> c));
         objectHandlers = byKey.get(StorageObjectPluginProvider.OBJECT_CONTRIBUTION_KEY).handlers();
         providerHandlers = byKey.get(StorageObjectPluginProvider.PROVIDER_CONTRIBUTION_KEY).handlers();
+        AppScope.enter(callerAuth());
+    }
+
+    @AfterEach
+    void clearAppScope() {
+        AppScope.clear();
     }
 
     @Test
@@ -90,7 +98,7 @@ class StorageObjectPluginProviderTest {
     @Test
     void putRejectsMismatchedOwnerAppCode() {
         AuthenticatedContext auth = callerAuth();
-        assertThrows(CallerApps.CallerAppMismatchException.class, () ->
+        assertThrows(AppScope.AppScopeMismatchException.class, () ->
             objectHandlers.get(StorageObjectPluginProvider.ACTION_PUT).handle(
                 JsonNodeFactory.instance.objectNode()
                     .put("objectId", "file.demo")
@@ -150,8 +158,9 @@ class StorageObjectPluginProviderTest {
 
     @Test
     void putRejectsForeignProvider() {
-        store.createProvider("storage.local.other.app", "Other", StorageObjectAccess.TYPE_LOCAL,
-            null, null, null, "apps/other.app/", null, null, null, "other.app", true);
+        seedWithoutAppScope(() -> store.createProvider(
+            "storage.local.other.app", "Other", StorageObjectAccess.TYPE_LOCAL,
+            null, null, null, "apps/other.app/", null, null, null, "other.app", true));
         AuthenticatedContext auth = callerAuth();
         assertThrows(IllegalArgumentException.class, () ->
             objectHandlers.get(StorageObjectPluginProvider.ACTION_PUT).handle(
@@ -168,7 +177,8 @@ class StorageObjectPluginProviderTest {
     @Test
     void getHidesForeignObject() {
         store.put("file.a", "a", "text/plain", OWNER, null, null, "a".getBytes());
-        store.put("file.b", "b", "text/plain", "other.app", null, null, "b".getBytes());
+        seedWithoutAppScope(() ->
+            store.put("file.b", "b", "text/plain", "other.app", null, null, "b".getBytes()));
         AuthenticatedContext auth = callerAuth();
         var missing = objectHandlers.get(StorageObjectPluginProvider.ACTION_GET).handle(
             JsonNodeFactory.instance.objectNode().put("objectId", "file.b"), auth);
@@ -176,6 +186,15 @@ class StorageObjectPluginProviderTest {
         var found = objectHandlers.get(StorageObjectPluginProvider.ACTION_GET).handle(
             JsonNodeFactory.instance.objectNode().put("objectId", "file.a"), auth);
         assertEquals(true, found.path("found").asBoolean());
+    }
+
+    private void seedWithoutAppScope(Runnable seed) {
+        AppScope.clear();
+        try {
+            seed.run();
+        } finally {
+            AppScope.enter(callerAuth());
+        }
     }
 
     @Test
@@ -279,18 +298,29 @@ class StorageObjectPluginProviderTest {
         private final ConcurrentHashMap<String, Provider> providers = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, ObjectMeta> objects = new ConcurrentHashMap<>();
 
+        private static String owner(String ownerAppCode) {
+            return AppScope.resolveOwnerAppCode(ownerAppCode);
+        }
+
+        private static String ownerFilter(String ownerAppCode) {
+            if (AppScope.isBound())
+                return AppScope.resolveOwnerAppCode(ownerAppCode);
+            return ownerAppCode == null || ownerAppCode.isBlank() ? null : ownerAppCode.trim();
+        }
+
         @Override
         public Provider createProvider(String providerId, String displayName, String providerType,
                                        String endpoint, String region, String bucketName, String prefix,
                                        String domain, String credentialSecretRef, String connectionId,
                                        String ownerAppCode, boolean makeDefault) {
+            String resolved = owner(ownerAppCode);
             OffsetDateTime now = OffsetDateTime.now();
             if (makeDefault)
-                providers.replaceAll((id, provider) -> ownerAppCode.equals(provider.ownerAppCode())
+                providers.replaceAll((id, provider) -> resolved.equals(provider.ownerAppCode())
                     ? copy(provider, false, provider.status(), provider.revision())
                     : provider);
             Provider provider = new Provider(providerId, displayName, providerType, endpoint, region,
-                bucketName, prefix, domain, credentialSecretRef, connectionId, ownerAppCode, makeDefault,
+                bucketName, prefix, domain, credentialSecretRef, connectionId, resolved, makeDefault,
                 "ACTIVE", 1L, now, now);
             providers.put(providerId, provider);
             return provider;
@@ -301,7 +331,8 @@ class StorageObjectPluginProviderTest {
                                        String bucketName, String prefix, String domain,
                                        String credentialSecretRef, String connectionId, String ownerAppCode,
                                        long expectedRevision) {
-            Provider current = findActiveProvider(providerId, ownerAppCode).orElseThrow();
+            String resolved = owner(ownerAppCode);
+            Provider current = findActiveProvider(providerId, resolved).orElseThrow();
             Provider next = new Provider(providerId, displayName, current.providerType(), endpoint, region,
                 bucketName, prefix, domain, credentialSecretRef, connectionId, current.ownerAppCode(),
                 current.isDefault(), "ACTIVE", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
@@ -311,7 +342,7 @@ class StorageObjectPluginProviderTest {
 
         @Override
         public Provider disableProvider(String providerId, long expectedRevision, String ownerAppCode) {
-            Provider current = findActiveProvider(providerId, ownerAppCode).orElseThrow();
+            Provider current = findActiveProvider(providerId, owner(ownerAppCode)).orElseThrow();
             Provider next = copy(current, false, "DISABLED", expectedRevision + 1);
             providers.put(providerId, next);
             return next;
@@ -319,7 +350,7 @@ class StorageObjectPluginProviderTest {
 
         @Override
         public Provider setDefaultProvider(String providerId, long expectedRevision, String ownerAppCode) {
-            Provider current = findActiveProvider(providerId, ownerAppCode).orElseThrow();
+            Provider current = findActiveProvider(providerId, owner(ownerAppCode)).orElseThrow();
             providers.replaceAll((id, provider) -> current.ownerAppCode().equals(provider.ownerAppCode())
                 ? copy(provider, false, provider.status(), provider.revision())
                 : provider);
@@ -337,8 +368,9 @@ class StorageObjectPluginProviderTest {
 
         @Override
         public Optional<Provider> findActiveProvider(String providerId, String ownerAppCode) {
+            String resolved = owner(ownerAppCode);
             return findActiveProvider(providerId)
-                .filter(provider -> ownerAppCode.equals(provider.ownerAppCode()));
+                .filter(provider -> resolved.equals(provider.ownerAppCode()));
         }
 
         @Override
@@ -352,18 +384,20 @@ class StorageObjectPluginProviderTest {
 
         @Override
         public Optional<Provider> findDefaultProvider(String ownerAppCode) {
+            String resolved = owner(ownerAppCode);
             return providers.values().stream()
                 .filter(Provider::isDefault)
                 .filter(provider -> "ACTIVE".equals(provider.status()))
-                .filter(provider -> ownerAppCode.equals(provider.ownerAppCode()))
+                .filter(provider -> resolved.equals(provider.ownerAppCode()))
                 .findFirst();
         }
 
         @Override
         public Provider ensureDefaultLocalProvider(String ownerAppCode) {
-            return findDefaultProvider(ownerAppCode).orElseGet(() ->
-                createProvider("storage.local." + ownerAppCode, "Local", TYPE_LOCAL,
-                    null, null, null, "apps/" + ownerAppCode + "/", null, null, null, ownerAppCode, true));
+            String resolved = owner(ownerAppCode);
+            return findDefaultProvider(resolved).orElseGet(() ->
+                createProvider("storage.local." + resolved, "Local", TYPE_LOCAL,
+                    null, null, null, "apps/" + resolved + "/", null, null, null, resolved, true));
         }
 
         @Override
@@ -373,30 +407,33 @@ class StorageObjectPluginProviderTest {
 
         @Override
         public List<Provider> listActiveProviders(String ownerAppCode) {
+            String filter = ownerFilter(ownerAppCode);
             return providers.values().stream()
                 .filter(provider -> "ACTIVE".equals(provider.status()))
-                .filter(provider -> ownerAppCode == null || ownerAppCode.equals(provider.ownerAppCode()))
+                .filter(provider -> filter == null || filter.equals(provider.ownerAppCode()))
                 .toList();
         }
 
         @Override
         public ObjectMeta put(String objectId, String displayName, String contentType, String ownerAppCode,
                             String providerId, S3Credentials credentials, byte[] content) {
+            String resolved = owner(ownerAppCode);
             Provider provider = providerId == null || providerId.isBlank()
-                ? ensureDefaultLocalProvider(ownerAppCode)
+                ? ensureDefaultLocalProvider(resolved)
                 : findActiveProvider(providerId).orElseThrow();
-            if (provider.ownerAppCode() == null || !ownerAppCode.equals(provider.ownerAppCode()))
+            if (provider.ownerAppCode() == null || !resolved.equals(provider.ownerAppCode()))
                 throw new IllegalArgumentException("Provider does not belong to the requested App");
             OffsetDateTime now = OffsetDateTime.now();
             ObjectMeta meta = new ObjectMeta(objectId, provider.providerId(), displayName, contentType,
-                content.length, "sha", ownerAppCode, "ACTIVE", 1L, now, now);
-            objects.put(objectKey(ownerAppCode, objectId), meta);
+                content.length, "sha", resolved, "ACTIVE", 1L, now, now);
+            objects.put(objectKey(resolved, objectId), meta);
             return meta;
         }
 
         @Override
         public Presign presignPut(String objectId, String displayName, String contentType, String ownerAppCode,
                                   String providerId, S3Credentials credentials, int expireSeconds) {
+            owner(ownerAppCode);
             return new Presign("http://example/put", "PUT", objectId, "p", "key", 1L);
         }
 
@@ -410,14 +447,15 @@ class StorageObjectPluginProviderTest {
         public ObjectMeta confirmPresignedPut(String objectId, String providerId, String displayName,
                                               String contentType, String ownerAppCode, String storageKey,
                                               long sizeBytes, String contentSha256) {
+            String resolved = owner(ownerAppCode);
             OffsetDateTime now = OffsetDateTime.now();
             return new ObjectMeta(objectId, providerId, displayName, contentType, sizeBytes, contentSha256,
-                ownerAppCode, "ACTIVE", 1L, now, now);
+                resolved, "ACTIVE", 1L, now, now);
         }
 
         @Override
         public Optional<ObjectMeta> findActive(String objectId, String ownerAppCode) {
-            ObjectMeta meta = objects.get(objectKey(ownerAppCode, objectId));
+            ObjectMeta meta = objects.get(objectKey(owner(ownerAppCode), objectId));
             if (meta == null || !"ACTIVE".equals(meta.status()))
                 return Optional.empty();
             return Optional.of(meta);
@@ -425,10 +463,9 @@ class StorageObjectPluginProviderTest {
 
         @Override
         public List<ObjectMeta> listActive(String ownerAppCode) {
-            if (ownerAppCode == null || ownerAppCode.isBlank())
-                throw new IllegalArgumentException("ownerAppCode is required");
+            String resolved = owner(ownerAppCode);
             return objects.values().stream()
-                .filter(meta -> ownerAppCode.equals(meta.ownerAppCode()))
+                .filter(meta -> resolved.equals(meta.ownerAppCode()))
                 .filter(meta -> "ACTIVE".equals(meta.status()))
                 .toList();
         }
@@ -436,11 +473,12 @@ class StorageObjectPluginProviderTest {
         @Override
         public ObjectMeta disable(String objectId, long expectedRevision, String ownerAppCode,
                                   S3Credentials credentials) {
-            ObjectMeta current = findActive(objectId, ownerAppCode).orElseThrow();
+            String resolved = owner(ownerAppCode);
+            ObjectMeta current = findActive(objectId, resolved).orElseThrow();
             ObjectMeta next = new ObjectMeta(current.objectId(), current.providerId(), current.displayName(),
                 current.contentType(), current.sizeBytes(), current.contentSha256(), current.ownerAppCode(),
                 "DISABLED", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
-            objects.put(objectKey(ownerAppCode, objectId), next);
+            objects.put(objectKey(resolved, objectId), next);
             return next;
         }
 

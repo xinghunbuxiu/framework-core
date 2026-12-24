@@ -2,6 +2,7 @@ package io.framework.core.plugin;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.AppScope;
 import io.framework.api.app.CallerApps;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.plugin.PluginManifest;
@@ -137,21 +138,26 @@ class StorageHostInstallPostgresTest {
         assertThat(gate.find("storage.object.put")).isNotNull();
         assertThat(gate.find("storage.provider.list")).isNotNull();
 
-        var put = gate.find("storage.object.put").handler().handle(
-            JsonNodeFactory.instance.objectNode()
-                .put("objectId", "file.host.demo")
-                .put("displayName", "demo.txt")
-                .put("contentType", "text/plain")
-                .put("ownerAppCode", "demo.app")
-                .put("contentBase64", Base64.getEncoder().encodeToString("hello".getBytes())),
-            auth());
-        assertThat(put.path("objectId").asText()).isEqualTo("file.host.demo");
-        assertThat(put.path("providerId").asText()).isEqualTo("storage.local.demo.app");
+        AppScope.enter(auth());
+        try {
+            var put = gate.find("storage.object.put").handler().handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("objectId", "file.host.demo")
+                    .put("displayName", "demo.txt")
+                    .put("contentType", "text/plain")
+                    .put("ownerAppCode", "demo.app")
+                    .put("contentBase64", Base64.getEncoder().encodeToString("hello".getBytes())),
+                auth());
+            assertThat(put.path("objectId").asText()).isEqualTo("file.host.demo");
+            assertThat(put.path("providerId").asText()).isEqualTo("storage.local.demo.app");
 
-        var providers = gate.find("storage.provider.list").handler()
-            .handle(JsonNodeFactory.instance.objectNode(), auth());
-        assertThat(providers.path("items")).isNotEmpty();
-        assertThat(providers.path("items").get(0).path("ownerAppCode").asText()).isEqualTo("demo.app");
+            var providers = gate.find("storage.provider.list").handler()
+                .handle(JsonNodeFactory.instance.objectNode(), auth());
+            assertThat(providers.path("items")).isNotEmpty();
+            assertThat(providers.path("items").get(0).path("ownerAppCode").asText()).isEqualTo("demo.app");
+        } finally {
+            AppScope.clear();
+        }
     }
 
     private PluginContext context(String pluginId, PluginManifest manifest) {
