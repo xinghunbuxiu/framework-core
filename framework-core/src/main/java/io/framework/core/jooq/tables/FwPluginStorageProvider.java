@@ -134,7 +134,7 @@ public class FwPluginStorageProvider extends TableImpl<FwPluginStorageProviderRe
     /**
      * The column <code>fw_plugin_storage_provider.owner_app_code</code>.
      */
-    public final TableField<FwPluginStorageProviderRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200), this, "");
+    public final TableField<FwPluginStorageProviderRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
 
     private FwPluginStorageProvider(Name alias, Table<FwPluginStorageProviderRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
@@ -172,7 +172,7 @@ public class FwPluginStorageProvider extends TableImpl<FwPluginStorageProviderRe
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_STORAGE_PROVIDER_CONNECTION, Indexes.IX_FW_PLUGIN_STORAGE_PROVIDER_OWNER, Indexes.IX_FW_PLUGIN_STORAGE_PROVIDER_STATUS);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_STORAGE_PROVIDER_CONNECTION, Indexes.IX_FW_PLUGIN_STORAGE_PROVIDER_ID, Indexes.IX_FW_PLUGIN_STORAGE_PROVIDER_OWNER, Indexes.IX_FW_PLUGIN_STORAGE_PROVIDER_STATUS);
     }
 
     @Override

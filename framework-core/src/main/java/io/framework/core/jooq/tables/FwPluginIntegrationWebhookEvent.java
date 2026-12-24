@@ -99,6 +99,12 @@ public class FwPluginIntegrationWebhookEvent extends TableImpl<FwPluginIntegrati
      */
     public final TableField<FwPluginIntegrationWebhookEventRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column
+     * <code>fw_plugin_integration_webhook_event.owner_app_code</code>.
+     */
+    public final TableField<FwPluginIntegrationWebhookEventRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginIntegrationWebhookEvent(Name alias, Table<FwPluginIntegrationWebhookEventRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }

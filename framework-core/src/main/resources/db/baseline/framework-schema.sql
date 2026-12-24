@@ -911,6 +911,7 @@ CREATE TABLE public.fw_plugin_integration_sync_job (
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     http_status integer,
     response_json jsonb,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_integration_sync_direction CHECK (((direction)::text = ANY ((ARRAY['INBOUND'::character varying, 'OUTBOUND'::character varying])::text[]))),
     CONSTRAINT ck_fw_plugin_integration_sync_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_integration_sync_status CHECK (((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'COMPLETED'::character varying, 'FAILED'::character varying])::text[])))
@@ -928,6 +929,7 @@ CREATE TABLE public.fw_plugin_integration_sync_mapping (
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_integration_sync_mapping_revision CHECK ((revision > 0))
 );
 
@@ -946,6 +948,7 @@ CREATE TABLE public.fw_plugin_integration_sync_resource (
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     headers_json jsonb NOT NULL,
     query_json jsonb NOT NULL,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_integration_sync_resource_method CHECK (((http_method)::text = ANY ((ARRAY['GET'::character varying, 'POST'::character varying, 'PUT'::character varying, 'PATCH'::character varying, 'DELETE'::character varying])::text[]))),
     CONSTRAINT ck_fw_plugin_integration_sync_resource_path CHECK ((((path)::text ~~ '/%'::text) AND ((path)::text !~~ '%://%'::text) AND ((path)::text !~~ '//%'::text))),
     CONSTRAINT ck_fw_plugin_integration_sync_resource_revision CHECK ((revision > 0))
@@ -964,6 +967,7 @@ CREATE TABLE public.fw_plugin_integration_webhook_event (
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_integration_webhook_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_integration_webhook_status CHECK (((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'COMPLETED'::character varying, 'FAILED'::character varying])::text[])))
 );
@@ -1424,7 +1428,7 @@ CREATE TABLE public.fw_plugin_storage_provider (
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     connection_id character varying(128),
-    owner_app_code character varying(200),
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_storage_provider_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_storage_provider_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[]))),
     CONSTRAINT ck_fw_plugin_storage_provider_type CHECK (((provider_type)::text = ANY ((ARRAY['LOCAL'::character varying, 'S3'::character varying])::text[])))
@@ -1979,7 +1983,7 @@ ALTER TABLE ONLY public.fw_plugin_event_type
 --
 
 ALTER TABLE ONLY public.fw_plugin_integration_connection
-    ADD CONSTRAINT pk_fw_plugin_integration_connection PRIMARY KEY (connection_id);
+    ADD CONSTRAINT pk_fw_plugin_integration_connection PRIMARY KEY (owner_app_code, connection_id);
 
 
 --
@@ -1987,7 +1991,7 @@ ALTER TABLE ONLY public.fw_plugin_integration_connection
 --
 
 ALTER TABLE ONLY public.fw_plugin_integration_sync_job
-    ADD CONSTRAINT pk_fw_plugin_integration_sync_job PRIMARY KEY (job_id);
+    ADD CONSTRAINT pk_fw_plugin_integration_sync_job PRIMARY KEY (owner_app_code, job_id);
 
 
 --
@@ -1995,7 +1999,7 @@ ALTER TABLE ONLY public.fw_plugin_integration_sync_job
 --
 
 ALTER TABLE ONLY public.fw_plugin_integration_sync_mapping
-    ADD CONSTRAINT pk_fw_plugin_integration_sync_mapping PRIMARY KEY (connection_id, resource_type);
+    ADD CONSTRAINT pk_fw_plugin_integration_sync_mapping PRIMARY KEY (owner_app_code, connection_id, resource_type);
 
 
 --
@@ -2003,7 +2007,7 @@ ALTER TABLE ONLY public.fw_plugin_integration_sync_mapping
 --
 
 ALTER TABLE ONLY public.fw_plugin_integration_sync_resource
-    ADD CONSTRAINT pk_fw_plugin_integration_sync_resource PRIMARY KEY (connection_id, resource_type);
+    ADD CONSTRAINT pk_fw_plugin_integration_sync_resource PRIMARY KEY (owner_app_code, connection_id, resource_type);
 
 
 --
@@ -2011,7 +2015,7 @@ ALTER TABLE ONLY public.fw_plugin_integration_sync_resource
 --
 
 ALTER TABLE ONLY public.fw_plugin_integration_webhook_event
-    ADD CONSTRAINT pk_fw_plugin_integration_webhook_event PRIMARY KEY (event_id);
+    ADD CONSTRAINT pk_fw_plugin_integration_webhook_event PRIMARY KEY (owner_app_code, event_id);
 
 
 --
@@ -2187,7 +2191,7 @@ ALTER TABLE ONLY public.fw_plugin_storage_object
 --
 
 ALTER TABLE ONLY public.fw_plugin_storage_provider
-    ADD CONSTRAINT pk_fw_plugin_storage_provider PRIMARY KEY (provider_id);
+    ADD CONSTRAINT pk_fw_plugin_storage_provider PRIMARY KEY (owner_app_code, provider_id);
 
 
 --
@@ -3179,6 +3183,13 @@ CREATE INDEX ix_fw_plugin_storage_provider_connection ON public.fw_plugin_storag
 
 
 --
+-- Name: ix_fw_plugin_storage_provider_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_storage_provider_id ON public.fw_plugin_storage_provider USING btree (provider_id);
+
+
+--
 -- Name: ix_fw_plugin_storage_provider_owner; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3415,7 +3426,7 @@ ALTER TABLE ONLY public.fw_plugin_device_use
 --
 
 ALTER TABLE ONLY public.fw_plugin_integration_sync_job
-    ADD CONSTRAINT fk_fw_plugin_integration_sync_connection FOREIGN KEY (connection_id) REFERENCES public.fw_plugin_integration_connection(connection_id);
+    ADD CONSTRAINT fk_fw_plugin_integration_sync_connection FOREIGN KEY (owner_app_code, connection_id) REFERENCES public.fw_plugin_integration_connection(owner_app_code, connection_id);
 
 
 --
@@ -3423,7 +3434,7 @@ ALTER TABLE ONLY public.fw_plugin_integration_sync_job
 --
 
 ALTER TABLE ONLY public.fw_plugin_integration_sync_mapping
-    ADD CONSTRAINT fk_fw_plugin_integration_sync_mapping_connection FOREIGN KEY (connection_id) REFERENCES public.fw_plugin_integration_connection(connection_id);
+    ADD CONSTRAINT fk_fw_plugin_integration_sync_mapping_connection FOREIGN KEY (owner_app_code, connection_id) REFERENCES public.fw_plugin_integration_connection(owner_app_code, connection_id);
 
 
 --
@@ -3431,7 +3442,7 @@ ALTER TABLE ONLY public.fw_plugin_integration_sync_mapping
 --
 
 ALTER TABLE ONLY public.fw_plugin_integration_sync_resource
-    ADD CONSTRAINT fk_fw_plugin_integration_sync_resource_connection FOREIGN KEY (connection_id) REFERENCES public.fw_plugin_integration_connection(connection_id);
+    ADD CONSTRAINT fk_fw_plugin_integration_sync_resource_connection FOREIGN KEY (owner_app_code, connection_id) REFERENCES public.fw_plugin_integration_connection(owner_app_code, connection_id);
 
 
 --
@@ -3439,7 +3450,7 @@ ALTER TABLE ONLY public.fw_plugin_integration_sync_resource
 --
 
 ALTER TABLE ONLY public.fw_plugin_integration_webhook_event
-    ADD CONSTRAINT fk_fw_plugin_integration_webhook_connection FOREIGN KEY (connection_id) REFERENCES public.fw_plugin_integration_connection(connection_id);
+    ADD CONSTRAINT fk_fw_plugin_integration_webhook_connection FOREIGN KEY (owner_app_code, connection_id) REFERENCES public.fw_plugin_integration_connection(owner_app_code, connection_id);
 
 
 --

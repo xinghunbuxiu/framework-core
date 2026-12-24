@@ -92,6 +92,12 @@ public class FwPluginIntegrationSyncMapping extends TableImpl<FwPluginIntegratio
      */
     public final TableField<FwPluginIntegrationSyncMappingRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column
+     * <code>fw_plugin_integration_sync_mapping.owner_app_code</code>.
+     */
+    public final TableField<FwPluginIntegrationSyncMappingRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginIntegrationSyncMapping(Name alias, Table<FwPluginIntegrationSyncMappingRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }

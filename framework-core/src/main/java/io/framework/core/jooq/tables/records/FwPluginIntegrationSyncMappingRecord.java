@@ -9,7 +9,7 @@ import io.framework.core.jooq.tables.FwPluginIntegrationSyncMapping;
 import java.time.OffsetDateTime;
 
 import org.jooq.JSONB;
-import org.jooq.Record2;
+import org.jooq.Record3;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -111,13 +111,30 @@ public class FwPluginIntegrationSyncMappingRecord extends UpdatableRecordImpl<Fw
         return (OffsetDateTime) get(5);
     }
 
+    /**
+     * Setter for
+     * <code>fw_plugin_integration_sync_mapping.owner_app_code</code>.
+     */
+    public FwPluginIntegrationSyncMappingRecord setOwnerAppCode(String value) {
+        set(6, value);
+        return this;
+    }
+
+    /**
+     * Getter for
+     * <code>fw_plugin_integration_sync_mapping.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(6);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record2<String, String> key() {
-        return (Record2) super.key();
+    public Record3<String, String, String> key() {
+        return (Record3) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -134,7 +151,7 @@ public class FwPluginIntegrationSyncMappingRecord extends UpdatableRecordImpl<Fw
     /**
      * Create a detached, initialised FwPluginIntegrationSyncMappingRecord
      */
-    public FwPluginIntegrationSyncMappingRecord(String connectionId, String resourceType, JSONB specJson, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public FwPluginIntegrationSyncMappingRecord(String connectionId, String resourceType, JSONB specJson, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String ownerAppCode) {
         super(FwPluginIntegrationSyncMapping.FW_PLUGIN_INTEGRATION_SYNC_MAPPING);
 
         setConnectionId(connectionId);
@@ -143,6 +160,7 @@ public class FwPluginIntegrationSyncMappingRecord extends UpdatableRecordImpl<Fw
         setRevision(revision);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

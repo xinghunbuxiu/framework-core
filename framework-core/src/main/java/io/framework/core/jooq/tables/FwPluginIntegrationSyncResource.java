@@ -110,6 +110,12 @@ public class FwPluginIntegrationSyncResource extends TableImpl<FwPluginIntegrati
      */
     public final TableField<FwPluginIntegrationSyncResourceRecord, JSONB> QUERY_JSON = createField(DSL.name("query_json"), SQLDataType.JSONB.nullable(false), this, "");
 
+    /**
+     * The column
+     * <code>fw_plugin_integration_sync_resource.owner_app_code</code>.
+     */
+    public final TableField<FwPluginIntegrationSyncResourceRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginIntegrationSyncResource(Name alias, Table<FwPluginIntegrationSyncResourceRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }

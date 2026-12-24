@@ -9,7 +9,7 @@ import io.framework.core.jooq.tables.FwPluginIntegrationWebhookEvent;
 import java.time.OffsetDateTime;
 
 import org.jooq.JSONB;
-import org.jooq.Record1;
+import org.jooq.Record2;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -128,13 +128,30 @@ public class FwPluginIntegrationWebhookEventRecord extends UpdatableRecordImpl<F
         return (OffsetDateTime) get(6);
     }
 
+    /**
+     * Setter for
+     * <code>fw_plugin_integration_webhook_event.owner_app_code</code>.
+     */
+    public FwPluginIntegrationWebhookEventRecord setOwnerAppCode(String value) {
+        set(7, value);
+        return this;
+    }
+
+    /**
+     * Getter for
+     * <code>fw_plugin_integration_webhook_event.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(7);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record1<String> key() {
-        return (Record1) super.key();
+    public Record2<String, String> key() {
+        return (Record2) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -151,7 +168,7 @@ public class FwPluginIntegrationWebhookEventRecord extends UpdatableRecordImpl<F
     /**
      * Create a detached, initialised FwPluginIntegrationWebhookEventRecord
      */
-    public FwPluginIntegrationWebhookEventRecord(String eventId, String connectionId, JSONB payloadJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public FwPluginIntegrationWebhookEventRecord(String eventId, String connectionId, JSONB payloadJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String ownerAppCode) {
         super(FwPluginIntegrationWebhookEvent.FW_PLUGIN_INTEGRATION_WEBHOOK_EVENT);
 
         setEventId(eventId);
@@ -161,6 +178,7 @@ public class FwPluginIntegrationWebhookEventRecord extends UpdatableRecordImpl<F
         setRevision(revision);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

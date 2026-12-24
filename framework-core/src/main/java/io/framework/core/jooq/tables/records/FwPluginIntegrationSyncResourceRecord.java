@@ -9,7 +9,7 @@ import io.framework.core.jooq.tables.FwPluginIntegrationSyncResource;
 import java.time.OffsetDateTime;
 
 import org.jooq.JSONB;
-import org.jooq.Record2;
+import org.jooq.Record3;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -160,13 +160,30 @@ public class FwPluginIntegrationSyncResourceRecord extends UpdatableRecordImpl<F
         return (JSONB) get(8);
     }
 
+    /**
+     * Setter for
+     * <code>fw_plugin_integration_sync_resource.owner_app_code</code>.
+     */
+    public FwPluginIntegrationSyncResourceRecord setOwnerAppCode(String value) {
+        set(9, value);
+        return this;
+    }
+
+    /**
+     * Getter for
+     * <code>fw_plugin_integration_sync_resource.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(9);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record2<String, String> key() {
-        return (Record2) super.key();
+    public Record3<String, String, String> key() {
+        return (Record3) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -183,7 +200,7 @@ public class FwPluginIntegrationSyncResourceRecord extends UpdatableRecordImpl<F
     /**
      * Create a detached, initialised FwPluginIntegrationSyncResourceRecord
      */
-    public FwPluginIntegrationSyncResourceRecord(String connectionId, String resourceType, String httpMethod, String path, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, JSONB headersJson, JSONB queryJson) {
+    public FwPluginIntegrationSyncResourceRecord(String connectionId, String resourceType, String httpMethod, String path, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, JSONB headersJson, JSONB queryJson, String ownerAppCode) {
         super(FwPluginIntegrationSyncResource.FW_PLUGIN_INTEGRATION_SYNC_RESOURCE);
 
         setConnectionId(connectionId);
@@ -195,6 +212,7 @@ public class FwPluginIntegrationSyncResourceRecord extends UpdatableRecordImpl<F
         setUpdatedAt(updatedAt);
         setHeadersJson(headersJson);
         setQueryJson(queryJson);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

@@ -117,6 +117,11 @@ public class FwPluginIntegrationSyncJob extends TableImpl<FwPluginIntegrationSyn
      */
     public final TableField<FwPluginIntegrationSyncJobRecord, JSONB> RESPONSE_JSON = createField(DSL.name("response_json"), SQLDataType.JSONB, this, "");
 
+    /**
+     * The column <code>fw_plugin_integration_sync_job.owner_app_code</code>.
+     */
+    public final TableField<FwPluginIntegrationSyncJobRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginIntegrationSyncJob(Name alias, Table<FwPluginIntegrationSyncJobRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }

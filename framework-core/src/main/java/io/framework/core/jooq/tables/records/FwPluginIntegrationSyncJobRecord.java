@@ -9,7 +9,7 @@ import io.framework.core.jooq.tables.FwPluginIntegrationSyncJob;
 import java.time.OffsetDateTime;
 
 import org.jooq.JSONB;
-import org.jooq.Record1;
+import org.jooq.Record2;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -186,13 +186,28 @@ public class FwPluginIntegrationSyncJobRecord extends UpdatableRecordImpl<FwPlug
         return (JSONB) get(10);
     }
 
+    /**
+     * Setter for <code>fw_plugin_integration_sync_job.owner_app_code</code>.
+     */
+    public FwPluginIntegrationSyncJobRecord setOwnerAppCode(String value) {
+        set(11, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_integration_sync_job.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(11);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record1<String> key() {
-        return (Record1) super.key();
+    public Record2<String, String> key() {
+        return (Record2) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -209,7 +224,7 @@ public class FwPluginIntegrationSyncJobRecord extends UpdatableRecordImpl<FwPlug
     /**
      * Create a detached, initialised FwPluginIntegrationSyncJobRecord
      */
-    public FwPluginIntegrationSyncJobRecord(String jobId, String connectionId, String direction, String resourceType, JSONB requestJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, Integer httpStatus, JSONB responseJson) {
+    public FwPluginIntegrationSyncJobRecord(String jobId, String connectionId, String direction, String resourceType, JSONB requestJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, Integer httpStatus, JSONB responseJson, String ownerAppCode) {
         super(FwPluginIntegrationSyncJob.FW_PLUGIN_INTEGRATION_SYNC_JOB);
 
         setJobId(jobId);
@@ -223,6 +238,7 @@ public class FwPluginIntegrationSyncJobRecord extends UpdatableRecordImpl<FwPlug
         setUpdatedAt(updatedAt);
         setHttpStatus(httpStatus);
         setResponseJson(responseJson);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }
