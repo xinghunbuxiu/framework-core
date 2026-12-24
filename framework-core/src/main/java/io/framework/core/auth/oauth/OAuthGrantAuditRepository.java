@@ -49,6 +49,13 @@ public class OAuthGrantAuditRepository {
             "RFC7009_CLIENT_REQUESTED_REVOCATION", correlationId);
     }
 
+    public void appendSystemExpired(UUID grantId, String clientId, UUID humanNodeId,
+                                    UUID humanSessionId, UUID correlationId) {
+        append(grantId, clientId, humanNodeId, humanSessionId,
+            "SYSTEM", null, "AUTH_NATURAL_EXPIRY", null, null, null,
+            "EXPIRE", "ACTIVE", "EXPIRED", "GRANT_EXPIRED", correlationId);
+    }
+
     private void append(UUID grantId, String clientId, UUID humanNodeId, UUID humanSessionId,
                         String actorType, UUID actorNodeId, String actorSystemCode,
                         String actorClientId, UUID triggerAccessTokenId, UUID triggerRefreshTokenId,

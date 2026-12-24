@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: AppScope closeout + Manifest handoff；ledger CI #51613145139 on `5aea996`；jooq-codegen host-port race harden（HEAD `5486333`）。
+- Reconciled against code: ADR-0169 Auth 自然过期持久化（V127；待本提交 CI）；Manifest 仍 EXTERNAL-BLOCKED。
 - Reconciled on: 2026-12-24
-- Latest documentation decision: ADR-0168/0167；ADR-0161 S3 TC + appCode；生产 Manifest EXTERNAL-BLOCKED（`APP_MANIFEST_PRODUCTION_RESOLVER.md`）
+- Latest documentation decision: ADR-0169；ADR-0168/0167；生产 Manifest EXTERNAL-BLOCKED（`APP_MANIFEST_PRODUCTION_RESOLVER.md`）
 - Production deployment: not authorized
 - Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — 配置层收口 + CI 绿；外部 BLOCKED 仍诚实标注
 
@@ -64,7 +64,7 @@ Status meanings:
 | In-process invocation draining | DONE | Per-Node admission closure and in-flight leases; plugin provider close waits for local drain |
 | Multi-instance Gate/runtime consistency | PARTIAL | Gate registry and invocation leases are process-local. No durable peer propagation, per-instance participation or distributed invocation drain. Multi-instance runtime is unsupported. |
 | Authorization decision audit | DONE | ALLOW/DENY events, correlation ID, SQL-scoped HUMAN/App/admin reads, bounded pagination and stable ordering |
-| Auth identity/credential lifecycle audit | PARTIAL | V40–V46 + V49 OAuth refresh ISSUE/ROTATE audit + V52 password-change audit are implemented. Remaining: natural expiry without a persisted lifecycle transition (session/grant); general WORM/retention out of scope. |
+| Auth identity/credential lifecycle audit | PARTIAL | V40–V46 + V49 OAuth refresh ISSUE/ROTATE + V52 password-change + **ADR-0169** Session/Refresh/Grant `ACTIVE→EXPIRED` scheduler audit. Remaining: general WORM/retention out of scope; HUMAN Credential admin suspend/reset still out of scope. |
 | Relation mutation audit | DONE | Successful relation mutation actor/declarer provenance is recorded transactionally |
 | General audit retention/export/WORM | NOT STARTED | No general event-retention, immutable export or WORM policy. These are not implied by the current authorization-decision audit. |
 

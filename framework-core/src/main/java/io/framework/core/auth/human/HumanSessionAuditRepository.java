@@ -35,6 +35,13 @@ public class HumanSessionAuditRepository {
             reason.code(), correlationId);
     }
 
+    public void appendSystemExpired(UUID sessionId, UUID humanNodeId, UUID credentialId,
+                                    UUID correlationId) {
+        append(sessionId, humanNodeId, credentialId, "SYSTEM", null,
+            "AUTH_NATURAL_EXPIRY", "EXPIRE", "ACTIVE", "EXPIRED",
+            "SESSION_EXPIRED", correlationId);
+    }
+
     private void append(UUID sessionId, UUID humanNodeId, UUID credentialId,
                         String actorType, UUID actorNodeId, String actorSystemCode,
                         String operation, String beforeStatus, String afterStatus,

@@ -16,6 +16,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import static org.jooq.impl.DSL.currentOffsetDateTime;
@@ -81,6 +83,43 @@ public class HumanSessionService {
             CorrelationContext.current());
         return id;
     }
+
+    /**
+     * Housekeeping: ACTIVE sessions past {@code expires_at} → EXPIRED + audit (ADR-0169).
+     * Does not cascade refresh/OAuth — caller ({@code AuthNaturalExpiryService}) owns that.
+     */
+    @Transactional
+    public List<ExpiredSession> expireDue() {
+        OffsetDateTime now = OffsetDateTime.now(clock);
+        var due = dsl.select(
+                FW_AUTH_HUMAN_SESSION.ID,
+                FW_AUTH_HUMAN_SESSION.HUMAN_IDENTITY_NODE_ID,
+                FW_AUTH_HUMAN_SESSION.HUMAN_CREDENTIAL_ID)
+            .from(FW_AUTH_HUMAN_SESSION)
+            .where(FW_AUTH_HUMAN_SESSION.STATUS.eq(HumanSessionStatus.ACTIVE.code())
+                .and(FW_AUTH_HUMAN_SESSION.EXPIRES_AT.le(now)))
+            .orderBy(FW_AUTH_HUMAN_SESSION.ID)
+            .forUpdate()
+            .fetch();
+        ArrayList<ExpiredSession> expired = new ArrayList<>();
+        for (Record row : due) {
+            UUID id = row.get(FW_AUTH_HUMAN_SESSION.ID);
+            int changed = dsl.update(FW_AUTH_HUMAN_SESSION)
+                .set(FW_AUTH_HUMAN_SESSION.STATUS, HumanSessionStatus.EXPIRED.code())
+                .set(FW_AUTH_HUMAN_SESSION.UPDATED_AT, currentOffsetDateTime())
+                .where(FW_AUTH_HUMAN_SESSION.ID.eq(id)
+                    .and(FW_AUTH_HUMAN_SESSION.STATUS.eq(HumanSessionStatus.ACTIVE.code())))
+                .execute();
+            if (changed != 1) continue;
+            UUID humanNodeId = row.get(FW_AUTH_HUMAN_SESSION.HUMAN_IDENTITY_NODE_ID);
+            UUID credentialId = row.get(FW_AUTH_HUMAN_SESSION.HUMAN_CREDENTIAL_ID);
+            audit.appendSystemExpired(id, humanNodeId, credentialId, CorrelationContext.current());
+            expired.add(new ExpiredSession(id, humanNodeId, credentialId));
+        }
+        return expired;
+    }
+
+    public record ExpiredSession(UUID sessionId, UUID humanNodeId, UUID credentialId) {}
 
     @Transactional(readOnly = true, noRollbackFor = ResponseStatusException.class)
     public HumanCredentialDtos.HumanPrincipal validate(UUID sessionId) {

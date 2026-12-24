@@ -3,7 +3,8 @@ package io.framework.core.auth.human;
 /** Stable status codes persisted on fw_auth_human_session. */
 public enum HumanSessionStatus {
     ACTIVE,
-    REVOKED;
+    REVOKED,
+    EXPIRED;
 
     public String code() {
         return name();

@@ -4,7 +4,8 @@ package io.framework.core.auth.human;
 public enum HumanRefreshTokenStatus {
     ACTIVE,
     ROTATED,
-    REVOKED;
+    REVOKED,
+    EXPIRED;
 
     public String code() {
         return name();

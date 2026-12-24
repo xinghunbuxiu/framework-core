@@ -710,6 +710,76 @@ public class OAuthTokenService {
     }
 
     /**
+     * ACTIVE grants past {@code expires_at} → EXPIRED + audit (ADR-0169). {@code revoked_at} stays null.
+     */
+    @Transactional
+    public int expireDueGrants() {
+        var due = dsl.select(
+                Tables.FW_AUTH_OAUTH_GRANT.ID,
+                Tables.FW_AUTH_OAUTH_GRANT.CLIENT_ID,
+                Tables.FW_AUTH_OAUTH_GRANT.HUMAN_NODE_ID,
+                Tables.FW_AUTH_OAUTH_GRANT.HUMAN_SESSION_ID)
+            .from(Tables.FW_AUTH_OAUTH_GRANT)
+            .where(Tables.FW_AUTH_OAUTH_GRANT.STATUS.eq(OAuthGrantStatus.ACTIVE.code())
+                .and(Tables.FW_AUTH_OAUTH_GRANT.EXPIRES_AT.le(currentOffsetDateTime())))
+            .orderBy(Tables.FW_AUTH_OAUTH_GRANT.ID)
+            .forUpdate()
+            .fetch();
+        return expireGrantRows(due);
+    }
+
+    /**
+     * ACTIVE grants bound to a HUMAN session → EXPIRED (session natural-expiry cascade, ADR-0169).
+     */
+    @Transactional
+    public int expireGrantsBoundToHumanSession(UUID humanSessionId) {
+        if (humanSessionId == null) return 0;
+        var activeGrants = dsl.select(
+                Tables.FW_AUTH_OAUTH_GRANT.ID,
+                Tables.FW_AUTH_OAUTH_GRANT.CLIENT_ID,
+                Tables.FW_AUTH_OAUTH_GRANT.HUMAN_NODE_ID,
+                Tables.FW_AUTH_OAUTH_GRANT.HUMAN_SESSION_ID)
+            .from(Tables.FW_AUTH_OAUTH_GRANT)
+            .where(Tables.FW_AUTH_OAUTH_GRANT.HUMAN_SESSION_ID.eq(humanSessionId)
+                .and(Tables.FW_AUTH_OAUTH_GRANT.STATUS.eq(OAuthGrantStatus.ACTIVE.code())))
+            .orderBy(Tables.FW_AUTH_OAUTH_GRANT.ID)
+            .forUpdate()
+            .fetch();
+        int grants = expireGrantRows(activeGrants);
+        dsl.update(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
+            .set(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT, currentOffsetDateTime())
+            .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_SESSION_ID.eq(humanSessionId)
+                .and(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT.isNull()))
+            .execute();
+        dsl.update(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
+            .set(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT, currentOffsetDateTime())
+            .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_SESSION_ID.eq(humanSessionId)
+                .and(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT.isNull()))
+            .execute();
+        return grants;
+    }
+
+    private int expireGrantRows(org.jooq.Result<? extends Record> grants) {
+        int expired = 0;
+        for (Record grant : grants) {
+            int changed = dsl.update(Tables.FW_AUTH_OAUTH_GRANT)
+                .set(Tables.FW_AUTH_OAUTH_GRANT.STATUS, OAuthGrantStatus.EXPIRED.code())
+                .where(Tables.FW_AUTH_OAUTH_GRANT.ID.eq(grant.get(Tables.FW_AUTH_OAUTH_GRANT.ID))
+                    .and(Tables.FW_AUTH_OAUTH_GRANT.STATUS.eq(OAuthGrantStatus.ACTIVE.code())))
+                .execute();
+            if (changed != 1) continue;
+            grantAudit.appendSystemExpired(
+                grant.get(Tables.FW_AUTH_OAUTH_GRANT.ID),
+                grant.get(Tables.FW_AUTH_OAUTH_GRANT.CLIENT_ID),
+                grant.get(Tables.FW_AUTH_OAUTH_GRANT.HUMAN_NODE_ID),
+                grant.get(Tables.FW_AUTH_OAUTH_GRANT.HUMAN_SESSION_ID),
+                CorrelationContext.current());
+            expired++;
+        }
+        return expired;
+    }
+
+    /**
      * Hard-revokes every OAuth grant and credential bound to a HUMAN browser session.
      * Used when the HUMAN session family is torn down (logout, refresh reuse, explicit revoke).
      */

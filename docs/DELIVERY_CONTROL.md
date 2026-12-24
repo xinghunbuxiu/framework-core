@@ -137,6 +137,8 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 **平台分层收口（ADR-0167/0168）**：**本仓库 DONE**（APP_OWNED 至 V126；Event/Organization PLATFORM_SHARED；S3 兼容 live TC；APP 激活/`core.app.register` 强制 `appCode`）。单实例拓扑仍为 ADR-0013（多实例 OUT OF V1）。
 
+**Landed in-repo:** ADR-0169 Auth 自然过期持久化（V127 + `AuthNaturalExpiryService`）。
+
 **Next:** 生产 App Manifest resolver — **EXTERNAL-BLOCKED**（等 `ai_business` 已发布读 API；契约见 `docs/runbooks/APP_MANIFEST_PRODUCTION_RESOLVER.md`）。运维：隔离包 live 验收；存量 APP 按 `APP_CODE_BACKFILL.md` 补码。
 
 
@@ -146,8 +148,8 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `5486333`（jooq-codegen host-port harden）；docs CI [#51613145139](https://github.com/xinghunbuxiu/framework-core/actions/runs/51613145139) on `5aea996` green；feature CI [#51609095838](https://github.com/xinghunbuxiu/framework-core/actions/runs/51609095838) on `2dc39f9`。`444c621` CI failed on host-port flake only（[#51612984573](https://github.com/xinghunbuxiu/framework-core/actions/runs/51612984573)）。
-- Flyway 至 **V126**；ADR-0158…0160/0163…0168：**DONE**；ADR-0167：**DONE**；ADR-0161/0162：**PARTIAL**（S3 兼容 live TC 已绿；生产桶仍运维侧）。
+- Code HEAD: pending ADR-0169 Auth natural expiry（follows `67d05a3`）；prior CI [#51614323810](https://github.com/xinghunbuxiu/framework-core/actions/runs/51614323810) on `67d05a3` green；feature CI [#51609095838](https://github.com/xinghunbuxiu/framework-core/actions/runs/51609095838) on `2dc39f9`。
+- Flyway 至 **V127**；ADR-0158…0160/0163…0169：**DONE**（0169 待本提交 CI）；ADR-0161/0162：**PARTIAL**（S3 兼容 live TC 已绿；生产桶仍运维侧）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010；handoff `APP_MANIFEST_PRODUCTION_RESOLVER.md`）。
 

@@ -173,6 +173,35 @@ public class HumanRefreshTokenService {
         }
     }
 
+    /**
+     * ACTIVE refresh tokens for a session → EXPIRED + audit (ADR-0169 natural expiry cascade).
+     */
+    @Transactional
+    public int expireActiveForSession(UUID sessionId, UUID humanNodeId) {
+        if (sessionId == null || humanNodeId == null) return 0;
+        var activeTokens = dsl.select(FW_AUTH_HUMAN_REFRESH_TOKEN.ID)
+            .from(FW_AUTH_HUMAN_REFRESH_TOKEN)
+            .where(FW_AUTH_HUMAN_REFRESH_TOKEN.SESSION_ID.eq(sessionId)
+                .and(FW_AUTH_HUMAN_REFRESH_TOKEN.STATUS.eq(HumanRefreshTokenStatus.ACTIVE.code())))
+            .orderBy(FW_AUTH_HUMAN_REFRESH_TOKEN.ID)
+            .forUpdate()
+            .fetch();
+        int expired = 0;
+        for (Record token : activeTokens) {
+            UUID tokenId = token.get(FW_AUTH_HUMAN_REFRESH_TOKEN.ID);
+            int changed = dsl.update(FW_AUTH_HUMAN_REFRESH_TOKEN)
+                .set(FW_AUTH_HUMAN_REFRESH_TOKEN.STATUS, HumanRefreshTokenStatus.EXPIRED.code())
+                .where(FW_AUTH_HUMAN_REFRESH_TOKEN.ID.eq(tokenId)
+                    .and(FW_AUTH_HUMAN_REFRESH_TOKEN.STATUS.eq(HumanRefreshTokenStatus.ACTIVE.code())))
+                .execute();
+            if (changed != 1) continue;
+            refreshAudit.appendSystemExpired(tokenId, sessionId, humanNodeId,
+                CorrelationContext.current());
+            expired++;
+        }
+        return expired;
+    }
+
     private void revokeForSecurity(UUID sessionId,
                                    HumanSessionAuditRepository.SecurityRevocationReason reason) {
         revokeFamily(sessionId, null, null, reason);

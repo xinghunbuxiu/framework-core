@@ -44,6 +44,13 @@ public class HumanRefreshTokenAuditRepository {
             reason.code(), correlationId);
     }
 
+    public void appendSystemExpired(UUID tokenId, UUID sessionId, UUID humanNodeId,
+                                    UUID correlationId) {
+        append(tokenId, null, sessionId, humanNodeId, "SYSTEM", null,
+            "AUTH_NATURAL_EXPIRY", "EXPIRE", "ACTIVE", "EXPIRED",
+            "REFRESH_TOKEN_EXPIRED", correlationId);
+    }
+
     private void append(UUID tokenId, UUID relatedTokenId, UUID sessionId, UUID humanNodeId,
                         String actorType, UUID actorNodeId, String actorSystemCode,
                         String operation, String beforeStatus, String afterStatus,
