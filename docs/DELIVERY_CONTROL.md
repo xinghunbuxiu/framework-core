@@ -146,8 +146,8 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: pending push（ADR-0166 Device/Messaging APP 作用域）；CI 待绿后回填。
-- Flyway 至 **V125**；ADR-0158/0159/0160/0163/0164/0165/0166：**DONE**（0166 unit 已绿，CI 待验证）；ADR-0161/0162：**PARTIAL**（对象/Provider/Connection/Reporting/Payment/Device/Messaging 租户边界已收；缺 live S3；存量 APP 需 `appCode`）。
+- Code HEAD: `df06970`；CI [#51556175648](https://github.com/xinghunbuxiu/framework-core/actions/runs/51556175648) success（ADR-0166 Device/Messaging APP 作用域 + schema sync）。
+- Flyway 至 **V125**；ADR-0158/0159/0160/0163/0164/0165/0166：**DONE**；ADR-0161/0162：**PARTIAL**（对象/Provider/Connection/Reporting/Payment/Device/Messaging 租户边界已收；缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
 

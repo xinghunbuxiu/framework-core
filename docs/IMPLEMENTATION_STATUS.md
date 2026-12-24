@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0166 Device/Messaging ID APP scope（pending CI after push）。
+- Reconciled against code: ADR-0166 Device/Messaging ID APP scope（HEAD `df06970` / CI #51556175648）。
 - Reconciled on: 2026-12-24
 - Latest documentation decision: ADR-0166 (deviceId/commandId + channelId/messageId per-APP); ADR-0165; ADR-0164; ADR-0163; ADR-0162; ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
