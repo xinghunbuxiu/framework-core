@@ -35,3 +35,4 @@ S3 等为该 APP 的可选扩展配置，不是第二套业务存储。
 - Gate Storage / Integration 绑定类 handler 改为依赖 CallerApp。
 - 全局 `storage.local.default` 降为平台遗留/内部用途或迁移进按 APP 默认。
 - ADR-0160 第 10 条「跨 APP 共享 OUT OF V1」仍成立；本 ADR 不实现共享授权表。
+- objectId 全局主键导致的命名探测/抢占由 **ADR-0162** 收口为 `(ownerAppCode, objectId)` 唯一。

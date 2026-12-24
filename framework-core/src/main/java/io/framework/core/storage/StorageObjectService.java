@@ -412,7 +412,7 @@ public class StorageObjectService implements StorageObjectAccess {
         String sha = sha256(content);
         String key = storageKey(provider, sha);
 
-        if (dsl.fetchExists(dsl.selectOne().from(OBJECT).where(O_ID.eq(id))))
+        if (objectExistsForOwner(id, owner))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Object already exists");
 
         if (TYPE_LOCAL.equals(provider.providerType()))
@@ -441,7 +441,7 @@ public class StorageObjectService implements StorageObjectAccess {
         Provider provider = effectiveForIo(resolveProviderForOwner(providerId, owner));
         if (!TYPE_S3.equals(provider.providerType()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "presign requires S3 provider");
-        if (dsl.fetchExists(dsl.selectOne().from(OBJECT).where(O_ID.eq(id))))
+        if (objectExistsForOwner(id, owner))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Object already exists");
         int expire = normalizeExpire(expireSeconds);
         Instant now = Instant.now();
@@ -512,15 +512,16 @@ public class StorageObjectService implements StorageObjectAccess {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "sizeBytes is invalid");
         if (contentSha256 == null || !contentSha256.matches("^[a-f0-9]{64}$"))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "contentSha256 is invalid");
-        Record pending = dsl.selectFrom(OBJECT).where(O_ID.eq(id)).forUpdate().fetchOne();
+        Record pending = dsl.selectFrom(OBJECT)
+            .where(O_ID.eq(id).and(O_OWNER.eq(owner)))
+            .forUpdate()
+            .fetchOne();
         if (pending == null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pending object not found");
         if (!StorageCodes.STATUS_PENDING.equals(pending.get(O_STATUS)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Object is not pending");
         if (!provider.providerId().equals(pending.get(O_PROVIDER)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "provider mismatch");
-        if (!owner.equals(pending.get(O_OWNER)))
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pending object not found");
         if (!key.equals(pending.get(O_KEY)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "storageKey mismatch");
         OffsetDateTime expires = pending.get(O_EXPIRES);
@@ -531,12 +532,13 @@ public class StorageObjectService implements StorageObjectAccess {
             .set(O_CTYPE, requireContentType(contentType))
             .set(O_SIZE, sizeBytes)
             .set(O_SHA, contentSha256)
-            .set(O_OWNER, owner)
             .set(O_STATUS, StorageCodes.STATUS_ACTIVE)
             .setNull(O_EXPIRES)
             .set(O_REVISION, pending.get(O_REVISION) + 1)
             .set(O_UPDATED, currentOffsetDateTime())
-            .where(O_ID.eq(id).and(O_STATUS.eq(StorageCodes.STATUS_PENDING)))
+            .where(O_ID.eq(id)
+                .and(O_OWNER.eq(owner))
+                .and(O_STATUS.eq(StorageCodes.STATUS_PENDING)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Object revision conflict");
@@ -578,8 +580,11 @@ public class StorageObjectService implements StorageObjectAccess {
         String id = requireId(objectId, "objectId");
         if (expectedRevision < 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expectedRevision must be positive");
-        Record row = dsl.selectFrom(OBJECT).where(O_ID.eq(id)).forUpdate().fetchOne();
-        if (row == null || !owner.equals(row.get(O_OWNER)))
+        Record row = dsl.selectFrom(OBJECT)
+            .where(O_ID.eq(id).and(O_OWNER.eq(owner)))
+            .forUpdate()
+            .fetchOne();
+        if (row == null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found");
         if (StorageCodes.STATUS_DISABLED.equals(row.get(O_STATUS)))
             return toMeta(row);
@@ -594,13 +599,16 @@ public class StorageObjectService implements StorageObjectAccess {
             .set(O_REVISION, expectedRevision + 1)
             .set(O_UPDATED, currentOffsetDateTime())
             .where(O_ID.eq(id)
+                .and(O_OWNER.eq(owner))
                 .and(O_STATUS.eq(StorageCodes.STATUS_ACTIVE))
                 .and(O_REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Object revision conflict");
         purgeBlobIfUnreferenced(providerId, key, credentials);
-        Record next = dsl.selectFrom(OBJECT).where(O_ID.eq(id)).fetchOne();
+        Record next = dsl.selectFrom(OBJECT)
+            .where(O_ID.eq(id).and(O_OWNER.eq(owner)))
+            .fetchOne();
         if (next == null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found");
         return toMeta(next);
@@ -620,10 +628,13 @@ public class StorageObjectService implements StorageObjectAccess {
         int removed = 0;
         for (var row : expired) {
             String id = row.get(O_ID);
+            String owner = row.get(O_OWNER);
             String key = row.get(O_KEY);
             String providerId = row.get(O_PROVIDER);
             int deleted = dsl.deleteFrom(OBJECT)
-                .where(O_ID.eq(id).and(O_STATUS.eq(StorageCodes.STATUS_PENDING)))
+                .where(O_ID.eq(id)
+                    .and(O_OWNER.eq(owner))
+                    .and(O_STATUS.eq(StorageCodes.STATUS_PENDING)))
                 .execute();
             if (deleted != 1)
                 continue;
@@ -724,11 +735,19 @@ public class StorageObjectService implements StorageObjectAccess {
 
     private Record requireActiveObjectRowOwned(String id, String ownerAppCode) {
         Record row = dsl.selectFrom(OBJECT)
-            .where(O_ID.eq(id).and(O_STATUS.eq(StorageCodes.STATUS_ACTIVE)))
+            .where(O_ID.eq(id)
+                .and(O_OWNER.eq(ownerAppCode))
+                .and(O_STATUS.eq(StorageCodes.STATUS_ACTIVE)))
             .fetchOne();
-        if (row == null || !ownerAppCode.equals(row.get(O_OWNER)))
+        if (row == null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Object not found");
         return row;
+    }
+
+    /** ADR-0162: conflict only within the owning App. */
+    private boolean objectExistsForOwner(String objectId, String ownerAppCode) {
+        return dsl.fetchExists(dsl.selectOne().from(OBJECT)
+            .where(O_ID.eq(objectId).and(O_OWNER.eq(ownerAppCode))));
     }
 
     /**

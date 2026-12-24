@@ -7,12 +7,13 @@ import java.util.Optional;
 /**
  * 对象与存储后端目录。Gate 响应不含对象字节与密钥明文。
  *
- * <p>服务标识：{@code framework.storage.object} / {@code 1.0.0}（ADR-0039/0041/0139/0160/0161）。
+ * <p>服务标识：{@code framework.storage.object} / {@code 1.0.0}（ADR-0039/0041/0139/0160/0161/0162）。
  *
  * <p>S3 PROVIDER 凭证：优先 {@code connectionId}（Integration {@code s3.compatible}）；
  * 遗留 {@code credentialSecretRef} 仍可用直至迁移完成。二者互斥。
  *
  * <p>ADR-0161：PROVIDER / OBJECT 读写均按 {@code ownerAppCode} 归属；默认 LOCAL 按 APP 懒创建。
+ * <p>ADR-0162：{@code objectId} 为 APP 内逻辑名，唯一约束 {@code (ownerAppCode, objectId)}。
  */
 public interface StorageObjectAccess {
 

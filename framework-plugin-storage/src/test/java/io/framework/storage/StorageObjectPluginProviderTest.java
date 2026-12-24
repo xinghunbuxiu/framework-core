@@ -339,7 +339,7 @@ class StorageObjectPluginProviderTest {
             OffsetDateTime now = OffsetDateTime.now();
             ObjectMeta meta = new ObjectMeta(objectId, provider.providerId(), displayName, contentType,
                 content.length, "sha", ownerAppCode, "ACTIVE", 1L, now, now);
-            objects.put(objectId, meta);
+            objects.put(objectKey(ownerAppCode, objectId), meta);
             return meta;
         }
 
@@ -366,8 +366,8 @@ class StorageObjectPluginProviderTest {
 
         @Override
         public Optional<ObjectMeta> findActive(String objectId, String ownerAppCode) {
-            ObjectMeta meta = objects.get(objectId);
-            if (meta == null || !ownerAppCode.equals(meta.ownerAppCode()))
+            ObjectMeta meta = objects.get(objectKey(ownerAppCode, objectId));
+            if (meta == null || !"ACTIVE".equals(meta.status()))
                 return Optional.empty();
             return Optional.of(meta);
         }
@@ -378,6 +378,7 @@ class StorageObjectPluginProviderTest {
                 throw new IllegalArgumentException("ownerAppCode is required");
             return objects.values().stream()
                 .filter(meta -> ownerAppCode.equals(meta.ownerAppCode()))
+                .filter(meta -> "ACTIVE".equals(meta.status()))
                 .toList();
         }
 
@@ -388,8 +389,12 @@ class StorageObjectPluginProviderTest {
             ObjectMeta next = new ObjectMeta(current.objectId(), current.providerId(), current.displayName(),
                 current.contentType(), current.sizeBytes(), current.contentSha256(), current.ownerAppCode(),
                 "DISABLED", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
-            objects.put(objectId, next);
+            objects.put(objectKey(ownerAppCode, objectId), next);
             return next;
+        }
+
+        private static String objectKey(String ownerAppCode, String objectId) {
+            return ownerAppCode + "\0" + objectId;
         }
 
         @Override

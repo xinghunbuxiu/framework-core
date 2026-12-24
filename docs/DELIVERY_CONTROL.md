@@ -135,19 +135,19 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**仓库侧 ADR-0161 Reporting 租户面**：export.get/cancel 绑 CallerApp+戳记 owner；confirmPresignedPut 错 owner→404。live MinIO/RustFS 仍 PARTIAL/BLOCKED。
+**仓库侧 ADR-0162 objectId 作用域**：主键 `(owner_app_code, object_id)`；同名跨 APP 可并存。live MinIO/RustFS 仍 PARTIAL/BLOCKED。
 
-**Next:** 运营者隔离验收 / live MinIO/RustFS；或为存量 APP 补写 `attributes.appCode`；objectId 全局命名空间；单实例 only。
+**Next:** 运营者隔离验收 / live MinIO/RustFS；或为存量 APP 补写 `attributes.appCode`；单实例 only。
 
 
-## 8. Current checkpoint — 2026-12-23
+## 8. Current checkpoint — 2026-12-24
 
 This section supersedes earlier verification counts and checkpoint dates in this file and older acceptance notes where they conflict.
 
 ### Verified current main
 
-- Code HEAD: `e162cf7`；CI [#51331265183](https://github.com/xinghunbuxiu/framework-core/actions/runs/51331265183) success（Reporting get/cancel CallerApp + confirm 404）。
-- Flyway 至 **V120**；ADR-0158/0159/0160：**DONE**；ADR-0161：**PARTIAL**（含 Reporting 读写取消租户面；缺 live S3；存量 APP 需 `appCode`；objectId 全局 CONFLICT 仍 PARTIAL）。
+- Code HEAD: pending（ADR-0162 objectId APP-scope）；CI pending。
+- Flyway 至 **V121**；ADR-0158/0159/0160：**DONE**；ADR-0161/0162：**PARTIAL**（租户标识与命名空间已闭合；缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
 

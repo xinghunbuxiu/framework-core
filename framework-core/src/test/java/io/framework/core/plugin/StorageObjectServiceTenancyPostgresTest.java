@@ -110,6 +110,24 @@ class StorageObjectServiceTenancyPostgresTest {
     }
 
     @Test
+    void sameObjectIdAllowedForDifferentOwners() {
+        var a = objects.put("shared.id", "a.txt", "text/plain", "app.a", null, null, "aaa".getBytes());
+        var b = objects.put("shared.id", "b.txt", "text/plain", "app.b", null, null, "bbb".getBytes());
+        assertThat(a.objectId()).isEqualTo("shared.id");
+        assertThat(b.objectId()).isEqualTo("shared.id");
+        assertThat(a.ownerAppCode()).isEqualTo("app.a");
+        assertThat(b.ownerAppCode()).isEqualTo("app.b");
+        assertThat(objects.openMaterial("shared.id", "app.a", null)).isEqualTo("aaa".getBytes());
+        assertThat(objects.openMaterial("shared.id", "app.b", null)).isEqualTo("bbb".getBytes());
+        assertThat(objects.findActive("shared.id", "app.a")).isPresent();
+        assertThatThrownBy(() -> objects.put(
+            "shared.id", "again.txt", "text/plain", "app.a", null, null, "x".getBytes()))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+            .isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
     void providerMutationsAndFindRequireOwner() {
         StorageObjectAccess.Provider appA = objects.ensureDefaultLocalProvider("app.a");
         StorageObjectAccess.Provider appB = objects.ensureDefaultLocalProvider("app.b");
