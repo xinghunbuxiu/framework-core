@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0162 provider mutation ownership-first（HEAD `7568f45` / CI #51506598112）。
+- Reconciled against code: secret/connection bind oracle closed（HEAD `310e677` / CI #51508361148）。
 - Reconciled on: 2026-12-24
 - Latest documentation decision: ADR-0162 (objectId per-APP unique); ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
@@ -155,7 +155,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Organization parent CONTAINS materialize | DONE (unit) | ADR-0074/0106; bind-node auto-materialize when both Nodes ready; explicit Gate for repair; clear/disable revoke mirror |
 | Payment Account + scope USES | DONE (unit + local PG install smoke) | ADR-0038; payment-only account; opaque scopeRefs resolve; exclusive SPI |
 | File & Storage upload | PARTIAL (unit + local PG install smoke) | ADR-0039/0041/0139/0160/0161; put/presign/PENDING/disable-purge; trusted CallerApp（非请求体 ownerAppCode）; PROVIDER `owner_app_code` + per-APP LOCAL default lazy ensure; Connection owner match; `s3.compatible` + connection-lookup; **no live S3/MinIO acceptance** |
-| Storage APP tenancy + CallerApp | PARTIAL (unit + Host PG) | ADR-0161/0162; `(owner, objectId)` PK；`storage_key`∈`apps/<owner>/`；provider 错主/缺失同 404；Provider 变更 ownership-first；缺 live S3 / 存量 `appCode` |
+| Storage APP tenancy + CallerApp | PARTIAL (unit + Host PG) | ADR-0161/0162; `(owner, objectId)` PK；`storage_key`∈`apps/<owner>/`；provider/secret/connection 错主/缺失同 not-found；Provider 变更 ownership-first；缺 live S3 / 存量 `appCode` |
 | Storage lifecycle PENDING + purge | PARTIAL (unit) | ADR-0139; PENDING reservation; confirm key match; LOCAL purge; expired meta Runner; S3 delete needs creds |
 | Event bus Kafka/Redpanda produce | PARTIAL (producer-only) | ADR-0040/0129; `framework.event.bus.mode=noop\|kafka`; **explicitly producer-only** — no consumer group/offset/ack/rebalance; process-local fan-out remains the subscription path |
 | Business SPI ACTIVE registration | DONE (unit) | Exclusive Host store SPIs register only while owning plugin ACTIVE |

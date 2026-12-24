@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**仓库侧 ADR-0162 无预言机收口**：Provider 变更先校验 owner；Gate/Host I/O 均按 owner 解析 Provider。live MinIO/RustFS 仍 PARTIAL/BLOCKED。
+**仓库侧租户预言机继续收口**：secret/connection 绑定失败统一 not-found；Provider 变更 ownership-first。仍开放：Reporting report/`exportId` 全局、`providerId` 全局 CONFLICT、Integration list 未按 owner 过滤。live MinIO/RustFS 仍 PARTIAL/BLOCKED。
 
-**Next:** 运营者隔离验收 / live MinIO/RustFS；或为存量 APP 补写 `attributes.appCode`；单实例 only。
+**Next:** Reporting/`exportId`/`providerId` 全局 ID 预言机或 Integration list 按 owner 收口；或运营者隔离验收 / live MinIO/RustFS；存量 APP 补 `attributes.appCode`；单实例 only。
 
 
 ## 8. Current checkpoint — 2026-12-24
@@ -146,8 +146,8 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `7568f45`；CI [#51506598112](https://github.com/xinghunbuxiu/framework-core/actions/runs/51506598112) success（Provider 变更先校验 owner，避免 status 预言机）。
-- Flyway 至 **V121**；ADR-0158/0159/0160：**DONE**；ADR-0161/0162：**PARTIAL**（租户边界无已知预言机隐患；缺 live S3；存量 APP 需 `appCode`）。
+- Code HEAD: `310e677`；CI [#51508361148](https://github.com/xinghunbuxiu/framework-core/actions/runs/51508361148) success（secret/connection 绑定失败统一 not-found）。
+- Flyway 至 **V121**；ADR-0158/0159/0160：**DONE**；ADR-0161/0162：**PARTIAL**（对象/Provider I/O + 凭证绑定预言机已收；仍有全局 ID/Reporting/Integration list；缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
 
