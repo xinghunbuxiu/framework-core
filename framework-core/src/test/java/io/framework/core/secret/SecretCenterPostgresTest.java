@@ -13,6 +13,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -88,7 +89,19 @@ class SecretCenterPostgresTest {
         assertThat(secrets.resolvePlaintext(HANDLE)).isEqualTo("super-secret-token");
         secrets.assertUsableByOwnerApp(HANDLE, "demo.app");
         assertThatThrownBy(() -> secrets.assertUsableByOwnerApp(HANDLE, "other.app"))
-            .isInstanceOf(ResponseStatusException.class);
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(ex -> {
+                ResponseStatusException status = (ResponseStatusException) ex;
+                assertThat(status.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+                assertThat(status.getReason()).isEqualTo("Secret ref not found");
+            });
+        assertThatThrownBy(() -> secrets.assertUsableByOwnerApp("secret:missing", "demo.app"))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(ex -> {
+                ResponseStatusException status = (ResponseStatusException) ex;
+                assertThat(status.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+                assertThat(status.getReason()).isEqualTo("Secret ref not found");
+            });
 
         var listed = secrets.list("INTEGRATION", null, 10, administratorContext);
         assertThat(listed.items()).hasSize(1);

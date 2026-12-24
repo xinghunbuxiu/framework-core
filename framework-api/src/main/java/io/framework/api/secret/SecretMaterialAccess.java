@@ -12,7 +12,8 @@ public interface SecretMaterialAccess {
     void assertRegistered(String secretRef);
 
     /**
-     * 句柄须为 ACTIVE，且无归属或 {@code ownerAppCode} 匹配；否则失败关闭。
+     * 句柄须为 ACTIVE 且 {@code ownerAppCode} 精确匹配；否则失败关闭。
+     * 缺失、非 ACTIVE、无归属、错主须返回同一不可用信号（禁止存在性/归属预言机）。
      */
     void assertUsableByOwnerApp(String secretRef, String ownerAppCode);
 

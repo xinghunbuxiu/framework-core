@@ -286,13 +286,8 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
             throw new IllegalArgumentException("Provider is not S3");
         String secretRef;
         if (provider.connectionId() != null && !provider.connectionId().isBlank()) {
-            IntegrationConnectionLookup.ConnectionSnapshot connection = connections().findActive(provider.connectionId())
-                .orElseThrow(() -> new IllegalArgumentException("connectionId not found or inactive"));
-            if (!CONNECTOR_S3_COMPATIBLE.equals(connection.connectorId()))
-                throw new IllegalArgumentException("connectionId must use connector " + CONNECTOR_S3_COMPATIBLE);
-            if (provider.ownerAppCode() != null && !provider.ownerAppCode().isBlank()
-                && !provider.ownerAppCode().equals(connection.ownerAppCode()))
-                throw new IllegalArgumentException("connectionId ownerAppCode does not match provider owner");
+            IntegrationConnectionLookup.ConnectionSnapshot connection =
+                requireOwnedS3Connection(provider.connectionId(), provider.ownerAppCode());
             secretRef = connection.secretRef();
         } else if (provider.credentialSecretRef() != null && !provider.credentialSecretRef().isBlank()) {
             secretRef = provider.credentialSecretRef();
@@ -308,13 +303,29 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
     }
 
     private void assertUsableS3Connection(String connectionId, String ownerAppCode) {
+        IntegrationConnectionLookup.ConnectionSnapshot connection =
+            requireOwnedS3Connection(connectionId, ownerAppCode);
+        secrets().assertUsableByOwnerApp(connection.secretRef(), ownerAppCode);
+    }
+
+    /**
+     * Missing / inactive / wrong-owner / wrong-connector → identical not-found (no probe oracle).
+     * Connector type is checked only after ownership matches.
+     */
+    private IntegrationConnectionLookup.ConnectionSnapshot requireOwnedS3Connection(
+        String connectionId, String ownerAppCode
+    ) {
         IntegrationConnectionLookup.ConnectionSnapshot connection = connections().findActive(connectionId)
-            .orElseThrow(() -> new IllegalArgumentException("connectionId not found or inactive"));
+            .orElse(null);
+        if (connection == null
+            || ownerAppCode == null
+            || ownerAppCode.isBlank()
+            || !ownerAppCode.equals(connection.ownerAppCode())) {
+            throw new IllegalArgumentException("connectionId not found");
+        }
         if (!CONNECTOR_S3_COMPATIBLE.equals(connection.connectorId()))
             throw new IllegalArgumentException("connectionId must use connector " + CONNECTOR_S3_COMPATIBLE);
-        if (!ownerAppCode.equals(connection.ownerAppCode()))
-            throw new IllegalArgumentException("connectionId ownerAppCode does not match authenticated App");
-        secrets().assertUsableByOwnerApp(connection.secretRef(), ownerAppCode);
+        return connection;
     }
 
     private StorageObjectAccess.Provider resolveProviderForCaller(String providerId, String ownerAppCode) {

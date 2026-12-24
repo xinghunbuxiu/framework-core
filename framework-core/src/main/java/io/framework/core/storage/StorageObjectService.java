@@ -122,14 +122,11 @@ public class StorageObjectService implements StorageObjectAccess {
         String resolvedEndpoint = optionalText(endpoint, 500, "endpoint");
         String resolvedRegion = optionalText(region, 128, "region");
         if (TYPE_S3.equals(type) && connection != null) {
-            IntegrationConnectionAccess.Connection bound = requireS3CompatibleConnection(connection);
+            IntegrationConnectionAccess.Connection bound = requireOwnedS3CompatibleConnection(connection, owner);
             if (resolvedEndpoint == null)
                 resolvedEndpoint = configText(bound.configJson(), "endpoint");
             if (resolvedRegion == null)
                 resolvedRegion = configText(bound.configJson(), "region");
-            if (!owner.equals(bound.ownerAppCode()))
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "connectionId ownerAppCode does not match provider owner");
         }
         if (TYPE_S3.equals(type) && resolvedEndpoint == null)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "S3 provider requires endpoint");
@@ -198,13 +195,10 @@ public class StorageObjectService implements StorageObjectAccess {
         String resolvedEndpoint = firstNonBlank(optionalText(endpoint, 500, "endpoint"), current.endpoint());
         String resolvedRegion = firstNonBlank(optionalText(region, 128, "region"), current.region());
         if (TYPE_S3.equals(current.providerType()) && connection != null) {
-            IntegrationConnectionAccess.Connection bound = requireS3CompatibleConnection(connection);
+            IntegrationConnectionAccess.Connection bound =
+                requireOwnedS3CompatibleConnection(connection, current.ownerAppCode());
             resolvedEndpoint = firstNonBlank(resolvedEndpoint, configText(bound.configJson(), "endpoint"));
             resolvedRegion = firstNonBlank(resolvedRegion, configText(bound.configJson(), "region"));
-            if (current.ownerAppCode() != null && !current.ownerAppCode().isBlank()
-                && !current.ownerAppCode().equals(bound.ownerAppCode()))
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "connectionId ownerAppCode does not match provider owner");
         }
         if (TYPE_S3.equals(current.providerType()) && resolvedEndpoint == null)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "S3 provider requires endpoint");
@@ -875,7 +869,7 @@ public class StorageObjectService implements StorageObjectAccess {
             || provider.connectionId() == null || provider.connectionId().isBlank())
             return provider;
         IntegrationConnectionAccess.Connection bound =
-            requireS3CompatibleConnection(provider.connectionId());
+            requireOwnedS3CompatibleConnection(provider.connectionId(), provider.ownerAppCode());
         String endpoint = firstNonBlank(provider.endpoint(), configText(bound.configJson(), "endpoint"));
         String region = firstNonBlank(provider.region(), configText(bound.configJson(), "region"));
         if (endpoint == null)
@@ -900,10 +894,19 @@ public class StorageObjectService implements StorageObjectAccess {
             provider.updatedAt());
     }
 
-    private IntegrationConnectionAccess.Connection requireS3CompatibleConnection(String connectionId) {
-        IntegrationConnectionAccess.Connection bound = connections.findActive(connectionId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "connectionId not found or inactive"));
+    /**
+     * Missing / inactive / wrong-owner → identical NOT_FOUND; connector mismatch only after ownership.
+     */
+    private IntegrationConnectionAccess.Connection requireOwnedS3CompatibleConnection(
+        String connectionId, String ownerAppCode
+    ) {
+        IntegrationConnectionAccess.Connection bound = connections.findActive(connectionId).orElse(null);
+        if (bound == null
+            || ownerAppCode == null
+            || ownerAppCode.isBlank()
+            || !ownerAppCode.equals(bound.ownerAppCode())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "connectionId not found");
+        }
         if (!FirstPartyConnectorContributionLifecycle.CONNECTOR_S3_COMPATIBLE.equals(bound.connectorId()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "connectionId must use connector " + FirstPartyConnectorContributionLifecycle.CONNECTOR_S3_COMPATIBLE);

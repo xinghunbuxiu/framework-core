@@ -189,7 +189,7 @@ class StorageObjectPluginProviderTest {
             "{\"endpoint\":\"http://127.0.0.1:9000\"}",
             "ACTIVE"));
         AuthenticatedContext auth = callerAuth();
-        assertThrows(IllegalArgumentException.class, () ->
+        IllegalArgumentException foreign = assertThrows(IllegalArgumentException.class, () ->
             providerHandlers.get(StorageObjectPluginProvider.ACTION_PROVIDER_CREATE).handle(
                 JsonNodeFactory.instance.objectNode()
                     .put("providerId", "storage.minio.foreign")
@@ -200,6 +200,44 @@ class StorageObjectPluginProviderTest {
                     .put("ownerAppCode", OWNER)
                     .put("makeDefault", false),
                 auth));
+        IllegalArgumentException missing = assertThrows(IllegalArgumentException.class, () ->
+            providerHandlers.get(StorageObjectPluginProvider.ACTION_PROVIDER_CREATE).handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("providerId", "storage.minio.missing")
+                    .put("displayName", "Missing")
+                    .put("providerType", "S3")
+                    .put("bucketName", "uploads")
+                    .put("connectionId", "conn.missing")
+                    .put("ownerAppCode", OWNER)
+                    .put("makeDefault", false),
+                auth));
+        assertEquals(missing.getMessage(), foreign.getMessage());
+        assertEquals("connectionId not found", foreign.getMessage());
+    }
+
+    @Test
+    void createS3ProviderHidesForeignWrongConnectorAsNotFound() {
+        connections.put(new IntegrationConnectionLookup.ConnectionSnapshot(
+            "conn.http.other",
+            "http.rest",
+            "HTTP",
+            "secret:other",
+            "other.app",
+            "{}",
+            "ACTIVE"));
+        AuthenticatedContext auth = callerAuth();
+        IllegalArgumentException foreign = assertThrows(IllegalArgumentException.class, () ->
+            providerHandlers.get(StorageObjectPluginProvider.ACTION_PROVIDER_CREATE).handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("providerId", "storage.via.http.foreign")
+                    .put("displayName", "Foreign HTTP")
+                    .put("providerType", "S3")
+                    .put("bucketName", "uploads")
+                    .put("connectionId", "conn.http.other")
+                    .put("ownerAppCode", OWNER)
+                    .put("makeDefault", false),
+                auth));
+        assertEquals("connectionId not found", foreign.getMessage());
     }
 
     private static AuthenticatedContext callerAuth() {

@@ -162,13 +162,17 @@ public class SecretCenterService implements SecretMaterialAccess {
         String handle = SecretRefs.requireHandle(secretRef, "secretRef");
         if (ownerAppCode == null || ownerAppCode.isBlank())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ownerAppCode is required");
-        FwSecretRefRecord row = requireActiveRow(handle);
-        if (row.getOwnerAppCode() == null || row.getOwnerAppCode().isBlank())
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                "Secret ref has no owner App and cannot be bound by an App");
-        if (!ownerAppCode.trim().equals(row.getOwnerAppCode()))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                "Secret ref does not belong to the requested App");
+        // Missing / inactive / unbound / wrong-owner → identical NOT_FOUND (no probe oracle).
+        FwSecretRefRecord row = dsl.selectFrom(Tables.FW_SECRET_REF)
+            .where(Tables.FW_SECRET_REF.REF_ID.eq(handle))
+            .fetchOne();
+        if (row == null
+            || !SecretCodes.STATUS_ACTIVE.equals(row.getStatus())
+            || row.getOwnerAppCode() == null
+            || row.getOwnerAppCode().isBlank()
+            || !ownerAppCode.trim().equals(row.getOwnerAppCode())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Secret ref not found");
+        }
     }
 
     @Override
