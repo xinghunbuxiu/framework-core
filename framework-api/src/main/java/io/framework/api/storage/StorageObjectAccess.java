@@ -13,7 +13,8 @@ import java.util.Optional;
  * 遗留 {@code credentialSecretRef} 仍可用直至迁移完成。二者互斥。
  *
  * <p>ADR-0161：PROVIDER / OBJECT 读写均按 {@code ownerAppCode} 归属；默认 LOCAL 按 APP 懒创建。
- * <p>ADR-0162：{@code objectId} 为 APP 内逻辑名，唯一约束 {@code (ownerAppCode, objectId)}。
+ * <p>ADR-0162：{@code objectId} 为 APP 内逻辑名，唯一约束 {@code (ownerAppCode, objectId)}；
+ * 物理 {@code storage_key} 落在 {@code apps/<ownerAppCode>/…} 下。
  */
 public interface StorageObjectAccess {
 
@@ -114,9 +115,13 @@ public interface StorageObjectAccess {
      */
     Provider ensureDefaultLocalProvider(String ownerAppCode);
 
+    /**
+     * Host-internal enumeration of all ACTIVE Providers（含跨 APP）。
+     * Gate / 业务插件必须用 {@link #listActiveProviders(String)} 并传入 CallerApp owner。
+     */
     List<Provider> listActiveProviders();
 
-    /** 按归属过滤 ACTIVE Provider；{@code ownerAppCode} 为空则全部。 */
+    /** 按归属过滤 ACTIVE Provider；Gate 路径必填 {@code ownerAppCode}。 */
     List<Provider> listActiveProviders(String ownerAppCode);
 
     /**

@@ -137,7 +137,7 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
             .orElseThrow(() -> new IllegalArgumentException("Object not found"));
         StorageObjectAccess.S3Credentials credentials = null;
         StorageObjectAccess.Provider provider =
-            objects().findActiveProvider(active.providerId()).orElse(null);
+            objects().findActiveProvider(active.providerId(), owner).orElse(null);
         if (provider != null && StorageObjectAccess.TYPE_S3.equals(provider.providerType()))
             credentials = requireS3Credentials(provider);
         return mapper.valueToTree(ObjectView.from(objects().disable(

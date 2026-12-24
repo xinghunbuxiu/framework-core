@@ -73,6 +73,24 @@ class StorageObjectServiceTenancyPostgresTest {
             .isInstanceOf(ResponseStatusException.class)
             .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
             .isEqualTo(HttpStatus.NOT_FOUND);
+
+        // Missing provider must use the same status as wrong-owner (no existence oracle).
+        assertThatThrownBy(() -> objects.put(
+            "obj.missing.p", "x.txt", "text/plain", "app.a", "storage.no.such", null, "x".getBytes()))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+            .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void storageKeyIsNamespacedUnderOwnerApp() {
+        objects.put("obj.key", "a.txt", "text/plain", "app.a", null, null, "hello".getBytes());
+        String key = jdbc.queryForObject(
+            "SELECT storage_key FROM fw_plugin_storage_object WHERE object_id = ? AND owner_app_code = ?",
+            String.class,
+            "obj.key",
+            "app.a");
+        assertThat(key).startsWith("apps/app.a/");
     }
 
     @Test

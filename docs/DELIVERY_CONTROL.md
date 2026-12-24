@@ -135,7 +135,7 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**仓库侧 ADR-0162 objectId 作用域**：主键 `(owner_app_code, object_id)`；同名跨 APP 可并存。live MinIO/RustFS 仍 PARTIAL/BLOCKED。
+**仓库侧 ADR-0162 边界加固**：provider 错主/缺失统一 404；物理 key 强制 `apps/<owner>/`。live MinIO/RustFS 仍 PARTIAL/BLOCKED。
 
 **Next:** 运营者隔离验收 / live MinIO/RustFS；或为存量 APP 补写 `attributes.appCode`；单实例 only。
 
@@ -146,8 +146,8 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `546c733`（+ schema sync `15adb00`）；CI [#51489579774](https://github.com/xinghunbuxiu/framework-core/actions/runs/51489579774) success（ADR-0162 objectId APP-scope）。
-- Flyway 至 **V121**；ADR-0158/0159/0160：**DONE**；ADR-0161/0162：**PARTIAL**（租户标识与命名空间已闭合；缺 live S3；存量 APP 需 `appCode`）。
+- Code HEAD: pending（ADR-0162 boundary harden）；CI pending。
+- Flyway 至 **V121**；ADR-0158/0159/0160：**DONE**；ADR-0161/0162：**PARTIAL**（逻辑+物理命名空间闭合；缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
 

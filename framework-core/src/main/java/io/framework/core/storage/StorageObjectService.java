@@ -699,11 +699,9 @@ public class StorageObjectService implements StorageObjectAccess {
         String owner = requireOwnerAppCode(ownerAppCode);
         if (providerId == null || providerId.isBlank())
             return ensureDefaultLocalProvider(owner);
-        Provider provider = findActiveProvider(providerId).orElseThrow(() ->
-            new ResponseStatusException(HttpStatus.BAD_REQUEST, "providerId not found or inactive"));
-        if (provider.ownerAppCode() == null || !owner.equals(provider.ownerAppCode()))
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "providerId not found or inactive");
-        return provider;
+        // Missing and wrong-owner must be indistinguishable (no existence oracle).
+        return findActiveProvider(providerId, owner).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "providerId not found or inactive"));
     }
 
     private void clearDefaultFlags(String ownerAppCode) {
@@ -828,13 +826,27 @@ public class StorageObjectService implements StorageObjectAccess {
         }
     }
 
+    /**
+     * Physical keys are always under {@code apps/<ownerAppCode>/…} so two Apps cannot
+     * collide in a shared bucket/root even when provider.prefix is blank or overlapping.
+     */
     private String storageKey(Provider provider, String shaOrToken) {
-        String prefix = provider.prefix() == null || provider.prefix().isBlank()
+        String owner = requireOwnerAppCode(provider.ownerAppCode());
+        String ownerRoot = "apps/" + owner;
+        String configured = provider.prefix() == null || provider.prefix().isBlank()
             ? ""
-            : provider.prefix().trim().replaceAll("^/+|/+$", "") + "/";
+            : provider.prefix().trim().replaceAll("^/+|/+$", "");
+        String base;
+        if (configured.isEmpty())
+            base = ownerRoot;
+        else if (configured.equals(ownerRoot) || configured.startsWith(ownerRoot + "/"))
+            base = configured;
+        else
+            base = ownerRoot + "/" + configured;
+        base = base + "/";
         if (TYPE_LOCAL.equals(provider.providerType()))
-            return prefix + shaOrToken.substring(0, Math.min(2, shaOrToken.length())) + "/" + shaOrToken;
-        return prefix + shaOrToken;
+            return base + shaOrToken.substring(0, Math.min(2, shaOrToken.length())) + "/" + shaOrToken;
+        return base + shaOrToken;
     }
 
     private Provider toProvider(Record row) {
