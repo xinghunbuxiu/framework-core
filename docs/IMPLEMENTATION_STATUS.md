@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: Integration connection Gate CallerApp-scoped（HEAD `66e2519` / CI #51512809012）。
+- Reconciled against code: ADR-0163 report/export APP scope（HEAD `abb7089` / CI #51515204016）。
 - Reconciled on: 2026-12-24
-- Latest documentation decision: ADR-0162 (objectId per-APP unique); ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
+- Latest documentation decision: ADR-0163 (reportId/exportId per-APP); ADR-0162; ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
 - Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — 配置层收口 + CI 绿；外部 BLOCKED 仍诚实标注
 
