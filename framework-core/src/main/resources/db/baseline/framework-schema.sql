@@ -2177,7 +2177,7 @@ ALTER TABLE ONLY public.fw_plugin_search_query
 --
 
 ALTER TABLE ONLY public.fw_plugin_storage_object
-    ADD CONSTRAINT pk_fw_plugin_storage_object PRIMARY KEY (object_id);
+    ADD CONSTRAINT pk_fw_plugin_storage_object PRIMARY KEY (owner_app_code, object_id);
 
 
 --
