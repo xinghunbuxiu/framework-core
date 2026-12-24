@@ -9,7 +9,7 @@ import io.framework.core.jooq.tables.FwPluginReportingExport;
 import java.time.OffsetDateTime;
 
 import org.jooq.JSONB;
-import org.jooq.Record1;
+import org.jooq.Record2;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -156,13 +156,28 @@ public class FwPluginReportingExportRecord extends UpdatableRecordImpl<FwPluginR
         return (String) get(8);
     }
 
+    /**
+     * Setter for <code>fw_plugin_reporting_export.owner_app_code</code>.
+     */
+    public FwPluginReportingExportRecord setOwnerAppCode(String value) {
+        set(9, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_reporting_export.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(9);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record1<String> key() {
-        return (Record1) super.key();
+    public Record2<String, String> key() {
+        return (Record2) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -179,7 +194,7 @@ public class FwPluginReportingExportRecord extends UpdatableRecordImpl<FwPluginR
     /**
      * Create a detached, initialised FwPluginReportingExportRecord
      */
-    public FwPluginReportingExportRecord(String exportId, String reportId, JSONB paramsJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, JSONB artifactJson, String lastError) {
+    public FwPluginReportingExportRecord(String exportId, String reportId, JSONB paramsJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, JSONB artifactJson, String lastError, String ownerAppCode) {
         super(FwPluginReportingExport.FW_PLUGIN_REPORTING_EXPORT);
 
         setExportId(exportId);
@@ -191,6 +206,7 @@ public class FwPluginReportingExportRecord extends UpdatableRecordImpl<FwPluginR
         setUpdatedAt(updatedAt);
         setArtifactJson(artifactJson);
         setLastError(lastError);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

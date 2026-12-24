@@ -91,6 +91,11 @@ public class FwPluginReportingReport extends TableImpl<FwPluginReportingReportRe
      */
     public final TableField<FwPluginReportingReportRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_plugin_reporting_report.owner_app_code</code>.
+     */
+    public final TableField<FwPluginReportingReportRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginReportingReport(Name alias, Table<FwPluginReportingReportRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -160,7 +165,7 @@ public class FwPluginReportingReport extends TableImpl<FwPluginReportingReportRe
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_REPORTING_REPORT_ACTIVE);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_REPORTING_REPORT_ACTIVE, Indexes.IX_FW_PLUGIN_REPORTING_REPORT_OWNER_ACTIVE);
     }
 
     @Override

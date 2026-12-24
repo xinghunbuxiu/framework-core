@@ -1236,6 +1236,7 @@ CREATE TABLE public.fw_plugin_reporting_export (
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     artifact_json jsonb,
     last_error character varying(1000),
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_reporting_export_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_reporting_export_status CHECK (((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'COMPLETED'::character varying, 'FAILED'::character varying])::text[])))
 );
@@ -1252,6 +1253,7 @@ CREATE TABLE public.fw_plugin_reporting_report (
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_reporting_report_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_reporting_report_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))
 );
@@ -2121,7 +2123,7 @@ ALTER TABLE ONLY public.fw_plugin_publisher_key
 --
 
 ALTER TABLE ONLY public.fw_plugin_reporting_export
-    ADD CONSTRAINT pk_fw_plugin_reporting_export PRIMARY KEY (export_id);
+    ADD CONSTRAINT pk_fw_plugin_reporting_export PRIMARY KEY (owner_app_code, export_id);
 
 
 --
@@ -2129,7 +2131,7 @@ ALTER TABLE ONLY public.fw_plugin_reporting_export
 --
 
 ALTER TABLE ONLY public.fw_plugin_reporting_report
-    ADD CONSTRAINT pk_fw_plugin_reporting_report PRIMARY KEY (report_id);
+    ADD CONSTRAINT pk_fw_plugin_reporting_report PRIMARY KEY (owner_app_code, report_id);
 
 
 --
@@ -3065,6 +3067,13 @@ CREATE INDEX ix_fw_plugin_reporting_export_accepted ON public.fw_plugin_reportin
 
 
 --
+-- Name: ix_fw_plugin_reporting_export_owner_accepted; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_reporting_export_owner_accepted ON public.fw_plugin_reporting_export USING btree (owner_app_code, status, created_at) WHERE ((status)::text = 'ACCEPTED'::text);
+
+
+--
 -- Name: ix_fw_plugin_reporting_export_report; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3076,6 +3085,13 @@ CREATE INDEX ix_fw_plugin_reporting_export_report ON public.fw_plugin_reporting_
 --
 
 CREATE INDEX ix_fw_plugin_reporting_report_active ON public.fw_plugin_reporting_report USING btree (status) WHERE ((status)::text = 'ACTIVE'::text);
+
+
+--
+-- Name: ix_fw_plugin_reporting_report_owner_active; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_reporting_report_owner_active ON public.fw_plugin_reporting_report USING btree (owner_app_code, status);
 
 
 --
@@ -3495,7 +3511,7 @@ ALTER TABLE ONLY public.fw_plugin_payment_refund
 --
 
 ALTER TABLE ONLY public.fw_plugin_reporting_export
-    ADD CONSTRAINT fk_fw_plugin_reporting_export_report FOREIGN KEY (report_id) REFERENCES public.fw_plugin_reporting_report(report_id);
+    ADD CONSTRAINT fk_fw_plugin_reporting_export_report FOREIGN KEY (owner_app_code, report_id) REFERENCES public.fw_plugin_reporting_report(owner_app_code, report_id);
 
 
 --

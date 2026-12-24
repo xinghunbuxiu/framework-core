@@ -107,6 +107,11 @@ public class FwPluginReportingExport extends TableImpl<FwPluginReportingExportRe
      */
     public final TableField<FwPluginReportingExportRecord, String> LAST_ERROR = createField(DSL.name("last_error"), SQLDataType.VARCHAR(1000), this, "");
 
+    /**
+     * The column <code>fw_plugin_reporting_export.owner_app_code</code>.
+     */
+    public final TableField<FwPluginReportingExportRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginReportingExport(Name alias, Table<FwPluginReportingExportRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -176,7 +181,7 @@ public class FwPluginReportingExport extends TableImpl<FwPluginReportingExportRe
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_REPORTING_EXPORT_ACCEPTED, Indexes.IX_FW_PLUGIN_REPORTING_EXPORT_REPORT);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_REPORTING_EXPORT_ACCEPTED, Indexes.IX_FW_PLUGIN_REPORTING_EXPORT_OWNER_ACCEPTED, Indexes.IX_FW_PLUGIN_REPORTING_EXPORT_REPORT);
     }
 
     @Override
