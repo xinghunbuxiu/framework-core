@@ -747,6 +747,7 @@ CREATE TABLE public.fw_plugin_device_command (
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_device_command_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_device_command_status CHECK (((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'DISPATCHED'::character varying, 'COMPLETED'::character varying, 'FAILED'::character varying])::text[])))
 );
@@ -766,6 +767,7 @@ CREATE TABLE public.fw_plugin_device_use (
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     relation_id uuid,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_device_use_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_device_use_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))
 );
@@ -985,6 +987,7 @@ CREATE TABLE public.fw_plugin_messaging_channel (
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_messaging_channel_kind CHECK (((channel_kind)::text = ANY ((ARRAY['EMAIL'::character varying, 'SMS'::character varying, 'IN_APP'::character varying, 'PUSH'::character varying])::text[]))),
     CONSTRAINT ck_fw_plugin_messaging_channel_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_messaging_channel_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))
@@ -1001,7 +1004,8 @@ CREATE TABLE public.fw_plugin_messaging_inbox (
     recipient_ref character varying(200) NOT NULL,
     subject character varying(500),
     body_json jsonb NOT NULL,
-    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    owner_app_code character varying(200) NOT NULL
 );
 
 
@@ -1023,6 +1027,7 @@ CREATE TABLE public.fw_plugin_messaging_message (
     provider_message_id character varying(128),
     last_error character varying(1000),
     locked_until timestamp with time zone,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_messaging_message_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_messaging_message_status CHECK (((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'SENDING'::character varying, 'SENT'::character varying, 'DELIVERED'::character varying, 'FAILED'::character varying, 'UNKNOWN'::character varying])::text[])))
 );
@@ -1040,6 +1045,7 @@ CREATE TABLE public.fw_plugin_messaging_receipt (
     provider_message_id character varying(128),
     raw_payload_json jsonb,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_messaging_receipt_outcome CHECK (((outcome)::text = ANY ((ARRAY['SENT'::character varying, 'DELIVERED'::character varying, 'FAILED'::character varying, 'UNKNOWN'::character varying, 'BOUNCED'::character varying])::text[])))
 );
 
@@ -1930,7 +1936,7 @@ ALTER TABLE ONLY public.fw_plugin_ai_model
 --
 
 ALTER TABLE ONLY public.fw_plugin_device
-    ADD CONSTRAINT pk_fw_plugin_device PRIMARY KEY (device_id);
+    ADD CONSTRAINT pk_fw_plugin_device PRIMARY KEY (owner_app_code, device_id);
 
 
 --
@@ -1938,7 +1944,7 @@ ALTER TABLE ONLY public.fw_plugin_device
 --
 
 ALTER TABLE ONLY public.fw_plugin_device_command
-    ADD CONSTRAINT pk_fw_plugin_device_command PRIMARY KEY (command_id);
+    ADD CONSTRAINT pk_fw_plugin_device_command PRIMARY KEY (owner_app_code, command_id);
 
 
 --
@@ -1946,7 +1952,7 @@ ALTER TABLE ONLY public.fw_plugin_device_command
 --
 
 ALTER TABLE ONLY public.fw_plugin_device_use
-    ADD CONSTRAINT pk_fw_plugin_device_use PRIMARY KEY (scope_ref, device_id);
+    ADD CONSTRAINT pk_fw_plugin_device_use PRIMARY KEY (owner_app_code, scope_ref, device_id);
 
 
 --
@@ -2026,7 +2032,7 @@ ALTER TABLE ONLY public.fw_plugin_integration_webhook_event
 --
 
 ALTER TABLE ONLY public.fw_plugin_messaging_channel
-    ADD CONSTRAINT pk_fw_plugin_messaging_channel PRIMARY KEY (channel_id);
+    ADD CONSTRAINT pk_fw_plugin_messaging_channel PRIMARY KEY (owner_app_code, channel_id);
 
 
 --
@@ -2034,7 +2040,7 @@ ALTER TABLE ONLY public.fw_plugin_messaging_channel
 --
 
 ALTER TABLE ONLY public.fw_plugin_messaging_inbox
-    ADD CONSTRAINT pk_fw_plugin_messaging_inbox PRIMARY KEY (inbox_id);
+    ADD CONSTRAINT pk_fw_plugin_messaging_inbox PRIMARY KEY (owner_app_code, inbox_id);
 
 
 --
@@ -2042,7 +2048,7 @@ ALTER TABLE ONLY public.fw_plugin_messaging_inbox
 --
 
 ALTER TABLE ONLY public.fw_plugin_messaging_message
-    ADD CONSTRAINT pk_fw_plugin_messaging_message PRIMARY KEY (message_id);
+    ADD CONSTRAINT pk_fw_plugin_messaging_message PRIMARY KEY (owner_app_code, message_id);
 
 
 --
@@ -2050,7 +2056,7 @@ ALTER TABLE ONLY public.fw_plugin_messaging_message
 --
 
 ALTER TABLE ONLY public.fw_plugin_messaging_receipt
-    ADD CONSTRAINT pk_fw_plugin_messaging_receipt PRIMARY KEY (receipt_id);
+    ADD CONSTRAINT pk_fw_plugin_messaging_receipt PRIMARY KEY (owner_app_code, receipt_id);
 
 
 --
@@ -2282,7 +2288,7 @@ ALTER TABLE ONLY public.fw_node_type
 --
 
 ALTER TABLE ONLY public.fw_plugin_messaging_inbox
-    ADD CONSTRAINT uq_fw_plugin_messaging_inbox_message UNIQUE (message_id);
+    ADD CONSTRAINT uq_fw_plugin_messaging_inbox_message UNIQUE (owner_app_code, message_id);
 
 
 --
@@ -2290,7 +2296,7 @@ ALTER TABLE ONLY public.fw_plugin_messaging_inbox
 --
 
 ALTER TABLE ONLY public.fw_plugin_messaging_receipt
-    ADD CONSTRAINT uq_fw_plugin_messaging_receipt_idempotent UNIQUE (message_id, provider_ref, outcome);
+    ADD CONSTRAINT uq_fw_plugin_messaging_receipt_idempotent UNIQUE (owner_app_code, message_id, provider_ref, outcome);
 
 
 --
@@ -2836,10 +2842,38 @@ CREATE INDEX ix_fw_plugin_device_command_dispatched ON public.fw_plugin_device_c
 
 
 --
+-- Name: ix_fw_plugin_device_command_owner_accepted; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_device_command_owner_accepted ON public.fw_plugin_device_command USING btree (owner_app_code, status, created_at) WHERE ((status)::text = 'ACCEPTED'::text);
+
+
+--
+-- Name: ix_fw_plugin_device_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_device_id ON public.fw_plugin_device USING btree (device_id);
+
+
+--
+-- Name: ix_fw_plugin_device_owner_active; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_device_owner_active ON public.fw_plugin_device USING btree (owner_app_code, status);
+
+
+--
 -- Name: ix_fw_plugin_device_presence; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_fw_plugin_device_presence ON public.fw_plugin_device USING btree (presence, last_seen_at) WHERE ((status)::text = 'ACTIVE'::text);
+
+
+--
+-- Name: ix_fw_plugin_device_use_owner_scope; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_device_use_owner_scope ON public.fw_plugin_device_use USING btree (owner_app_code, scope_ref, status);
 
 
 --
@@ -2941,6 +2975,20 @@ CREATE INDEX ix_fw_plugin_messaging_channel_active ON public.fw_plugin_messaging
 
 
 --
+-- Name: ix_fw_plugin_messaging_channel_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_messaging_channel_id ON public.fw_plugin_messaging_channel USING btree (channel_id);
+
+
+--
+-- Name: ix_fw_plugin_messaging_channel_owner_active; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_messaging_channel_owner_active ON public.fw_plugin_messaging_channel USING btree (owner_app_code, status);
+
+
+--
 -- Name: ix_fw_plugin_messaging_inbox_recipient; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2966,6 +3014,13 @@ CREATE INDEX ix_fw_plugin_messaging_message_channel ON public.fw_plugin_messagin
 --
 
 CREATE INDEX ix_fw_plugin_messaging_message_dead ON public.fw_plugin_messaging_message USING btree (updated_at DESC, created_at DESC) WHERE ((status)::text = ANY (ARRAY['FAILED'::text, 'UNKNOWN'::text]));
+
+
+--
+-- Name: ix_fw_plugin_messaging_message_owner_accepted; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_messaging_message_owner_accepted ON public.fw_plugin_messaging_message USING btree (owner_app_code, status, created_at) WHERE ((status)::text = 'ACCEPTED'::text);
 
 
 --
@@ -3448,7 +3503,7 @@ ALTER TABLE ONLY public.fw_plugin_ai_invocation
 --
 
 ALTER TABLE ONLY public.fw_plugin_device_command
-    ADD CONSTRAINT fk_fw_plugin_device_command_device FOREIGN KEY (device_id) REFERENCES public.fw_plugin_device(device_id);
+    ADD CONSTRAINT fk_fw_plugin_device_command_device FOREIGN KEY (owner_app_code, device_id) REFERENCES public.fw_plugin_device(owner_app_code, device_id);
 
 
 --
@@ -3456,7 +3511,7 @@ ALTER TABLE ONLY public.fw_plugin_device_command
 --
 
 ALTER TABLE ONLY public.fw_plugin_device_use
-    ADD CONSTRAINT fk_fw_plugin_device_use_device FOREIGN KEY (device_id) REFERENCES public.fw_plugin_device(device_id);
+    ADD CONSTRAINT fk_fw_plugin_device_use_device FOREIGN KEY (owner_app_code, device_id) REFERENCES public.fw_plugin_device(owner_app_code, device_id);
 
 
 --
@@ -3496,7 +3551,7 @@ ALTER TABLE ONLY public.fw_plugin_integration_webhook_event
 --
 
 ALTER TABLE ONLY public.fw_plugin_messaging_inbox
-    ADD CONSTRAINT fk_fw_plugin_messaging_inbox_message FOREIGN KEY (message_id) REFERENCES public.fw_plugin_messaging_message(message_id);
+    ADD CONSTRAINT fk_fw_plugin_messaging_inbox_message FOREIGN KEY (owner_app_code, message_id) REFERENCES public.fw_plugin_messaging_message(owner_app_code, message_id);
 
 
 --
@@ -3504,7 +3559,7 @@ ALTER TABLE ONLY public.fw_plugin_messaging_inbox
 --
 
 ALTER TABLE ONLY public.fw_plugin_messaging_message
-    ADD CONSTRAINT fk_fw_plugin_messaging_message_channel FOREIGN KEY (channel_id) REFERENCES public.fw_plugin_messaging_channel(channel_id);
+    ADD CONSTRAINT fk_fw_plugin_messaging_message_channel FOREIGN KEY (owner_app_code, channel_id) REFERENCES public.fw_plugin_messaging_channel(owner_app_code, channel_id);
 
 
 --
@@ -3512,7 +3567,7 @@ ALTER TABLE ONLY public.fw_plugin_messaging_message
 --
 
 ALTER TABLE ONLY public.fw_plugin_messaging_receipt
-    ADD CONSTRAINT fk_fw_plugin_messaging_receipt_message FOREIGN KEY (message_id) REFERENCES public.fw_plugin_messaging_message(message_id);
+    ADD CONSTRAINT fk_fw_plugin_messaging_receipt_message FOREIGN KEY (owner_app_code, message_id) REFERENCES public.fw_plugin_messaging_message(owner_app_code, message_id);
 
 
 --

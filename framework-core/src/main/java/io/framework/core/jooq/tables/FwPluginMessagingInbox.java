@@ -90,6 +90,11 @@ public class FwPluginMessagingInbox extends TableImpl<FwPluginMessagingInboxReco
      */
     public final TableField<FwPluginMessagingInboxRecord, OffsetDateTime> CREATED_AT = createField(DSL.name("created_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_plugin_messaging_inbox.owner_app_code</code>.
+     */
+    public final TableField<FwPluginMessagingInboxRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginMessagingInbox(Name alias, Table<FwPluginMessagingInboxRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }

@@ -9,7 +9,7 @@ import io.framework.core.jooq.tables.FwPluginMessagingInbox;
 import java.time.OffsetDateTime;
 
 import org.jooq.JSONB;
-import org.jooq.Record1;
+import org.jooq.Record2;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -111,13 +111,28 @@ public class FwPluginMessagingInboxRecord extends UpdatableRecordImpl<FwPluginMe
         return (OffsetDateTime) get(5);
     }
 
+    /**
+     * Setter for <code>fw_plugin_messaging_inbox.owner_app_code</code>.
+     */
+    public FwPluginMessagingInboxRecord setOwnerAppCode(String value) {
+        set(6, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_messaging_inbox.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(6);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record1<String> key() {
-        return (Record1) super.key();
+    public Record2<String, String> key() {
+        return (Record2) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -134,7 +149,7 @@ public class FwPluginMessagingInboxRecord extends UpdatableRecordImpl<FwPluginMe
     /**
      * Create a detached, initialised FwPluginMessagingInboxRecord
      */
-    public FwPluginMessagingInboxRecord(String inboxId, String messageId, String recipientRef, String subject, JSONB bodyJson, OffsetDateTime createdAt) {
+    public FwPluginMessagingInboxRecord(String inboxId, String messageId, String recipientRef, String subject, JSONB bodyJson, OffsetDateTime createdAt, String ownerAppCode) {
         super(FwPluginMessagingInbox.FW_PLUGIN_MESSAGING_INBOX);
 
         setInboxId(inboxId);
@@ -143,6 +158,7 @@ public class FwPluginMessagingInboxRecord extends UpdatableRecordImpl<FwPluginMe
         setSubject(subject);
         setBodyJson(bodyJson);
         setCreatedAt(createdAt);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

@@ -9,7 +9,7 @@ import io.framework.core.jooq.tables.FwPluginMessagingMessage;
 import java.time.OffsetDateTime;
 
 import org.jooq.JSONB;
-import org.jooq.Record1;
+import org.jooq.Record2;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -216,13 +216,28 @@ public class FwPluginMessagingMessageRecord extends UpdatableRecordImpl<FwPlugin
         return (OffsetDateTime) get(12);
     }
 
+    /**
+     * Setter for <code>fw_plugin_messaging_message.owner_app_code</code>.
+     */
+    public FwPluginMessagingMessageRecord setOwnerAppCode(String value) {
+        set(13, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_messaging_message.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(13);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record1<String> key() {
-        return (Record1) super.key();
+    public Record2<String, String> key() {
+        return (Record2) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -239,7 +254,7 @@ public class FwPluginMessagingMessageRecord extends UpdatableRecordImpl<FwPlugin
     /**
      * Create a detached, initialised FwPluginMessagingMessageRecord
      */
-    public FwPluginMessagingMessageRecord(String messageId, String channelId, String recipientRef, String subject, JSONB bodyJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String providerRef, String providerMessageId, String lastError, OffsetDateTime lockedUntil) {
+    public FwPluginMessagingMessageRecord(String messageId, String channelId, String recipientRef, String subject, JSONB bodyJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String providerRef, String providerMessageId, String lastError, OffsetDateTime lockedUntil, String ownerAppCode) {
         super(FwPluginMessagingMessage.FW_PLUGIN_MESSAGING_MESSAGE);
 
         setMessageId(messageId);
@@ -255,6 +270,7 @@ public class FwPluginMessagingMessageRecord extends UpdatableRecordImpl<FwPlugin
         setProviderMessageId(providerMessageId);
         setLastError(lastError);
         setLockedUntil(lockedUntil);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

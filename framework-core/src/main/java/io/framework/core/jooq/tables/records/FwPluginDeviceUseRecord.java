@@ -9,7 +9,7 @@ import io.framework.core.jooq.tables.FwPluginDeviceUse;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-import org.jooq.Record2;
+import org.jooq.Record3;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -156,13 +156,28 @@ public class FwPluginDeviceUseRecord extends UpdatableRecordImpl<FwPluginDeviceU
         return (UUID) get(8);
     }
 
+    /**
+     * Setter for <code>fw_plugin_device_use.owner_app_code</code>.
+     */
+    public FwPluginDeviceUseRecord setOwnerAppCode(String value) {
+        set(9, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_device_use.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(9);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record2<String, String> key() {
-        return (Record2) super.key();
+    public Record3<String, String, String> key() {
+        return (Record3) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -179,7 +194,7 @@ public class FwPluginDeviceUseRecord extends UpdatableRecordImpl<FwPluginDeviceU
     /**
      * Create a detached, initialised FwPluginDeviceUseRecord
      */
-    public FwPluginDeviceUseRecord(String scopeRef, String deviceId, String sourceNodeId, String targetNodeId, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, UUID relationId) {
+    public FwPluginDeviceUseRecord(String scopeRef, String deviceId, String sourceNodeId, String targetNodeId, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, UUID relationId, String ownerAppCode) {
         super(FwPluginDeviceUse.FW_PLUGIN_DEVICE_USE);
 
         setScopeRef(scopeRef);
@@ -191,6 +206,7 @@ public class FwPluginDeviceUseRecord extends UpdatableRecordImpl<FwPluginDeviceU
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
         setRelationId(relationId);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

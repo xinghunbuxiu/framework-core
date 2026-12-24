@@ -107,6 +107,11 @@ public class FwPluginDeviceCommand extends TableImpl<FwPluginDeviceCommandRecord
      */
     public final TableField<FwPluginDeviceCommandRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_plugin_device_command.owner_app_code</code>.
+     */
+    public final TableField<FwPluginDeviceCommandRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginDeviceCommand(Name alias, Table<FwPluginDeviceCommandRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -176,7 +181,7 @@ public class FwPluginDeviceCommand extends TableImpl<FwPluginDeviceCommandRecord
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_DEVICE_COMMAND_ACCEPTED, Indexes.IX_FW_PLUGIN_DEVICE_COMMAND_DEVICE_STATUS, Indexes.IX_FW_PLUGIN_DEVICE_COMMAND_DISPATCHED);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_DEVICE_COMMAND_ACCEPTED, Indexes.IX_FW_PLUGIN_DEVICE_COMMAND_DEVICE_STATUS, Indexes.IX_FW_PLUGIN_DEVICE_COMMAND_DISPATCHED, Indexes.IX_FW_PLUGIN_DEVICE_COMMAND_OWNER_ACCEPTED);
     }
 
     @Override

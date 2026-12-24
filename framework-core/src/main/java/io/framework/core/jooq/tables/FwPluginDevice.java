@@ -196,7 +196,7 @@ public class FwPluginDevice extends TableImpl<FwPluginDeviceRecord> {
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_DEVICE_ACTIVE, Indexes.IX_FW_PLUGIN_DEVICE_PRESENCE, Indexes.UX_FW_PLUGIN_DEVICE_FRAMEWORK_NODE);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_DEVICE_ACTIVE, Indexes.IX_FW_PLUGIN_DEVICE_ID, Indexes.IX_FW_PLUGIN_DEVICE_OWNER_ACTIVE, Indexes.IX_FW_PLUGIN_DEVICE_PRESENCE, Indexes.UX_FW_PLUGIN_DEVICE_FRAMEWORK_NODE);
     }
 
     @Override

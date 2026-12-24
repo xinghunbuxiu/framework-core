@@ -97,6 +97,11 @@ public class FwPluginMessagingReceipt extends TableImpl<FwPluginMessagingReceipt
      */
     public final TableField<FwPluginMessagingReceiptRecord, OffsetDateTime> CREATED_AT = createField(DSL.name("created_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_plugin_messaging_receipt.owner_app_code</code>.
+     */
+    public final TableField<FwPluginMessagingReceiptRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginMessagingReceipt(Name alias, Table<FwPluginMessagingReceiptRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }

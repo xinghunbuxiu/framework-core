@@ -96,6 +96,11 @@ public class FwPluginMessagingChannel extends TableImpl<FwPluginMessagingChannel
      */
     public final TableField<FwPluginMessagingChannelRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_plugin_messaging_channel.owner_app_code</code>.
+     */
+    public final TableField<FwPluginMessagingChannelRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginMessagingChannel(Name alias, Table<FwPluginMessagingChannelRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -167,7 +172,7 @@ public class FwPluginMessagingChannel extends TableImpl<FwPluginMessagingChannel
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_MESSAGING_CHANNEL_ACTIVE);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_MESSAGING_CHANNEL_ACTIVE, Indexes.IX_FW_PLUGIN_MESSAGING_CHANNEL_ID, Indexes.IX_FW_PLUGIN_MESSAGING_CHANNEL_OWNER_ACTIVE);
     }
 
     @Override

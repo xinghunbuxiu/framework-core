@@ -8,7 +8,7 @@ import io.framework.core.jooq.tables.FwPluginMessagingChannel;
 
 import java.time.OffsetDateTime;
 
-import org.jooq.Record1;
+import org.jooq.Record2;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -125,13 +125,28 @@ public class FwPluginMessagingChannelRecord extends UpdatableRecordImpl<FwPlugin
         return (OffsetDateTime) get(6);
     }
 
+    /**
+     * Setter for <code>fw_plugin_messaging_channel.owner_app_code</code>.
+     */
+    public FwPluginMessagingChannelRecord setOwnerAppCode(String value) {
+        set(7, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_messaging_channel.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(7);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record1<String> key() {
-        return (Record1) super.key();
+    public Record2<String, String> key() {
+        return (Record2) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -148,7 +163,7 @@ public class FwPluginMessagingChannelRecord extends UpdatableRecordImpl<FwPlugin
     /**
      * Create a detached, initialised FwPluginMessagingChannelRecord
      */
-    public FwPluginMessagingChannelRecord(String channelId, String channelKind, String displayName, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public FwPluginMessagingChannelRecord(String channelId, String channelKind, String displayName, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String ownerAppCode) {
         super(FwPluginMessagingChannel.FW_PLUGIN_MESSAGING_CHANNEL);
 
         setChannelId(channelId);
@@ -158,6 +173,7 @@ public class FwPluginMessagingChannelRecord extends UpdatableRecordImpl<FwPlugin
         setRevision(revision);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

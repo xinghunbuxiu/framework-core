@@ -129,6 +129,11 @@ public class FwPluginMessagingMessage extends TableImpl<FwPluginMessagingMessage
      */
     public final TableField<FwPluginMessagingMessageRecord, OffsetDateTime> LOCKED_UNTIL = createField(DSL.name("locked_until"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
 
+    /**
+     * The column <code>fw_plugin_messaging_message.owner_app_code</code>.
+     */
+    public final TableField<FwPluginMessagingMessageRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginMessagingMessage(Name alias, Table<FwPluginMessagingMessageRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -200,7 +205,7 @@ public class FwPluginMessagingMessage extends TableImpl<FwPluginMessagingMessage
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_MESSAGING_MESSAGE_ACCEPTED, Indexes.IX_FW_PLUGIN_MESSAGING_MESSAGE_CHANNEL, Indexes.IX_FW_PLUGIN_MESSAGING_MESSAGE_DEAD);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_MESSAGING_MESSAGE_ACCEPTED, Indexes.IX_FW_PLUGIN_MESSAGING_MESSAGE_CHANNEL, Indexes.IX_FW_PLUGIN_MESSAGING_MESSAGE_DEAD, Indexes.IX_FW_PLUGIN_MESSAGING_MESSAGE_OWNER_ACCEPTED);
     }
 
     @Override

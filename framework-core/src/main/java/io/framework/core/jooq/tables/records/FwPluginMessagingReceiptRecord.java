@@ -9,7 +9,7 @@ import io.framework.core.jooq.tables.FwPluginMessagingReceipt;
 import java.time.OffsetDateTime;
 
 import org.jooq.JSONB;
-import org.jooq.Record1;
+import org.jooq.Record2;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -126,13 +126,28 @@ public class FwPluginMessagingReceiptRecord extends UpdatableRecordImpl<FwPlugin
         return (OffsetDateTime) get(6);
     }
 
+    /**
+     * Setter for <code>fw_plugin_messaging_receipt.owner_app_code</code>.
+     */
+    public FwPluginMessagingReceiptRecord setOwnerAppCode(String value) {
+        set(7, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_messaging_receipt.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(7);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record1<String> key() {
-        return (Record1) super.key();
+    public Record2<String, String> key() {
+        return (Record2) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -149,7 +164,7 @@ public class FwPluginMessagingReceiptRecord extends UpdatableRecordImpl<FwPlugin
     /**
      * Create a detached, initialised FwPluginMessagingReceiptRecord
      */
-    public FwPluginMessagingReceiptRecord(String receiptId, String messageId, String providerRef, String outcome, String providerMessageId, JSONB rawPayloadJson, OffsetDateTime createdAt) {
+    public FwPluginMessagingReceiptRecord(String receiptId, String messageId, String providerRef, String outcome, String providerMessageId, JSONB rawPayloadJson, OffsetDateTime createdAt, String ownerAppCode) {
         super(FwPluginMessagingReceipt.FW_PLUGIN_MESSAGING_RECEIPT);
 
         setReceiptId(receiptId);
@@ -159,6 +174,7 @@ public class FwPluginMessagingReceiptRecord extends UpdatableRecordImpl<FwPlugin
         setProviderMessageId(providerMessageId);
         setRawPayloadJson(rawPayloadJson);
         setCreatedAt(createdAt);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

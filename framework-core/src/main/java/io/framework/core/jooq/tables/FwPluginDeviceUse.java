@@ -107,6 +107,11 @@ public class FwPluginDeviceUse extends TableImpl<FwPluginDeviceUseRecord> {
      */
     public final TableField<FwPluginDeviceUseRecord, UUID> RELATION_ID = createField(DSL.name("relation_id"), SQLDataType.UUID, this, "");
 
+    /**
+     * The column <code>fw_plugin_device_use.owner_app_code</code>.
+     */
+    public final TableField<FwPluginDeviceUseRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginDeviceUse(Name alias, Table<FwPluginDeviceUseRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -176,7 +181,7 @@ public class FwPluginDeviceUse extends TableImpl<FwPluginDeviceUseRecord> {
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_DEVICE_USE_RELATION, Indexes.IX_FW_PLUGIN_DEVICE_USE_SCOPE);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_DEVICE_USE_OWNER_SCOPE, Indexes.IX_FW_PLUGIN_DEVICE_USE_RELATION, Indexes.IX_FW_PLUGIN_DEVICE_USE_SCOPE);
     }
 
     @Override
