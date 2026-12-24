@@ -2,6 +2,7 @@ package io.framework.core.plugin;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.AppScope;
 import io.framework.api.app.CallerApps;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.plugin.PluginManifest;
@@ -129,22 +130,27 @@ class ReportingHostInstallPostgresTest {
         assertThat(gate.find("reporting.export.accept")).isNotNull();
         assertThat(gate.find("reporting.report.update")).isNotNull();
 
-        var created = gate.find("reporting.report.create").handler().handle(
-            JsonNodeFactory.instance.objectNode()
-                .put("reportId", "rpt.demo.sales")
-                .put("displayName", "Sales"),
-            auth());
-        assertThat(created.path("reportId").asText()).isEqualTo("rpt.demo.sales");
+        AppScope.enter(auth());
+        try {
+            var created = gate.find("reporting.report.create").handler().handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("reportId", "rpt.demo.sales")
+                    .put("displayName", "Sales"),
+                auth());
+            assertThat(created.path("reportId").asText()).isEqualTo("rpt.demo.sales");
 
-        var accepted = gate.find("reporting.export.accept").handler().handle(
-            JsonNodeFactory.instance.objectNode()
-                .put("exportId", "exp_host_1")
-                .put("reportId", "rpt.demo.sales")
-                .set("params", JsonNodeFactory.instance.objectNode().put("format", "csv")),
-            auth());
-        assertThat(accepted.path("accepted").asBoolean()).isTrue();
-        assertThat(accepted.path("exportId").asText()).isEqualTo("exp_host_1");
-        assertThat(accepted.path("status").asText()).isEqualTo("ACCEPTED");
+            var accepted = gate.find("reporting.export.accept").handler().handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("exportId", "exp_host_1")
+                    .put("reportId", "rpt.demo.sales")
+                    .set("params", JsonNodeFactory.instance.objectNode().put("format", "csv")),
+                auth());
+            assertThat(accepted.path("accepted").asBoolean()).isTrue();
+            assertThat(accepted.path("exportId").asText()).isEqualTo("exp_host_1");
+            assertThat(accepted.path("status").asText()).isEqualTo("ACCEPTED");
+        } finally {
+            AppScope.clear();
+        }
     }
 
     private PluginContext context(String pluginId, PluginManifest manifest) {

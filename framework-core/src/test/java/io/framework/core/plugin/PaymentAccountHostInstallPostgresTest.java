@@ -2,6 +2,7 @@ package io.framework.core.plugin;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.AppScope;
 import io.framework.api.app.CallerApps;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.plugin.PluginManifest;
@@ -144,71 +145,76 @@ class PaymentAccountHostInstallPostgresTest {
         assertThat(gate.find("payment.account.create")).isNotNull();
         assertThat(gate.find("payment.account.bind-scope")).isNotNull();
 
-        var created = gate.find("payment.account.create").handler().handle(
-            JsonNodeFactory.instance.objectNode()
-                .put("accountId", "pay.platform.wechat")
-                .put("displayName", "Platform WeChat")
-                .put("channel", "WECHAT")
-                .put("merchantNo", "100000")
-                .put("apiSecretRef", "secret:pay-platform")
-                .put("ownerAppCode", "demo.app"),
-            auth());
-        assertThat(created.path("accountId").asText()).isEqualTo("pay.platform.wechat");
+        AppScope.enter(auth());
+        try {
+            var created = gate.find("payment.account.create").handler().handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("accountId", "pay.platform.wechat")
+                    .put("displayName", "Platform WeChat")
+                    .put("channel", "WECHAT")
+                    .put("merchantNo", "100000")
+                    .put("apiSecretRef", "secret:pay-platform")
+                    .put("ownerAppCode", "demo.app"),
+                auth());
+            assertThat(created.path("accountId").asText()).isEqualTo("pay.platform.wechat");
 
-        var bound = gate.find("payment.account.bind-scope").handler().handle(
-            JsonNodeFactory.instance.objectNode()
-                .put("scopeRef", "store.downtown")
-                .put("accountId", "pay.platform.wechat"),
-            auth());
-        assertThat(bound.path("status").asText()).isEqualTo("ACTIVE");
+            var bound = gate.find("payment.account.bind-scope").handler().handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("scopeRef", "store.downtown")
+                    .put("accountId", "pay.platform.wechat"),
+                auth());
+            assertThat(bound.path("status").asText()).isEqualTo("ACTIVE");
 
-        var resolved = gate.find("payment.account.resolve").handler().handle(
-            JsonNodeFactory.instance.objectNode()
-                .put("channel", "WECHAT")
-                .set("scopeRefs", JsonNodeFactory.instance.arrayNode()
-                    .add("store.downtown").add("merchant.root")),
-            auth());
-        assertThat(resolved.path("configured").asBoolean()).isTrue();
-        assertThat(resolved.path("reasonCode").asText()).isEqualTo("BOUND");
-        assertThat(resolved.path("account").path("accountId").asText())
-            .isEqualTo("pay.platform.wechat");
+            var resolved = gate.find("payment.account.resolve").handler().handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("channel", "WECHAT")
+                    .set("scopeRefs", JsonNodeFactory.instance.arrayNode()
+                        .add("store.downtown").add("merchant.root")),
+                auth());
+            assertThat(resolved.path("configured").asBoolean()).isTrue();
+            assertThat(resolved.path("reasonCode").asText()).isEqualTo("BOUND");
+            assertThat(resolved.path("account").path("accountId").asText())
+                .isEqualTo("pay.platform.wechat");
 
-        assertThat(gate.find("payment.order.accept")).isNotNull();
-        assertThat(gate.find("payment.order.prepay")).isNotNull();
-        assertThat(gate.find("payment.order.charge-code")).isNotNull();
-        assertThat(gate.find("payment.order.sync-channel")).isNotNull();
-        assertThat(gate.find("payment.order.close-channel")).isNotNull();
-        assertThat(gate.find("payment.order.cancel-channel")).isNotNull();
-        assertThat(gate.find("payment.order.notify-complete")).isNotNull();
-        assertThat(gate.find("payment.channel.ingest-notify")).isNotNull();
-        assertThat(gate.find("payment.refund.accept")).isNotNull();
-        assertThat(gate.find("payment.refund.execute")).isNotNull();
-        assertThat(gate.find("payment.refund.sync-channel")).isNotNull();
-        assertThat(gate.find("payment.refund.notify-complete")).isNotNull();
+            assertThat(gate.find("payment.order.accept")).isNotNull();
+            assertThat(gate.find("payment.order.prepay")).isNotNull();
+            assertThat(gate.find("payment.order.charge-code")).isNotNull();
+            assertThat(gate.find("payment.order.sync-channel")).isNotNull();
+            assertThat(gate.find("payment.order.close-channel")).isNotNull();
+            assertThat(gate.find("payment.order.cancel-channel")).isNotNull();
+            assertThat(gate.find("payment.order.notify-complete")).isNotNull();
+            assertThat(gate.find("payment.channel.ingest-notify")).isNotNull();
+            assertThat(gate.find("payment.refund.accept")).isNotNull();
+            assertThat(gate.find("payment.refund.execute")).isNotNull();
+            assertThat(gate.find("payment.refund.sync-channel")).isNotNull();
+            assertThat(gate.find("payment.refund.notify-complete")).isNotNull();
 
-        var order = gate.find("payment.order.accept").handler().handle(
-            JsonNodeFactory.instance.objectNode()
-                .put("orderId", "ord_host_1")
-                .put("accountId", "pay.platform.wechat")
-                .put("amountMinor", 199)
-                .put("currency", "CNY")
-                .put("subject", "host smoke")
-                .put("bizRef", "biz.host.1"),
-            auth());
-        assertThat(order.path("accepted").asBoolean()).isTrue();
-        assertThat(order.path("orderId").asText()).isEqualTo("ord_host_1");
-        assertThat(order.path("status").asText()).isEqualTo("ACCEPTED");
+            var order = gate.find("payment.order.accept").handler().handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("orderId", "ord_host_1")
+                    .put("accountId", "pay.platform.wechat")
+                    .put("amountMinor", 199)
+                    .put("currency", "CNY")
+                    .put("subject", "host smoke")
+                    .put("bizRef", "biz.host.1"),
+                auth());
+            assertThat(order.path("accepted").asBoolean()).isTrue();
+            assertThat(order.path("orderId").asText()).isEqualTo("ord_host_1");
+            assertThat(order.path("status").asText()).isEqualTo("ACCEPTED");
 
-        var refund = gate.find("payment.refund.accept").handler().handle(
-            JsonNodeFactory.instance.objectNode()
-                .put("refundId", "rfd_host_1")
-                .put("orderId", "ord_host_1")
-                .put("amountMinor", 50)
-                .put("reason", "host smoke partial"),
-            auth());
-        assertThat(refund.path("accepted").asBoolean()).isTrue();
-        assertThat(refund.path("refundId").asText()).isEqualTo("rfd_host_1");
-        assertThat(refund.path("status").asText()).isEqualTo("ACCEPTED");
+            var refund = gate.find("payment.refund.accept").handler().handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("refundId", "rfd_host_1")
+                    .put("orderId", "ord_host_1")
+                    .put("amountMinor", 50)
+                    .put("reason", "host smoke partial"),
+                auth());
+            assertThat(refund.path("accepted").asBoolean()).isTrue();
+            assertThat(refund.path("refundId").asText()).isEqualTo("rfd_host_1");
+            assertThat(refund.path("status").asText()).isEqualTo("ACCEPTED");
+        } finally {
+            AppScope.clear();
+        }
     }
 
     private PluginContext context(String pluginId, PluginManifest manifest) {

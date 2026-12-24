@@ -2,6 +2,7 @@ package io.framework.core.plugin;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.AppScope;
 import io.framework.api.app.CallerApps;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.plugin.PluginManifest;
@@ -165,87 +166,92 @@ class IntegrationCenterHostInstallPostgresTest {
         var connectorList = gate.find(CONNECTOR_LIST);
         assertThat(connectorList).isNotNull();
         assertThat(connectorList.nodeType()).isEqualTo(CONNECTOR_NODE_TYPE);
-        assertThat(connectorList.handler().handle(JsonNodeFactory.instance.objectNode(), auth())
-            .path("items").get(0).path("connectorId").asText()).isEqualTo("http.rest");
-        assertThat(gate.find(CONNECTOR_GET).handler()
-            .handle(JsonNodeFactory.instance.objectNode().put("connectorId", "http.rest"), auth())
-            .path("displayName").asText()).isEqualTo("HTTP REST");
+        AppScope.enter(auth());
+        try {
+            assertThat(connectorList.handler().handle(JsonNodeFactory.instance.objectNode(), auth())
+                .path("items").get(0).path("connectorId").asText()).isEqualTo("http.rest");
+            assertThat(gate.find(CONNECTOR_GET).handler()
+                .handle(JsonNodeFactory.instance.objectNode().put("connectorId", "http.rest"), auth())
+                .path("displayName").asText()).isEqualTo("HTTP REST");
 
-        var connectionList = gate.find(CONNECTION_LIST);
-        assertThat(connectionList).isNotNull();
-        assertThat(connectionList.nodeType()).isEqualTo(CONNECTION_NODE_TYPE);
-        assertThat(connectionList.handler().handle(JsonNodeFactory.instance.objectNode(), auth())
-            .path("items")).isEmpty();
-        assertThat(gate.find(CONNECTION_CREATE)).isNotNull();
+            var connectionList = gate.find(CONNECTION_LIST);
+            assertThat(connectionList).isNotNull();
+            assertThat(connectionList.nodeType()).isEqualTo(CONNECTION_NODE_TYPE);
+            assertThat(connectionList.handler().handle(JsonNodeFactory.instance.objectNode(), auth())
+                .path("items")).isEmpty();
+            assertThat(gate.find(CONNECTION_CREATE)).isNotNull();
 
-        secrets.register("secret:demo-http-rest", "INTEGRATION", "MANAGED",
-            "managed://secret:demo-http-rest", "demo.app", "host install demo", administrator);
-        var created = gate.find(CONNECTION_CREATE).handler().handle(JsonNodeFactory.instance.objectNode()
-            .put("connectionId", "demo.http.rest")
-            .put("connectorId", "http.rest")
-            .put("displayName", "Demo HTTP REST")
-            .put("secretRef", "secret:demo-http-rest")
-            .put("ownerAppCode", "demo.app"), auth());
-        assertThat(created.path("secretRef").asText()).isEqualTo("secret:demo-http-rest");
-        assertThat(created.path("revision").asLong()).isEqualTo(1L);
-        assertThat(gate.find(CONNECTION_GET).handler()
-            .handle(JsonNodeFactory.instance.objectNode().put("connectionId", "demo.http.rest"), auth())
-            .path("found").asBoolean()).isTrue();
-
-        var mappingSpec = JsonNodeFactory.instance.objectNode();
-        mappingSpec.putArray("request");
-        mappingSpec.putArray("response");
-        assertThat(gate.find(SYNC_MAPPING_CREATE).handler().handle(JsonNodeFactory.instance.objectNode()
-            .put("connectionId", "demo.http.rest")
-            .put("resourceType", "order")
-            .set("spec", mappingSpec), auth())
-            .path("revision").asLong()).isEqualTo(1L);
-        com.fasterxml.jackson.databind.node.ObjectNode resourceCreate =
-            JsonNodeFactory.instance.objectNode();
-        resourceCreate.put("connectionId", "demo.http.rest");
-        resourceCreate.put("resourceType", "order");
-        resourceCreate.put("method", "POST");
-        resourceCreate.put("path", "/v1/orders");
-        resourceCreate.set("headers", JsonNodeFactory.instance.objectNode());
-        resourceCreate.set("query", JsonNodeFactory.instance.objectNode());
-        assertThat(gate.find(SYNC_RESOURCE_CREATE).handler().handle(resourceCreate, auth())
-            .path("method").asText()).isEqualTo("POST");
-
-        var syncAccepted = gate.find(SYNC_ACCEPT).handler().handle(JsonNodeFactory.instance.objectNode()
-            .put("jobId", "sync_host_1")
-            .put("connectionId", "demo.http.rest")
-            .put("direction", "OUTBOUND")
-            .put("resourceType", "order")
-            .set("request", JsonNodeFactory.instance.objectNode().put("cursor", "0")), auth());
-        assertThat(syncAccepted.path("accepted").asBoolean()).isTrue();
-        assertThat(syncAccepted.path("status").asText()).isEqualTo("ACCEPTED");
-        assertThat(gate.find(SYNC_GET).handler()
-            .handle(JsonNodeFactory.instance.objectNode().put("jobId", "sync_host_1"), auth())
-            .path("resourceType").asText()).isEqualTo("order");
-        assertThat(gate.find(SYNC_LIST_ACCEPTED).handler()
-            .handle(JsonNodeFactory.instance.objectNode()
+            secrets.register("secret:demo-http-rest", "INTEGRATION", "MANAGED",
+                "managed://secret:demo-http-rest", "demo.app", "host install demo", administrator);
+            var created = gate.find(CONNECTION_CREATE).handler().handle(JsonNodeFactory.instance.objectNode()
                 .put("connectionId", "demo.http.rest")
-                .put("limit", 20), auth())
-            .path("items")).hasSize(1);
+                .put("connectorId", "http.rest")
+                .put("displayName", "Demo HTTP REST")
+                .put("secretRef", "secret:demo-http-rest")
+                .put("ownerAppCode", "demo.app"), auth());
+            assertThat(created.path("secretRef").asText()).isEqualTo("secret:demo-http-rest");
+            assertThat(created.path("revision").asLong()).isEqualTo(1L);
+            assertThat(gate.find(CONNECTION_GET).handler()
+                .handle(JsonNodeFactory.instance.objectNode().put("connectionId", "demo.http.rest"), auth())
+                .path("found").asBoolean()).isTrue();
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
-                gate.find(CONNECTION_DELETE).handler()
-                    .handle(JsonNodeFactory.instance.objectNode()
-                        .put("connectionId", "demo.http.rest")
-                        .put("expectedRevision", 1), auth()))
-            .hasMessageContaining("ACCEPTED");
-
-        assertThat(jdbc.update("""
-            UPDATE fw_plugin_integration_sync_job
-               SET status = 'FAILED', revision = revision + 1, updated_at = CURRENT_TIMESTAMP
-             WHERE job_id = ?
-            """, "sync_host_1")).isEqualTo(1);
-
-        assertThat(gate.find(CONNECTION_DELETE).handler()
-            .handle(JsonNodeFactory.instance.objectNode()
+            var mappingSpec = JsonNodeFactory.instance.objectNode();
+            mappingSpec.putArray("request");
+            mappingSpec.putArray("response");
+            assertThat(gate.find(SYNC_MAPPING_CREATE).handler().handle(JsonNodeFactory.instance.objectNode()
                 .put("connectionId", "demo.http.rest")
-                .put("expectedRevision", 1), auth())
-            .path("status").asText()).isEqualTo("DISABLED");
+                .put("resourceType", "order")
+                .set("spec", mappingSpec), auth())
+                .path("revision").asLong()).isEqualTo(1L);
+            com.fasterxml.jackson.databind.node.ObjectNode resourceCreate =
+                JsonNodeFactory.instance.objectNode();
+            resourceCreate.put("connectionId", "demo.http.rest");
+            resourceCreate.put("resourceType", "order");
+            resourceCreate.put("method", "POST");
+            resourceCreate.put("path", "/v1/orders");
+            resourceCreate.set("headers", JsonNodeFactory.instance.objectNode());
+            resourceCreate.set("query", JsonNodeFactory.instance.objectNode());
+            assertThat(gate.find(SYNC_RESOURCE_CREATE).handler().handle(resourceCreate, auth())
+                .path("method").asText()).isEqualTo("POST");
+
+            var syncAccepted = gate.find(SYNC_ACCEPT).handler().handle(JsonNodeFactory.instance.objectNode()
+                .put("jobId", "sync_host_1")
+                .put("connectionId", "demo.http.rest")
+                .put("direction", "OUTBOUND")
+                .put("resourceType", "order")
+                .set("request", JsonNodeFactory.instance.objectNode().put("cursor", "0")), auth());
+            assertThat(syncAccepted.path("accepted").asBoolean()).isTrue();
+            assertThat(syncAccepted.path("status").asText()).isEqualTo("ACCEPTED");
+            assertThat(gate.find(SYNC_GET).handler()
+                .handle(JsonNodeFactory.instance.objectNode().put("jobId", "sync_host_1"), auth())
+                .path("resourceType").asText()).isEqualTo("order");
+            assertThat(gate.find(SYNC_LIST_ACCEPTED).handler()
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("connectionId", "demo.http.rest")
+                    .put("limit", 20), auth())
+                .path("items")).hasSize(1);
+
+            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                    gate.find(CONNECTION_DELETE).handler()
+                        .handle(JsonNodeFactory.instance.objectNode()
+                            .put("connectionId", "demo.http.rest")
+                            .put("expectedRevision", 1), auth()))
+                .hasMessageContaining("ACCEPTED");
+
+            assertThat(jdbc.update("""
+                UPDATE fw_plugin_integration_sync_job
+                   SET status = 'FAILED', revision = revision + 1, updated_at = CURRENT_TIMESTAMP
+                 WHERE job_id = ?
+                """, "sync_host_1")).isEqualTo(1);
+
+            assertThat(gate.find(CONNECTION_DELETE).handler()
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("connectionId", "demo.http.rest")
+                    .put("expectedRevision", 1), auth())
+                .path("status").asText()).isEqualTo("DISABLED");
+        } finally {
+            AppScope.clear();
+        }
 
         assertThat(coordinator.disable(PLUGIN_ID, installations.findRequired(PLUGIN_ID).revision()).completed())
             .isTrue();
