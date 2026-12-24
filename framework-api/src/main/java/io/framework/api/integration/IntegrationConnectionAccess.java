@@ -101,9 +101,19 @@ public interface IntegrationConnectionAccess {
      */
     Connection delete(String connectionId, long expectedRevision);
 
+    /**
+     * Host-internal enumeration of all ACTIVE Connections（含跨 APP）。
+     * Gate / 业务插件必须用 {@link #listActive(String)} 并传入 CallerApp owner。
+     */
     List<Connection> listActive();
 
+    /** 按归属过滤 ACTIVE Connection；Gate 路径必填 {@code ownerAppCode}。 */
+    List<Connection> listActive(String ownerAppCode);
+
     Optional<Connection> findActive(String connectionId);
+
+    /** ACTIVE Connection 且 {@code ownerAppCode} 匹配时返回；否则 empty。 */
+    Optional<Connection> findActive(String connectionId, String ownerAppCode);
 
     /** 连接须 ACTIVE；写入 ACCEPTED，本切片不验签、不投递（ADR-0107）。 */
     WebhookEvent appendAcceptedWebhook(String eventId, String connectionId, String payloadJson);

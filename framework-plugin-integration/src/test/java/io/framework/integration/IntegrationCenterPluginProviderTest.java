@@ -2,6 +2,7 @@ package io.framework.integration;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.sun.net.httpserver.HttpServer;
+import io.framework.api.app.CallerApps;
 import io.framework.api.integration.IntegrationConnectionAccess;
 import io.framework.api.integration.IntegrationConnectorCatalogAccess;
 import io.framework.api.plugin.NodeContribution;
@@ -20,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.function.Function;
@@ -27,9 +29,13 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class IntegrationCenterPluginProviderTest {
+    private static final UUID APP_NODE = UUID.fromString("00000000-0000-4000-8000-000000000222");
+    private static final String OWNER = "demo.app";
+
     private final IntegrationCenterPluginProvider provider =
         new IntegrationCenterPluginProvider(HttpRestInvoker.forLocalLoopbackTests());
     private final InMemoryConnections store = new InMemoryConnections();
@@ -55,7 +61,7 @@ class IntegrationCenterPluginProviderTest {
 
         @Override public Map<String, String> configuration() { return Map.of(); }
     };
-    private final AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+    private final AuthenticatedContext auth = callerAuth(OWNER);
 
     @BeforeEach
     void contribute() {
@@ -282,8 +288,9 @@ class IntegrationCenterPluginProviderTest {
                 .put("connectorId", "http.rest")
                 .put("displayName", "Demo HTTP REST")
                 .put("secretRef", "secret:demo-http-rest")
-                .put("ownerAppCode", "demo.app"), auth);
+                .put("ownerAppCode", OWNER), auth);
         assertEquals("secret:demo-http-rest", created.path("secretRef").asText());
+        assertEquals(OWNER, created.path("ownerAppCode").asText());
         assertEquals(1L, created.path("revision").asLong());
 
         var listed = handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTION_LIST)
@@ -298,6 +305,35 @@ class IntegrationCenterPluginProviderTest {
         assertFalse(handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTION_GET)
             .handle(JsonNodeFactory.instance.objectNode().put("connectionId", "demo.http.rest"), auth)
             .path("found").asBoolean());
+    }
+
+    @Test
+    void connectionListGetAndMutateHideForeignOwner() {
+        store.create("foreign.http", "http.rest", "Foreign", "secret:foreign", "other.app", "{}");
+        store.create("demo.http.rest", "http.rest", "Demo", "secret:demo", OWNER, "{}");
+        var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
+
+        var listed = handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTION_LIST)
+            .handle(JsonNodeFactory.instance.objectNode(), auth);
+        assertEquals(1, listed.path("items").size());
+        assertEquals("demo.http.rest", listed.path("items").get(0).path("connectionId").asText());
+
+        assertFalse(handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTION_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("connectionId", "foreign.http"), auth)
+            .path("found").asBoolean());
+
+        IllegalArgumentException missing = assertThrows(IllegalArgumentException.class, () ->
+            handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTION_DELETE)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("connectionId", "missing.http")
+                    .put("expectedRevision", 1), auth));
+        IllegalArgumentException foreign = assertThrows(IllegalArgumentException.class, () ->
+            handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTION_DELETE)
+                .handle(JsonNodeFactory.instance.objectNode()
+                    .put("connectionId", "foreign.http")
+                    .put("expectedRevision", 1), auth));
+        assertEquals(missing.getMessage(), foreign.getMessage());
+        assertEquals("Connection not found", foreign.getMessage());
     }
 
     @Test
@@ -522,6 +558,12 @@ class IntegrationCenterPluginProviderTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    private static AuthenticatedContext callerAuth(String ownerAppCode) {
+        return new AuthenticatedContext(null, null, null, Map.of(
+            CallerApps.ATTR_APP_NODE_ID, APP_NODE.toString(),
+            CallerApps.ATTR_APP_CODE, ownerAppCode));
     }
 
     private NodeContribution contribution(String key) {
@@ -850,12 +892,26 @@ class IntegrationCenterPluginProviderTest {
 
         @Override
         public List<Connection> listActive() {
-            return new ArrayList<>(rows.values());
+            return listActive(null);
+        }
+
+        @Override
+        public List<Connection> listActive(String ownerAppCode) {
+            return rows.values().stream()
+                .filter(connection -> ownerAppCode == null || ownerAppCode.isBlank()
+                    || ownerAppCode.equals(connection.ownerAppCode()))
+                .collect(Collectors.toCollection(ArrayList::new));
         }
 
         @Override
         public Optional<Connection> findActive(String connectionId) {
             return Optional.ofNullable(rows.get(connectionId));
+        }
+
+        @Override
+        public Optional<Connection> findActive(String connectionId, String ownerAppCode) {
+            return findActive(connectionId)
+                .filter(connection -> ownerAppCode != null && ownerAppCode.equals(connection.ownerAppCode()));
         }
 
         @Override

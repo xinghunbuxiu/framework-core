@@ -3,6 +3,7 @@ package io.framework.integration;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.framework.api.app.CallerApps;
 import io.framework.api.integration.IntegrationConnectionAccess;
 import io.framework.api.integration.IntegrationConnectorCatalogAccess;
 import io.framework.api.integration.SyncFieldMapper;
@@ -143,7 +144,8 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
     }
 
     private JsonNode listConnections(JsonNode input, AuthenticatedContext context) {
-        List<ConnectionView> items = connections().listActive().stream()
+        String owner = CallerApps.require(context).ownerAppCode();
+        List<ConnectionView> items = connections().listActive(owner).stream()
             .map(ConnectionView::from)
             .toList();
         return mapper.valueToTree(new ConnectionListResponse(items));
@@ -151,29 +153,30 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
 
     private JsonNode getConnection(JsonNode input, AuthenticatedContext context) {
         ConnectionGetRequest request = read(input, ConnectionGetRequest.class);
-        return connections().findActive(request.connectionId())
+        String owner = CallerApps.require(context).ownerAppCode();
+        return connections().findActive(request.connectionId(), owner)
             .<JsonNode>map(connection -> mapper.valueToTree(ConnectionGetResponse.found(connection)))
             .orElseGet(() -> mapper.valueToTree(ConnectionGetResponse.missing()));
     }
 
     private JsonNode createConnection(JsonNode input, AuthenticatedContext context) {
         ConnectionCreateRequest request = read(input, ConnectionCreateRequest.class);
+        String owner = CallerApps.requireOwnerAppCode(context, request.ownerAppCode());
         requireKnownConnector(request.connectorId());
-        secrets().assertUsableByOwnerApp(request.secretRef(), request.ownerAppCode());
+        secrets().assertUsableByOwnerApp(request.secretRef(), owner);
         return mapper.valueToTree(ConnectionView.from(connections().create(
             request.connectionId(),
             request.connectorId(),
             request.displayName(),
             request.secretRef(),
-            request.ownerAppCode(),
+            owner,
             blankToObjectJson(request.configJson()))));
     }
 
     private JsonNode updateConnection(JsonNode input, AuthenticatedContext context) {
         ConnectionUpdateRequest request = read(input, ConnectionUpdateRequest.class);
-        IntegrationConnectionAccess.Connection current = connections()
-            .findActive(request.connectionId())
-            .orElseThrow(() -> new IllegalArgumentException("Connection not found"));
+        String owner = CallerApps.require(context).ownerAppCode();
+        IntegrationConnectionAccess.Connection current = requireOwnedConnection(request.connectionId(), owner);
         secrets().assertUsableByOwnerApp(request.secretRef(), current.ownerAppCode());
         String config = request.configJson() == null || request.configJson().isBlank()
             ? current.configJson()
@@ -188,6 +191,8 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
 
     private JsonNode deleteConnection(JsonNode input, AuthenticatedContext context) {
         ConnectionDeleteRequest request = read(input, ConnectionDeleteRequest.class);
+        String owner = CallerApps.require(context).ownerAppCode();
+        requireOwnedConnection(request.connectionId(), owner);
         return mapper.valueToTree(ConnectionView.from(connections().delete(
             request.connectionId(),
             request.expectedRevision())));
@@ -195,9 +200,9 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
 
     private JsonNode invokeConnection(JsonNode input, AuthenticatedContext context) {
         ConnectionInvokeRequest request = read(input, ConnectionInvokeRequest.class);
-        IntegrationConnectionAccess.Connection connection = connections()
-            .findActive(request.connectionId())
-            .orElseThrow(() -> new IllegalArgumentException("Connection not found"));
+        String owner = CallerApps.require(context).ownerAppCode();
+        IntegrationConnectionAccess.Connection connection =
+            requireOwnedConnection(request.connectionId(), owner);
         if (!CONNECTOR_HTTP_REST.equals(connection.connectorId()))
             throw new IllegalArgumentException("Invoke is only supported for connector http.rest");
         SecretMaterialAccess secrets = secrets();
@@ -229,9 +234,9 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             throw new IllegalArgumentException("payload must be a JSON object");
         if (request.enqueueSync() == null)
             throw new IllegalArgumentException("enqueueSync is required");
-        IntegrationConnectionAccess.Connection connection = connections()
-            .findActive(request.connectionId())
-            .orElseThrow(() -> new IllegalArgumentException("Connection not found"));
+        String owner = CallerApps.require(context).ownerAppCode();
+        IntegrationConnectionAccess.Connection connection =
+            requireOwnedConnection(request.connectionId(), owner);
         String eventId = request.eventId().trim();
         String payloadJson = request.payload().toString();
         SecretMaterialAccess secrets = secrets();
@@ -243,6 +248,8 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         var existing = connections().findWebhook(eventId);
         if (existing.isPresent()) {
             IntegrationConnectionAccess.WebhookEvent prior = existing.get();
+            if (!ownedConnectionId(prior.connectionId(), owner))
+                throw new IllegalArgumentException("Webhook event already exists");
             return mapper.valueToTree(new WebhookAcceptResponse(
                 true, prior.eventId(), prior.connectionId(), prior.status(), false, null, true));
         }
@@ -266,7 +273,9 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
 
     private JsonNode getWebhook(JsonNode input, AuthenticatedContext context) {
         WebhookGetRequest request = read(input, WebhookGetRequest.class);
+        String owner = CallerApps.require(context).ownerAppCode();
         return connections().findWebhook(request.eventId())
+            .filter(event -> ownedConnectionId(event.connectionId(), owner))
             .<JsonNode>map(event -> mapper.valueToTree(WebhookGetResponse.found(event)))
             .orElseGet(() -> mapper.valueToTree(WebhookGetResponse.missing()));
     }
@@ -277,6 +286,8 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             throw new IllegalArgumentException("connectionId is required");
         if (request.limit() == null || request.limit() < 1 || request.limit() > 200)
             throw new IllegalArgumentException("limit must be between 1 and 200");
+        String owner = CallerApps.require(context).ownerAppCode();
+        requireOwnedConnection(request.connectionId(), owner);
         List<WebhookEventView> items = connections()
             .listAcceptedWebhooks(request.connectionId().trim(), request.limit()).stream()
             .map(WebhookEventView::from)
@@ -290,8 +301,13 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             throw new IllegalArgumentException("eventId is required");
         if (request.expectedRevision() == null || request.expectedRevision() < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
+        String owner = CallerApps.require(context).ownerAppCode();
+        IntegrationConnectionAccess.WebhookEvent current = connections()
+            .findWebhook(request.eventId().trim())
+            .filter(event -> ownedConnectionId(event.connectionId(), owner))
+            .orElseThrow(() -> new IllegalArgumentException("Webhook event not found"));
         IntegrationConnectionAccess.WebhookEvent failed = connections()
-            .markWebhookFailed(request.eventId().trim(), request.expectedRevision());
+            .markWebhookFailed(current.eventId(), request.expectedRevision());
         return mapper.valueToTree(WebhookEventView.from(failed));
     }
 
@@ -307,9 +323,8 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             throw new IllegalArgumentException("resourceType is required");
         if (request.request() == null || request.request().isNull() || !request.request().isObject())
             throw new IllegalArgumentException("request must be a JSON object");
-        connections()
-            .findActive(request.connectionId())
-            .orElseThrow(() -> new IllegalArgumentException("Connection not found"));
+        String owner = CallerApps.require(context).ownerAppCode();
+        requireOwnedConnection(request.connectionId(), owner);
         String connectionId = request.connectionId().trim();
         String direction = request.direction().trim();
         String resourceType = request.resourceType().trim();
@@ -342,7 +357,9 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         SyncGetRequest request = read(input, SyncGetRequest.class);
         if (request.jobId() == null || request.jobId().isBlank())
             throw new IllegalArgumentException("jobId is required");
+        String owner = CallerApps.require(context).ownerAppCode();
         return connections().findSyncJob(request.jobId().trim())
+            .filter(job -> ownedConnectionId(job.connectionId(), owner))
             .<JsonNode>map(job -> mapper.valueToTree(SyncGetResponse.found(job)))
             .orElseGet(() -> mapper.valueToTree(SyncGetResponse.missing()));
     }
@@ -353,6 +370,8 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             throw new IllegalArgumentException("connectionId is required");
         if (request.limit() == null || request.limit() < 1 || request.limit() > 200)
             throw new IllegalArgumentException("limit must be between 1 and 200");
+        String owner = CallerApps.require(context).ownerAppCode();
+        requireOwnedConnection(request.connectionId(), owner);
         List<SyncJobView> items = connections()
             .listAcceptedSyncJobs(request.connectionId().trim(), request.limit()).stream()
             .map(SyncJobView::from)
@@ -366,8 +385,13 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             throw new IllegalArgumentException("jobId is required");
         if (request.expectedRevision() == null || request.expectedRevision() < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
+        String owner = CallerApps.require(context).ownerAppCode();
+        IntegrationConnectionAccess.SyncJob current = connections()
+            .findSyncJob(request.jobId().trim())
+            .filter(job -> ownedConnectionId(job.connectionId(), owner))
+            .orElseThrow(() -> new IllegalArgumentException("Sync job not found"));
         IntegrationConnectionAccess.SyncJob failed = connections()
-            .markSyncFailed(request.jobId().trim(), request.expectedRevision());
+            .markSyncFailed(current.jobId(), request.expectedRevision());
         return mapper.valueToTree(SyncJobView.from(failed));
     }
 
@@ -375,6 +399,8 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         SyncResourceCreateRequest request = read(input, SyncResourceCreateRequest.class);
         requireSyncResourceFields(request.connectionId(), request.resourceType(),
             request.method(), request.path(), request.headers(), request.query());
+        String owner = CallerApps.require(context).ownerAppCode();
+        requireOwnedConnection(request.connectionId(), owner);
         IntegrationConnectionAccess.SyncResourceTemplate stored = connections().createSyncResource(
             request.connectionId().trim(),
             request.resourceType().trim(),
@@ -391,6 +417,8 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             request.method(), request.path(), request.headers(), request.query());
         if (request.expectedRevision() == null || request.expectedRevision() < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
+        String owner = CallerApps.require(context).ownerAppCode();
+        requireOwnedConnection(request.connectionId(), owner);
         IntegrationConnectionAccess.SyncResourceTemplate stored = connections().updateSyncResource(
             request.connectionId().trim(),
             request.resourceType().trim(),
@@ -406,15 +434,16 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         SyncExecuteRequest request = read(input, SyncExecuteRequest.class);
         if (request.jobId() == null || request.jobId().isBlank())
             throw new IllegalArgumentException("jobId is required");
+        String owner = CallerApps.require(context).ownerAppCode();
         IntegrationConnectionAccess.SyncJob job = connections().findSyncJob(request.jobId().trim())
+            .filter(candidate -> ownedConnectionId(candidate.connectionId(), owner))
             .orElseThrow(() -> new IllegalArgumentException("Sync job not found"));
         if (!IntegrationConnectionAccess.SYNC_ACCEPTED.equals(job.status()))
             throw new IllegalArgumentException("Sync job is not ACCEPTED");
         if (!IntegrationConnectionAccess.SYNC_DIRECTION_OUTBOUND.equals(job.direction()))
             throw new IllegalArgumentException("Sync execute requires OUTBOUND direction");
-        IntegrationConnectionAccess.Connection connection = connections()
-            .findActive(job.connectionId())
-            .orElseThrow(() -> new IllegalArgumentException("Connection not found"));
+        IntegrationConnectionAccess.Connection connection =
+            requireOwnedConnection(job.connectionId(), owner);
         if (!CONNECTOR_HTTP_REST.equals(connection.connectorId()))
             throw new IllegalArgumentException("Sync execute requires connector http.rest");
         IntegrationConnectionAccess.SyncResourceTemplate template = connections()
@@ -488,6 +517,7 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         if (request.spec() == null || request.spec().isNull() || !request.spec().isObject())
             throw new IllegalArgumentException("spec must be a JSON object");
         SyncFieldMapper.validateSpec(request.spec());
+        requireOwnedConnection(request.connectionId(), CallerApps.require(context).ownerAppCode());
         IntegrationConnectionAccess.SyncMapping stored = connections().createSyncMapping(
             request.connectionId().trim(),
             request.resourceType().trim(),
@@ -506,6 +536,7 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
         if (request.expectedRevision() == null || request.expectedRevision() < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         SyncFieldMapper.validateSpec(request.spec());
+        requireOwnedConnection(request.connectionId(), CallerApps.require(context).ownerAppCode());
         IntegrationConnectionAccess.SyncMapping stored = connections().updateSyncMapping(
             request.connectionId().trim(),
             request.resourceType().trim(),
@@ -522,6 +553,7 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             throw new IllegalArgumentException("resourceType is required");
         if (request.expectedRevision() == null || request.expectedRevision() < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
+        requireOwnedConnection(request.connectionId(), CallerApps.require(context).ownerAppCode());
         connections().deleteSyncMapping(
             request.connectionId().trim(),
             request.resourceType().trim(),
@@ -535,6 +567,9 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             throw new IllegalArgumentException("connectionId is required");
         if (request.resourceType() == null || request.resourceType().isBlank())
             throw new IllegalArgumentException("resourceType is required");
+        String owner = CallerApps.require(context).ownerAppCode();
+        if (!ownedConnectionId(request.connectionId().trim(), owner))
+            return mapper.valueToTree(SyncMappingGetResponse.missing());
         return connections()
             .findSyncMapping(request.connectionId().trim(), request.resourceType().trim())
             .<JsonNode>map(mapping -> mapper.valueToTree(SyncMappingGetResponse.found(mapping)))
@@ -547,6 +582,7 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             throw new IllegalArgumentException("connectionId is required");
         if (request.limit() == null || request.limit() < 1 || request.limit() > 200)
             throw new IllegalArgumentException("limit must be between 1 and 200");
+        requireOwnedConnection(request.connectionId(), CallerApps.require(context).ownerAppCode());
         List<SyncMappingView> items = connections()
             .listSyncMappings(request.connectionId().trim(), request.limit()).stream()
             .map(SyncMappingView::from)
@@ -581,6 +617,7 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             throw new IllegalArgumentException("resourceType is required");
         if (request.expectedRevision() == null || request.expectedRevision() < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
+        requireOwnedConnection(request.connectionId(), CallerApps.require(context).ownerAppCode());
         connections().deleteSyncResource(
             request.connectionId().trim(),
             request.resourceType().trim(),
@@ -594,6 +631,9 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             throw new IllegalArgumentException("connectionId is required");
         if (request.resourceType() == null || request.resourceType().isBlank())
             throw new IllegalArgumentException("resourceType is required");
+        String owner = CallerApps.require(context).ownerAppCode();
+        if (!ownedConnectionId(request.connectionId().trim(), owner))
+            return mapper.valueToTree(SyncResourceGetResponse.missing());
         return connections()
             .findSyncResource(request.connectionId().trim(), request.resourceType().trim())
             .<JsonNode>map(template -> mapper.valueToTree(SyncResourceGetResponse.found(template)))
@@ -606,6 +646,7 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
             throw new IllegalArgumentException("connectionId is required");
         if (request.limit() == null || request.limit() < 1 || request.limit() > 200)
             throw new IllegalArgumentException("limit must be between 1 and 200");
+        requireOwnedConnection(request.connectionId(), CallerApps.require(context).ownerAppCode());
         List<SyncResourceView> items = connections()
             .listSyncResources(request.connectionId().trim(), request.limit()).stream()
             .map(SyncResourceView::from)
@@ -634,6 +675,17 @@ public final class IntegrationCenterPluginProvider implements FrameworkPluginPro
     private void requireKnownConnector(String connectorId) {
         if (!connectorCatalog().isRegistered(connectorId))
             throw new IllegalArgumentException("Unknown connectorId");
+    }
+
+    private IntegrationConnectionAccess.Connection requireOwnedConnection(
+        String connectionId, String ownerAppCode
+    ) {
+        return connections().findActive(connectionId, ownerAppCode)
+            .orElseThrow(() -> new IllegalArgumentException("Connection not found"));
+    }
+
+    private boolean ownedConnectionId(String connectionId, String ownerAppCode) {
+        return connections().findActive(connectionId, ownerAppCode).isPresent();
     }
 
     private IntegrationConnectorCatalogAccess connectorCatalog() {

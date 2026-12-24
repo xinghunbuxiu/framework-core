@@ -211,8 +211,19 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     @Override
     @Transactional(readOnly = true)
     public List<Connection> listActive() {
+        return listActive(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Connection> listActive(String ownerAppCode) {
+        var condition = Tables.FW_PLUGIN_INTEGRATION_CONNECTION.STATUS
+            .eq(IntegrationConnectionCodes.STATUS_ACTIVE);
+        if (ownerAppCode != null && !ownerAppCode.isBlank())
+            condition = condition.and(
+                Tables.FW_PLUGIN_INTEGRATION_CONNECTION.OWNER_APP_CODE.eq(ownerAppCode.trim()));
         return dsl.selectFrom(Tables.FW_PLUGIN_INTEGRATION_CONNECTION)
-            .where(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.STATUS.eq(IntegrationConnectionCodes.STATUS_ACTIVE))
+            .where(condition)
             .orderBy(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID.asc())
             .fetch(this::toView);
     }
@@ -226,6 +237,15 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
                 .and(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.STATUS.eq(IntegrationConnectionCodes.STATUS_ACTIVE)))
             .fetchOne();
         return Optional.ofNullable(row).map(this::toView);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Connection> findActive(String connectionId, String ownerAppCode) {
+        if (ownerAppCode == null || ownerAppCode.isBlank())
+            return Optional.empty();
+        return findActive(connectionId)
+            .filter(connection -> ownerAppCode.trim().equals(connection.ownerAppCode()));
     }
 
     @Override
