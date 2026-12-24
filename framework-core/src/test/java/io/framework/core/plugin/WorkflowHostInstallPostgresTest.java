@@ -2,6 +2,8 @@ package io.framework.core.plugin;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.AppScope;
+import io.framework.api.app.CallerApps;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.plugin.PluginManifest;
 import io.framework.api.security.AuthenticatedContext;
@@ -32,6 +34,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -127,23 +130,28 @@ class WorkflowHostInstallPostgresTest {
         assertThat(gate.find("workflow.definition.update")).isNotNull();
         assertThat(gate.find("workflow.instance.start")).isNotNull();
 
-        var created = gate.find("workflow.definition.create").handler().handle(
-            JsonNodeFactory.instance.objectNode()
-                .put("definitionId", "wf.demo.order")
-                .put("displayName", "Demo order"),
-            auth());
-        assertThat(created.path("definitionId").asText()).isEqualTo("wf.demo.order");
+        AppScope.enter(auth());
+        try {
+            var created = gate.find("workflow.definition.create").handler().handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("definitionId", "wf.demo.order")
+                    .put("displayName", "Demo order"),
+                auth());
+            assertThat(created.path("definitionId").asText()).isEqualTo("wf.demo.order");
 
-        var started = gate.find("workflow.instance.start").handler().handle(
-            JsonNodeFactory.instance.objectNode()
-                .put("instanceId", "wf_host_1")
-                .put("definitionId", "wf.demo.order")
-                .put("businessKey", "biz-1")
-                .set("input", JsonNodeFactory.instance.objectNode().put("ok", true)),
-            auth());
-        assertThat(started.path("accepted").asBoolean()).isTrue();
-        assertThat(started.path("instanceId").asText()).isEqualTo("wf_host_1");
-        assertThat(started.path("status").asText()).isEqualTo("ACCEPTED");
+            var started = gate.find("workflow.instance.start").handler().handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("instanceId", "wf_host_1")
+                    .put("definitionId", "wf.demo.order")
+                    .put("businessKey", "biz-1")
+                    .set("input", JsonNodeFactory.instance.objectNode().put("ok", true)),
+                auth());
+            assertThat(started.path("accepted").asBoolean()).isTrue();
+            assertThat(started.path("instanceId").asText()).isEqualTo("wf_host_1");
+            assertThat(started.path("status").asText()).isEqualTo("ACCEPTED");
+        } finally {
+            AppScope.clear();
+        }
     }
 
     private PluginContext context(String pluginId, PluginManifest manifest) {
@@ -154,7 +162,9 @@ class WorkflowHostInstallPostgresTest {
     }
 
     private AuthenticatedContext auth() {
-        return new AuthenticatedContext(null, null, null, Map.of());
+        return new AuthenticatedContext(null, null, null, Map.of(
+            CallerApps.ATTR_APP_NODE_ID, UUID.fromString("00000000-0000-4000-8000-000000000404").toString(),
+            CallerApps.ATTR_APP_CODE, "demo.app"));
     }
 
     private Path resolvePackagedPluginJar() {

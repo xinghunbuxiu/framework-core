@@ -28,7 +28,7 @@ public class LocalAiProvider {
     public String complete(AiModelAccess.Invocation invocation) {
         if (invocation == null)
             throw new IllegalArgumentException("invocation is required");
-        AiModelAccess.Model model = models.findActive(invocation.modelId())
+        AiModelAccess.Model model = models.findActive(invocation.modelId(), invocation.ownerAppCode())
             .orElseThrow(() -> new IllegalStateException("model inactive: " + invocation.modelId()));
         String providerRef = model.providerRef() == null ? "" : model.providerRef().trim();
         if (!providerRef.startsWith(LOCAL_PREFIX)) {

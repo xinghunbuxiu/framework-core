@@ -73,6 +73,7 @@ public class WorkflowHumanTimeoutRunner {
             try {
                 definitions.rejectTaskAndFail(
                     task.taskId(),
+                    task.ownerAppCode(),
                     "{\"timeout\":true,\"timeoutSeconds\":" + timeoutSeconds + "}");
             } catch (RuntimeException exception) {
                 log.warn("Workflow task timeout reject failed task={}: {}",

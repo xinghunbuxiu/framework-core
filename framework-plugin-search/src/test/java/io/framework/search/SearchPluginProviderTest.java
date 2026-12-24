@@ -1,11 +1,15 @@
 package io.framework.search;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.AppScope;
+import io.framework.api.app.CallerApps;
 import io.framework.api.organization.OrganizationDirectoryAccess;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.search.SearchIndexAccess;
 import io.framework.api.security.AuthenticatedContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
@@ -14,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -40,7 +45,19 @@ class SearchPluginProviderTest {
 
         @Override public Map<String, String> configuration() { return Map.of(); }
     };
-    private final AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+    private final AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of(
+        CallerApps.ATTR_APP_NODE_ID, UUID.fromString("aaaaaaaa-aaaa-bbbb-cccc-dddddddddddd").toString(),
+        CallerApps.ATTR_APP_CODE, "demo.app"));
+
+    @BeforeEach
+    void enterAppScope() {
+        AppScope.enter(auth);
+    }
+
+    @AfterEach
+    void clearAppScope() {
+        AppScope.clear();
+    }
 
     @Test
     void contributesIndexNode() {
@@ -174,88 +191,109 @@ class SearchPluginProviderTest {
         private final ConcurrentHashMap<String, Document> documents = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, Query> queries = new ConcurrentHashMap<>();
 
+        private static String key(String owner, String id) { return owner + "\0" + id; }
+        private static String docKey(String owner, String indexId, String documentId) {
+            return owner + "\0" + indexId + "\0" + documentId;
+        }
+        private static String owner(String ownerAppCode) { return AppScope.resolveOwnerAppCode(ownerAppCode); }
+
         @Override
-        public Index create(String indexId, String displayName) {
-            Index index = new Index(indexId, displayName, "ACTIVE", 1L,
+        public Index create(String indexId, String displayName, String ownerAppCode) {
+            String o = owner(ownerAppCode);
+            Index index = new Index(indexId, displayName, o, "ACTIVE", 1L,
                 OffsetDateTime.now(ZoneOffset.UTC), OffsetDateTime.now(ZoneOffset.UTC));
-            rows.put(indexId, index);
+            rows.put(key(o, indexId), index);
             return index;
         }
 
         @Override
-        public Index update(String indexId, String displayName, long expectedRevision) {
-            Index current = rows.get(indexId);
-            Index next = new Index(current.indexId(), displayName,
+        public Index update(String indexId, String displayName, long expectedRevision, String ownerAppCode) {
+            String o = owner(ownerAppCode);
+            Index current = rows.get(key(o, indexId));
+            Index next = new Index(current.indexId(), displayName, o,
                 "ACTIVE", expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
-            rows.put(indexId, next);
+            rows.put(key(o, indexId), next);
             return next;
         }
 
         @Override
-        public Index disable(String indexId, long expectedRevision) {
-            Index current = rows.get(indexId);
-            Index next = new Index(current.indexId(), current.displayName(),
+        public Index disable(String indexId, long expectedRevision, String ownerAppCode) {
+            String o = owner(ownerAppCode);
+            Index current = rows.get(key(o, indexId));
+            Index next = new Index(current.indexId(), current.displayName(), o,
                 "DISABLED", expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
-            rows.put(indexId, next);
+            rows.put(key(o, indexId), next);
             return next;
         }
 
         @Override
-        public List<Index> listActive() {
-            return rows.values().stream().filter(index -> "ACTIVE".equals(index.status())).toList();
+        public List<Index> listActive() { return listActive(null); }
+
+        @Override
+        public List<Index> listActive(String ownerAppCode) {
+            String filter = ownerAppCode == null || ownerAppCode.isBlank()
+                ? (AppScope.isBound() ? AppScope.requireOwnerAppCode() : null)
+                : owner(ownerAppCode);
+            return rows.values().stream()
+                .filter(index -> "ACTIVE".equals(index.status()))
+                .filter(index -> filter == null || filter.equals(index.ownerAppCode()))
+                .toList();
         }
 
         @Override
-        public Optional<Index> find(String indexId) {
-            return Optional.ofNullable(rows.get(indexId));
+        public Optional<Index> find(String indexId, String ownerAppCode) {
+            return Optional.ofNullable(rows.get(key(owner(ownerAppCode), indexId)));
         }
 
         @Override
-        public Optional<Index> findActive(String indexId) {
-            return find(indexId).filter(index -> "ACTIVE".equals(index.status()));
+        public Optional<Index> findActive(String indexId, String ownerAppCode) {
+            return find(indexId, ownerAppCode).filter(index -> "ACTIVE".equals(index.status()));
         }
 
         @Override
-        public Document upsertDocument(String indexId, String documentId, String bodyJson) {
-            String key = indexId + "/" + documentId;
-            Document current = documents.get(key);
+        public Document upsertDocument(String indexId, String documentId, String ownerAppCode, String bodyJson) {
+            String o = owner(ownerAppCode);
+            String k = docKey(o, indexId, documentId);
+            Document current = documents.get(k);
             OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
             Document next = current == null
-                ? new Document(indexId, documentId, bodyJson, 1L, now, now)
-                : new Document(indexId, documentId, bodyJson, current.revision() + 1, current.createdAt(), now);
-            documents.put(key, next);
+                ? new Document(indexId, documentId, o, bodyJson, 1L, now, now)
+                : new Document(indexId, documentId, o, bodyJson, current.revision() + 1, current.createdAt(), now);
+            documents.put(k, next);
             return next;
         }
 
         @Override
-        public boolean deleteDocument(String indexId, String documentId) {
-            return documents.remove(indexId + "/" + documentId) != null;
+        public boolean deleteDocument(String indexId, String documentId, String ownerAppCode) {
+            return documents.remove(docKey(owner(ownerAppCode), indexId, documentId)) != null;
         }
 
         @Override
-        public Optional<Document> findDocument(String indexId, String documentId) {
-            return Optional.ofNullable(documents.get(indexId + "/" + documentId));
+        public Optional<Document> findDocument(String indexId, String documentId, String ownerAppCode) {
+            return Optional.ofNullable(documents.get(docKey(owner(ownerAppCode), indexId, documentId)));
         }
 
         @Override
-        public List<Document> listDocuments(String indexId, int limit) {
+        public List<Document> listDocuments(String indexId, String ownerAppCode, int limit) {
+            String o = owner(ownerAppCode);
             return documents.values().stream()
-                .filter(document -> document.indexId().equals(indexId))
+                .filter(document -> document.indexId().equals(indexId) && o.equals(document.ownerAppCode()))
                 .limit(limit)
                 .toList();
         }
 
         @Override
-        public Query appendAccepted(String queryId, String indexId, String queryJson) {
-            Query query = new Query(queryId, indexId, queryJson, "ACCEPTED",
+        public Query appendAccepted(String queryId, String indexId, String ownerAppCode, String queryJson) {
+            String o = owner(ownerAppCode);
+            Query query = new Query(queryId, indexId, o, queryJson, "ACCEPTED",
                 null, null, 1L, OffsetDateTime.now(ZoneOffset.UTC), OffsetDateTime.now(ZoneOffset.UTC));
-            queries.put(queryId, query);
+            queries.put(key(o, queryId), query);
             return query;
         }
 
         @Override
-        public Optional<Query> findQuery(String queryId) {
-            return Optional.ofNullable(queries.get(queryId));
+        public Optional<Query> findQuery(String queryId, String ownerAppCode) {
+            return Optional.ofNullable(queries.get(key(owner(ownerAppCode), queryId)));
         }
 
         @Override
@@ -267,22 +305,24 @@ class SearchPluginProviderTest {
         }
 
         @Override
-        public Query markCompleted(String queryId, long expectedRevision, String resultJson) {
-            Query current = queries.get(queryId);
-            Query next = new Query(current.queryId(), current.indexId(), current.queryJson(),
+        public Query markCompleted(String queryId, String ownerAppCode, long expectedRevision, String resultJson) {
+            String o = owner(ownerAppCode);
+            Query current = queries.get(key(o, queryId));
+            Query next = new Query(current.queryId(), current.indexId(), o, current.queryJson(),
                 "COMPLETED", resultJson, null, expectedRevision + 1,
                 current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
-            queries.put(queryId, next);
+            queries.put(key(o, queryId), next);
             return next;
         }
 
         @Override
-        public Query markFailed(String queryId, long expectedRevision, String error) {
-            Query current = queries.get(queryId);
-            Query next = new Query(current.queryId(), current.indexId(), current.queryJson(),
+        public Query markFailed(String queryId, String ownerAppCode, long expectedRevision, String error) {
+            String o = owner(ownerAppCode);
+            Query current = queries.get(key(o, queryId));
+            Query next = new Query(current.queryId(), current.indexId(), o, current.queryJson(),
                 "FAILED", null, error, expectedRevision + 1,
                 current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
-            queries.put(queryId, next);
+            queries.put(key(o, queryId), next);
             return next;
         }
     }

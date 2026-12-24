@@ -27,17 +27,17 @@ class AiCompletionRunnerTest {
         when(lifecycle.isRegisteredForOwner("io.framework.ai")).thenReturn(true);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         AiModelAccess.Invocation accepted = new AiModelAccess.Invocation(
-            "inv_1", "demo.gpt", "{\"prompt\":\"hi\"}", "ACCEPTED", null, null, 1L, now, now);
+            "inv_1", "demo.gpt", "demo.app", "{\"prompt\":\"hi\"}", "ACCEPTED", null, null, 1L, now, now);
         when(models.listAccepted(50)).thenReturn(List.of(accepted));
         when(provider.complete(accepted)).thenReturn("{\"backend\":\"local\",\"echo\":\"hi\"}");
-        when(models.markCompleted(anyString(), anyLong(), anyString())).thenReturn(accepted);
+        when(models.markCompleted(anyString(), anyString(), anyLong(), anyString())).thenReturn(accepted);
 
         AiCompletionRunner runner = new AiCompletionRunner(models, provider, lifecycle, 200, 50);
         runner.drainOnce();
 
         verify(provider).complete(accepted);
-        verify(models).markCompleted(eq("inv_1"), eq(1L), anyString());
-        verify(models, never()).markFailed(anyString(), anyLong(), anyString());
+        verify(models).markCompleted(eq("inv_1"), eq("demo.app"), eq(1L), anyString());
+        verify(models, never()).markFailed(anyString(), anyString(), anyLong(), anyString());
     }
 
     @Test
@@ -60,15 +60,15 @@ class AiCompletionRunnerTest {
         when(lifecycle.isRegisteredForOwner("io.framework.ai")).thenReturn(true);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         AiModelAccess.Invocation accepted = new AiModelAccess.Invocation(
-            "inv_2", "demo.gpt", "{}", "ACCEPTED", null, null, 2L, now, now);
+            "inv_2", "demo.gpt", "demo.app", "{}", "ACCEPTED", null, null, 2L, now, now);
         when(models.listAccepted(50)).thenReturn(List.of(accepted));
         when(provider.complete(accepted)).thenThrow(new RuntimeException("BLOCKED"));
-        when(models.markFailed(anyString(), anyLong(), anyString())).thenReturn(accepted);
+        when(models.markFailed(anyString(), anyString(), anyLong(), anyString())).thenReturn(accepted);
 
         AiCompletionRunner runner = new AiCompletionRunner(models, provider, lifecycle, 200, 50);
         runner.drainOnce();
 
-        verify(models).markFailed(eq("inv_2"), eq(2L), anyString());
-        verify(models, never()).markCompleted(anyString(), anyLong(), anyString());
+        verify(models).markFailed(eq("inv_2"), eq("demo.app"), eq(2L), anyString());
+        verify(models, never()).markCompleted(anyString(), anyString(), anyLong(), anyString());
     }
 }

@@ -43,9 +43,10 @@ public class WorkflowExecutionEngine {
     }
 
     public WorkflowDefinitionAccess.Instance runUntilWaitOrEnd(WorkflowDefinitionAccess.Instance running) {
+        String owner = running.ownerAppCode();
         String graphJson = running.graphJson();
         if (graphJson == null || graphJson.isBlank()) {
-            graphJson = definitions.find(running.definitionId())
+            graphJson = definitions.find(running.definitionId(), owner)
                 .map(WorkflowDefinitionAccess.Definition::graphJson)
                 .orElseThrow(() -> new IllegalStateException(
                     "definition missing: " + running.definitionId()));
@@ -61,55 +62,55 @@ public class WorkflowExecutionEngine {
             switch (node.type()) {
                 case WorkflowCodes.NODE_START -> {
                     definitions.appendStep(
-                        "step_" + UUID.randomUUID(), cursor.instanceId(), node.id(), node.type(),
+                        "step_" + UUID.randomUUID(), cursor.instanceId(), owner, node.id(), node.type(),
                         WorkflowCodes.STEP_OK, "{\"visit\":\"start\"}");
                     nodeId = graph.soleOutgoing(node.id());
                     cursor = definitions.advanceNode(
-                        cursor.instanceId(), cursor.revision(), nodeId, writeContext(context));
+                        cursor.instanceId(), owner, cursor.revision(), nodeId, writeContext(context));
                 }
                 case WorkflowCodes.NODE_PASS -> {
                     if (node.actionId() != null && !node.actionId().isBlank())
                         gateInvoker.invoke(node.actionId(), context, UUID.randomUUID());
                     definitions.appendStep(
-                        "step_" + UUID.randomUUID(), cursor.instanceId(), node.id(), node.type(),
+                        "step_" + UUID.randomUUID(), cursor.instanceId(), owner, node.id(), node.type(),
                         WorkflowCodes.STEP_OK,
                         node.actionId() == null ? "{\"pass\":true}"
                             : "{\"actionId\":\"" + node.actionId() + "\"}");
                     nodeId = graph.soleOutgoing(node.id());
                     cursor = definitions.advanceNode(
-                        cursor.instanceId(), cursor.revision(), nodeId, writeContext(context));
+                        cursor.instanceId(), owner, cursor.revision(), nodeId, writeContext(context));
                 }
                 case WorkflowCodes.NODE_MESSAGE -> {
                     String messageId = sendMessage(node, cursor.instanceId(), context);
                     definitions.appendStep(
-                        "step_" + UUID.randomUUID(), cursor.instanceId(), node.id(), node.type(),
+                        "step_" + UUID.randomUUID(), cursor.instanceId(), owner, node.id(), node.type(),
                         WorkflowCodes.STEP_OK,
                         "{\"messageId\":\"" + messageId + "\",\"channelId\":\"" + node.actionId() + "\"}");
                     nodeId = graph.soleOutgoing(node.id());
                     cursor = definitions.advanceNode(
-                        cursor.instanceId(), cursor.revision(), nodeId, writeContext(context));
+                        cursor.instanceId(), owner, cursor.revision(), nodeId, writeContext(context));
                 }
                 case WorkflowCodes.NODE_XOR -> {
                     String next = graph.chooseXor(node.id(), context);
                     definitions.appendStep(
-                        "step_" + UUID.randomUUID(), cursor.instanceId(), node.id(), node.type(),
+                        "step_" + UUID.randomUUID(), cursor.instanceId(), owner, node.id(), node.type(),
                         WorkflowCodes.STEP_OK, "{\"next\":\"" + next + "\"}");
                     nodeId = next;
                     cursor = definitions.advanceNode(
-                        cursor.instanceId(), cursor.revision(), nodeId, writeContext(context));
+                        cursor.instanceId(), owner, cursor.revision(), nodeId, writeContext(context));
                 }
                 case WorkflowCodes.NODE_HUMAN -> {
                     Optional<WorkflowDefinitionAccess.Task> open =
-                        definitions.findOpenTask(cursor.instanceId(), node.id());
+                        definitions.findOpenTask(cursor.instanceId(), node.id(), owner);
                     if (open.isPresent()) {
                         definitions.appendStep(
-                            "step_" + UUID.randomUUID(), cursor.instanceId(), node.id(), node.type(),
+                            "step_" + UUID.randomUUID(), cursor.instanceId(), owner, node.id(), node.type(),
                             WorkflowCodes.STEP_WAITING, "{\"taskId\":\"" + open.get().taskId() + "\"}");
                         return definitions.markWaiting(
-                            cursor.instanceId(), cursor.revision(), node.id(), writeContext(context));
+                            cursor.instanceId(), owner, cursor.revision(), node.id(), writeContext(context));
                     }
                     Optional<WorkflowDefinitionAccess.Task> completed = definitions.listTasks(
-                            cursor.instanceId(), 50).stream()
+                            cursor.instanceId(), owner, 50).stream()
                         .filter(task -> node.id().equals(task.nodeId())
                             && WorkflowCodes.TASK_COMPLETED.equals(task.status()))
                         .findFirst();
@@ -117,29 +118,30 @@ public class WorkflowExecutionEngine {
                         WorkflowDefinitionAccess.Task task = definitions.appendTask(
                             "task_" + UUID.randomUUID(),
                             cursor.instanceId(),
+                            owner,
                             node.id(),
                             node.assigneeRef());
                         definitions.appendStep(
-                            "step_" + UUID.randomUUID(), cursor.instanceId(), node.id(), node.type(),
+                            "step_" + UUID.randomUUID(), cursor.instanceId(), owner, node.id(), node.type(),
                             WorkflowCodes.STEP_WAITING, "{\"taskId\":\"" + task.taskId() + "\"}");
                         return definitions.markWaiting(
-                            cursor.instanceId(), cursor.revision(), node.id(), writeContext(context));
+                            cursor.instanceId(), owner, cursor.revision(), node.id(), writeContext(context));
                     }
                     if (completed.get().outputJson() != null && !completed.get().outputJson().isBlank())
                         context = merge(context, completed.get().outputJson());
                     definitions.appendStep(
-                        "step_" + UUID.randomUUID(), cursor.instanceId(), node.id(), node.type(),
+                        "step_" + UUID.randomUUID(), cursor.instanceId(), owner, node.id(), node.type(),
                         WorkflowCodes.STEP_OK, "{\"taskId\":\"" + completed.get().taskId() + "\"}");
                     nodeId = graph.soleOutgoing(node.id());
                     cursor = definitions.advanceNode(
-                        cursor.instanceId(), cursor.revision(), nodeId, writeContext(context));
+                        cursor.instanceId(), owner, cursor.revision(), nodeId, writeContext(context));
                 }
                 case WorkflowCodes.NODE_END -> {
                     definitions.appendStep(
-                        "step_" + UUID.randomUUID(), cursor.instanceId(), node.id(), node.type(),
+                        "step_" + UUID.randomUUID(), cursor.instanceId(), owner, node.id(), node.type(),
                         WorkflowCodes.STEP_OK, "{\"visit\":\"end\"}");
                     return definitions.markCompleted(
-                        cursor.instanceId(), cursor.revision(), writeContext(context));
+                        cursor.instanceId(), owner, cursor.revision(), writeContext(context));
                 }
                 default -> throw new IllegalStateException("Unsupported node type: " + node.type());
             }
@@ -147,15 +149,18 @@ public class WorkflowExecutionEngine {
         throw new IllegalStateException("Workflow node visit budget exceeded");
     }
 
-    public WorkflowDefinitionAccess.Instance completeHumanTask(String taskId, String outputJson) {
-        WorkflowDefinitionAccess.Task task = definitions.completeTask(taskId, outputJson);
-        WorkflowDefinitionAccess.Instance waiting = definitions.findInstance(task.instanceId())
+    public WorkflowDefinitionAccess.Instance completeHumanTask(
+        String taskId, String ownerAppCode, String outputJson
+    ) {
+        WorkflowDefinitionAccess.Task task = definitions.completeTask(taskId, ownerAppCode, outputJson);
+        WorkflowDefinitionAccess.Instance waiting = definitions.findInstance(task.instanceId(), ownerAppCode)
             .orElseThrow(() -> new IllegalStateException("instance missing"));
         if (!WorkflowCodes.INSTANCE_WAITING.equals(waiting.status()))
             throw new IllegalStateException("instance is not WAITING");
         JsonNode context = merge(readContext(waiting), outputJson == null ? "{}" : outputJson);
         WorkflowDefinitionAccess.Instance resumed = definitions.resumeRunning(
-            waiting.instanceId(), waiting.revision(), waiting.currentNodeId(), writeContext(context));
+            waiting.instanceId(), waiting.ownerAppCode(), waiting.revision(),
+            waiting.currentNodeId(), writeContext(context));
         return runUntilWaitOrEnd(resumed);
     }
 

@@ -2,15 +2,20 @@ package io.framework.ai;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import io.framework.api.ai.AiModelAccess;
+import io.framework.api.app.AppScope;
+import io.framework.api.app.CallerApps;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.security.AuthenticatedContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -34,7 +39,19 @@ class AiPluginProviderTest {
 
         @Override public Map<String, String> configuration() { return Map.of(); }
     };
-    private final AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+    private final AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of(
+        CallerApps.ATTR_APP_NODE_ID, UUID.fromString("aaaaaaaa-aaaa-bbbb-cccc-dddddddddddd").toString(),
+        CallerApps.ATTR_APP_CODE, "demo.app"));
+
+    @BeforeEach
+    void enterAppScope() {
+        AppScope.enter(auth);
+    }
+
+    @AfterEach
+    void clearAppScope() {
+        AppScope.clear();
+    }
 
     @Test
     void contributesModelNode() {
@@ -161,61 +178,84 @@ class AiPluginProviderTest {
         private final ConcurrentHashMap<String, Model> rows = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, Invocation> invocations = new ConcurrentHashMap<>();
 
+        private static String key(String owner, String id) {
+            return owner + "\0" + id;
+        }
+
+        private static String owner(String ownerAppCode) {
+            return AppScope.resolveOwnerAppCode(ownerAppCode);
+        }
+
         @Override
-        public Model create(String modelId, String displayName, String providerRef) {
-            Model model = new Model(modelId, displayName, providerRef, "ACTIVE", 1L,
+        public Model create(String modelId, String displayName, String providerRef, String ownerAppCode) {
+            String o = owner(ownerAppCode);
+            Model model = new Model(modelId, displayName, providerRef, o, "ACTIVE", 1L,
                 OffsetDateTime.now(), OffsetDateTime.now());
-            rows.put(modelId, model);
+            rows.put(key(o, modelId), model);
             return model;
         }
 
         @Override
-        public Model update(String modelId, String displayName, String providerRef, long expectedRevision) {
-            Model current = rows.get(modelId);
+        public Model update(String modelId, String displayName, String providerRef, long expectedRevision, String ownerAppCode) {
+            String o = owner(ownerAppCode);
+            Model current = rows.get(key(o, modelId));
             if (current == null || current.revision() != expectedRevision
                 || !"ACTIVE".equals(current.status()))
                 throw new IllegalStateException("Model revision conflict");
-            Model next = new Model(current.modelId(), displayName, providerRef,
+            Model next = new Model(current.modelId(), displayName, providerRef, o,
                 "ACTIVE", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
-            rows.put(modelId, next);
+            rows.put(key(o, modelId), next);
             return next;
         }
 
         @Override
-        public Model disable(String modelId, long expectedRevision) {
-            Model current = rows.get(modelId);
-            Model next = new Model(current.modelId(), current.displayName(), current.providerRef(),
+        public Model disable(String modelId, long expectedRevision, String ownerAppCode) {
+            String o = owner(ownerAppCode);
+            Model current = rows.get(key(o, modelId));
+            Model next = new Model(current.modelId(), current.displayName(), current.providerRef(), o,
                 "DISABLED", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
-            rows.put(modelId, next);
+            rows.put(key(o, modelId), next);
             return next;
         }
 
         @Override
         public List<Model> listActive() {
-            return rows.values().stream().filter(model -> "ACTIVE".equals(model.status())).toList();
+            return listActive(null);
         }
 
         @Override
-        public Optional<Model> find(String modelId) {
-            return Optional.ofNullable(rows.get(modelId));
+        public List<Model> listActive(String ownerAppCode) {
+            String filter = ownerAppCode == null || ownerAppCode.isBlank()
+                ? (AppScope.isBound() ? AppScope.requireOwnerAppCode() : null)
+                : owner(ownerAppCode);
+            return rows.values().stream()
+                .filter(model -> "ACTIVE".equals(model.status()))
+                .filter(model -> filter == null || filter.equals(model.ownerAppCode()))
+                .toList();
         }
 
         @Override
-        public Optional<Model> findActive(String modelId) {
-            return find(modelId).filter(model -> "ACTIVE".equals(model.status()));
+        public Optional<Model> find(String modelId, String ownerAppCode) {
+            return Optional.ofNullable(rows.get(key(owner(ownerAppCode), modelId)));
         }
 
         @Override
-        public Invocation appendAccepted(String invocationId, String modelId, String inputJson) {
-            Invocation invocation = new Invocation(invocationId, modelId, inputJson, "ACCEPTED",
+        public Optional<Model> findActive(String modelId, String ownerAppCode) {
+            return find(modelId, ownerAppCode).filter(model -> "ACTIVE".equals(model.status()));
+        }
+
+        @Override
+        public Invocation appendAccepted(String invocationId, String modelId, String ownerAppCode, String inputJson) {
+            String o = owner(ownerAppCode);
+            Invocation invocation = new Invocation(invocationId, modelId, o, inputJson, "ACCEPTED",
                 null, null, 1L, OffsetDateTime.now(), OffsetDateTime.now());
-            invocations.put(invocationId, invocation);
+            invocations.put(key(o, invocationId), invocation);
             return invocation;
         }
 
         @Override
-        public Optional<Invocation> findInvocation(String invocationId) {
-            return Optional.ofNullable(invocations.get(invocationId));
+        public Optional<Invocation> findInvocation(String invocationId, String ownerAppCode) {
+            return Optional.ofNullable(invocations.get(key(owner(ownerAppCode), invocationId)));
         }
 
         @Override
@@ -227,28 +267,30 @@ class AiPluginProviderTest {
         }
 
         @Override
-        public Invocation markCompleted(String invocationId, long expectedRevision, String outputJson) {
-            Invocation current = invocations.get(invocationId);
+        public Invocation markCompleted(String invocationId, String ownerAppCode, long expectedRevision, String outputJson) {
+            String o = owner(ownerAppCode);
+            Invocation current = invocations.get(key(o, invocationId));
             if (current == null || current.revision() != expectedRevision
                 || !"ACCEPTED".equals(current.status()))
                 throw new IllegalStateException("Invocation revision conflict");
-            Invocation next = new Invocation(current.invocationId(), current.modelId(),
+            Invocation next = new Invocation(current.invocationId(), current.modelId(), o,
                 current.inputJson(), "COMPLETED", outputJson, null, expectedRevision + 1,
                 current.createdAt(), OffsetDateTime.now());
-            invocations.put(invocationId, next);
+            invocations.put(key(o, invocationId), next);
             return next;
         }
 
         @Override
-        public Invocation markFailed(String invocationId, long expectedRevision, String error) {
-            Invocation current = invocations.get(invocationId);
+        public Invocation markFailed(String invocationId, String ownerAppCode, long expectedRevision, String error) {
+            String o = owner(ownerAppCode);
+            Invocation current = invocations.get(key(o, invocationId));
             if (current == null || current.revision() != expectedRevision
                 || !"ACCEPTED".equals(current.status()))
                 throw new IllegalStateException("Invocation revision conflict");
-            Invocation next = new Invocation(current.invocationId(), current.modelId(),
+            Invocation next = new Invocation(current.invocationId(), current.modelId(), o,
                 current.inputJson(), "FAILED", null, error, expectedRevision + 1,
                 current.createdAt(), OffsetDateTime.now());
-            invocations.put(invocationId, next);
+            invocations.put(key(o, invocationId), next);
             return next;
         }
     }

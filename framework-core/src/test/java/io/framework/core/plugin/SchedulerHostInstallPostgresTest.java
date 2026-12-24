@@ -2,6 +2,8 @@ package io.framework.core.plugin;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.AppScope;
+import io.framework.api.app.CallerApps;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.plugin.PluginManifest;
 import io.framework.api.security.AuthenticatedContext;
@@ -32,6 +34,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -124,17 +127,22 @@ class SchedulerHostInstallPostgresTest {
 
         assertThat(gate.find("scheduler.job.create")).isNotNull();
         assertThat(gate.find("scheduler.job.update")).isNotNull();
-        var created = gate.find("scheduler.job.create").handler().handle(
-            JsonNodeFactory.instance.objectNode()
-                .put("jobId", "job.nightly")
-                .put("displayName", "Nightly")
-                .put("cronExpression", "0 0 2 * * *")
-                .put("fireEventTypeId", "framework.ping")
-                .set("firePayload", JsonNodeFactory.instance.objectNode().put("source", "scheduler")),
-            auth());
-        assertThat(created.path("jobId").asText()).isEqualTo("job.nightly");
-        assertThat(created.path("status").asText()).isEqualTo("ACTIVE");
-        assertThat(created.path("fireEventTypeId").asText()).isEqualTo("framework.ping");
+        AppScope.enter(auth());
+        try {
+            var created = gate.find("scheduler.job.create").handler().handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("jobId", "job.nightly")
+                    .put("displayName", "Nightly")
+                    .put("cronExpression", "0 0 2 * * *")
+                    .put("fireEventTypeId", "framework.ping")
+                    .set("firePayload", JsonNodeFactory.instance.objectNode().put("source", "scheduler")),
+                auth());
+            assertThat(created.path("jobId").asText()).isEqualTo("job.nightly");
+            assertThat(created.path("status").asText()).isEqualTo("ACTIVE");
+            assertThat(created.path("fireEventTypeId").asText()).isEqualTo("framework.ping");
+        } finally {
+            AppScope.clear();
+        }
     }
 
     private PluginContext context(String pluginId, PluginManifest manifest) {
@@ -145,7 +153,9 @@ class SchedulerHostInstallPostgresTest {
     }
 
     private AuthenticatedContext auth() {
-        return new AuthenticatedContext(null, null, null, Map.of());
+        return new AuthenticatedContext(null, null, null, Map.of(
+            CallerApps.ATTR_APP_NODE_ID, UUID.fromString("00000000-0000-4000-8000-000000000403").toString(),
+            CallerApps.ATTR_APP_CODE, "demo.app"));
     }
 
     private Path resolvePackagedPluginJar() {

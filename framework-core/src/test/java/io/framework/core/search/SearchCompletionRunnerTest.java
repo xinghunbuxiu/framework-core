@@ -27,20 +27,20 @@ class SearchCompletionRunnerTest {
         when(lifecycle.isRegisteredForOwner("io.framework.search")).thenReturn(true);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         SearchIndexAccess.Query accepted = new SearchIndexAccess.Query(
-            "q_1", "demo.products", "{\"q\":\"apple\"}", "ACCEPTED",
+            "q_1", "demo.products", "demo.app", "{\"q\":\"apple\"}", "ACCEPTED",
             null, null, 1L, now, now);
         when(indexes.listAccepted(50)).thenReturn(List.of(accepted));
         when(executor.execute(accepted)).thenReturn(
             "{\"backend\":\"local\",\"q\":\"apple\",\"total\":1,\"hits\":[{\"documentId\":\"doc_1\"}]}");
-        when(indexes.markCompleted(anyString(), anyLong(), anyString())).thenReturn(accepted);
+        when(indexes.markCompleted(anyString(), anyString(), anyLong(), anyString())).thenReturn(accepted);
 
         SearchCompletionRunner runner = new SearchCompletionRunner(
             indexes, executor, lifecycle, 200, 50);
         runner.drainOnce();
 
         verify(executor).execute(accepted);
-        verify(indexes).markCompleted(eq("q_1"), eq(1L), anyString());
-        verify(indexes, never()).markFailed(anyString(), anyLong(), anyString());
+        verify(indexes).markCompleted(eq("q_1"), eq("demo.app"), eq(1L), anyString());
+        verify(indexes, never()).markFailed(anyString(), anyString(), anyLong(), anyString());
     }
 
     @Test
@@ -64,17 +64,17 @@ class SearchCompletionRunnerTest {
         when(lifecycle.isRegisteredForOwner("io.framework.search")).thenReturn(true);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         SearchIndexAccess.Query accepted = new SearchIndexAccess.Query(
-            "q_2", "demo.products", "{}", "ACCEPTED",
+            "q_2", "demo.products", "demo.app", "{}", "ACCEPTED",
             null, null, 2L, now, now);
         when(indexes.listAccepted(50)).thenReturn(List.of(accepted));
         when(executor.execute(accepted)).thenThrow(new RuntimeException("boom"));
-        when(indexes.markFailed(anyString(), anyLong(), anyString())).thenReturn(accepted);
+        when(indexes.markFailed(anyString(), anyString(), anyLong(), anyString())).thenReturn(accepted);
 
         SearchCompletionRunner runner = new SearchCompletionRunner(
             indexes, executor, lifecycle, 200, 50);
         runner.drainOnce();
 
-        verify(indexes).markFailed(eq("q_2"), eq(2L), anyString());
-        verify(indexes, never()).markCompleted(anyString(), anyLong(), anyString());
+        verify(indexes).markFailed(eq("q_2"), eq("demo.app"), eq(2L), anyString());
+        verify(indexes, never()).markCompleted(anyString(), anyString(), anyLong(), anyString());
     }
 }

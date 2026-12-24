@@ -26,19 +26,19 @@ class WorkflowHumanTimeoutRunnerTest {
         when(lifecycle.isRegisteredForOwner("io.framework.workflow")).thenReturn(true);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         WorkflowDefinitionAccess.Task stale = new WorkflowDefinitionAccess.Task(
-            "task_old", "wf_1", "approve", WorkflowCodes.TASK_OPEN, "user:a", null,
+            "task_old", "wf_1", "demo.app", "approve", WorkflowCodes.TASK_OPEN, "user:a", null,
             now.minusHours(2), null);
         when(definitions.listOpenTasksCreatedBefore(any(), eq(50))).thenReturn(List.of(stale));
-        when(definitions.rejectTaskAndFail(eq("task_old"), anyString()))
+        when(definitions.rejectTaskAndFail(eq("task_old"), eq("demo.app"), anyString()))
             .thenReturn(new WorkflowDefinitionAccess.Instance(
-                "wf_1", "def", null, "{}", WorkflowCodes.INSTANCE_FAILED, "approve", "{}",
+                "wf_1", "def", "demo.app", null, "{}", WorkflowCodes.INSTANCE_FAILED, "approve", "{}",
                 null, 1, null, 3L, now, now));
 
         WorkflowHumanTimeoutRunner runner =
             new WorkflowHumanTimeoutRunner(definitions, lifecycle, 500, 60);
         runner.tickOnce(now);
 
-        verify(definitions).rejectTaskAndFail(eq("task_old"), anyString());
+        verify(definitions).rejectTaskAndFail(eq("task_old"), eq("demo.app"), anyString());
     }
 
     @Test

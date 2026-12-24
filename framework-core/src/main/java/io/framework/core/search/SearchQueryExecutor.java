@@ -29,7 +29,7 @@ public class SearchQueryExecutor {
     public String execute(SearchIndexAccess.Query query) {
         if (query == null)
             throw new IllegalArgumentException("query is required");
-        if (indexes.findActive(query.indexId()).isEmpty())
+        if (indexes.findActive(query.indexId(), query.ownerAppCode()).isEmpty())
             throw new IllegalStateException("index inactive: " + query.indexId());
         JsonNode request;
         try {
@@ -47,7 +47,7 @@ public class SearchQueryExecutor {
         String scopeUnitId = firstText(request, "unitId");
         String needle = text.trim().toLowerCase(Locale.ROOT);
         ArrayNode hits = mapper.createArrayNode();
-        for (SearchIndexAccess.Document document : indexes.listDocuments(query.indexId(), 500)) {
+        for (SearchIndexAccess.Document document : indexes.listDocuments(query.indexId(), query.ownerAppCode(), 500)) {
             if (scopeUnitId != null && !documentMatchesUnit(document.bodyJson(), scopeUnitId))
                 continue;
             String hay = document.bodyJson() == null ? "" : document.bodyJson().toLowerCase(Locale.ROOT);

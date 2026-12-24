@@ -1,5 +1,6 @@
 package io.framework.core.scheduler;
 
+import io.framework.api.app.AppScope;
 import io.framework.api.scheduler.SchedulerJobAccess;
 import org.jooq.DSLContext;
 import org.jooq.Field;
@@ -23,7 +24,7 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 调度任务 Host 薄存储（插件域表，ADR-0036/0043/0076/0131/0147）。
+ * 调度任务 Host 薄存储（插件域表，ADR-0036/0043/0076/0131/0147/0167）。
  */
 @Service
 public class SchedulerJobService implements SchedulerJobAccess {
@@ -32,6 +33,7 @@ public class SchedulerJobService implements SchedulerJobAccess {
 
     private static final Table<?> JOB = DSL.table(DSL.name("fw_plugin_scheduler_job"));
     private static final Field<String> JOB_ID_COL = DSL.field(DSL.name("job_id"), String.class);
+    private static final Field<String> OWNER_APP = DSL.field(DSL.name("owner_app_code"), String.class);
     private static final Field<String> DISPLAY_NAME = DSL.field(DSL.name("display_name"), String.class);
     private static final Field<String> CRON_EXPRESSION = DSL.field(DSL.name("cron_expression"), String.class);
     private static final Field<String> STATUS = DSL.field(DSL.name("status"), String.class);
@@ -87,9 +89,11 @@ public class SchedulerJobService implements SchedulerJobAccess {
         String fireGateActionId,
         String fireGatePayloadJson,
         String timezone,
-        String misfirePolicy
+        String misfirePolicy,
+        String ownerAppCode
     ) {
         String id = requireJobId(jobId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         String name = requireDisplayName(displayName);
         String cron = requireCron(cronExpression);
         String fireType = normalizeOptionalId(fireEventTypeId, "fireEventTypeId", 200);
@@ -99,12 +103,14 @@ public class SchedulerJobService implements SchedulerJobAccess {
         requireFireTarget(fireType, gateAction);
         String zone = requireTimezone(timezone);
         String misfire = requireMisfire(misfirePolicy);
-        if (dsl.fetchExists(dsl.selectOne().from(JOB).where(JOB_ID_COL.eq(id))))
+        if (dsl.fetchExists(dsl.selectOne().from(JOB)
+            .where(OWNER_APP.eq(owner).and(JOB_ID_COL.eq(id)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Job already exists");
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         OffsetDateTime next = computeNextRun(cron, zone, now, null);
         var insert = dsl.insertInto(JOB)
             .set(JOB_ID_COL, id)
+            .set(OWNER_APP, owner)
             .set(DISPLAY_NAME, name)
             .set(CRON_EXPRESSION, cron)
             .set(STATUS, SchedulerCodes.STATUS_ACTIVE)
@@ -128,7 +134,7 @@ public class SchedulerJobService implements SchedulerJobAccess {
             insert.set(FIRE_GATE_ACTION_ID, gateAction)
                 .set(FIRE_GATE_PAYLOAD_JSON, JSONB.valueOf(gatePayload));
         insert.execute();
-        return find(id).orElseThrow();
+        return find(id, owner).orElseThrow();
     }
 
     @Override
@@ -143,9 +149,11 @@ public class SchedulerJobService implements SchedulerJobAccess {
         String fireGatePayloadJson,
         String timezone,
         String misfirePolicy,
-        long expectedRevision
+        long expectedRevision,
+        String ownerAppCode
     ) {
         String id = requireJobId(jobId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         String name = requireDisplayName(displayName);
@@ -157,7 +165,7 @@ public class SchedulerJobService implements SchedulerJobAccess {
         requireFireTarget(fireType, gateAction);
         String zone = requireTimezone(timezone);
         String misfire = requireMisfire(misfirePolicy);
-        Job current = find(id).orElseThrow(() ->
+        Job current = find(id, owner).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"));
         OffsetDateTime next = computeNextRun(cron, zone, OffsetDateTime.now(ZoneOffset.UTC),
             current.lastRunAt());
@@ -181,19 +189,21 @@ public class SchedulerJobService implements SchedulerJobAccess {
                 .set(FIRE_GATE_PAYLOAD_JSON, JSONB.valueOf(gatePayload));
         }
         int updated = update
-            .where(JOB_ID_COL.eq(id)
+            .where(OWNER_APP.eq(owner)
+                .and(JOB_ID_COL.eq(id))
                 .and(STATUS.eq(SchedulerCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Job revision conflict");
-        return find(id).orElseThrow();
+        return find(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public Job disable(String jobId, long expectedRevision) {
+    public Job disable(String jobId, long expectedRevision, String ownerAppCode) {
         String id = requireJobId(jobId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         int updated = dsl.update(JOB)
@@ -201,36 +211,53 @@ public class SchedulerJobService implements SchedulerJobAccess {
             .setNull(LOCKED_UNTIL)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(JOB_ID_COL.eq(id)
+            .where(OWNER_APP.eq(owner)
+                .and(JOB_ID_COL.eq(id))
                 .and(STATUS.eq(SchedulerCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Job revision conflict");
-        return find(id).orElseThrow();
+        return find(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Job> listActive() {
+        return listActive(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Job> listActive(String ownerAppCode) {
+        var condition = STATUS.eq(SchedulerCodes.STATUS_ACTIVE);
+        String ownerFilter = resolveOwnerFilter(ownerAppCode);
+        if (ownerFilter != null)
+            condition = condition.and(OWNER_APP.eq(ownerFilter));
         return dsl.selectFrom(JOB)
-            .where(STATUS.eq(SchedulerCodes.STATUS_ACTIVE))
-            .orderBy(JOB_ID_COL.asc())
+            .where(condition)
+            .orderBy(OWNER_APP.asc(), JOB_ID_COL.asc())
             .fetch(this::map);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Job> find(String jobId) {
+    public Optional<Job> find(String jobId, String ownerAppCode) {
         String id = requireJobId(jobId);
-        return Optional.ofNullable(dsl.selectFrom(JOB).where(JOB_ID_COL.eq(id)).fetchOne())
+        String owner = requireOwnerAppCode(ownerAppCode);
+        return Optional.ofNullable(dsl.selectFrom(JOB)
+                .where(OWNER_APP.eq(owner).and(JOB_ID_COL.eq(id)))
+                .fetchOne())
             .map(this::map);
     }
 
     @Override
     @Transactional
-    public Optional<Job> claimDue(String jobId, long expectedRevision, OffsetDateTime now, int leaseSeconds) {
+    public Optional<Job> claimDue(
+        String jobId, String ownerAppCode, long expectedRevision, OffsetDateTime now, int leaseSeconds
+    ) {
         String id = requireJobId(jobId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         if (now == null)
@@ -242,20 +269,22 @@ public class SchedulerJobService implements SchedulerJobAccess {
             .set(LOCKED_UNTIL, leaseUntil)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(JOB_ID_COL.eq(id)
+            .where(OWNER_APP.eq(owner)
+                .and(JOB_ID_COL.eq(id))
                 .and(STATUS.eq(SchedulerCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision))
                 .and(LOCKED_UNTIL.isNull().or(LOCKED_UNTIL.lt(now))))
             .execute();
         if (updated != 1)
             return Optional.empty();
-        return find(id);
+        return find(id, owner);
     }
 
     @Override
     @Transactional
     public Job recordRun(
         String jobId,
+        String ownerAppCode,
         long expectedRevision,
         OffsetDateTime ranAt,
         String runStatus,
@@ -263,6 +292,7 @@ public class SchedulerJobService implements SchedulerJobAccess {
         int maxConsecutiveFailures
     ) {
         String id = requireJobId(jobId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         if (ranAt == null)
@@ -270,7 +300,8 @@ public class SchedulerJobService implements SchedulerJobAccess {
         if (!SchedulerCodes.RUN_OK.equals(runStatus) && !SchedulerCodes.RUN_FAILED.equals(runStatus))
             throw new IllegalArgumentException("runStatus must be OK or FAILED");
         Record current = dsl.selectFrom(JOB)
-            .where(JOB_ID_COL.eq(id)
+            .where(OWNER_APP.eq(owner)
+                .and(JOB_ID_COL.eq(id))
                 .and(STATUS.eq(SchedulerCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision)))
             .fetchOne();
@@ -295,19 +326,21 @@ public class SchedulerJobService implements SchedulerJobAccess {
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime());
         int updated = update
-            .where(JOB_ID_COL.eq(id)
+            .where(OWNER_APP.eq(owner)
+                .and(JOB_ID_COL.eq(id))
                 .and(STATUS.eq(SchedulerCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Job revision conflict");
-        return find(id).orElseThrow();
+        return find(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public Job reschedule(String jobId, long expectedRevision, OffsetDateTime nextRunAt) {
+    public Job reschedule(String jobId, String ownerAppCode, long expectedRevision, OffsetDateTime nextRunAt) {
         String id = requireJobId(jobId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         int updated = dsl.update(JOB)
@@ -315,13 +348,14 @@ public class SchedulerJobService implements SchedulerJobAccess {
             .setNull(LOCKED_UNTIL)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(JOB_ID_COL.eq(id)
+            .where(OWNER_APP.eq(owner)
+                .and(JOB_ID_COL.eq(id))
                 .and(STATUS.eq(SchedulerCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Job revision conflict");
-        return find(id).orElseThrow();
+        return find(id, owner).orElseThrow();
     }
 
     @Override
@@ -329,6 +363,7 @@ public class SchedulerJobService implements SchedulerJobAccess {
     public Run appendRun(
         String runId,
         String jobId,
+        String ownerAppCode,
         String status,
         String fireKind,
         OffsetDateTime startedAt,
@@ -338,6 +373,7 @@ public class SchedulerJobService implements SchedulerJobAccess {
         if (runId == null || runId.isBlank() || runId.length() > 64)
             throw new IllegalArgumentException("runId is required (max 64)");
         String id = requireJobId(jobId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (!SchedulerCodes.RUN_OK.equals(status) && !SchedulerCodes.RUN_FAILED.equals(status))
             throw new IllegalArgumentException("run status must be OK or FAILED");
         if (!SchedulerCodes.FIRE_EVENT.equals(fireKind)
@@ -351,6 +387,7 @@ public class SchedulerJobService implements SchedulerJobAccess {
         dsl.insertInto(RUN)
             .set(RUN_ID, runId.trim())
             .set(JOB_ID_COL, id)
+            .set(OWNER_APP, owner)
             .set(STATUS, status)
             .set(FIRE_KIND, fireKind)
             .set(STARTED_AT, startedAt)
@@ -358,22 +395,24 @@ public class SchedulerJobService implements SchedulerJobAccess {
             .set(ERROR, truncated)
             .set(CREATED_AT, OffsetDateTime.now(ZoneOffset.UTC))
             .execute();
-        return new Run(runId.trim(), id, status, fireKind, startedAt, finishedAt, truncated);
+        return new Run(runId.trim(), id, owner, status, fireKind, startedAt, finishedAt, truncated);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<Run> listRuns(String jobId, int limit) {
+    public List<Run> listRuns(String jobId, String ownerAppCode, int limit) {
         String id = requireJobId(jobId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (limit < 1 || limit > 200)
             throw new IllegalArgumentException("limit must be 1..200");
         return dsl.selectFrom(RUN)
-            .where(JOB_ID_COL.eq(id))
+            .where(OWNER_APP.eq(owner).and(JOB_ID_COL.eq(id)))
             .orderBy(STARTED_AT.desc())
             .limit(limit)
             .fetch(row -> new Run(
                 row.get(RUN_ID),
                 row.get(JOB_ID_COL),
+                row.get(OWNER_APP),
                 row.get(STATUS),
                 row.get(FIRE_KIND),
                 row.get(STARTED_AT),
@@ -398,6 +437,7 @@ public class SchedulerJobService implements SchedulerJobAccess {
             row.get(JOB_ID_COL),
             row.get(DISPLAY_NAME),
             row.get(CRON_EXPRESSION),
+            row.get(OWNER_APP),
             row.get(STATUS),
             row.get(FIRE_EVENT_TYPE_ID),
             eventPayload == null ? null : eventPayload.data(),
@@ -425,6 +465,25 @@ public class SchedulerJobService implements SchedulerJobAccess {
         if (jobId == null || !JOB_ID.matcher(jobId).matches())
             throw new IllegalArgumentException("Invalid jobId");
         return jobId;
+    }
+
+    /** ADR-0167: AppScope 绑定时强制本 App；未绑定须显式 owner。 */
+    private static String requireOwnerAppCode(String ownerAppCode) {
+        try {
+            return AppScope.resolveOwnerAppCode(ownerAppCode);
+        } catch (AppScope.AppScopeRequiredException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        } catch (AppScope.AppScopeMismatchException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        }
+    }
+
+    private static String resolveOwnerFilter(String ownerAppCode) {
+        if (AppScope.isBound())
+            return requireOwnerAppCode(ownerAppCode);
+        if (ownerAppCode == null || ownerAppCode.isBlank())
+            return null;
+        return ownerAppCode.trim();
     }
 
     private static String requireDisplayName(String displayName) {

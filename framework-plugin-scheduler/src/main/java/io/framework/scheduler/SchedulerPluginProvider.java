@@ -2,6 +2,7 @@ package io.framework.scheduler;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.app.AppScope;
 import io.framework.api.plugin.FrameworkPluginProvider;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
@@ -14,7 +15,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * 调度中心：持久任务定义（ADR-0036/0043/0076/0131）；进程内 runner 在 Host。
+ * 调度中心：持久任务定义（ADR-0036/0043/0076/0131/0167）；进程内 runner 在 Host。
  */
 public final class SchedulerPluginProvider implements FrameworkPluginProvider {
     public static final String PLUGIN_ID = "io.framework.scheduler";
@@ -51,19 +52,22 @@ public final class SchedulerPluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode listJobs(JsonNode input, AuthenticatedContext context) {
-        List<JobView> items = jobs().listActive().stream().map(JobView::from).toList();
+        String owner = AppScope.requireOwnerAppCode();
+        List<JobView> items = jobs().listActive(owner).stream().map(JobView::from).toList();
         return mapper.valueToTree(new JobListResponse(items));
     }
 
     private JsonNode getJob(JsonNode input, AuthenticatedContext context) {
         JobGetRequest request = read(input, JobGetRequest.class);
-        return jobs().find(request.jobId())
+        String owner = AppScope.requireOwnerAppCode();
+        return jobs().find(request.jobId(), owner)
             .<JsonNode>map(job -> mapper.valueToTree(JobGetResponse.found(job)))
             .orElseGet(() -> mapper.valueToTree(JobGetResponse.missing()));
     }
 
     private JsonNode createJob(JsonNode input, AuthenticatedContext context) {
         JobCreateRequest request = read(input, JobCreateRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(JobView.from(jobs().create(
             request.jobId(),
             request.displayName(),
@@ -73,11 +77,13 @@ public final class SchedulerPluginProvider implements FrameworkPluginProvider {
             request.fireGateActionId(),
             jsonOrNull(request.fireGatePayload()),
             request.timezone(),
-            request.misfirePolicy())));
+            request.misfirePolicy(),
+            owner)));
     }
 
     private JsonNode updateJob(JsonNode input, AuthenticatedContext context) {
         JobUpdateRequest request = read(input, JobUpdateRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(JobView.from(jobs().update(
             request.jobId(),
             request.displayName(),
@@ -88,19 +94,22 @@ public final class SchedulerPluginProvider implements FrameworkPluginProvider {
             jsonOrNull(request.fireGatePayload()),
             request.timezone(),
             request.misfirePolicy(),
-            request.expectedRevision())));
+            request.expectedRevision(),
+            owner)));
     }
 
     private JsonNode disableJob(JsonNode input, AuthenticatedContext context) {
         JobDisableRequest request = read(input, JobDisableRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(JobView.from(jobs().disable(
-            request.jobId(), request.expectedRevision())));
+            request.jobId(), request.expectedRevision(), owner)));
     }
 
     private JsonNode listRuns(JsonNode input, AuthenticatedContext context) {
         JobRunsRequest request = read(input, JobRunsRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         int limit = request.limit() == null ? 50 : request.limit();
-        List<RunView> items = jobs().listRuns(request.jobId(), limit).stream()
+        List<RunView> items = jobs().listRuns(request.jobId(), owner, limit).stream()
             .map(RunView::from)
             .toList();
         return mapper.valueToTree(new JobRunsResponse(items));

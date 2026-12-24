@@ -2,6 +2,8 @@ package io.framework.core.plugin;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.AppScope;
+import io.framework.api.app.CallerApps;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.plugin.PluginManifest;
 import io.framework.api.security.AuthenticatedContext;
@@ -32,6 +34,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -127,23 +130,28 @@ class AiHostInstallPostgresTest {
         assertThat(gate.find("ai.model.update")).isNotNull();
         assertThat(gate.find("ai.invocation.accept")).isNotNull();
 
-        var created = gate.find("ai.model.create").handler().handle(
-            JsonNodeFactory.instance.objectNode()
-                .put("modelId", "ai.demo.gpt")
-                .put("displayName", "Demo GPT")
-                .put("providerRef", "local.noop"),
-            auth());
-        assertThat(created.path("modelId").asText()).isEqualTo("ai.demo.gpt");
+        AppScope.enter(auth());
+        try {
+            var created = gate.find("ai.model.create").handler().handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("modelId", "ai.demo.gpt")
+                    .put("displayName", "Demo GPT")
+                    .put("providerRef", "local.noop"),
+                auth());
+            assertThat(created.path("modelId").asText()).isEqualTo("ai.demo.gpt");
 
-        var accepted = gate.find("ai.invocation.accept").handler().handle(
-            JsonNodeFactory.instance.objectNode()
-                .put("invocationId", "inv_host_1")
-                .put("modelId", "ai.demo.gpt")
-                .set("input", JsonNodeFactory.instance.objectNode().put("prompt", "ping")),
-            auth());
-        assertThat(accepted.path("accepted").asBoolean()).isTrue();
-        assertThat(accepted.path("invocationId").asText()).isEqualTo("inv_host_1");
-        assertThat(accepted.path("status").asText()).isEqualTo("ACCEPTED");
+            var accepted = gate.find("ai.invocation.accept").handler().handle(
+                JsonNodeFactory.instance.objectNode()
+                    .put("invocationId", "inv_host_1")
+                    .put("modelId", "ai.demo.gpt")
+                    .set("input", JsonNodeFactory.instance.objectNode().put("prompt", "ping")),
+                auth());
+            assertThat(accepted.path("accepted").asBoolean()).isTrue();
+            assertThat(accepted.path("invocationId").asText()).isEqualTo("inv_host_1");
+            assertThat(accepted.path("status").asText()).isEqualTo("ACCEPTED");
+        } finally {
+            AppScope.clear();
+        }
     }
 
     private PluginContext context(String pluginId, PluginManifest manifest) {
@@ -154,7 +162,9 @@ class AiHostInstallPostgresTest {
     }
 
     private AuthenticatedContext auth() {
-        return new AuthenticatedContext(null, null, null, Map.of());
+        return new AuthenticatedContext(null, null, null, Map.of(
+            CallerApps.ATTR_APP_NODE_ID, UUID.fromString("00000000-0000-4000-8000-000000000401").toString(),
+            CallerApps.ATTR_APP_CODE, "demo.app"));
     }
 
     private Path resolvePackagedPluginJar() {

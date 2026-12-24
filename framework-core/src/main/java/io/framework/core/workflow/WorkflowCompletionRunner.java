@@ -75,7 +75,7 @@ public class WorkflowCompletionRunner {
             return;
         for (WorkflowDefinitionAccess.Instance accepted : definitions.listAccepted(batchSize)) {
             Optional<WorkflowDefinitionAccess.Instance> claimed = definitions.claimRunning(
-                accepted.instanceId(), accepted.revision(), now, CLAIM_LEASE_SECONDS);
+                accepted.instanceId(), accepted.ownerAppCode(), accepted.revision(), now, CLAIM_LEASE_SECONDS);
             if (claimed.isEmpty())
                 continue;
             WorkflowDefinitionAccess.Instance running = claimed.get();
@@ -83,9 +83,11 @@ public class WorkflowCompletionRunner {
                 engine.runUntilWaitOrEnd(running);
             } catch (RuntimeException exception) {
                 try {
-                    WorkflowDefinitionAccess.Instance latest = definitions.findInstance(running.instanceId())
+                    WorkflowDefinitionAccess.Instance latest = definitions.findInstance(
+                            running.instanceId(), running.ownerAppCode())
                         .orElse(running);
-                    definitions.markFailed(latest.instanceId(), latest.revision(), exception.toString());
+                    definitions.markFailed(
+                        latest.instanceId(), latest.ownerAppCode(), latest.revision(), exception.toString());
                 } catch (RuntimeException markFailure) {
                     exception.addSuppressed(markFailure);
                 }

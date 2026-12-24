@@ -73,11 +73,11 @@ public class AiCompletionRunner {
         for (AiModelAccess.Invocation invocation : models.listAccepted(batchSize)) {
             try {
                 String output = provider.complete(invocation);
-                models.markCompleted(invocation.invocationId(), invocation.revision(), output);
+                models.markCompleted(invocation.invocationId(), invocation.ownerAppCode(), invocation.revision(), output);
             } catch (RuntimeException exception) {
                 String safe = DiagnosticRedaction.redact(exception.toString());
                 try {
-                    models.markFailed(invocation.invocationId(), invocation.revision(), safe);
+                    models.markFailed(invocation.invocationId(), invocation.ownerAppCode(), invocation.revision(), safe);
                 } catch (RuntimeException markFailure) {
                     exception.addSuppressed(markFailure);
                 }

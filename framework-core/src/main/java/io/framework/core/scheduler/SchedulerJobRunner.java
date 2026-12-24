@@ -109,7 +109,7 @@ public class SchedulerJobRunner {
             if (!due(job, now))
                 continue;
             Optional<SchedulerJobAccess.Job> claimed = jobs.claimDue(
-                job.jobId(), job.revision(), now, CLAIM_LEASE_SECONDS);
+                job.jobId(), job.ownerAppCode(), job.revision(), now, CLAIM_LEASE_SECONDS);
             if (claimed.isEmpty())
                 continue;
             SchedulerJobAccess.Job locked = claimed.get();
@@ -117,7 +117,7 @@ public class SchedulerJobRunner {
                 if (shouldSkipMisfire(locked, now)) {
                     OffsetDateTime next = SchedulerJobService.computeNextRun(
                         locked.cronExpression(), locked.timezone(), now, now);
-                    jobs.reschedule(locked.jobId(), locked.revision(), next);
+                    jobs.reschedule(locked.jobId(), locked.ownerAppCode(), locked.revision(), next);
                     continue;
                 }
                 fireRequiredTargets(locked, now);
@@ -162,10 +162,11 @@ public class SchedulerJobRunner {
         OffsetDateTime next = SchedulerJobService.computeNextRun(
             job.cronExpression(), job.timezone(), finished, finished);
         jobs.recordRun(
-            job.jobId(), job.revision(), finished, SchedulerCodes.RUN_OK, next, maxConsecutiveFailures);
+            job.jobId(), job.ownerAppCode(), job.revision(), finished, SchedulerCodes.RUN_OK, next, maxConsecutiveFailures);
         jobs.appendRun(
             "run_" + UUID.randomUUID(),
             job.jobId(),
+            job.ownerAppCode(),
             SchedulerCodes.RUN_OK,
             fireKind,
             started,
@@ -186,6 +187,7 @@ public class SchedulerJobRunner {
         try {
             jobs.recordRun(
                 job.jobId(),
+                job.ownerAppCode(),
                 job.revision(),
                 finished,
                 SchedulerCodes.RUN_FAILED,
@@ -194,6 +196,7 @@ public class SchedulerJobRunner {
             jobs.appendRun(
                 "run_" + UUID.randomUUID(),
                 job.jobId(),
+                job.ownerAppCode(),
                 SchedulerCodes.RUN_FAILED,
                 fireKind,
                 started,

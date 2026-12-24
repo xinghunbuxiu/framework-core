@@ -22,17 +22,17 @@ class SearchQueryExecutorTest {
         SearchIndexService indexes = mock(SearchIndexService.class);
         ObjectMapper mapper = new ObjectMapper();
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        when(indexes.findActive("demo.products")).thenReturn(Optional.of(
-            new SearchIndexAccess.Index("demo.products", "Products", "ACTIVE", 1L, now, now)));
-        when(indexes.listDocuments("demo.products", 500)).thenReturn(List.of(
+        when(indexes.findActive("demo.products", "demo.app")).thenReturn(Optional.of(
+            new SearchIndexAccess.Index("demo.products", "Products", "demo.app", "ACTIVE", 1L, now, now)));
+        when(indexes.listDocuments("demo.products", "demo.app", 500)).thenReturn(List.of(
             new SearchIndexAccess.Document(
-                "demo.products", "doc_1", "{\"title\":\"Green Apple\"}", 1L, now, now),
+                "demo.products", "doc_1", "demo.app", "{\"title\":\"Green Apple\"}", 1L, now, now),
             new SearchIndexAccess.Document(
-                "demo.products", "doc_2", "{\"title\":\"Banana\"}", 1L, now, now)));
+                "demo.products", "doc_2", "demo.app", "{\"title\":\"Banana\"}", 1L, now, now)));
 
         SearchQueryExecutor executor = new SearchQueryExecutor(indexes, mapper);
         SearchIndexAccess.Query query = new SearchIndexAccess.Query(
-            "q_1", "demo.products", "{\"q\":\"apple\"}", "ACCEPTED",
+            "q_1", "demo.products", "demo.app", "{\"q\":\"apple\"}", "ACCEPTED",
             null, null, 1L, now, now);
 
         JsonNode result = mapper.readTree(executor.execute(query));
@@ -47,19 +47,21 @@ class SearchQueryExecutorTest {
         SearchIndexService indexes = mock(SearchIndexService.class);
         ObjectMapper mapper = new ObjectMapper();
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        when(indexes.findActive("demo.products")).thenReturn(Optional.of(
-            new SearchIndexAccess.Index("demo.products", "Products", "ACTIVE", 1L, now, now)));
-        when(indexes.listDocuments("demo.products", 500)).thenReturn(List.of(
+        when(indexes.findActive("demo.products", "demo.app")).thenReturn(Optional.of(
+            new SearchIndexAccess.Index("demo.products", "Products", "demo.app", "ACTIVE", 1L, now, now)));
+        when(indexes.listDocuments("demo.products", "demo.app", 500)).thenReturn(List.of(
             new SearchIndexAccess.Document(
-                "demo.products", "doc_a", "{\"title\":\"Apple\",\"unitId\":\"store.a\"}", 1L, now, now),
+                "demo.products", "doc_a", "demo.app",
+                "{\"title\":\"Apple\",\"unitId\":\"store.a\"}", 1L, now, now),
             new SearchIndexAccess.Document(
-                "demo.products", "doc_b", "{\"title\":\"Apple\",\"unitId\":\"store.b\"}", 1L, now, now),
+                "demo.products", "doc_b", "demo.app",
+                "{\"title\":\"Apple\",\"unitId\":\"store.b\"}", 1L, now, now),
             new SearchIndexAccess.Document(
-                "demo.products", "doc_none", "{\"title\":\"Apple\"}", 1L, now, now)));
+                "demo.products", "doc_none", "demo.app", "{\"title\":\"Apple\"}", 1L, now, now)));
 
         SearchQueryExecutor executor = new SearchQueryExecutor(indexes, mapper);
         SearchIndexAccess.Query query = new SearchIndexAccess.Query(
-            "q_2", "demo.products", "{\"q\":\"Apple\",\"unitId\":\"store.a\"}", "ACCEPTED",
+            "q_2", "demo.products", "demo.app", "{\"q\":\"Apple\",\"unitId\":\"store.a\"}", "ACCEPTED",
             null, null, 1L, now, now);
 
         JsonNode result = mapper.readTree(executor.execute(query));

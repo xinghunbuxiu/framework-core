@@ -3,6 +3,7 @@ package io.framework.ai;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.ai.AiModelAccess;
+import io.framework.api.app.AppScope;
 import io.framework.api.plugin.FrameworkPluginProvider;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
@@ -15,7 +16,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * AI：模型目录 + 调用受理/取消（ADR-0050/0056/0082/0136/0155）。
+ * AI：模型目录 + 调用受理/取消（ADR-0050/0056/0082/0136/0155/0167）。
  */
 public final class AiPluginProvider implements FrameworkPluginProvider {
     public static final String PLUGIN_ID = "io.framework.ai";
@@ -57,39 +58,45 @@ public final class AiPluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode listModels(JsonNode input, AuthenticatedContext context) {
-        List<ModelView> items = models().listActive().stream().map(ModelView::from).toList();
+        String owner = AppScope.requireOwnerAppCode();
+        List<ModelView> items = models().listActive(owner).stream().map(ModelView::from).toList();
         return mapper.valueToTree(new ModelListResponse(items));
     }
 
     private JsonNode getModel(JsonNode input, AuthenticatedContext context) {
         ModelGetRequest request = read(input, ModelGetRequest.class);
-        return models().find(request.modelId())
+        String owner = AppScope.requireOwnerAppCode();
+        return models().find(request.modelId(), owner)
             .<JsonNode>map(model -> mapper.valueToTree(ModelGetResponse.found(model)))
             .orElseGet(() -> mapper.valueToTree(ModelGetResponse.missing()));
     }
 
     private JsonNode createModel(JsonNode input, AuthenticatedContext context) {
         ModelCreateRequest request = read(input, ModelCreateRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(ModelView.from(models().create(
-            request.modelId(), request.displayName(), request.providerRef())));
+            request.modelId(), request.displayName(), request.providerRef(), owner)));
     }
 
     private JsonNode updateModel(JsonNode input, AuthenticatedContext context) {
         ModelUpdateRequest request = read(input, ModelUpdateRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(ModelView.from(models().update(
             request.modelId(), request.displayName(), request.providerRef(),
-            request.expectedRevision())));
+            request.expectedRevision(), owner)));
     }
 
     private JsonNode disableModel(JsonNode input, AuthenticatedContext context) {
         ModelDisableRequest request = read(input, ModelDisableRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(ModelView.from(models().disable(
-            request.modelId(), request.expectedRevision())));
+            request.modelId(), request.expectedRevision(), owner)));
     }
 
     private JsonNode acceptInvocation(JsonNode input, AuthenticatedContext context) {
+        String owner = AppScope.requireOwnerAppCode();
         InvocationAcceptRequest request = read(input, InvocationAcceptRequest.class);
-        if (models().findActive(request.modelId()).isEmpty())
+        if (models().findActive(request.modelId(), owner).isEmpty())
             throw new IllegalArgumentException("modelId not found or inactive");
         String invocationId = request.invocationId() == null || request.invocationId().isBlank()
             ? "inv_" + UUID.randomUUID()
@@ -102,14 +109,15 @@ public final class AiPluginProvider implements FrameworkPluginProvider {
         enforceInputBounds(payload);
         String inputJson = payload.toString();
         AiModelAccess.Invocation stored = models().appendAccepted(
-            invocationId, request.modelId(), inputJson);
+            invocationId, request.modelId(), owner, inputJson);
         return mapper.valueToTree(new InvocationAcceptResponse(
             true, stored.invocationId(), stored.modelId(), stored.status()));
     }
 
     private JsonNode getInvocation(JsonNode input, AuthenticatedContext context) {
         InvocationGetRequest request = read(input, InvocationGetRequest.class);
-        return models().findInvocation(request.invocationId())
+        String owner = AppScope.requireOwnerAppCode();
+        return models().findInvocation(request.invocationId(), owner)
             .<JsonNode>map(invocation -> mapper.valueToTree(InvocationGetResponse.found(invocation)))
             .orElseGet(() -> mapper.valueToTree(InvocationGetResponse.missing()));
     }
@@ -120,12 +128,13 @@ public final class AiPluginProvider implements FrameworkPluginProvider {
             throw new IllegalArgumentException("invocationId is required");
         if (request.expectedRevision() == null || request.expectedRevision() < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
-        AiModelAccess.Invocation current = models().findInvocation(request.invocationId())
+        String owner = AppScope.requireOwnerAppCode();
+        AiModelAccess.Invocation current = models().findInvocation(request.invocationId(), owner)
             .orElseThrow(() -> new IllegalArgumentException("invocation not found"));
         if (!"ACCEPTED".equals(current.status()))
             throw new IllegalArgumentException("invocation is not ACCEPTED");
         AiModelAccess.Invocation failed = models().markFailed(
-            request.invocationId(), request.expectedRevision(), "CANCELLED");
+            request.invocationId(), owner, request.expectedRevision(), "CANCELLED");
         return mapper.valueToTree(new InvocationCancelResponse(
             true, failed.invocationId(), failed.status(), failed.lastError(), failed.revision()));
     }

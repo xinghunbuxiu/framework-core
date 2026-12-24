@@ -32,25 +32,67 @@
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["items"],
+            "required": [
+              "items"
+            ],
             "properties": {
               "items": {
                 "type": "array",
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["jobId", "displayName", "cronExpression", "status", "revision"],
+                  "required": [
+                    "jobId",
+                    "displayName",
+                    "cronExpression",
+                    "status",
+                    "revision"
+                  ],
                   "properties": {
-                    "jobId": { "type": "string" },
-                    "displayName": { "type": "string" },
-                    "cronExpression": { "type": "string" },
-                    "status": { "type": "string" },
-                    "fireEventTypeId": { "type": ["string", "null"] },
-                    "firePayloadJson": { "type": ["string", "null"] },
-                    "lastRunAt": { "type": ["string", "null"] },
-                    "lastRunStatus": { "type": ["string", "null"] },
-                    "consecutiveFailures": { "type": "integer", "minimum": 0 },
-                    "revision": { "type": "integer", "minimum": 1 }
+                    "jobId": {
+                      "type": "string"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "cronExpression": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "fireEventTypeId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "firePayloadJson": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "lastRunAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "lastRunStatus": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "consecutiveFailures": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
                   }
                 }
               }
@@ -66,27 +108,95 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["jobId"],
+            "required": [
+              "jobId"
+            ],
             "properties": {
-              "jobId": { "type": "string", "minLength": 1, "maxLength": 200 }
+              "jobId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["found", "jobId", "displayName", "cronExpression", "status", "fireEventTypeId", "firePayloadJson", "lastRunAt", "lastRunStatus", "consecutiveFailures", "revision"],
+            "required": [
+              "found",
+              "jobId",
+              "displayName",
+              "cronExpression",
+              "status",
+              "fireEventTypeId",
+              "firePayloadJson",
+              "lastRunAt",
+              "lastRunStatus",
+              "consecutiveFailures",
+              "revision"
+            ],
             "properties": {
-              "found": { "type": "boolean" },
-              "jobId": { "type": ["string", "null"] },
-              "displayName": { "type": ["string", "null"] },
-              "cronExpression": { "type": ["string", "null"] },
-              "status": { "type": ["string", "null"] },
-              "fireEventTypeId": { "type": ["string", "null"] },
-              "firePayloadJson": { "type": ["string", "null"] },
-              "lastRunAt": { "type": ["string", "null"] },
-              "lastRunStatus": { "type": ["string", "null"] },
-              "consecutiveFailures": { "type": "integer", "minimum": 0 },
-              "revision": { "type": ["integer", "null"] }
+              "found": {
+                "type": "boolean"
+              },
+              "jobId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "displayName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cronExpression": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "fireEventTypeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "firePayloadJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lastRunAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lastRunStatus": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "consecutiveFailures": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
             }
           }
         },
@@ -99,30 +209,90 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["jobId", "displayName", "cronExpression"],
+            "required": [
+              "jobId",
+              "displayName",
+              "cronExpression"
+            ],
             "properties": {
-              "jobId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
-              "cronExpression": { "type": "string", "minLength": 1, "maxLength": 120 },
-              "fireEventTypeId": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "jobId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "displayName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "cronExpression": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "fireEventTypeId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
               "firePayload": {}
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["jobId", "displayName", "cronExpression", "status", "revision"],
+            "required": [
+              "jobId",
+              "displayName",
+              "cronExpression",
+              "status",
+              "revision"
+            ],
             "properties": {
-              "jobId": { "type": "string" },
-              "displayName": { "type": "string" },
-              "cronExpression": { "type": "string" },
-              "status": { "type": "string" },
-              "fireEventTypeId": { "type": ["string", "null"] },
-              "firePayloadJson": { "type": ["string", "null"] },
-              "lastRunAt": { "type": ["string", "null"] },
-              "lastRunStatus": { "type": ["string", "null"] },
-              "consecutiveFailures": { "type": "integer", "minimum": 0 },
-              "revision": { "type": "integer", "minimum": 1 }
+              "jobId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "cronExpression": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "fireEventTypeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "firePayloadJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lastRunAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lastRunStatus": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "consecutiveFailures": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
             }
           }
         },
@@ -135,31 +305,95 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["jobId", "displayName", "cronExpression", "expectedRevision"],
+            "required": [
+              "jobId",
+              "displayName",
+              "cronExpression",
+              "expectedRevision"
+            ],
             "properties": {
-              "jobId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
-              "cronExpression": { "type": "string", "minLength": 1, "maxLength": 120 },
-              "fireEventTypeId": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "jobId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "displayName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "cronExpression": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "fireEventTypeId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
               "firePayload": {},
-              "expectedRevision": { "type": "integer", "minimum": 1 }
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["jobId", "displayName", "cronExpression", "status", "revision"],
+            "required": [
+              "jobId",
+              "displayName",
+              "cronExpression",
+              "status",
+              "revision"
+            ],
             "properties": {
-              "jobId": { "type": "string" },
-              "displayName": { "type": "string" },
-              "cronExpression": { "type": "string" },
-              "status": { "type": "string" },
-              "fireEventTypeId": { "type": ["string", "null"] },
-              "firePayloadJson": { "type": ["string", "null"] },
-              "lastRunAt": { "type": ["string", "null"] },
-              "lastRunStatus": { "type": ["string", "null"] },
-              "consecutiveFailures": { "type": "integer", "minimum": 0 },
-              "revision": { "type": "integer", "minimum": 1 }
+              "jobId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "cronExpression": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "fireEventTypeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "firePayloadJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lastRunAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lastRunStatus": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "consecutiveFailures": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
             }
           }
         },
@@ -172,27 +406,163 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["jobId", "expectedRevision"],
+            "required": [
+              "jobId",
+              "expectedRevision"
+            ],
             "properties": {
-              "jobId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "expectedRevision": { "type": "integer", "minimum": 1 }
+              "jobId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["jobId", "displayName", "cronExpression", "status", "revision"],
+            "required": [
+              "jobId",
+              "displayName",
+              "cronExpression",
+              "status",
+              "revision"
+            ],
             "properties": {
-              "jobId": { "type": "string" },
-              "displayName": { "type": "string" },
-              "cronExpression": { "type": "string" },
-              "status": { "type": "string" },
-              "fireEventTypeId": { "type": ["string", "null"] },
-              "firePayloadJson": { "type": ["string", "null"] },
-              "lastRunAt": { "type": ["string", "null"] },
-              "lastRunStatus": { "type": ["string", "null"] },
-              "consecutiveFailures": { "type": "integer", "minimum": 0 },
-              "revision": { "type": "integer", "minimum": 1 }
+              "jobId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "cronExpression": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "fireEventTypeId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "firePayloadJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lastRunAt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lastRunStatus": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "consecutiveFailures": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "scheduler.job.runs",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "jobId"
+            ],
+            "properties": {
+              "jobId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "items"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "runId",
+                    "jobId",
+                    "status",
+                    "fireKind",
+                    "startedAt",
+                    "finishedAt",
+                    "error"
+                  ],
+                  "properties": {
+                    "runId": {
+                      "type": "string"
+                    },
+                    "jobId": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "fireKind": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "startedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "finishedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
             }
           }
         }

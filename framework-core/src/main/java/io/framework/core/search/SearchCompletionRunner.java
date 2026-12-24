@@ -72,10 +72,10 @@ public class SearchCompletionRunner {
         for (SearchIndexAccess.Query query : indexes.listAccepted(batchSize)) {
             try {
                 String resultJson = executorBackend.execute(query);
-                indexes.markCompleted(query.queryId(), query.revision(), resultJson);
+                indexes.markCompleted(query.queryId(), query.ownerAppCode(), query.revision(), resultJson);
             } catch (RuntimeException exception) {
                 try {
-                    indexes.markFailed(query.queryId(), query.revision(), exception.toString());
+                    indexes.markFailed(query.queryId(), query.ownerAppCode(), query.revision(), exception.toString());
                 } catch (RuntimeException markFailure) {
                     exception.addSuppressed(markFailure);
                 }

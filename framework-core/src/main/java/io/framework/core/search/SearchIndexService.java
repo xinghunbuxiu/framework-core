@@ -1,5 +1,6 @@
 package io.framework.core.search;
 
+import io.framework.api.app.AppScope;
 import io.framework.api.search.SearchIndexAccess;
 import org.jooq.DSLContext;
 import org.jooq.Field;
@@ -21,7 +22,7 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 搜索索引、文档与查询执行账本（ADR-0048/0054/0061/0080/0134）。
+ * 搜索索引、文档与查询执行账本（ADR-0048/0054/0061/0080/0134/0167）。
  */
 @Service
 public class SearchIndexService implements SearchIndexAccess {
@@ -33,6 +34,7 @@ public class SearchIndexService implements SearchIndexAccess {
     private static final Table<?> INDEX = DSL.table(DSL.name("fw_plugin_search_index"));
     private static final Field<String> INDEX_ID_COL = DSL.field(DSL.name("index_id"), String.class);
     private static final Field<String> DISPLAY_NAME = DSL.field(DSL.name("display_name"), String.class);
+    private static final Field<String> OWNER_APP = DSL.field(DSL.name("owner_app_code"), String.class);
     private static final Field<String> STATUS = DSL.field(DSL.name("status"), String.class);
     private static final Field<Long> REVISION = DSL.field(DSL.name("revision"), Long.class);
     private static final Field<OffsetDateTime> CREATED_AT =
@@ -58,99 +60,123 @@ public class SearchIndexService implements SearchIndexAccess {
 
     @Override
     @Transactional
-    public Index create(String indexId, String displayName) {
+    public Index create(String indexId, String displayName, String ownerAppCode) {
         String id = requireId(indexId);
         String name = requireDisplayName(displayName);
-        if (dsl.fetchExists(dsl.selectOne().from(INDEX).where(INDEX_ID_COL.eq(id))))
+        String owner = requireOwnerAppCode(ownerAppCode);
+        if (dsl.fetchExists(dsl.selectOne().from(INDEX)
+            .where(OWNER_APP.eq(owner).and(INDEX_ID_COL.eq(id)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Index already exists");
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         dsl.insertInto(INDEX)
             .set(INDEX_ID_COL, id)
             .set(DISPLAY_NAME, name)
+            .set(OWNER_APP, owner)
             .set(STATUS, SearchCodes.STATUS_ACTIVE)
             .set(REVISION, 1L)
             .set(CREATED_AT, now)
             .set(UPDATED_AT, now)
             .execute();
-        return find(id).orElseThrow();
+        return find(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public Index update(String indexId, String displayName, long expectedRevision) {
+    public Index update(String indexId, String displayName, long expectedRevision, String ownerAppCode) {
         String id = requireId(indexId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
+        requireActiveIndexForUpdate(id, owner, expectedRevision);
         String name = requireDisplayName(displayName);
         int updated = dsl.update(INDEX)
             .set(DISPLAY_NAME, name)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(INDEX_ID_COL.eq(id)
+            .where(OWNER_APP.eq(owner)
+                .and(INDEX_ID_COL.eq(id))
                 .and(STATUS.eq(SearchCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Index revision conflict");
-        return find(id).orElseThrow();
+        return find(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public Index disable(String indexId, long expectedRevision) {
+    public Index disable(String indexId, long expectedRevision, String ownerAppCode) {
         String id = requireId(indexId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
+        requireActiveIndexForUpdate(id, owner, expectedRevision);
         int updated = dsl.update(INDEX)
             .set(STATUS, SearchCodes.STATUS_DISABLED)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(INDEX_ID_COL.eq(id)
+            .where(OWNER_APP.eq(owner)
+                .and(INDEX_ID_COL.eq(id))
                 .and(STATUS.eq(SearchCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Index revision conflict");
-        return find(id).orElseThrow();
+        return find(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Index> listActive() {
+        return listActive(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Index> listActive(String ownerAppCode) {
+        var condition = STATUS.eq(SearchCodes.STATUS_ACTIVE);
+        String ownerFilter = resolveOwnerFilter(ownerAppCode);
+        if (ownerFilter != null)
+            condition = condition.and(OWNER_APP.eq(ownerFilter));
         return dsl.selectFrom(INDEX)
-            .where(STATUS.eq(SearchCodes.STATUS_ACTIVE))
-            .orderBy(INDEX_ID_COL.asc())
+            .where(condition)
+            .orderBy(OWNER_APP.asc(), INDEX_ID_COL.asc())
             .fetch(this::mapIndex);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Index> find(String indexId) {
+    public Optional<Index> find(String indexId, String ownerAppCode) {
         String id = requireId(indexId);
-        return Optional.ofNullable(dsl.selectFrom(INDEX).where(INDEX_ID_COL.eq(id)).fetchOne())
+        String owner = requireOwnerAppCode(ownerAppCode);
+        return Optional.ofNullable(dsl.selectFrom(INDEX)
+                .where(OWNER_APP.eq(owner).and(INDEX_ID_COL.eq(id)))
+                .fetchOne())
             .map(this::mapIndex);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Index> findActive(String indexId) {
-        return find(indexId).filter(index -> SearchCodes.STATUS_ACTIVE.equals(index.status()));
+    public Optional<Index> findActive(String indexId, String ownerAppCode) {
+        return find(indexId, ownerAppCode).filter(index -> SearchCodes.STATUS_ACTIVE.equals(index.status()));
     }
 
     @Override
     @Transactional
-    public Document upsertDocument(String indexId, String documentId, String bodyJson) {
+    public Document upsertDocument(String indexId, String documentId, String ownerAppCode, String bodyJson) {
         String index = requireId(indexId);
-        if (findActive(index).isEmpty())
+        String owner = requireOwnerAppCode(ownerAppCode);
+        if (findActive(index, owner).isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "indexId not found or inactive");
         String docId = requireDocumentId(documentId);
         String body = requireBody(bodyJson);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        Optional<Document> existing = findDocument(index, docId);
+        Optional<Document> existing = findDocument(index, docId, owner);
         if (existing.isEmpty()) {
             dsl.insertInto(DOCUMENT)
                 .set(INDEX_ID_COL, index)
                 .set(DOCUMENT_ID_COL, docId)
+                .set(OWNER_APP, owner)
                 .set(BODY_JSON, JSONB.valueOf(body))
                 .set(REVISION, 1L)
                 .set(CREATED_AT, now)
@@ -161,41 +187,50 @@ public class SearchIndexService implements SearchIndexAccess {
                 .set(BODY_JSON, JSONB.valueOf(body))
                 .set(REVISION, existing.get().revision() + 1)
                 .set(UPDATED_AT, currentOffsetDateTime())
-                .where(INDEX_ID_COL.eq(index).and(DOCUMENT_ID_COL.eq(docId)))
+                .where(OWNER_APP.eq(owner)
+                    .and(INDEX_ID_COL.eq(index))
+                    .and(DOCUMENT_ID_COL.eq(docId)))
                 .execute();
         }
-        return findDocument(index, docId).orElseThrow();
+        return findDocument(index, docId, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public boolean deleteDocument(String indexId, String documentId) {
+    public boolean deleteDocument(String indexId, String documentId, String ownerAppCode) {
         String index = requireId(indexId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         String docId = requireDocumentId(documentId);
         return dsl.deleteFrom(DOCUMENT)
-            .where(INDEX_ID_COL.eq(index).and(DOCUMENT_ID_COL.eq(docId)))
+            .where(OWNER_APP.eq(owner)
+                .and(INDEX_ID_COL.eq(index))
+                .and(DOCUMENT_ID_COL.eq(docId)))
             .execute() > 0;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Document> findDocument(String indexId, String documentId) {
+    public Optional<Document> findDocument(String indexId, String documentId, String ownerAppCode) {
         String index = requireId(indexId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         String docId = requireDocumentId(documentId);
         return Optional.ofNullable(dsl.selectFrom(DOCUMENT)
-                .where(INDEX_ID_COL.eq(index).and(DOCUMENT_ID_COL.eq(docId)))
+                .where(OWNER_APP.eq(owner)
+                    .and(INDEX_ID_COL.eq(index))
+                    .and(DOCUMENT_ID_COL.eq(docId)))
                 .fetchOne())
             .map(this::mapDocument);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<Document> listDocuments(String indexId, int limit) {
+    public List<Document> listDocuments(String indexId, String ownerAppCode, int limit) {
         String index = requireId(indexId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (limit < 1 || limit > 500)
             throw new IllegalArgumentException("limit must be 1..500");
         return dsl.selectFrom(DOCUMENT)
-            .where(INDEX_ID_COL.eq(index))
+            .where(OWNER_APP.eq(owner).and(INDEX_ID_COL.eq(index)))
             .orderBy(UPDATED_AT.desc())
             .limit(limit)
             .fetch(this::mapDocument);
@@ -203,18 +238,21 @@ public class SearchIndexService implements SearchIndexAccess {
 
     @Override
     @Transactional
-    public Query appendAccepted(String queryId, String indexId, String queryJson) {
+    public Query appendAccepted(String queryId, String indexId, String ownerAppCode, String queryJson) {
         String qid = requireQueryId(queryId);
         String index = requireId(indexId);
-        if (findActive(index).isEmpty())
+        String owner = requireOwnerAppCode(ownerAppCode);
+        if (findActive(index, owner).isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "indexId not found or inactive");
         String body = requireQueryJson(queryJson);
-        if (dsl.fetchExists(dsl.selectOne().from(QUERY).where(QUERY_ID.eq(qid))))
+        if (dsl.fetchExists(dsl.selectOne().from(QUERY)
+            .where(OWNER_APP.eq(owner).and(QUERY_ID.eq(qid)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Query already exists");
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         dsl.insertInto(QUERY)
             .set(QUERY_ID, qid)
             .set(INDEX_ID_COL, index)
+            .set(OWNER_APP, owner)
             .set(QUERY_JSON, JSONB.valueOf(body))
             .set(STATUS, SearchCodes.QUERY_ACCEPTED)
             .setNull(RESULT_JSON)
@@ -223,14 +261,17 @@ public class SearchIndexService implements SearchIndexAccess {
             .set(CREATED_AT, now)
             .set(UPDATED_AT, now)
             .execute();
-        return findQuery(qid).orElseThrow();
+        return findQuery(qid, owner).orElseThrow();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Query> findQuery(String queryId) {
+    public Optional<Query> findQuery(String queryId, String ownerAppCode) {
         String qid = requireQueryId(queryId);
-        return Optional.ofNullable(dsl.selectFrom(QUERY).where(QUERY_ID.eq(qid)).fetchOne())
+        String owner = requireOwnerAppCode(ownerAppCode);
+        return Optional.ofNullable(dsl.selectFrom(QUERY)
+                .where(OWNER_APP.eq(owner).and(QUERY_ID.eq(qid)))
+                .fetchOne())
             .map(this::mapQuery);
     }
 
@@ -248,8 +289,9 @@ public class SearchIndexService implements SearchIndexAccess {
 
     @Override
     @Transactional
-    public Query markCompleted(String queryId, long expectedRevision, String resultJson) {
+    public Query markCompleted(String queryId, String ownerAppCode, long expectedRevision, String resultJson) {
         String qid = requireQueryId(queryId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         String result = requireQueryJson(resultJson);
@@ -259,19 +301,21 @@ public class SearchIndexService implements SearchIndexAccess {
             .setNull(LAST_ERROR)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(QUERY_ID.eq(qid)
+            .where(OWNER_APP.eq(owner)
+                .and(QUERY_ID.eq(qid))
                 .and(STATUS.eq(SearchCodes.QUERY_ACCEPTED))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Query revision conflict");
-        return findQuery(qid).orElseThrow();
+        return findQuery(qid, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public Query markFailed(String queryId, long expectedRevision, String error) {
+    public Query markFailed(String queryId, String ownerAppCode, long expectedRevision, String error) {
         String qid = requireQueryId(queryId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         String truncated = truncateError(error);
@@ -280,19 +324,30 @@ public class SearchIndexService implements SearchIndexAccess {
             .set(LAST_ERROR, truncated)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(QUERY_ID.eq(qid)
+            .where(OWNER_APP.eq(owner)
+                .and(QUERY_ID.eq(qid))
                 .and(STATUS.eq(SearchCodes.QUERY_ACCEPTED))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Query revision conflict");
-        return findQuery(qid).orElseThrow();
+        return findQuery(qid, owner).orElseThrow();
+    }
+
+    private void requireActiveIndexForUpdate(String id, String owner, long expectedRevision) {
+        Index current = find(id, owner).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Index not found"));
+        if (!SearchCodes.STATUS_ACTIVE.equals(current.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Index is not active");
+        if (current.revision() != expectedRevision)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Index revision conflict");
     }
 
     private Index mapIndex(Record row) {
         return new Index(
             row.get(INDEX_ID_COL),
             row.get(DISPLAY_NAME),
+            row.get(OWNER_APP),
             row.get(STATUS),
             row.get(REVISION),
             row.get(CREATED_AT),
@@ -304,6 +359,7 @@ public class SearchIndexService implements SearchIndexAccess {
         return new Document(
             row.get(INDEX_ID_COL),
             row.get(DOCUMENT_ID_COL),
+            row.get(OWNER_APP),
             body == null ? "{}" : body.data(),
             row.get(REVISION),
             row.get(CREATED_AT),
@@ -316,6 +372,7 @@ public class SearchIndexService implements SearchIndexAccess {
         return new Query(
             row.get(QUERY_ID),
             row.get(INDEX_ID_COL),
+            row.get(OWNER_APP),
             body == null ? "{}" : body.data(),
             row.get(STATUS),
             result == null ? null : result.data(),
@@ -335,6 +392,25 @@ public class SearchIndexService implements SearchIndexAccess {
         if (documentId == null || !DOCUMENT_ID_PATTERN.matcher(documentId).matches())
             throw new IllegalArgumentException("Invalid documentId");
         return documentId;
+    }
+
+    /** ADR-0167: AppScope 绑定时强制本 App；未绑定须显式 owner。 */
+    private static String requireOwnerAppCode(String ownerAppCode) {
+        try {
+            return AppScope.resolveOwnerAppCode(ownerAppCode);
+        } catch (AppScope.AppScopeRequiredException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        } catch (AppScope.AppScopeMismatchException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        }
+    }
+
+    private static String resolveOwnerFilter(String ownerAppCode) {
+        if (AppScope.isBound())
+            return requireOwnerAppCode(ownerAppCode);
+        if (ownerAppCode == null || ownerAppCode.isBlank())
+            return null;
+        return ownerAppCode.trim();
     }
 
     private static String requireDisplayName(String displayName) {

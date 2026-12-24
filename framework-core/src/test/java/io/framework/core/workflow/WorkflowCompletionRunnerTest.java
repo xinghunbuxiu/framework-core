@@ -31,7 +31,8 @@ class WorkflowCompletionRunnerTest {
         WorkflowDefinitionAccess.Instance accepted = instance("wf_1", "ACCEPTED", 1L, now);
         WorkflowDefinitionAccess.Instance running = instance("wf_1", "RUNNING", 2L, now);
         when(definitions.listAccepted(50)).thenReturn(List.of(accepted));
-        when(definitions.claimRunning(eq("wf_1"), eq(1L), any(), eq(60))).thenReturn(Optional.of(running));
+        when(definitions.claimRunning(eq("wf_1"), eq("demo.app"), eq(1L), any(), eq(60)))
+            .thenReturn(Optional.of(running));
         when(engine.runUntilWaitOrEnd(running)).thenReturn(instance("wf_1", "COMPLETED", 3L, now));
 
         WorkflowCompletionRunner runner = new WorkflowCompletionRunner(
@@ -39,7 +40,7 @@ class WorkflowCompletionRunnerTest {
         runner.drainOnce(now);
 
         verify(engine).runUntilWaitOrEnd(running);
-        verify(definitions, never()).markFailed(anyString(), anyLong(), anyString());
+        verify(definitions, never()).markFailed(anyString(), anyString(), anyLong(), anyString());
     }
 
     @Test
@@ -65,23 +66,24 @@ class WorkflowCompletionRunnerTest {
         WorkflowDefinitionAccess.Instance accepted = instance("wf_2", "ACCEPTED", 2L, now);
         WorkflowDefinitionAccess.Instance running = instance("wf_2", "RUNNING", 3L, now);
         when(definitions.listAccepted(50)).thenReturn(List.of(accepted));
-        when(definitions.claimRunning(eq("wf_2"), eq(2L), any(), eq(60))).thenReturn(Optional.of(running));
+        when(definitions.claimRunning(eq("wf_2"), eq("demo.app"), eq(2L), any(), eq(60)))
+            .thenReturn(Optional.of(running));
         when(engine.runUntilWaitOrEnd(running)).thenThrow(new RuntimeException("boom"));
-        when(definitions.findInstance("wf_2")).thenReturn(Optional.of(running));
-        when(definitions.markFailed(eq("wf_2"), eq(3L), anyString())).thenReturn(running);
+        when(definitions.findInstance("wf_2", "demo.app")).thenReturn(Optional.of(running));
+        when(definitions.markFailed(eq("wf_2"), eq("demo.app"), eq(3L), anyString())).thenReturn(running);
 
         WorkflowCompletionRunner runner = new WorkflowCompletionRunner(
             definitions, engine, lifecycle, 200, 50);
         runner.drainOnce(now);
 
-        verify(definitions).markFailed(eq("wf_2"), eq(3L), anyString());
+        verify(definitions).markFailed(eq("wf_2"), eq("demo.app"), eq(3L), anyString());
     }
 
     private static WorkflowDefinitionAccess.Instance instance(
         String id, String status, long revision, OffsetDateTime now
     ) {
         return new WorkflowDefinitionAccess.Instance(
-            id, "demo.onboard", null, "{}", status, "start", "{}",
+            id, "demo.onboard", "demo.app", null, "{}", status, "start", "{}",
             WorkflowDefinitionAccess.DEFAULT_GRAPH_JSON, 1, null,
             revision, now, now);
     }

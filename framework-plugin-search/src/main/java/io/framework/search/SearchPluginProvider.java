@@ -2,6 +2,7 @@ package io.framework.search;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.app.AppScope;
 import io.framework.api.organization.OrganizationDirectoryAccess;
 import io.framework.api.plugin.FrameworkPluginProvider;
 import io.framework.api.plugin.NodeContribution;
@@ -16,7 +17,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 搜索：索引 + 文档 + 查询受理（ADR-0048/0054/0080/0134/0142）。
+ * 搜索：索引 + 文档 + 查询受理（ADR-0048/0054/0080/0134/0142/0167）。
  * Gate Action 授权 ≠ DataScope；query.unitId 时须 resolveAllowed。
  */
 public final class SearchPluginProvider implements FrameworkPluginProvider {
@@ -63,62 +64,71 @@ public final class SearchPluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode listIndexes(JsonNode input, AuthenticatedContext context) {
-        List<IndexView> items = indexes().listActive().stream().map(IndexView::from).toList();
+        String owner = AppScope.requireOwnerAppCode();
+        List<IndexView> items = indexes().listActive(owner).stream().map(IndexView::from).toList();
         return mapper.valueToTree(new IndexListResponse(items));
     }
 
     private JsonNode getIndex(JsonNode input, AuthenticatedContext context) {
         IndexGetRequest request = read(input, IndexGetRequest.class);
-        return indexes().find(request.indexId())
+        String owner = AppScope.requireOwnerAppCode();
+        return indexes().find(request.indexId(), owner)
             .<JsonNode>map(index -> mapper.valueToTree(IndexGetResponse.found(index)))
             .orElseGet(() -> mapper.valueToTree(IndexGetResponse.missing()));
     }
 
     private JsonNode createIndex(JsonNode input, AuthenticatedContext context) {
         IndexCreateRequest request = read(input, IndexCreateRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(IndexView.from(indexes().create(
-            request.indexId(), request.displayName())));
+            request.indexId(), request.displayName(), owner)));
     }
 
     private JsonNode updateIndex(JsonNode input, AuthenticatedContext context) {
         IndexUpdateRequest request = read(input, IndexUpdateRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(IndexView.from(indexes().update(
-            request.indexId(), request.displayName(), request.expectedRevision())));
+            request.indexId(), request.displayName(), request.expectedRevision(), owner)));
     }
 
     private JsonNode disableIndex(JsonNode input, AuthenticatedContext context) {
         IndexDisableRequest request = read(input, IndexDisableRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(IndexView.from(indexes().disable(
-            request.indexId(), request.expectedRevision())));
+            request.indexId(), request.expectedRevision(), owner)));
     }
 
     private JsonNode upsertDocument(JsonNode input, AuthenticatedContext context) {
         DocumentUpsertRequest request = read(input, DocumentUpsertRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         String bodyJson = request.body() == null || request.body().isNull()
             ? "{}"
             : request.body().toString();
         return mapper.valueToTree(DocumentView.from(indexes().upsertDocument(
-            request.indexId(), request.documentId(), bodyJson)));
+            request.indexId(), request.documentId(), owner, bodyJson)));
     }
 
     private JsonNode deleteDocument(JsonNode input, AuthenticatedContext context) {
         DocumentDeleteRequest request = read(input, DocumentDeleteRequest.class);
-        boolean deleted = indexes().deleteDocument(request.indexId(), request.documentId());
+        String owner = AppScope.requireOwnerAppCode();
+        boolean deleted = indexes().deleteDocument(request.indexId(), request.documentId(), owner);
         return mapper.valueToTree(new DocumentDeleteResponse(deleted));
     }
 
     private JsonNode listDocuments(JsonNode input, AuthenticatedContext context) {
         DocumentListRequest request = read(input, DocumentListRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         int limit = request.limit() == null ? 50 : request.limit();
-        List<DocumentView> items = indexes().listDocuments(request.indexId(), limit).stream()
+        List<DocumentView> items = indexes().listDocuments(request.indexId(), owner, limit).stream()
             .map(DocumentView::from)
             .toList();
         return mapper.valueToTree(new DocumentListResponse(items));
     }
 
     private JsonNode acceptQuery(JsonNode input, AuthenticatedContext context) {
+        String owner = AppScope.requireOwnerAppCode();
         QueryAcceptRequest request = read(input, QueryAcceptRequest.class);
-        if (indexes().findActive(request.indexId()).isEmpty())
+        if (indexes().findActive(request.indexId(), owner).isEmpty())
             throw new IllegalArgumentException("indexId not found or inactive");
         JsonNode query = request.query() == null || request.query().isNull()
             ? mapper.createObjectNode()
@@ -128,7 +138,7 @@ public final class SearchPluginProvider implements FrameworkPluginProvider {
             ? "q_" + UUID.randomUUID()
             : request.queryId();
         SearchIndexAccess.Query stored = indexes().appendAccepted(
-            queryId, request.indexId(), query.toString());
+            queryId, request.indexId(), owner, query.toString());
         return mapper.valueToTree(new QueryAcceptResponse(
             true, stored.queryId(), stored.indexId(), stored.status()));
     }
@@ -168,7 +178,8 @@ public final class SearchPluginProvider implements FrameworkPluginProvider {
 
     private JsonNode getQuery(JsonNode input, AuthenticatedContext context) {
         QueryGetRequest request = read(input, QueryGetRequest.class);
-        return indexes().findQuery(request.queryId())
+        String owner = AppScope.requireOwnerAppCode();
+        return indexes().findQuery(request.queryId(), owner)
             .<JsonNode>map(query -> mapper.valueToTree(QueryGetResponse.found(query)))
             .orElseGet(() -> mapper.valueToTree(QueryGetResponse.missing()));
     }

@@ -1,10 +1,14 @@
 package io.framework.scheduler;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.AppScope;
+import io.framework.api.app.CallerApps;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.scheduler.SchedulerJobAccess;
 import io.framework.api.security.AuthenticatedContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
@@ -13,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -35,7 +40,19 @@ class SchedulerPluginProviderTest {
 
         @Override public Map<String, String> configuration() { return Map.of(); }
     };
-    private final AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+    private final AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of(
+        CallerApps.ATTR_APP_NODE_ID, UUID.fromString("aaaaaaaa-aaaa-bbbb-cccc-dddddddddddd").toString(),
+        CallerApps.ATTR_APP_CODE, "demo.app"));
+
+    @BeforeEach
+    void enterAppScope() {
+        AppScope.enter(auth);
+    }
+
+    @AfterEach
+    void clearAppScope() {
+        AppScope.clear();
+    }
 
     @Test
     void contributesJobNode() {
@@ -122,7 +139,7 @@ class SchedulerPluginProviderTest {
                 .put("cronExpression", "0 */5 * * * *")
                 .put("fireGateActionId", "demo.action.run"), auth);
         jobs.appendRun(
-            "run_1", "demo.runs", "OK", "GATE",
+            "run_1", "demo.runs", "demo.app", "OK", "GATE",
             OffsetDateTime.now(ZoneOffset.UTC), OffsetDateTime.now(ZoneOffset.UTC), null);
         var listed = handlers.get(SchedulerPluginProvider.ACTION_JOB_RUNS)
             .handle(JsonNodeFactory.instance.objectNode()
@@ -136,25 +153,27 @@ class SchedulerPluginProviderTest {
         private final ConcurrentHashMap<String, Job> rows = new ConcurrentHashMap<>();
         private final List<Run> runs = new ArrayList<>();
 
+        private static String key(String owner, String id) { return owner + "\0" + id; }
+        private static String owner(String ownerAppCode) { return AppScope.resolveOwnerAppCode(ownerAppCode); }
+        private static String blankToNull(String value) {
+            return value == null || value.isBlank() ? null : value.trim();
+        }
+
         @Override
         public Job create(
-            String jobId,
-            String displayName,
-            String cronExpression,
-            String fireEventTypeId,
-            String firePayloadJson,
-            String fireGateActionId,
-            String fireGatePayloadJson,
-            String timezone,
-            String misfirePolicy
+            String jobId, String displayName, String cronExpression,
+            String fireEventTypeId, String firePayloadJson,
+            String fireGateActionId, String fireGatePayloadJson,
+            String timezone, String misfirePolicy, String ownerAppCode
         ) {
             if ((fireEventTypeId == null || fireEventTypeId.isBlank())
                 && (fireGateActionId == null || fireGateActionId.isBlank()))
                 throw new IllegalArgumentException("At least one fire target is required");
+            String o = owner(ownerAppCode);
             OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
             String zone = timezone == null || timezone.isBlank() ? "UTC" : timezone;
             String misfire = misfirePolicy == null || misfirePolicy.isBlank() ? "FIRE_ONCE" : misfirePolicy;
-            Job job = new Job(jobId, displayName, cronExpression, "ACTIVE",
+            Job job = new Job(jobId, displayName, cronExpression, o, "ACTIVE",
                 blankToNull(fireEventTypeId),
                 blankToNull(fireEventTypeId) == null ? null
                     : (firePayloadJson == null || firePayloadJson.isBlank() ? "{}" : firePayloadJson),
@@ -162,24 +181,19 @@ class SchedulerPluginProviderTest {
                 blankToNull(fireGateActionId) == null ? null
                     : (fireGatePayloadJson == null || fireGatePayloadJson.isBlank() ? "{}" : fireGatePayloadJson),
                 zone, misfire, now.plusMinutes(5), null, null, null, 0, 1L, now, now);
-            rows.put(jobId, job);
+            rows.put(key(o, jobId), job);
             return job;
         }
 
         @Override
         public Job update(
-            String jobId,
-            String displayName,
-            String cronExpression,
-            String fireEventTypeId,
-            String firePayloadJson,
-            String fireGateActionId,
-            String fireGatePayloadJson,
-            String timezone,
-            String misfirePolicy,
-            long expectedRevision
+            String jobId, String displayName, String cronExpression,
+            String fireEventTypeId, String firePayloadJson,
+            String fireGateActionId, String fireGatePayloadJson,
+            String timezone, String misfirePolicy, long expectedRevision, String ownerAppCode
         ) {
-            Job current = rows.get(jobId);
+            String o = owner(ownerAppCode);
+            Job current = rows.get(key(o, jobId));
             if (current == null || current.revision() != expectedRevision
                 || !"ACTIVE".equals(current.status()))
                 throw new IllegalStateException("Job revision conflict");
@@ -188,7 +202,7 @@ class SchedulerPluginProviderTest {
                 throw new IllegalArgumentException("At least one fire target is required");
             String zone = timezone == null || timezone.isBlank() ? "UTC" : timezone;
             String misfire = misfirePolicy == null || misfirePolicy.isBlank() ? "FIRE_ONCE" : misfirePolicy;
-            Job next = new Job(jobId, displayName, cronExpression, "ACTIVE",
+            Job next = new Job(jobId, displayName, cronExpression, o, "ACTIVE",
                 blankToNull(fireEventTypeId),
                 blankToNull(fireEventTypeId) == null ? null
                     : (firePayloadJson == null || firePayloadJson.isBlank() ? "{}" : firePayloadJson),
@@ -198,114 +212,116 @@ class SchedulerPluginProviderTest {
                 zone, misfire, current.nextRunAt(), current.lockedUntil(),
                 current.lastRunAt(), current.lastRunStatus(), current.consecutiveFailures(),
                 expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
-            rows.put(jobId, next);
+            rows.put(key(o, jobId), next);
             return next;
         }
 
         @Override
-        public Job disable(String jobId, long expectedRevision) {
-            Job current = rows.get(jobId);
-            Job next = new Job(current.jobId(), current.displayName(), current.cronExpression(),
+        public Job disable(String jobId, long expectedRevision, String ownerAppCode) {
+            String o = owner(ownerAppCode);
+            Job current = rows.get(key(o, jobId));
+            Job next = new Job(current.jobId(), current.displayName(), current.cronExpression(), o,
                 "DISABLED", current.fireEventTypeId(), current.firePayloadJson(),
                 current.fireGateActionId(), current.fireGatePayloadJson(),
                 current.timezone(), current.misfirePolicy(),
                 current.nextRunAt(), null, current.lastRunAt(), current.lastRunStatus(),
                 current.consecutiveFailures(),
                 expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
-            rows.put(jobId, next);
+            rows.put(key(o, jobId), next);
             return next;
         }
 
         @Override
-        public List<Job> listActive() {
-            return rows.values().stream().filter(job -> "ACTIVE".equals(job.status())).toList();
+        public List<Job> listActive() { return listActive(null); }
+
+        @Override
+        public List<Job> listActive(String ownerAppCode) {
+            String filter = ownerAppCode == null || ownerAppCode.isBlank()
+                ? (AppScope.isBound() ? AppScope.requireOwnerAppCode() : null)
+                : owner(ownerAppCode);
+            return rows.values().stream()
+                .filter(job -> "ACTIVE".equals(job.status()))
+                .filter(job -> filter == null || filter.equals(job.ownerAppCode()))
+                .toList();
         }
 
         @Override
-        public Optional<Job> find(String jobId) {
-            return Optional.ofNullable(rows.get(jobId));
+        public Optional<Job> find(String jobId, String ownerAppCode) {
+            return Optional.ofNullable(rows.get(key(owner(ownerAppCode), jobId)));
         }
 
         @Override
-        public Optional<Job> claimDue(String jobId, long expectedRevision, OffsetDateTime now, int leaseSeconds) {
-            Job current = rows.get(jobId);
+        public Optional<Job> claimDue(String jobId, String ownerAppCode, long expectedRevision, OffsetDateTime now, int leaseSeconds) {
+            String o = owner(ownerAppCode);
+            Job current = rows.get(key(o, jobId));
             if (current == null || current.revision() != expectedRevision)
                 return Optional.empty();
-            Job next = new Job(current.jobId(), current.displayName(), current.cronExpression(),
+            Job next = new Job(current.jobId(), current.displayName(), current.cronExpression(), o,
                 current.status(), current.fireEventTypeId(), current.firePayloadJson(),
                 current.fireGateActionId(), current.fireGatePayloadJson(),
                 current.timezone(), current.misfirePolicy(),
                 current.nextRunAt(), now.plusSeconds(leaseSeconds),
                 current.lastRunAt(), current.lastRunStatus(), current.consecutiveFailures(),
                 expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
-            rows.put(jobId, next);
+            rows.put(key(o, jobId), next);
             return Optional.of(next);
         }
 
         @Override
         public Job recordRun(
-            String jobId,
-            long expectedRevision,
-            OffsetDateTime ranAt,
-            String runStatus,
-            OffsetDateTime nextRunAt,
-            int maxConsecutiveFailures
+            String jobId, String ownerAppCode, long expectedRevision, OffsetDateTime ranAt,
+            String runStatus, OffsetDateTime nextRunAt, int maxConsecutiveFailures
         ) {
-            Job current = rows.get(jobId);
+            String o = owner(ownerAppCode);
+            Job current = rows.get(key(o, jobId));
             int failures = "OK".equals(runStatus) ? 0 : current.consecutiveFailures() + 1;
             String status = current.status();
             if (!"OK".equals(runStatus) && maxConsecutiveFailures > 0 && failures >= maxConsecutiveFailures)
                 status = "DISABLED";
-            Job next = new Job(current.jobId(), current.displayName(), current.cronExpression(),
+            Job next = new Job(current.jobId(), current.displayName(), current.cronExpression(), o,
                 status, current.fireEventTypeId(), current.firePayloadJson(),
                 current.fireGateActionId(), current.fireGatePayloadJson(),
                 current.timezone(), current.misfirePolicy(),
                 nextRunAt, null, ranAt, runStatus, failures, expectedRevision + 1,
                 current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
-            rows.put(jobId, next);
+            rows.put(key(o, jobId), next);
             return next;
         }
 
         @Override
-        public Job reschedule(String jobId, long expectedRevision, OffsetDateTime nextRunAt) {
-            Job current = rows.get(jobId);
-            Job next = new Job(current.jobId(), current.displayName(), current.cronExpression(),
+        public Job reschedule(String jobId, String ownerAppCode, long expectedRevision, OffsetDateTime nextRunAt) {
+            String o = owner(ownerAppCode);
+            Job current = rows.get(key(o, jobId));
+            Job next = new Job(current.jobId(), current.displayName(), current.cronExpression(), o,
                 current.status(), current.fireEventTypeId(), current.firePayloadJson(),
                 current.fireGateActionId(), current.fireGatePayloadJson(),
                 current.timezone(), current.misfirePolicy(),
                 nextRunAt, null, current.lastRunAt(), current.lastRunStatus(),
                 current.consecutiveFailures(),
                 expectedRevision + 1, current.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
-            rows.put(jobId, next);
+            rows.put(key(o, jobId), next);
             return next;
         }
 
         @Override
         public Run appendRun(
-            String runId,
-            String jobId,
-            String status,
-            String fireKind,
-            OffsetDateTime startedAt,
-            OffsetDateTime finishedAt,
-            String error
+            String runId, String jobId, String ownerAppCode, String status, String fireKind,
+            OffsetDateTime startedAt, OffsetDateTime finishedAt, String error
         ) {
-            Run run = new Run(runId, jobId, status, fireKind, startedAt, finishedAt, error);
+            String o = owner(ownerAppCode);
+            Run run = new Run(runId, jobId, o, status, fireKind, startedAt, finishedAt, error);
             runs.add(run);
             return run;
         }
 
         @Override
-        public List<Run> listRuns(String jobId, int limit) {
+        public List<Run> listRuns(String jobId, String ownerAppCode, int limit) {
+            String o = owner(ownerAppCode);
             return runs.stream()
-                .filter(run -> run.jobId().equals(jobId))
+                .filter(run -> run.jobId().equals(jobId) && o.equals(run.ownerAppCode()))
                 .sorted((a, b) -> b.startedAt().compareTo(a.startedAt()))
                 .limit(limit)
                 .toList();
-        }
-
-        private static String blankToNull(String value) {
-            return value == null || value.isBlank() ? null : value.trim();
         }
     }
 }

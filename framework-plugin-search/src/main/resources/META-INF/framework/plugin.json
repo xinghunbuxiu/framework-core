@@ -32,19 +32,35 @@
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["items"],
+            "required": [
+              "items"
+            ],
             "properties": {
               "items": {
                 "type": "array",
                 "items": {
                   "type": "object",
                   "additionalProperties": false,
-                  "required": ["indexId", "displayName", "status", "revision"],
+                  "required": [
+                    "indexId",
+                    "displayName",
+                    "status",
+                    "revision"
+                  ],
                   "properties": {
-                    "indexId": { "type": "string" },
-                    "displayName": { "type": "string" },
-                    "status": { "type": "string" },
-                    "revision": { "type": "integer", "minimum": 1 }
+                    "indexId": {
+                      "type": "string"
+                    },
+                    "displayName": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
                   }
                 }
               }
@@ -60,21 +76,55 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["indexId"],
+            "required": [
+              "indexId"
+            ],
             "properties": {
-              "indexId": { "type": "string", "minLength": 1, "maxLength": 200 }
+              "indexId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["found", "indexId", "displayName", "status", "revision"],
+            "required": [
+              "found",
+              "indexId",
+              "displayName",
+              "status",
+              "revision"
+            ],
             "properties": {
-              "found": { "type": "boolean" },
-              "indexId": { "type": ["string", "null"] },
-              "displayName": { "type": ["string", "null"] },
-              "status": { "type": ["string", "null"] },
-              "revision": { "type": ["integer", "null"] }
+              "found": {
+                "type": "boolean"
+              },
+              "indexId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "displayName": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
             }
           }
         },
@@ -87,21 +137,46 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["indexId", "displayName"],
+            "required": [
+              "indexId",
+              "displayName"
+            ],
             "properties": {
-              "indexId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 }
+              "indexId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "displayName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["indexId", "displayName", "status", "revision"],
+            "required": [
+              "indexId",
+              "displayName",
+              "status",
+              "revision"
+            ],
             "properties": {
-              "indexId": { "type": "string" },
-              "displayName": { "type": "string" },
-              "status": { "type": "string" },
-              "revision": { "type": "integer", "minimum": 1 }
+              "indexId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
             }
           }
         },
@@ -114,22 +189,51 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["indexId", "displayName", "expectedRevision"],
+            "required": [
+              "indexId",
+              "displayName",
+              "expectedRevision"
+            ],
             "properties": {
-              "indexId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "displayName": { "type": "string", "minLength": 1, "maxLength": 200 },
-              "expectedRevision": { "type": "integer", "minimum": 1 }
+              "indexId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "displayName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["indexId", "displayName", "status", "revision"],
+            "required": [
+              "indexId",
+              "displayName",
+              "status",
+              "revision"
+            ],
             "properties": {
-              "indexId": { "type": "string" },
-              "displayName": { "type": "string" },
-              "status": { "type": "string" },
-              "revision": { "type": "integer", "minimum": 1 }
+              "indexId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
             }
           }
         },
@@ -142,21 +246,202 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["indexId", "expectedRevision"],
+            "required": [
+              "indexId",
+              "expectedRevision"
+            ],
             "properties": {
-              "indexId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "expectedRevision": { "type": "integer", "minimum": 1 }
+              "indexId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "expectedRevision": {
+                "type": "integer",
+                "minimum": 1
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["indexId", "displayName", "status", "revision"],
+            "required": [
+              "indexId",
+              "displayName",
+              "status",
+              "revision"
+            ],
             "properties": {
-              "indexId": { "type": "string" },
-              "displayName": { "type": "string" },
-              "status": { "type": "string" },
-              "revision": { "type": "integer", "minimum": 1 }
+              "indexId": {
+                "type": "string"
+              },
+              "displayName": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "search.document.upsert",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "indexId",
+              "documentId"
+            ],
+            "properties": {
+              "indexId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "documentId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "body": {
+                "type": "object"
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "indexId",
+              "documentId",
+              "bodyJson",
+              "revision"
+            ],
+            "properties": {
+              "indexId": {
+                "type": "string"
+              },
+              "documentId": {
+                "type": "string"
+              },
+              "bodyJson": {
+                "type": "string"
+              },
+              "revision": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        {
+          "action": "search.document.delete",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "indexId",
+              "documentId"
+            ],
+            "properties": {
+              "indexId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "documentId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "deleted"
+            ],
+            "properties": {
+              "deleted": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        {
+          "action": "search.document.list",
+          "exposure": "EXTERNAL",
+          "clientAuthentication": "REQUIRED",
+          "humanAuthentication": "NOT_REQUIRED",
+          "authorization": "REQUIRED",
+          "inputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "indexId"
+            ],
+            "properties": {
+              "indexId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 500
+              }
+            }
+          },
+          "outputSchema": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "items"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "indexId",
+                    "documentId",
+                    "bodyJson",
+                    "revision"
+                  ],
+                  "properties": {
+                    "indexId": {
+                      "type": "string"
+                    },
+                    "documentId": {
+                      "type": "string"
+                    },
+                    "bodyJson": {
+                      "type": "string"
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
             }
           }
         },
@@ -169,22 +454,47 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["indexId"],
+            "required": [
+              "indexId"
+            ],
             "properties": {
-              "queryId": { "type": "string", "minLength": 1, "maxLength": 64 },
-              "indexId": { "type": "string", "minLength": 3, "maxLength": 128 },
-              "query": { "type": "object" }
+              "queryId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "indexId": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 128
+              },
+              "query": {
+                "type": "object"
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["accepted", "queryId", "indexId", "status"],
+            "required": [
+              "accepted",
+              "queryId",
+              "indexId",
+              "status"
+            ],
             "properties": {
-              "accepted": { "type": "boolean" },
-              "queryId": { "type": "string" },
-              "indexId": { "type": "string" },
-              "status": { "type": "string" }
+              "accepted": {
+                "type": "boolean"
+              },
+              "queryId": {
+                "type": "string"
+              },
+              "indexId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              }
             }
           }
         },
@@ -197,22 +507,62 @@
           "inputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["queryId"],
+            "required": [
+              "queryId"
+            ],
             "properties": {
-              "queryId": { "type": "string", "minLength": 1, "maxLength": 64 }
+              "queryId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
             }
           },
           "outputSchema": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["found", "queryId", "indexId", "queryJson", "status", "revision"],
+            "required": [
+              "found",
+              "queryId",
+              "indexId",
+              "queryJson",
+              "status",
+              "revision"
+            ],
             "properties": {
-              "found": { "type": "boolean" },
-              "queryId": { "type": ["string", "null"] },
-              "indexId": { "type": ["string", "null"] },
-              "queryJson": { "type": ["string", "null"] },
-              "status": { "type": ["string", "null"] },
-              "revision": { "type": ["integer", "null"] }
+              "found": {
+                "type": "boolean"
+              },
+              "queryId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "indexId": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "queryJson": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revision": {
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              }
             }
           }
         }

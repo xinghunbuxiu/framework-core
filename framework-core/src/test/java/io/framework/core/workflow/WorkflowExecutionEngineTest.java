@@ -97,7 +97,7 @@ class WorkflowExecutionEngineTest {
         String taskId = definitions.tasks.get(0).taskId();
 
         WorkflowDefinitionAccess.Instance done = engine.completeHumanTask(
-            taskId, JsonNodeFactory.instance.objectNode().put("approved", true).toString());
+            taskId, "demo.app", JsonNodeFactory.instance.objectNode().put("approved", true).toString());
         assertEquals(WorkflowCodes.INSTANCE_COMPLETED, done.status());
     }
 
@@ -177,6 +177,7 @@ class WorkflowExecutionEngineTest {
     }
 
     private static final class InMemoryDefinitions implements WorkflowDefinitionAccess {
+        private static final String OWNER = "demo.app";
         private final String graphJson;
         private Instance instance;
         private final AtomicLong revision = new AtomicLong(1);
@@ -190,119 +191,147 @@ class WorkflowExecutionEngineTest {
         Instance seedRunning(String instanceId, String contextJson) {
             OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
             instance = new Instance(
-                instanceId, "demo.flow", null, contextJson, WorkflowCodes.INSTANCE_RUNNING,
+                instanceId, "demo.flow", OWNER, null, contextJson, WorkflowCodes.INSTANCE_RUNNING,
                 "start", contextJson, graphJson, 1, null, 1L, now, now);
             revision.set(1);
             return instance;
         }
 
-        @Override public Definition create(String definitionId, String displayName, String graphJson) {
+        @Override public Definition create(
+            String definitionId, String displayName, String graphJson, String ownerAppCode
+        ) {
             throw new UnsupportedOperationException();
         }
         @Override public Definition update(
-            String definitionId, String displayName, String graphJson, long expectedRevision
+            String definitionId, String displayName, String graphJson, long expectedRevision, String ownerAppCode
         ) {
             throw new UnsupportedOperationException();
         }
-        @Override public Definition disable(String definitionId, long expectedRevision) {
+        @Override public Definition disable(String definitionId, long expectedRevision, String ownerAppCode) {
             throw new UnsupportedOperationException();
         }
         @Override public List<Definition> listActive() { return List.of(); }
-        @Override public Optional<Definition> find(String definitionId) {
+        @Override public List<Definition> listActive(String ownerAppCode) { return List.of(); }
+        @Override public Optional<Definition> find(String definitionId, String ownerAppCode) {
             OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
             return Optional.of(new Definition(
-                definitionId, "Demo", WorkflowCodes.STATUS_ACTIVE, graphJson, 1, 1L, now, now));
+                definitionId, "Demo", OWNER, WorkflowCodes.STATUS_ACTIVE, graphJson, 1, 1L, now, now));
         }
-        @Override public Optional<Definition> findActive(String definitionId) { return find(definitionId); }
+        @Override public Optional<Definition> findActive(String definitionId, String ownerAppCode) {
+            return find(definitionId, ownerAppCode);
+        }
         @Override public Instance appendAccepted(
-            String instanceId, String definitionId, String businessKey, String inputJson
+            String instanceId, String definitionId, String ownerAppCode, String businessKey, String inputJson
         ) {
             throw new UnsupportedOperationException();
         }
-        @Override public Optional<Instance> findInstance(String instanceId) {
+        @Override public Optional<Instance> findInstance(String instanceId, String ownerAppCode) {
             return Optional.ofNullable(instance);
         }
         @Override public List<Instance> listAccepted(int limit) { return List.of(); }
         @Override public Optional<Instance> claimRunning(
-            String instanceId, long expectedRevision, OffsetDateTime now, int leaseSeconds
+            String instanceId, String ownerAppCode, long expectedRevision, OffsetDateTime now, int leaseSeconds
         ) {
             throw new UnsupportedOperationException();
         }
-        @Override public Instance markFailed(String instanceId, long expectedRevision, String detail) {
+        @Override public Instance markFailed(
+            String instanceId, String ownerAppCode, long expectedRevision, String detail
+        ) {
             throw new UnsupportedOperationException();
         }
-        @Override public List<Step> listSteps(String instanceId, int limit) { return steps; }
-        @Override public Optional<Task> findTask(String taskId) {
-            return tasks.stream().filter(task -> task.taskId().equals(taskId)).findFirst();
+        @Override public List<Step> listSteps(String instanceId, String ownerAppCode, int limit) {
+            return steps;
+        }
+        @Override public Optional<Task> findTask(String taskId, String ownerAppCode) {
+            return tasks.stream()
+                .filter(task -> task.taskId().equals(taskId) && OWNER.equals(task.ownerAppCode()))
+                .findFirst();
         }
 
         @Override
         public Instance advanceNode(
-            String instanceId, long expectedRevision, String currentNodeId, String contextJson
+            String instanceId, String ownerAppCode, long expectedRevision,
+            String currentNodeId, String contextJson
         ) {
             return replace(WorkflowCodes.INSTANCE_RUNNING, currentNodeId, contextJson);
         }
 
         @Override
         public Instance markWaiting(
-            String instanceId, long expectedRevision, String currentNodeId, String contextJson
+            String instanceId, String ownerAppCode, long expectedRevision,
+            String currentNodeId, String contextJson
         ) {
             return replace(WorkflowCodes.INSTANCE_WAITING, currentNodeId, contextJson);
         }
 
         @Override
-        public Instance markCompleted(String instanceId, long expectedRevision, String contextJson) {
+        public Instance markCompleted(
+            String instanceId, String ownerAppCode, long expectedRevision, String contextJson
+        ) {
             return replace(WorkflowCodes.INSTANCE_COMPLETED, "end", contextJson);
         }
 
         @Override
         public Instance resumeRunning(
-            String instanceId, long expectedRevision, String currentNodeId, String contextJson
+            String instanceId, String ownerAppCode, long expectedRevision,
+            String currentNodeId, String contextJson
         ) {
             return replace(WorkflowCodes.INSTANCE_RUNNING, currentNodeId, contextJson);
         }
 
         @Override
         public Step appendStep(
-            String stepId, String instanceId, String nodeId, String nodeType, String status, String detailJson
+            String stepId, String instanceId, String ownerAppCode,
+            String nodeId, String nodeType, String status, String detailJson
         ) {
             Step step = new Step(
-                stepId, instanceId, nodeId, nodeType, status, detailJson, OffsetDateTime.now(ZoneOffset.UTC));
+                stepId, instanceId, OWNER, nodeId, nodeType, status, detailJson,
+                OffsetDateTime.now(ZoneOffset.UTC));
             steps.add(step);
             return step;
         }
 
         @Override
-        public Task appendTask(String taskId, String instanceId, String nodeId, String assigneeRef) {
+        public Task appendTask(
+            String taskId, String instanceId, String ownerAppCode, String nodeId, String assigneeRef
+        ) {
             Task task = new Task(
-                taskId, instanceId, nodeId, WorkflowCodes.TASK_OPEN, assigneeRef, null,
+                taskId, instanceId, OWNER, nodeId, WorkflowCodes.TASK_OPEN, assigneeRef, null,
                 OffsetDateTime.now(ZoneOffset.UTC), null);
             tasks.add(task);
             return task;
         }
 
         @Override
-        public Optional<Task> findOpenTask(String instanceId, String nodeId) {
+        public Optional<Task> findOpenTask(String instanceId, String nodeId, String ownerAppCode) {
             return tasks.stream()
                 .filter(task -> task.instanceId().equals(instanceId)
                     && task.nodeId().equals(nodeId)
+                    && OWNER.equals(task.ownerAppCode())
                     && WorkflowCodes.TASK_OPEN.equals(task.status()))
                 .findFirst();
         }
 
         @Override
-        public List<Task> listTasks(String instanceId, int limit) {
-            return tasks.stream().filter(task -> task.instanceId().equals(instanceId)).limit(limit).toList();
+        public List<Task> listTasks(String instanceId, String ownerAppCode, int limit) {
+            return tasks.stream()
+                .filter(task -> task.instanceId().equals(instanceId)
+                    && OWNER.equals(task.ownerAppCode()))
+                .limit(limit)
+                .toList();
         }
 
         @Override
-        public Task completeTask(String taskId, String outputJson) {
+        public Task completeTask(String taskId, String ownerAppCode, String outputJson) {
             for (int i = 0; i < tasks.size(); i++) {
                 Task task = tasks.get(i);
-                if (task.taskId().equals(taskId) && WorkflowCodes.TASK_OPEN.equals(task.status())) {
+                if (task.taskId().equals(taskId)
+                    && OWNER.equals(task.ownerAppCode())
+                    && WorkflowCodes.TASK_OPEN.equals(task.status())) {
                     Task done = new Task(
-                        task.taskId(), task.instanceId(), task.nodeId(), WorkflowCodes.TASK_COMPLETED,
-                        task.assigneeRef(), outputJson, task.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
+                        task.taskId(), task.instanceId(), OWNER, task.nodeId(),
+                        WorkflowCodes.TASK_COMPLETED, task.assigneeRef(), outputJson,
+                        task.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
                     tasks.set(i, done);
                     return done;
                 }
@@ -311,17 +340,19 @@ class WorkflowExecutionEngineTest {
         }
 
         @Override
-        public Instance completeTaskAndContinue(String taskId, String outputJson) {
+        public Instance completeTaskAndContinue(String taskId, String ownerAppCode, String outputJson) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public Instance rejectTaskAndFail(String taskId, String reasonJson) {
+        public Instance rejectTaskAndFail(String taskId, String ownerAppCode, String reasonJson) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public Instance cancelInstance(String instanceId, long expectedRevision, String reasonJson) {
+        public Instance cancelInstance(
+            String instanceId, String ownerAppCode, long expectedRevision, String reasonJson
+        ) {
             throw new UnsupportedOperationException();
         }
 
@@ -333,9 +364,10 @@ class WorkflowExecutionEngineTest {
         private Instance replace(String status, String nodeId, String contextJson) {
             long next = revision.incrementAndGet();
             instance = new Instance(
-                instance.instanceId(), instance.definitionId(), instance.businessKey(),
+                instance.instanceId(), instance.definitionId(), OWNER, instance.businessKey(),
                 instance.inputJson(), status, nodeId, contextJson, instance.graphJson(),
-                instance.graphVersion(), null, next, instance.createdAt(), OffsetDateTime.now(ZoneOffset.UTC));
+                instance.graphVersion(), null, next, instance.createdAt(),
+                OffsetDateTime.now(ZoneOffset.UTC));
             return instance;
         }
     }

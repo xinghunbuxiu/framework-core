@@ -5,9 +5,11 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 工作流：定义图 + 实例执行账本（ADR-0047/0053/0060/0079/0133/0148）。
+ * 工作流：定义图 + 实例执行账本（ADR-0047/0053/0060/0079/0133/0148/0167）。
  *
  * <p>服务标识：{@code framework.workflow.definition} / {@code 1.0.0}。
+ *
+ * <p>{@code definitionId}/{@code instanceId}/{@code taskId} 在 APP 内唯一；Gate 必须传 CallerApp owner。
  */
 public interface WorkflowDefinitionAccess {
 
@@ -18,6 +20,7 @@ public interface WorkflowDefinitionAccess {
     record Definition(
         String definitionId,
         String displayName,
+        String ownerAppCode,
         String status,
         String graphJson,
         int graphVersion,
@@ -29,6 +32,7 @@ public interface WorkflowDefinitionAccess {
     record Instance(
         String instanceId,
         String definitionId,
+        String ownerAppCode,
         String businessKey,
         String inputJson,
         String status,
@@ -45,6 +49,7 @@ public interface WorkflowDefinitionAccess {
     record Step(
         String stepId,
         String instanceId,
+        String ownerAppCode,
         String nodeId,
         String nodeType,
         String status,
@@ -55,6 +60,7 @@ public interface WorkflowDefinitionAccess {
     record Task(
         String taskId,
         String instanceId,
+        String ownerAppCode,
         String nodeId,
         String status,
         String assigneeRef,
@@ -63,49 +69,60 @@ public interface WorkflowDefinitionAccess {
         OffsetDateTime completedAt
     ) {}
 
-    Definition create(String definitionId, String displayName, String graphJson);
+    Definition create(String definitionId, String displayName, String graphJson, String ownerAppCode);
 
     Definition update(
         String definitionId,
         String displayName,
         String graphJson,
-        long expectedRevision
+        long expectedRevision,
+        String ownerAppCode
     );
 
-    Definition disable(String definitionId, long expectedRevision);
+    Definition disable(String definitionId, long expectedRevision, String ownerAppCode);
 
+    /**
+     * Host-internal enumeration of all ACTIVE definitions（含跨 APP）。
+     * Gate 必须用 {@link #listActive(String)}。
+     */
     List<Definition> listActive();
 
-    Optional<Definition> find(String definitionId);
+    /** 按归属过滤 ACTIVE definitions；Gate 路径必填 {@code ownerAppCode}。 */
+    List<Definition> listActive(String ownerAppCode);
 
-    Optional<Definition> findActive(String definitionId);
+    Optional<Definition> find(String definitionId, String ownerAppCode);
+
+    Optional<Definition> findActive(String definitionId, String ownerAppCode);
 
     Instance appendAccepted(
         String instanceId,
         String definitionId,
+        String ownerAppCode,
         String businessKey,
         String inputJson
     );
 
-    Optional<Instance> findInstance(String instanceId);
+    Optional<Instance> findInstance(String instanceId, String ownerAppCode);
 
     List<Instance> listAccepted(int limit);
 
     Optional<Instance> claimRunning(
         String instanceId,
+        String ownerAppCode,
         long expectedRevision,
         OffsetDateTime now,
         int leaseSeconds
     );
 
-    Instance markWaiting(String instanceId, long expectedRevision, String currentNodeId, String contextJson);
+    Instance markWaiting(String instanceId, String ownerAppCode, long expectedRevision, String currentNodeId, String contextJson);
 
-    Instance markCompleted(String instanceId, long expectedRevision, String contextJson);
+    Instance markCompleted(String instanceId, String ownerAppCode, long expectedRevision, String contextJson);
 
-    Instance markFailed(String instanceId, long expectedRevision, String detail);
+    Instance markFailed(String instanceId, String ownerAppCode, long expectedRevision, String detail);
 
     Instance resumeRunning(
         String instanceId,
+        String ownerAppCode,
         long expectedRevision,
         String currentNodeId,
         String contextJson
@@ -113,6 +130,7 @@ public interface WorkflowDefinitionAccess {
 
     Instance advanceNode(
         String instanceId,
+        String ownerAppCode,
         long expectedRevision,
         String currentNodeId,
         String contextJson
@@ -121,46 +139,48 @@ public interface WorkflowDefinitionAccess {
     Step appendStep(
         String stepId,
         String instanceId,
+        String ownerAppCode,
         String nodeId,
         String nodeType,
         String status,
         String detailJson
     );
 
-    List<Step> listSteps(String instanceId, int limit);
+    List<Step> listSteps(String instanceId, String ownerAppCode, int limit);
 
     Task appendTask(
         String taskId,
         String instanceId,
+        String ownerAppCode,
         String nodeId,
         String assigneeRef
     );
 
-    Task completeTask(String taskId, String outputJson);
+    Task completeTask(String taskId, String ownerAppCode, String outputJson);
 
     /**
      * 完成人工任务并继续走图直至下一 WAITING/COMPLETED/FAILED。
      */
-    Instance completeTaskAndContinue(String taskId, String outputJson);
+    Instance completeTaskAndContinue(String taskId, String ownerAppCode, String outputJson);
 
     /**
      * OPEN → REJECTED；实例标 FAILED（ADR-0148）。
      */
-    Instance rejectTaskAndFail(String taskId, String reasonJson);
+    Instance rejectTaskAndFail(String taskId, String ownerAppCode, String reasonJson);
 
     /**
      * ACCEPTED/RUNNING/WAITING → CANCELLED；打开中的任务标 REJECTED。
      */
-    Instance cancelInstance(String instanceId, long expectedRevision, String reasonJson);
+    Instance cancelInstance(String instanceId, String ownerAppCode, long expectedRevision, String reasonJson);
 
     /**
-     * 超时扫描：OPEN 且 createdAt &lt; cutoff 的任务。
+     * 超时扫描：OPEN 且 createdAt &lt; cutoff 的任务（跨 APP，runner 用）。
      */
     List<Task> listOpenTasksCreatedBefore(OffsetDateTime cutoff, int limit);
 
-    Optional<Task> findTask(String taskId);
+    Optional<Task> findTask(String taskId, String ownerAppCode);
 
-    Optional<Task> findOpenTask(String instanceId, String nodeId);
+    Optional<Task> findOpenTask(String instanceId, String nodeId, String ownerAppCode);
 
-    List<Task> listTasks(String instanceId, int limit);
+    List<Task> listTasks(String instanceId, String ownerAppCode, int limit);
 }

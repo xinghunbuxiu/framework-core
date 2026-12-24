@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0167 Core AppScope — Messaging/Storage/Device/Payment/Integration/Reporting（HEAD `f7b141b` / CI #51570649963）。
+- Reconciled against code: ADR-0167 Core AppScope — Messaging/Storage/Device/Payment/Integration/Reporting + Workflow/Search/AI/Scheduler（V126；local HostInstall green；CI pending）。
 - Reconciled on: 2026-12-24
 - Latest documentation decision: ADR-0167 (Core isolation + platform relations; plugins no tenancy); ADR-0166; ADR-0165; ADR-0164; ADR-0163; ADR-0162; ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
@@ -211,7 +211,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Messaging channel update | DONE (unit) | ADR-0078/0166; Gate `messaging.channel.update`; displayName only; kind immutable |
 | Messaging send accept ledger | DONE (unit) | ADR-0052/0166; `(owner, messageId)`；`messaging.message.send\|get`; ACCEPTED durable |
 | Device / Messaging APP ID scope | DONE (unit) | ADR-0166; Flyway V125；错主≡缺失；Host runner 全局 poll + 行 owner；Workflow MESSAGE id-only 唯一 ACTIVE |
-| Core AppScope + relation isolation | PARTIAL (unit) | ADR-0167; Gate 绑定 AppScope；Messaging/Storage/Device/Payment/Integration/Reporting Host+Plugin 已迁（插件用 AppScope，不 require CallerApp）；Workflow/Search/AI/Scheduler 待迁 |
+| Core AppScope + relation isolation | PARTIAL (unit) | ADR-0167; Gate 绑定 AppScope；Messaging/Storage/Device/Payment/Integration/Reporting/Workflow/Search/AI/Scheduler Host+Plugin 已迁（Flyway V126；插件用 AppScope）；Event/Organization 共享模式待明示 |
 | Messaging LOCAL delivery runner | SUPERSEDED | ADR-0059 noop replaced by ADR-0132 Provider path |
 | Messaging Provider send + receipts | PARTIAL (unit) | ADR-0132/0149; IN_APP DELIVERED; EMAIL/SMS/PUSH BLOCKED; recipient scheme; Gate list-failed/replay; **no** SMTP/SMS/Push adapters/templates |
 | Workflow definition plugin | DONE (unit) | ADR-0047/0079; DEFINITION CRUD + update first-slice |

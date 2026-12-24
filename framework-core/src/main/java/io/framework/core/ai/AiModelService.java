@@ -1,6 +1,7 @@
 package io.framework.core.ai;
 
 import io.framework.api.ai.AiModelAccess;
+import io.framework.api.app.AppScope;
 import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.JSONB;
@@ -20,7 +21,7 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * AI 模型、调用受理与 Provider 完成 Host 薄存储（ADR-0050/0056/0063/0082/0136）。
+ * AI 模型、调用受理与 Provider 完成 Host 薄存储（ADR-0050/0056/0063/0082/0136/0167）。
  */
 @Service
 public class AiModelService implements AiModelAccess {
@@ -31,6 +32,7 @@ public class AiModelService implements AiModelAccess {
     private static final Field<String> MODEL_ID_COL = DSL.field(DSL.name("model_id"), String.class);
     private static final Field<String> DISPLAY_NAME = DSL.field(DSL.name("display_name"), String.class);
     private static final Field<String> PROVIDER_REF = DSL.field(DSL.name("provider_ref"), String.class);
+    private static final Field<String> OWNER_APP = DSL.field(DSL.name("owner_app_code"), String.class);
     private static final Field<String> STATUS = DSL.field(DSL.name("status"), String.class);
     private static final Field<Long> REVISION = DSL.field(DSL.name("revision"), Long.class);
     private static final Field<OffsetDateTime> CREATED_AT =
@@ -52,31 +54,36 @@ public class AiModelService implements AiModelAccess {
 
     @Override
     @Transactional
-    public Model create(String modelId, String displayName, String providerRef) {
+    public Model create(String modelId, String displayName, String providerRef, String ownerAppCode) {
         String id = requireId(modelId);
         String name = requireDisplayName(displayName);
         String provider = requireProviderRef(providerRef);
-        if (dsl.fetchExists(dsl.selectOne().from(MODEL).where(MODEL_ID_COL.eq(id))))
+        String owner = requireOwnerAppCode(ownerAppCode);
+        if (dsl.fetchExists(dsl.selectOne().from(MODEL)
+            .where(OWNER_APP.eq(owner).and(MODEL_ID_COL.eq(id)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Model already exists");
         OffsetDateTime now = OffsetDateTime.now();
         dsl.insertInto(MODEL)
             .set(MODEL_ID_COL, id)
             .set(DISPLAY_NAME, name)
             .set(PROVIDER_REF, provider)
+            .set(OWNER_APP, owner)
             .set(STATUS, AiCodes.STATUS_ACTIVE)
             .set(REVISION, 1L)
             .set(CREATED_AT, now)
             .set(UPDATED_AT, now)
             .execute();
-        return find(id).orElseThrow();
+        return find(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public Model update(String modelId, String displayName, String providerRef, long expectedRevision) {
+    public Model update(String modelId, String displayName, String providerRef, long expectedRevision, String ownerAppCode) {
         String id = requireId(modelId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
+        requireActiveModelForUpdate(id, owner, expectedRevision);
         String name = requireDisplayName(displayName);
         String provider = requireProviderRef(providerRef);
         int updated = dsl.update(MODEL)
@@ -84,71 +91,91 @@ public class AiModelService implements AiModelAccess {
             .set(PROVIDER_REF, provider)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(MODEL_ID_COL.eq(id)
+            .where(OWNER_APP.eq(owner)
+                .and(MODEL_ID_COL.eq(id))
                 .and(STATUS.eq(AiCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Model revision conflict");
-        return find(id).orElseThrow();
+        return find(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public Model disable(String modelId, long expectedRevision) {
+    public Model disable(String modelId, long expectedRevision, String ownerAppCode) {
         String id = requireId(modelId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
+        requireActiveModelForUpdate(id, owner, expectedRevision);
         int updated = dsl.update(MODEL)
             .set(STATUS, AiCodes.STATUS_DISABLED)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(MODEL_ID_COL.eq(id)
+            .where(OWNER_APP.eq(owner)
+                .and(MODEL_ID_COL.eq(id))
                 .and(STATUS.eq(AiCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Model revision conflict");
-        return find(id).orElseThrow();
+        return find(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Model> listActive() {
+        return listActive(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Model> listActive(String ownerAppCode) {
+        var condition = STATUS.eq(AiCodes.STATUS_ACTIVE);
+        String ownerFilter = resolveOwnerFilter(ownerAppCode);
+        if (ownerFilter != null)
+            condition = condition.and(OWNER_APP.eq(ownerFilter));
         return dsl.selectFrom(MODEL)
-            .where(STATUS.eq(AiCodes.STATUS_ACTIVE))
-            .orderBy(MODEL_ID_COL.asc())
+            .where(condition)
+            .orderBy(OWNER_APP.asc(), MODEL_ID_COL.asc())
             .fetch(this::mapModel);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Model> find(String modelId) {
+    public Optional<Model> find(String modelId, String ownerAppCode) {
         String id = requireId(modelId);
-        return Optional.ofNullable(dsl.selectFrom(MODEL).where(MODEL_ID_COL.eq(id)).fetchOne())
+        String owner = requireOwnerAppCode(ownerAppCode);
+        return Optional.ofNullable(dsl.selectFrom(MODEL)
+                .where(OWNER_APP.eq(owner).and(MODEL_ID_COL.eq(id)))
+                .fetchOne())
             .map(this::mapModel);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Model> findActive(String modelId) {
-        return find(modelId).filter(model -> AiCodes.STATUS_ACTIVE.equals(model.status()));
+    public Optional<Model> findActive(String modelId, String ownerAppCode) {
+        return find(modelId, ownerAppCode).filter(model -> AiCodes.STATUS_ACTIVE.equals(model.status()));
     }
 
     @Override
     @Transactional
-    public Invocation appendAccepted(String invocationId, String modelId, String inputJson) {
+    public Invocation appendAccepted(String invocationId, String modelId, String ownerAppCode, String inputJson) {
         String iid = requireInvocationId(invocationId);
         String model = requireId(modelId);
-        if (findActive(model).isEmpty())
+        String owner = requireOwnerAppCode(ownerAppCode);
+        if (findActive(model, owner).isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "modelId not found or inactive");
         String input = requireInput(inputJson);
-        if (dsl.fetchExists(dsl.selectOne().from(INVOCATION).where(INVOCATION_ID.eq(iid))))
+        if (dsl.fetchExists(dsl.selectOne().from(INVOCATION)
+            .where(OWNER_APP.eq(owner).and(INVOCATION_ID.eq(iid)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Invocation already exists");
         OffsetDateTime now = OffsetDateTime.now();
         dsl.insertInto(INVOCATION)
             .set(INVOCATION_ID, iid)
             .set(MODEL_ID_COL, model)
+            .set(OWNER_APP, owner)
             .set(INPUT_JSON, JSONB.valueOf(input))
             .setNull(OUTPUT_JSON)
             .setNull(LAST_ERROR)
@@ -157,14 +184,17 @@ public class AiModelService implements AiModelAccess {
             .set(CREATED_AT, now)
             .set(UPDATED_AT, now)
             .execute();
-        return findInvocation(iid).orElseThrow();
+        return findInvocation(iid, owner).orElseThrow();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Invocation> findInvocation(String invocationId) {
+    public Optional<Invocation> findInvocation(String invocationId, String ownerAppCode) {
         String iid = requireInvocationId(invocationId);
-        return Optional.ofNullable(dsl.selectFrom(INVOCATION).where(INVOCATION_ID.eq(iid)).fetchOne())
+        String owner = requireOwnerAppCode(ownerAppCode);
+        return Optional.ofNullable(dsl.selectFrom(INVOCATION)
+                .where(OWNER_APP.eq(owner).and(INVOCATION_ID.eq(iid)))
+                .fetchOne())
             .map(this::mapInvocation);
     }
 
@@ -182,8 +212,9 @@ public class AiModelService implements AiModelAccess {
 
     @Override
     @Transactional
-    public Invocation markCompleted(String invocationId, long expectedRevision, String outputJson) {
+    public Invocation markCompleted(String invocationId, String ownerAppCode, long expectedRevision, String outputJson) {
         String iid = requireInvocationId(invocationId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         String output = requireInput(outputJson);
@@ -193,19 +224,21 @@ public class AiModelService implements AiModelAccess {
             .setNull(LAST_ERROR)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(INVOCATION_ID.eq(iid)
+            .where(OWNER_APP.eq(owner)
+                .and(INVOCATION_ID.eq(iid))
                 .and(STATUS.eq(AiCodes.INVOCATION_ACCEPTED))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Invocation revision conflict");
-        return findInvocation(iid).orElseThrow();
+        return findInvocation(iid, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public Invocation markFailed(String invocationId, long expectedRevision, String error) {
+    public Invocation markFailed(String invocationId, String ownerAppCode, long expectedRevision, String error) {
         String iid = requireInvocationId(invocationId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         String detail = truncateError(error);
@@ -214,13 +247,23 @@ public class AiModelService implements AiModelAccess {
             .set(LAST_ERROR, detail)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(INVOCATION_ID.eq(iid)
+            .where(OWNER_APP.eq(owner)
+                .and(INVOCATION_ID.eq(iid))
                 .and(STATUS.eq(AiCodes.INVOCATION_ACCEPTED))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Invocation revision conflict");
-        return findInvocation(iid).orElseThrow();
+        return findInvocation(iid, owner).orElseThrow();
+    }
+
+    private void requireActiveModelForUpdate(String id, String owner, long expectedRevision) {
+        Model current = find(id, owner).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Model not found"));
+        if (!AiCodes.STATUS_ACTIVE.equals(current.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Model is not active");
+        if (current.revision() != expectedRevision)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Model revision conflict");
     }
 
     private Model mapModel(Record row) {
@@ -228,6 +271,7 @@ public class AiModelService implements AiModelAccess {
             row.get(MODEL_ID_COL),
             row.get(DISPLAY_NAME),
             row.get(PROVIDER_REF),
+            row.get(OWNER_APP),
             row.get(STATUS),
             row.get(REVISION),
             row.get(CREATED_AT),
@@ -240,6 +284,7 @@ public class AiModelService implements AiModelAccess {
         return new Invocation(
             row.get(INVOCATION_ID),
             row.get(MODEL_ID_COL),
+            row.get(OWNER_APP),
             input == null ? "{}" : input.data(),
             row.get(STATUS),
             output == null ? null : output.data(),
@@ -253,6 +298,25 @@ public class AiModelService implements AiModelAccess {
         if (modelId == null || !MODEL_ID.matcher(modelId).matches())
             throw new IllegalArgumentException("Invalid modelId");
         return modelId;
+    }
+
+    /** ADR-0167: AppScope 绑定时强制本 App；未绑定须显式 owner。 */
+    private static String requireOwnerAppCode(String ownerAppCode) {
+        try {
+            return AppScope.resolveOwnerAppCode(ownerAppCode);
+        } catch (AppScope.AppScopeRequiredException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        } catch (AppScope.AppScopeMismatchException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        }
+    }
+
+    private static String resolveOwnerFilter(String ownerAppCode) {
+        if (AppScope.isBound())
+            return requireOwnerAppCode(ownerAppCode);
+        if (ownerAppCode == null || ownerAppCode.isBlank())
+            return null;
+        return ownerAppCode.trim();
     }
 
     private static String requireDisplayName(String displayName) {

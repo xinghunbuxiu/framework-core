@@ -2,6 +2,7 @@ package io.framework.workflow;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.app.AppScope;
 import io.framework.api.plugin.FrameworkPluginProvider;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
@@ -18,7 +19,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * 工作流：定义图 + 启动受理 + 人工任务续跑（ADR-0047/0053/0079/0133）。
+ * 工作流：定义图 + 启动受理 + 人工任务续跑（ADR-0047/0053/0079/0133/0167）。
  */
 public final class WorkflowPluginProvider implements FrameworkPluginProvider {
     public static final String PLUGIN_ID = "io.framework.workflow";
@@ -68,44 +69,50 @@ public final class WorkflowPluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode listDefinitions(JsonNode input, AuthenticatedContext context) {
-        List<DefinitionView> items = definitions().listActive().stream().map(DefinitionView::from).toList();
+        String owner = AppScope.requireOwnerAppCode();
+        List<DefinitionView> items = definitions().listActive(owner).stream().map(DefinitionView::from).toList();
         return mapper.valueToTree(new DefinitionListResponse(items));
     }
 
     private JsonNode getDefinition(JsonNode input, AuthenticatedContext context) {
         DefinitionGetRequest request = read(input, DefinitionGetRequest.class);
-        return definitions().find(request.definitionId())
+        String owner = AppScope.requireOwnerAppCode();
+        return definitions().find(request.definitionId(), owner)
             .<JsonNode>map(definition -> mapper.valueToTree(DefinitionGetResponse.found(definition)))
             .orElseGet(() -> mapper.valueToTree(DefinitionGetResponse.missing()));
     }
 
     private JsonNode createDefinition(JsonNode input, AuthenticatedContext context) {
         DefinitionCreateRequest request = read(input, DefinitionCreateRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         String graphJson = request.graph() == null || request.graph().isNull()
             ? null
             : request.graph().toString();
         return mapper.valueToTree(DefinitionView.from(definitions().create(
-            request.definitionId(), request.displayName(), graphJson)));
+            request.definitionId(), request.displayName(), graphJson, owner)));
     }
 
     private JsonNode updateDefinition(JsonNode input, AuthenticatedContext context) {
         DefinitionUpdateRequest request = read(input, DefinitionUpdateRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         String graphJson = request.graph() == null || request.graph().isNull()
             ? null
             : request.graph().toString();
         return mapper.valueToTree(DefinitionView.from(definitions().update(
-            request.definitionId(), request.displayName(), graphJson, request.expectedRevision())));
+            request.definitionId(), request.displayName(), graphJson, request.expectedRevision(), owner)));
     }
 
     private JsonNode disableDefinition(JsonNode input, AuthenticatedContext context) {
         DefinitionDisableRequest request = read(input, DefinitionDisableRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(DefinitionView.from(definitions().disable(
-            request.definitionId(), request.expectedRevision())));
+            request.definitionId(), request.expectedRevision(), owner)));
     }
 
     private JsonNode startInstance(JsonNode input, AuthenticatedContext context) {
+        String owner = AppScope.requireOwnerAppCode();
         InstanceStartRequest request = read(input, InstanceStartRequest.class);
-        if (definitions().findActive(request.definitionId()).isEmpty())
+        if (definitions().findActive(request.definitionId(), owner).isEmpty())
             throw new IllegalArgumentException("definitionId not found or inactive");
         String instanceId = request.instanceId() == null || request.instanceId().isBlank()
             ? "wf_" + UUID.randomUUID()
@@ -116,6 +123,7 @@ public final class WorkflowPluginProvider implements FrameworkPluginProvider {
         WorkflowDefinitionAccess.Instance stored = definitions().appendAccepted(
             instanceId,
             request.definitionId(),
+            owner,
             request.businessKey(),
             inputJson);
         return mapper.valueToTree(new InstanceStartResponse(
@@ -124,15 +132,17 @@ public final class WorkflowPluginProvider implements FrameworkPluginProvider {
 
     private JsonNode getInstance(JsonNode input, AuthenticatedContext context) {
         InstanceGetRequest request = read(input, InstanceGetRequest.class);
-        return definitions().findInstance(request.instanceId())
+        String owner = AppScope.requireOwnerAppCode();
+        return definitions().findInstance(request.instanceId(), owner)
             .<JsonNode>map(instance -> mapper.valueToTree(InstanceGetResponse.found(instance)))
             .orElseGet(() -> mapper.valueToTree(InstanceGetResponse.missing()));
     }
 
     private JsonNode listSteps(JsonNode input, AuthenticatedContext context) {
         InstanceStepsRequest request = read(input, InstanceStepsRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         int limit = request.limit() == null ? 50 : request.limit();
-        List<StepView> items = definitions().listSteps(request.instanceId(), limit).stream()
+        List<StepView> items = definitions().listSteps(request.instanceId(), owner, limit).stream()
             .map(StepView::from)
             .toList();
         return mapper.valueToTree(new StepListResponse(items));
@@ -140,8 +150,9 @@ public final class WorkflowPluginProvider implements FrameworkPluginProvider {
 
     private JsonNode listTasks(JsonNode input, AuthenticatedContext context) {
         InstanceTasksRequest request = read(input, InstanceTasksRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         int limit = request.limit() == null ? 50 : request.limit();
-        List<TaskView> items = definitions().listTasks(request.instanceId(), limit).stream()
+        List<TaskView> items = definitions().listTasks(request.instanceId(), owner, limit).stream()
             .map(TaskView::from)
             .toList();
         return mapper.valueToTree(new TaskListResponse(items));
@@ -149,31 +160,34 @@ public final class WorkflowPluginProvider implements FrameworkPluginProvider {
 
     private JsonNode completeTask(JsonNode input, AuthenticatedContext context) {
         TaskCompleteRequest request = read(input, TaskCompleteRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         String outputJson = request.output() == null || request.output().isNull()
             ? "{}"
             : request.output().toString();
         WorkflowDefinitionAccess.Instance instance = definitions().completeTaskAndContinue(
-            request.taskId(), outputJson);
+            request.taskId(), owner, outputJson);
         return mapper.valueToTree(InstanceGetResponse.found(instance));
     }
 
     private JsonNode rejectTask(JsonNode input, AuthenticatedContext context) {
         TaskRejectRequest request = read(input, TaskRejectRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         String reasonJson = request.reason() == null || request.reason().isNull()
             ? "{}"
             : request.reason().toString();
         WorkflowDefinitionAccess.Instance instance = definitions().rejectTaskAndFail(
-            request.taskId(), reasonJson);
+            request.taskId(), owner, reasonJson);
         return mapper.valueToTree(InstanceGetResponse.found(instance));
     }
 
     private JsonNode cancelInstance(JsonNode input, AuthenticatedContext context) {
         InstanceCancelRequest request = read(input, InstanceCancelRequest.class);
+        String owner = AppScope.requireOwnerAppCode();
         String reasonJson = request.reason() == null || request.reason().isNull()
             ? "{}"
             : request.reason().toString();
         WorkflowDefinitionAccess.Instance instance = definitions().cancelInstance(
-            request.instanceId(), request.expectedRevision(), reasonJson);
+            request.instanceId(), owner, request.expectedRevision(), reasonJson);
         return mapper.valueToTree(InstanceGetResponse.found(instance));
     }
 
