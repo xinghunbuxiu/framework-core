@@ -19,16 +19,71 @@ cleanup_docker() {
   fi
 }
 
+pick_free_host_port() {
+  # Prefer an explicit port; otherwise probe a small range (CI flake: 55432 already in use).
+  if [ -n "${JOOQ_CODEGEN_PORT:-}" ]; then
+    echo "$JOOQ_CODEGEN_PORT"
+    return 0
+  fi
+  candidate=55432
+  attempts=0
+  while [ "$attempts" -lt 20 ]; do
+    if command -v python3 >/dev/null 2>&1; then
+      if python3 -c "import socket; s=socket.socket(); s.bind(('127.0.0.1', $candidate)); s.close()" 2>/dev/null; then
+        echo "$candidate"
+        return 0
+      fi
+    elif command -v ss >/dev/null 2>&1; then
+      if ! ss -ltn "( sport = :$candidate )" 2>/dev/null | grep -q ":$candidate"; then
+        echo "$candidate"
+        return 0
+      fi
+    else
+      echo "$candidate"
+      return 0
+    fi
+    candidate=$((55433 + attempts))
+    attempts=$((attempts + 1))
+  done
+  echo "Unable to find a free host port for jOOQ Docker PostgreSQL" >&2
+  return 1
+}
+
 start_docker_postgres() {
   CONTAINER_NAME=${JOOQ_CODEGEN_CONTAINER:-framework-jooq-codegen}
   IMAGE=${JOOQ_CODEGEN_IMAGE:-postgres:16-alpine}
-  PG_PORT=${JOOQ_CODEGEN_PORT:-55432}
-  docker run -d --name "$CONTAINER_NAME" \
-    -e POSTGRES_DB="$PG_DB" \
-    -e POSTGRES_USER="$PG_USER" \
-    -e POSTGRES_PASSWORD="$PG_PASSWORD" \
-    -p "${PG_PORT}:5432" \
-    "$IMAGE" >/dev/null
+  docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+  PG_PORT=$(pick_free_host_port)
+  attempt=0
+  while [ "$attempt" -lt 5 ]; do
+    if docker run -d --name "$CONTAINER_NAME" \
+      -e POSTGRES_DB="$PG_DB" \
+      -e POSTGRES_USER="$PG_USER" \
+      -e POSTGRES_PASSWORD="$PG_PASSWORD" \
+      -p "127.0.0.1:${PG_PORT}:5432" \
+      "$IMAGE" >/dev/null 2>/tmp/jooq-docker-run.err; then
+      break
+    fi
+    err=$(cat /tmp/jooq-docker-run.err 2>/dev/null || true)
+    docker rm -f "$CONTAINER_NAME" >/dev/null 2>&1 || true
+    case "$err" in
+      *address\ already\ in\ use*|*port\ is\ already\ allocated*)
+        attempt=$((attempt + 1))
+        PG_PORT=$((55432 + attempt * 17 + ($$ % 100)))
+        echo "Host port busy; retrying Docker PostgreSQL on localhost:${PG_PORT}..." >&2
+        continue
+        ;;
+      *)
+        echo "$err" >&2
+        exit 1
+        ;;
+    esac
+  done
+  if [ "$attempt" -ge 5 ]; then
+    echo "Failed to bind Docker PostgreSQL host port after retries" >&2
+    cat /tmp/jooq-docker-run.err >&2 || true
+    exit 1
+  fi
   trap cleanup_docker EXIT
   echo "Waiting for Docker PostgreSQL on localhost:${PG_PORT}..."
   i=0
