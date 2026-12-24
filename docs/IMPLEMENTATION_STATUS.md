@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0162 objectId APP-scope uniqueness（pending commit/CI）。
+- Reconciled against code: ADR-0162 objectId APP-scope uniqueness（HEAD `546c733`+schema `15adb00` / CI #51489579774）。
 - Reconciled on: 2026-12-24
 - Latest documentation decision: ADR-0162 (objectId per-APP unique); ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
