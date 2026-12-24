@@ -1,6 +1,7 @@
 package io.framework.payment;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.AppScope;
 import io.framework.api.app.CallerApps;
 import io.framework.api.node.NodeHandler;
 import io.framework.api.payment.PaymentAccountAccess;
@@ -8,6 +9,7 @@ import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.secret.SecretMaterialAccess;
 import io.framework.api.security.AuthenticatedContext;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -34,6 +36,7 @@ class PaymentAccountPluginProviderTest {
 
     @BeforeEach
     void setUp() {
+        AppScope.enter(callerAuth);
         PluginContext context = new PluginContext() {
             @Override
             @SuppressWarnings("unchecked")
@@ -60,7 +63,13 @@ class PaymentAccountPluginProviderTest {
         handlers = byKey.get(PaymentAccountPluginProvider.ACCOUNT_CONTRIBUTION_KEY).handlers();
     }
 
-    @Test
+    
+    @AfterEach
+    void clearAppScope() {
+        AppScope.clear();
+    }
+
+@Test
     void publishesResolveBindAndReifyActions() {
         assertTrue(handlers.containsKey(PaymentAccountPluginProvider.ACTION_RESOLVE));
         assertTrue(handlers.containsKey(PaymentAccountPluginProvider.ACTION_BIND_SCOPE));
@@ -556,6 +565,7 @@ class PaymentAccountPluginProviderTest {
             callerAuth);
 
         AuthenticatedContext other = callerAuth("other.app");
+        AppScope.enter(other);
         var otherAccount = handlers.get(PaymentAccountPluginProvider.ACTION_CREATE).handle(
             JsonNodeFactory.instance.objectNode()
                 .put("accountId", "pay.shared")
@@ -573,30 +583,32 @@ class PaymentAccountPluginProviderTest {
                 .put("currency", "CNY"),
             other);
         assertEquals(true, otherOrder.path("accepted").asBoolean());
-
-        assertEquals(1, handlers.get(PaymentAccountPluginProvider.ACTION_LIST)
-            .handle(JsonNodeFactory.instance.objectNode(), callerAuth).path("items").size());
         assertEquals(1, handlers.get(PaymentAccountPluginProvider.ACTION_LIST)
             .handle(JsonNodeFactory.instance.objectNode(), other).path("items").size());
+
+        AppScope.enter(callerAuth);
+        assertEquals(1, handlers.get(PaymentAccountPluginProvider.ACTION_LIST)
+            .handle(JsonNodeFactory.instance.objectNode(), callerAuth).path("items").size());
         assertEquals(true, handlers.get(PaymentAccountPluginProvider.ACTION_GET)
             .handle(JsonNodeFactory.instance.objectNode().put("accountId", "pay.shared"), callerAuth)
-            .path("found").asBoolean());
-        assertEquals(true, handlers.get(PaymentAccountPluginProvider.ACTION_GET)
-            .handle(JsonNodeFactory.instance.objectNode().put("accountId", "pay.shared"), other)
             .path("found").asBoolean());
         assertEquals(false, handlers.get(PaymentAccountPluginProvider.ACTION_ORDER_GET)
             .handle(JsonNodeFactory.instance.objectNode().put("orderId", "ord.missing"), callerAuth)
             .path("found").asBoolean());
-        // foreign order id for this caller when only other owns a different id is still found by id under owner
         assertEquals(true, handlers.get(PaymentAccountPluginProvider.ACTION_ORDER_GET)
             .handle(JsonNodeFactory.instance.objectNode().put("orderId", "ord.shared"), callerAuth)
-            .path("found").asBoolean());
-        assertEquals(true, handlers.get(PaymentAccountPluginProvider.ACTION_ORDER_GET)
-            .handle(JsonNodeFactory.instance.objectNode().put("orderId", "ord.shared"), other)
             .path("found").asBoolean());
         assertEquals(10, handlers.get(PaymentAccountPluginProvider.ACTION_ORDER_GET)
             .handle(JsonNodeFactory.instance.objectNode().put("orderId", "ord.shared"), callerAuth)
             .path("amountMinor").asLong());
+
+        AppScope.enter(other);
+        assertEquals(true, handlers.get(PaymentAccountPluginProvider.ACTION_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("accountId", "pay.shared"), other)
+            .path("found").asBoolean());
+        assertEquals(true, handlers.get(PaymentAccountPluginProvider.ACTION_ORDER_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("orderId", "ord.shared"), other)
+            .path("found").asBoolean());
         assertEquals(20, handlers.get(PaymentAccountPluginProvider.ACTION_ORDER_GET)
             .handle(JsonNodeFactory.instance.objectNode().put("orderId", "ord.shared"), other)
             .path("amountMinor").asLong());

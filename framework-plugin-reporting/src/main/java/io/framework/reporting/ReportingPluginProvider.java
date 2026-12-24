@@ -3,7 +3,7 @@ package io.framework.reporting;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.framework.api.app.CallerApps;
+import io.framework.api.app.AppScope;
 import io.framework.api.organization.OrganizationDirectoryAccess;
 import io.framework.api.plugin.FrameworkPluginProvider;
 import io.framework.api.plugin.NodeContribution;
@@ -61,14 +61,14 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode listReports(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         List<ReportView> items = reports().listActive(owner).stream().map(ReportView::from).toList();
         return mapper.valueToTree(new ReportListResponse(items));
     }
 
     private JsonNode getReport(JsonNode input, AuthenticatedContext context) {
         ReportGetRequest request = read(input, ReportGetRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         return reports().find(request.reportId(), owner)
             .<JsonNode>map(report -> mapper.valueToTree(ReportGetResponse.found(report)))
             .orElseGet(() -> mapper.valueToTree(ReportGetResponse.missing()));
@@ -76,28 +76,28 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
 
     private JsonNode createReport(JsonNode input, AuthenticatedContext context) {
         ReportCreateRequest request = read(input, ReportCreateRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(ReportView.from(reports().create(
             request.reportId(), request.displayName(), owner)));
     }
 
     private JsonNode updateReport(JsonNode input, AuthenticatedContext context) {
         ReportUpdateRequest request = read(input, ReportUpdateRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(ReportView.from(reports().update(
             request.reportId(), request.displayName(), request.expectedRevision(), owner)));
     }
 
     private JsonNode disableReport(JsonNode input, AuthenticatedContext context) {
         ReportDisableRequest request = read(input, ReportDisableRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(ReportView.from(reports().disable(
             request.reportId(), request.expectedRevision(), owner)));
     }
 
     private JsonNode acceptExport(JsonNode input, AuthenticatedContext context) {
         // Async completion has no AuthenticatedContext — stamp trusted owner here (ADR-0161/0163).
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         ExportAcceptRequest request = read(input, ExportAcceptRequest.class);
         if (reports().findActive(request.reportId(), owner).isEmpty())
             throw new IllegalArgumentException("reportId not found or inactive");
@@ -163,7 +163,7 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode getExport(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         ExportGetRequest request = read(input, ExportGetRequest.class);
         return reports().findExport(request.exportId(), owner)
             .<JsonNode>map(export -> mapper.valueToTree(ExportGetResponse.found(export)))
@@ -171,7 +171,7 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode cancelExport(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         ExportCancelRequest request = read(input, ExportCancelRequest.class);
         if (request.exportId() == null || request.exportId().isBlank())
             throw new IllegalArgumentException("exportId is required");

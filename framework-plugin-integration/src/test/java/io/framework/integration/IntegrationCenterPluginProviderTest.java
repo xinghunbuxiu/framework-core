@@ -2,6 +2,7 @@ package io.framework.integration;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.sun.net.httpserver.HttpServer;
+import io.framework.api.app.AppScope;
 import io.framework.api.app.CallerApps;
 import io.framework.api.integration.IntegrationConnectionAccess;
 import io.framework.api.integration.IntegrationConnectorCatalogAccess;
@@ -9,6 +10,7 @@ import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.secret.SecretMaterialAccess;
 import io.framework.api.security.AuthenticatedContext;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -65,6 +67,7 @@ class IntegrationCenterPluginProviderTest {
 
     @BeforeEach
     void contribute() {
+        AppScope.enter(auth);
         provider.contribute(context);
         provider.start(context);
         // Host registers http.rest on ACTIVE; unit fixture seeds the same contribution.
@@ -72,7 +75,13 @@ class IntegrationCenterPluginProviderTest {
             IntegrationCenterPluginProvider.CONNECTOR_HTTP_REST, "HTTP REST");
     }
 
-    @Test
+    
+    @AfterEach
+    void clearAppScope() {
+        AppScope.clear();
+    }
+
+@Test
     void contributesConnectorAndConnectionNodes() {
         Map<String, NodeContribution> byKey = provider.contribute(context).stream()
             .collect(Collectors.toMap(NodeContribution::contributionKey, Function.identity()));
@@ -347,6 +356,7 @@ class IntegrationCenterPluginProviderTest {
                 .put("secretRef", "secret:mine")
                 .put("ownerAppCode", OWNER), auth);
         var otherAuth = callerAuth("other.app");
+        AppScope.enter(otherAuth);
         var other = handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTION_CREATE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("connectionId", "shared.http")
@@ -357,10 +367,11 @@ class IntegrationCenterPluginProviderTest {
         assertEquals("other.app", other.path("ownerAppCode").asText());
         assertEquals(2, store.listActive(null).size());
         assertTrue(handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTION_GET)
-            .handle(JsonNodeFactory.instance.objectNode().put("connectionId", "shared.http"), auth)
-            .path("found").asBoolean());
-        assertTrue(handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTION_GET)
             .handle(JsonNodeFactory.instance.objectNode().put("connectionId", "shared.http"), otherAuth)
+            .path("found").asBoolean());
+        AppScope.enter(auth);
+        assertTrue(handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTION_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("connectionId", "shared.http"), auth)
             .path("found").asBoolean());
     }
 

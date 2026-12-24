@@ -1,5 +1,6 @@
 package io.framework.core.reporting;
 
+import io.framework.api.app.AppScope;
 import io.framework.api.reporting.ReportingReportAccess;
 import org.jooq.DSLContext;
 import org.jooq.Field;
@@ -128,8 +129,9 @@ public class ReportingReportService implements ReportingReportAccess {
     @Transactional(readOnly = true)
     public List<Report> listActive(String ownerAppCode) {
         var condition = STATUS.eq(ReportingCodes.STATUS_ACTIVE);
-        if (ownerAppCode != null && !ownerAppCode.isBlank())
-            condition = condition.and(OWNER_APP.eq(ownerAppCode.trim()));
+        String ownerFilter = resolveOwnerFilter(ownerAppCode);
+        if (ownerFilter != null)
+            condition = condition.and(OWNER_APP.eq(ownerFilter));
         return dsl.selectFrom(REPORT)
             .where(condition)
             .orderBy(OWNER_APP.asc(), REPORT_ID_COL.asc())
@@ -295,9 +297,22 @@ public class ReportingReportService implements ReportingReportAccess {
         return reportId;
     }
 
+    /** ADR-0167: AppScope 绑定时强制本 App；未绑定须显式 owner。 */
     private static String requireOwnerAppCode(String ownerAppCode) {
+        try {
+            return AppScope.resolveOwnerAppCode(ownerAppCode);
+        } catch (AppScope.AppScopeRequiredException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        } catch (AppScope.AppScopeMismatchException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        }
+    }
+
+    private static String resolveOwnerFilter(String ownerAppCode) {
+        if (AppScope.isBound())
+            return requireOwnerAppCode(ownerAppCode);
         if (ownerAppCode == null || ownerAppCode.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ownerAppCode is required");
+            return null;
         return ownerAppCode.trim();
     }
 

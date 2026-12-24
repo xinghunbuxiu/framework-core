@@ -1,12 +1,15 @@
 package io.framework.reporting;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.AppScope;
 import io.framework.api.app.CallerApps;
 import io.framework.api.organization.OrganizationDirectoryAccess;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.reporting.ReportingReportAccess;
 import io.framework.api.security.AuthenticatedContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
@@ -47,6 +50,17 @@ class ReportingPluginProviderTest {
     private final AuthenticatedContext callerAuth = new AuthenticatedContext(null, null, null, Map.of(
         CallerApps.ATTR_APP_NODE_ID, APP_NODE.toString(),
         CallerApps.ATTR_APP_CODE, OWNER));
+
+    @BeforeEach
+    void enterAppScope() {
+        AppScope.enter(callerAuth);
+    }
+
+    @AfterEach
+    void clearAppScope() {
+        AppScope.clear();
+    }
+
 
     @Test
     void contributesReportNode() {
@@ -110,6 +124,7 @@ class ReportingPluginProviderTest {
         AuthenticatedContext otherApp = new AuthenticatedContext(null, null, null, Map.of(
             CallerApps.ATTR_APP_NODE_ID, UUID.fromString("bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee").toString(),
             CallerApps.ATTR_APP_CODE, "other.app"));
+        AppScope.enter(otherApp);
         var otherReport = handlers.get(ReportingPluginProvider.ACTION_REPORT_CREATE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("reportId", "shared.report")
@@ -121,22 +136,23 @@ class ReportingPluginProviderTest {
                 .put("reportId", "shared.report")
                 .set("params", JsonNodeFactory.instance.objectNode()), otherApp);
         assertTrue(otherExport.path("accepted").asBoolean());
-
-        assertEquals(1, handlers.get(ReportingPluginProvider.ACTION_REPORT_LIST)
-            .handle(JsonNodeFactory.instance.objectNode(), callerAuth).path("items").size());
         assertEquals(1, handlers.get(ReportingPluginProvider.ACTION_REPORT_LIST)
             .handle(JsonNodeFactory.instance.objectNode(), otherApp).path("items").size());
-        assertTrue(handlers.get(ReportingPluginProvider.ACTION_REPORT_GET)
-            .handle(JsonNodeFactory.instance.objectNode().put("reportId", "shared.report"), callerAuth)
-            .path("found").asBoolean());
         assertTrue(handlers.get(ReportingPluginProvider.ACTION_REPORT_GET)
             .handle(JsonNodeFactory.instance.objectNode().put("reportId", "shared.report"), otherApp)
             .path("found").asBoolean());
         assertTrue(handlers.get(ReportingPluginProvider.ACTION_EXPORT_GET)
-            .handle(JsonNodeFactory.instance.objectNode().put("exportId", "shared.export"), callerAuth)
+            .handle(JsonNodeFactory.instance.objectNode().put("exportId", "shared.export"), otherApp)
+            .path("found").asBoolean());
+
+        AppScope.enter(callerAuth);
+        assertEquals(1, handlers.get(ReportingPluginProvider.ACTION_REPORT_LIST)
+            .handle(JsonNodeFactory.instance.objectNode(), callerAuth).path("items").size());
+        assertTrue(handlers.get(ReportingPluginProvider.ACTION_REPORT_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("reportId", "shared.report"), callerAuth)
             .path("found").asBoolean());
         assertTrue(handlers.get(ReportingPluginProvider.ACTION_EXPORT_GET)
-            .handle(JsonNodeFactory.instance.objectNode().put("exportId", "shared.export"), otherApp)
+            .handle(JsonNodeFactory.instance.objectNode().put("exportId", "shared.export"), callerAuth)
             .path("found").asBoolean());
     }
 
@@ -255,6 +271,7 @@ class ReportingPluginProviderTest {
             CallerApps.ATTR_APP_NODE_ID, UUID.fromString("bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee").toString(),
             CallerApps.ATTR_APP_CODE, "other.app"));
 
+        AppScope.enter(otherApp);
         assertFalse(handlers.get(ReportingPluginProvider.ACTION_EXPORT_GET)
             .handle(JsonNodeFactory.instance.objectNode().put("exportId", "exp_owner"), otherApp)
             .path("found").asBoolean());
@@ -265,7 +282,8 @@ class ReportingPluginProviderTest {
                     .put("exportId", "exp_owner")
                     .put("expectedRevision", 1), otherApp));
 
-        assertThrows(CallerApps.CallerAppRequiredException.class, () ->
+        AppScope.clear();
+        assertThrows(AppScope.AppScopeRequiredException.class, () ->
             handlers.get(ReportingPluginProvider.ACTION_EXPORT_GET)
                 .handle(JsonNodeFactory.instance.objectNode().put("exportId", "exp_owner"), auth));
     }
@@ -278,7 +296,8 @@ class ReportingPluginProviderTest {
                 .put("reportId", "demo.daily")
                 .put("displayName", "Daily"), callerAuth);
 
-        assertThrows(CallerApps.CallerAppRequiredException.class, () ->
+        AppScope.clear();
+        assertThrows(AppScope.AppScopeRequiredException.class, () ->
             handlers.get(ReportingPluginProvider.ACTION_EXPORT_ACCEPT)
                 .handle(JsonNodeFactory.instance.objectNode()
                     .put("exportId", "exp_no_caller")

@@ -1,6 +1,7 @@
 package io.framework.core.payment;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.app.AppScope;
 import io.framework.api.payment.PaymentAccountAccess;
 import io.framework.core.node.NodeRelationDtos;
 import io.framework.core.node.NodeRelationService;
@@ -281,8 +282,9 @@ public class PaymentAccountService implements PaymentAccountAccess {
         Condition condition = STATUS.eq(PaymentCodes.STATUS_ACTIVE);
         if (channel != null && !channel.isBlank())
             condition = condition.and(CHANNEL.eq(PaymentCodes.requireChannel(channel)));
-        if (ownerAppCode != null && !ownerAppCode.isBlank())
-            condition = condition.and(OWNER_APP_CODE.eq(ownerAppCode.trim()));
+        String ownerFilter = resolveOwnerFilter(ownerAppCode);
+        if (ownerFilter != null)
+            condition = condition.and(OWNER_APP_CODE.eq(ownerFilter));
         return dsl.selectFrom(ACCOUNT)
             .where(condition)
             .orderBy(OWNER_APP_CODE.asc(), ACCOUNT_ID_COL.asc())
@@ -1184,9 +1186,22 @@ public class PaymentAccountService implements PaymentAccountAccess {
         return value;
     }
 
+    /** ADR-0167: AppScope 绑定时强制本 App；未绑定须显式 owner。 */
     private static String requireOwnerAppCode(String ownerAppCode) {
+        try {
+            return AppScope.resolveOwnerAppCode(ownerAppCode);
+        } catch (AppScope.AppScopeRequiredException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        } catch (AppScope.AppScopeMismatchException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        }
+    }
+
+    private static String resolveOwnerFilter(String ownerAppCode) {
+        if (AppScope.isBound())
+            return requireOwnerAppCode(ownerAppCode);
         if (ownerAppCode == null || ownerAppCode.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ownerAppCode is required");
+            return null;
         return ownerAppCode.trim();
     }
 

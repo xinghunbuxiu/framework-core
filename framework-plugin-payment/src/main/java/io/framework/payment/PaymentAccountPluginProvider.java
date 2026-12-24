@@ -2,7 +2,7 @@ package io.framework.payment;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.framework.api.app.CallerApps;
+import io.framework.api.app.AppScope;
 import io.framework.api.payment.PaymentAccountAccess;
 import io.framework.api.plugin.FrameworkPluginProvider;
 import io.framework.api.plugin.NodeContribution;
@@ -105,7 +105,7 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode listAccounts(JsonNode input, AuthenticatedContext context) {
         AccountListRequest request = read(input, AccountListRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         List<AccountView> items = accounts().listActive(request.channel(), owner).stream()
             .map(AccountView::from)
             .toList();
@@ -114,7 +114,7 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode getAccount(JsonNode input, AuthenticatedContext context) {
         AccountGetRequest request = read(input, AccountGetRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         return accounts().findActive(request.accountId(), owner)
             .<JsonNode>map(account -> mapper.valueToTree(AccountGetResponse.found(account)))
             .orElseGet(() -> mapper.valueToTree(AccountGetResponse.missing()));
@@ -122,7 +122,7 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode createAccount(JsonNode input, AuthenticatedContext context) {
         AccountCreateRequest request = read(input, AccountCreateRequest.class);
-        String owner = CallerApps.requireOwnerAppCode(context, request.ownerAppCode());
+        String owner = AppScope.resolveOwnerAppCode(request.ownerAppCode());
         PaymentAccountRules.requireChannel(request.channel());
         SecretMaterialAccess secrets = secrets();
         secrets.assertUsableByOwnerApp(request.apiSecretRef(), owner);
@@ -142,7 +142,7 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode updateAccount(JsonNode input, AuthenticatedContext context) {
         AccountUpdateRequest request = read(input, AccountUpdateRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         PaymentAccountAccess.Account current = accounts().findActive(request.accountId(), owner)
             .orElseThrow(() -> new IllegalArgumentException("Account not found"));
         SecretMaterialAccess secrets = secrets();
@@ -163,28 +163,28 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode disableAccount(JsonNode input, AuthenticatedContext context) {
         AccountDisableRequest request = read(input, AccountDisableRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(AccountView.from(accounts().disable(
             request.accountId(), request.expectedRevision(), owner)));
     }
 
     private JsonNode bindNode(JsonNode input, AuthenticatedContext context) {
         BindNodeRequest request = read(input, BindNodeRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(AccountView.from(accounts().bindFrameworkNode(
             request.accountId(), request.frameworkNodeId(), request.expectedRevision(), owner)));
     }
 
     private JsonNode clearNode(JsonNode input, AuthenticatedContext context) {
         ClearNodeRequest request = read(input, ClearNodeRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(AccountView.from(accounts().clearFrameworkNode(
             request.accountId(), request.expectedRevision(), owner)));
     }
 
     private JsonNode resolveAccount(JsonNode input, AuthenticatedContext context) {
         AccountResolveRequest request = read(input, AccountResolveRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         String channel = PaymentAccountRules.requireChannel(request.channel());
         List<PaymentAccountAccess.Account> channelAccounts = accounts().listActive(channel, owner);
         List<String> preferred = new ArrayList<>();
@@ -204,21 +204,21 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode bindScope(JsonNode input, AuthenticatedContext context) {
         BindScopeRequest request = read(input, BindScopeRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(BindingView.from(accounts().bindScope(
             request.scopeRef(), request.accountId(), owner, request.sourceNodeId())));
     }
 
     private JsonNode unbindScope(JsonNode input, AuthenticatedContext context) {
         UnbindScopeRequest request = read(input, UnbindScopeRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(BindingView.from(accounts().unbindScope(
             request.scopeRef(), request.accountId(), owner, request.expectedRevision())));
     }
 
     private JsonNode reifyScope(JsonNode input, AuthenticatedContext context) {
         ReifyScopeRequest request = read(input, ReifyScopeRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(BindingView.from(accounts().reifyScope(
             request.scopeRef(), request.accountId(), owner, request.sourceNodeId(),
             request.expectedRevision())));
@@ -226,14 +226,14 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode materializeRelation(JsonNode input, AuthenticatedContext context) {
         MaterializeRelationRequest request = read(input, MaterializeRelationRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         return mapper.valueToTree(BindingView.from(accounts().materializeRelation(
             request.scopeRef(), request.accountId(), owner, request.expectedRevision())));
     }
 
     private JsonNode listBindings(JsonNode input, AuthenticatedContext context) {
         ListBindingsRequest request = read(input, ListBindingsRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         List<BindingView> items = accounts().listActiveBindingsByScope(request.scopeRef()).stream()
             .filter(binding -> owner.equals(binding.ownerAppCode()))
             .map(BindingView::from)
@@ -243,7 +243,7 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode acceptOrder(JsonNode input, AuthenticatedContext context) {
         OrderAcceptRequest request = read(input, OrderAcceptRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         if (accounts().findActive(request.accountId(), owner).isEmpty())
             throw new IllegalArgumentException("accountId not found or inactive");
         String orderId = request.orderId() == null || request.orderId().isBlank()
@@ -267,7 +267,7 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode getOrder(JsonNode input, AuthenticatedContext context) {
         OrderGetRequest request = read(input, OrderGetRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         return accounts().findOrder(request.orderId(), owner)
             .<JsonNode>map(order -> mapper.valueToTree(OrderGetResponse.found(order)))
             .orElseGet(() -> mapper.valueToTree(OrderGetResponse.missing()));
@@ -275,7 +275,7 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode prepayOrder(JsonNode input, AuthenticatedContext context) {
         OrderPrepayRequest request = read(input, OrderPrepayRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         PaymentAccountAccess.PrepayOutcome outcome = accounts().prepayOrder(
             request.orderId(), owner, request.buyerRef(), request.clientIp(), request.payMode());
         return mapper.valueToTree(new OrderPrepayResponse(
@@ -289,7 +289,7 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode chargeCode(JsonNode input, AuthenticatedContext context) {
         OrderChargeCodeRequest request = read(input, OrderChargeCodeRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         PaymentAccountAccess.ChargeCodeOutcome outcome = accounts().chargeWithAuthCode(
             request.orderId(), owner, request.authCode(), request.clientIp());
         return mapper.valueToTree(new OrderChargeCodeResponse(
@@ -305,7 +305,7 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode syncChannel(JsonNode input, AuthenticatedContext context) {
         OrderSyncChannelRequest request = read(input, OrderSyncChannelRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         PaymentAccountAccess.SyncChannelOutcome outcome =
             accounts().syncFromChannel(request.orderId(), owner);
         return mapper.valueToTree(new OrderSyncChannelResponse(
@@ -321,7 +321,7 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode closeChannel(JsonNode input, AuthenticatedContext context) {
         OrderCloseChannelRequest request = read(input, OrderCloseChannelRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         PaymentAccountAccess.CloseChannelOutcome outcome =
             accounts().closeOnChannel(request.orderId(), owner);
         return mapper.valueToTree(new OrderCloseChannelResponse(
@@ -334,7 +334,7 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode cancelChannel(JsonNode input, AuthenticatedContext context) {
         OrderCancelChannelRequest request = read(input, OrderCancelChannelRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         PaymentAccountAccess.CancelChannelOutcome outcome =
             accounts().cancelOnChannel(request.orderId(), owner);
         return mapper.valueToTree(new OrderCancelChannelResponse(
@@ -347,7 +347,7 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode notifyCompleteOrder(JsonNode input, AuthenticatedContext context) {
         OrderNotifyCompleteRequest request = read(input, OrderNotifyCompleteRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         PaymentAccountAccess.Order completed = accounts().markOrderCompleted(
             request.orderId(), owner, request.expectedRevision(), request.channelTradeId());
         return mapper.valueToTree(OrderGetResponse.found(completed));
@@ -355,7 +355,7 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode ingestChannelNotify(JsonNode input, AuthenticatedContext context) {
         ChannelIngestNotifyRequest request = read(input, ChannelIngestNotifyRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         PaymentAccountAccess.Order completed = accounts().completeFromChannelNotify(
             request.accountId(), owner, request.rawBody());
         return mapper.valueToTree(OrderGetResponse.found(completed));
@@ -363,7 +363,7 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode acceptRefund(JsonNode input, AuthenticatedContext context) {
         RefundAcceptRequest request = read(input, RefundAcceptRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         if (accounts().findOrder(request.orderId(), owner).isEmpty())
             throw new IllegalArgumentException("orderId not found");
         String refundId = request.refundId() == null || request.refundId().isBlank()
@@ -385,7 +385,7 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode getRefund(JsonNode input, AuthenticatedContext context) {
         RefundGetRequest request = read(input, RefundGetRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         return accounts().findRefund(request.refundId(), owner)
             .<JsonNode>map(refund -> mapper.valueToTree(RefundGetResponse.found(refund)))
             .orElseGet(() -> mapper.valueToTree(RefundGetResponse.missing()));
@@ -393,14 +393,14 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode executeRefund(JsonNode input, AuthenticatedContext context) {
         RefundExecuteRequest request = read(input, RefundExecuteRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         PaymentAccountAccess.Refund completed = accounts().executeChannelRefund(request.refundId(), owner);
         return mapper.valueToTree(RefundGetResponse.found(completed));
     }
 
     private JsonNode syncRefundChannel(JsonNode input, AuthenticatedContext context) {
         RefundSyncChannelRequest request = read(input, RefundSyncChannelRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         PaymentAccountAccess.SyncRefundOutcome outcome =
             accounts().syncRefundFromChannel(request.refundId(), owner);
         return mapper.valueToTree(new RefundSyncChannelResponse(
@@ -416,7 +416,7 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode notifyCompleteRefund(JsonNode input, AuthenticatedContext context) {
         RefundNotifyCompleteRequest request = read(input, RefundNotifyCompleteRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         PaymentAccountAccess.Refund completed = accounts().markRefundCompleted(
             request.refundId(), owner, request.expectedRevision(), request.channelRefundId());
         return mapper.valueToTree(RefundGetResponse.found(completed));
@@ -424,7 +424,7 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode downloadBill(JsonNode input, AuthenticatedContext context) {
         DownloadBillRequest request = read(input, DownloadBillRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         PaymentAccountAccess.DownloadBillOutcome outcome =
             accounts().downloadBill(request.accountId(), owner, request.billDate(), request.billType());
         return mapper.valueToTree(toDownloadBillResponse(outcome));
@@ -432,7 +432,7 @@ public final class PaymentAccountPluginProvider implements FrameworkPluginProvid
 
     private JsonNode downloadFundFlow(JsonNode input, AuthenticatedContext context) {
         DownloadBillRequest request = read(input, DownloadBillRequest.class);
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         PaymentAccountAccess.DownloadBillOutcome outcome =
             accounts().downloadFundFlow(request.accountId(), owner, request.billDate(), request.billType());
         return mapper.valueToTree(toDownloadBillResponse(outcome));

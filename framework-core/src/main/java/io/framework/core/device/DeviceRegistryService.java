@@ -1,6 +1,7 @@
 package io.framework.core.device;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.app.AppScope;
 import io.framework.api.device.DeviceAccess;
 import io.framework.core.node.NodeRelationDtos;
 import io.framework.core.node.NodeRelationService;
@@ -245,8 +246,9 @@ public class DeviceRegistryService implements DeviceAccess {
     @Transactional(readOnly = true)
     public List<Device> listActive(String deviceKind, String ownerAppCode) {
         var condition = STATUS.eq(DeviceCodes.STATUS_ACTIVE);
-        if (ownerAppCode != null && !ownerAppCode.isBlank())
-            condition = condition.and(OWNER_APP_CODE.eq(ownerAppCode.trim()));
+        String ownerFilter = resolveOwnerFilter(ownerAppCode);
+        if (ownerFilter != null)
+            condition = condition.and(OWNER_APP_CODE.eq(ownerFilter));
         if (deviceKind != null && !deviceKind.isBlank())
             condition = condition.and(DEVICE_KIND.eq(requireKind(deviceKind)));
         return dsl.selectFrom(DEVICE)
@@ -786,10 +788,23 @@ public class DeviceRegistryService implements DeviceAccess {
         return kind;
     }
 
+    /** ADR-0167: AppScope 绑定时强制本 App；未绑定须显式 owner。 */
     private static String requireOwnerApp(String value) {
-        if (value == null || value.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ownerAppCode is required");
-        return value.trim();
+        try {
+            return AppScope.resolveOwnerAppCode(value);
+        } catch (AppScope.AppScopeRequiredException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        } catch (AppScope.AppScopeMismatchException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        }
+    }
+
+    private static String resolveOwnerFilter(String ownerAppCode) {
+        if (AppScope.isBound())
+            return requireOwnerApp(ownerAppCode);
+        if (ownerAppCode == null || ownerAppCode.isBlank())
+            return null;
+        return ownerAppCode.trim();
     }
 
     private static String requireScopeRef(String value) {

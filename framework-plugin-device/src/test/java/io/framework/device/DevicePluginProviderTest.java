@@ -1,12 +1,15 @@
 package io.framework.device;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.AppScope;
 import io.framework.api.app.CallerApps;
 import io.framework.api.device.DeviceAccess;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.secret.SecretMaterialAccess;
 import io.framework.api.security.AuthenticatedContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
@@ -63,6 +66,16 @@ class DevicePluginProviderTest {
     private final AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of(
         CallerApps.ATTR_APP_NODE_ID, UUID.fromString("00000000-0000-4000-8000-000000000222").toString(),
         CallerApps.ATTR_APP_CODE, OWNER));
+
+    @BeforeEach
+    void enterAppScope() {
+        AppScope.enter(auth);
+    }
+
+    @AfterEach
+    void clearAppScope() {
+        AppScope.clear();
+    }
 
     @Test
     void contributesDeviceActions() {

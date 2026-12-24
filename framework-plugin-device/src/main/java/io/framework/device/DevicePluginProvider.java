@@ -2,7 +2,7 @@ package io.framework.device;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.framework.api.app.CallerApps;
+import io.framework.api.app.AppScope;
 import io.framework.api.device.DeviceAccess;
 import io.framework.api.plugin.FrameworkPluginProvider;
 import io.framework.api.plugin.NodeContribution;
@@ -84,7 +84,7 @@ public final class DevicePluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode listDevices(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         DeviceListRequest request = read(input, DeviceListRequest.class);
         List<DeviceView> items = devices().listActive(request.deviceKind(), owner).stream()
             .map(DeviceView::from)
@@ -93,7 +93,7 @@ public final class DevicePluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode getDevice(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         DeviceGetRequest request = read(input, DeviceGetRequest.class);
         return devices().find(request.deviceId(), owner)
             .<JsonNode>map(device -> mapper.valueToTree(DeviceGetResponse.found(device)))
@@ -102,7 +102,7 @@ public final class DevicePluginProvider implements FrameworkPluginProvider {
 
     private JsonNode createDevice(JsonNode input, AuthenticatedContext context) {
         DeviceCreateRequest request = read(input, DeviceCreateRequest.class);
-        String owner = CallerApps.requireOwnerAppCode(context, request.ownerAppCode());
+        String owner = AppScope.resolveOwnerAppCode(request.ownerAppCode());
         String kind = DeviceRules.requireKind(request.deviceKind());
         assertSecretIfPresent(request.credentialSecretRef(), owner);
         return mapper.valueToTree(DeviceView.from(devices().create(
@@ -115,7 +115,7 @@ public final class DevicePluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode updateDevice(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         DeviceUpdateRequest request = read(input, DeviceUpdateRequest.class);
         DeviceAccess.Device current = devices().findActive(request.deviceId(), owner)
             .orElseThrow(() -> new IllegalArgumentException("deviceId not found or inactive"));
@@ -130,56 +130,56 @@ public final class DevicePluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode disableDevice(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         DeviceDisableRequest request = read(input, DeviceDisableRequest.class);
         return mapper.valueToTree(DeviceView.from(devices().disable(
             request.deviceId(), request.expectedRevision(), owner)));
     }
 
     private JsonNode bindNode(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         BindNodeRequest request = read(input, BindNodeRequest.class);
         return mapper.valueToTree(DeviceView.from(devices().bindFrameworkNode(
             request.deviceId(), request.frameworkNodeId(), request.expectedRevision(), owner)));
     }
 
     private JsonNode clearNode(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         ClearNodeRequest request = read(input, ClearNodeRequest.class);
         return mapper.valueToTree(DeviceView.from(devices().clearFrameworkNode(
             request.deviceId(), request.expectedRevision(), owner)));
     }
 
     private JsonNode bindScope(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         BindScopeRequest request = read(input, BindScopeRequest.class);
         return mapper.valueToTree(BindingView.from(devices().bindScope(
             request.scopeRef(), request.deviceId(), owner, request.sourceNodeId())));
     }
 
     private JsonNode unbindScope(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         UnbindScopeRequest request = read(input, UnbindScopeRequest.class);
         return mapper.valueToTree(BindingView.from(devices().unbindScope(
             request.scopeRef(), request.deviceId(), owner, request.expectedRevision())));
     }
 
     private JsonNode reifyScope(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         ReifyScopeRequest request = read(input, ReifyScopeRequest.class);
         return mapper.valueToTree(BindingView.from(devices().reifyScope(
             request.scopeRef(), request.deviceId(), owner, request.sourceNodeId(), request.expectedRevision())));
     }
 
     private JsonNode materializeRelation(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         MaterializeRelationRequest request = read(input, MaterializeRelationRequest.class);
         return mapper.valueToTree(BindingView.from(devices().materializeRelation(
             request.scopeRef(), request.deviceId(), owner, request.expectedRevision())));
     }
 
     private JsonNode listBindings(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         ListBindingsRequest request = read(input, ListBindingsRequest.class);
         List<BindingView> items = devices().listActiveBindingsByScope(request.scopeRef()).stream()
             .filter(binding -> owner.equals(binding.ownerAppCode()))
@@ -189,7 +189,7 @@ public final class DevicePluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode resolveDevice(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         DeviceResolveRequest request = read(input, DeviceResolveRequest.class);
         String kind = DeviceRules.requireKind(request.deviceKind());
         List<DeviceAccess.Device> kindDevices = devices().listActive(kind, owner);
@@ -209,7 +209,7 @@ public final class DevicePluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode heartbeat(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         HeartbeatRequest request = read(input, HeartbeatRequest.class);
         OffsetDateTime seenAt = null;
         if (request.seenAt() != null && !request.seenAt().isBlank())
@@ -219,7 +219,7 @@ public final class DevicePluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode acceptCommand(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         CommandAcceptRequest request = read(input, CommandAcceptRequest.class);
         String commandId = request.commandId() == null || request.commandId().isBlank()
             ? "cmd_" + UUID.randomUUID()
@@ -234,7 +234,7 @@ public final class DevicePluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode getCommand(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         CommandGetRequest request = read(input, CommandGetRequest.class);
         return devices().findCommand(request.commandId(), owner)
             .<JsonNode>map(command -> mapper.valueToTree(CommandGetResponse.found(command)))
@@ -242,7 +242,7 @@ public final class DevicePluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode listAcceptedCommands(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         CommandListAcceptedRequest request = read(input, CommandListAcceptedRequest.class);
         int limit = request.limit() == null || request.limit() < 1 ? 50 : request.limit();
         List<CommandView> items = devices().listAcceptedCommands(request.deviceId(), owner, limit).stream()
@@ -252,7 +252,7 @@ public final class DevicePluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode completeCommand(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         CommandCompleteRequest request = read(input, CommandCompleteRequest.class);
         String resultJson = request.result() == null || request.result().isNull()
             ? null
@@ -262,7 +262,7 @@ public final class DevicePluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode failCommand(JsonNode input, AuthenticatedContext context) {
-        String owner = CallerApps.require(context).ownerAppCode();
+        String owner = AppScope.requireOwnerAppCode();
         CommandCompleteRequest request = read(input, CommandCompleteRequest.class);
         String resultJson = request.result() == null || request.result().isNull()
             ? null

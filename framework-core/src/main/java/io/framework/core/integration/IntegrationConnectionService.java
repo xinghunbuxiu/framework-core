@@ -1,5 +1,6 @@
 package io.framework.core.integration;
 
+import io.framework.api.app.AppScope;
 import io.framework.api.integration.IntegrationConnectionAccess;
 import io.framework.core.jooq.Tables;
 import io.framework.core.jooq.tables.records.FwPluginIntegrationConnectionRecord;
@@ -236,9 +237,10 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     public List<Connection> listActive(String ownerAppCode) {
         var condition = Tables.FW_PLUGIN_INTEGRATION_CONNECTION.STATUS
             .eq(IntegrationConnectionCodes.STATUS_ACTIVE);
-        if (ownerAppCode != null && !ownerAppCode.isBlank())
+        String ownerFilter = resolveOwnerFilter(ownerAppCode);
+        if (ownerFilter != null)
             condition = condition.and(
-                Tables.FW_PLUGIN_INTEGRATION_CONNECTION.OWNER_APP_CODE.eq(ownerAppCode.trim()));
+                Tables.FW_PLUGIN_INTEGRATION_CONNECTION.OWNER_APP_CODE.eq(ownerFilter));
         return dsl.selectFrom(Tables.FW_PLUGIN_INTEGRATION_CONNECTION)
             .where(condition)
             .orderBy(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID.asc())
@@ -970,9 +972,22 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
         return name;
     }
 
+    /** ADR-0167: AppScope 绑定时强制本 App；未绑定须显式 owner。 */
     private static String requireOwnerAppCode(String ownerAppCode) {
+        try {
+            return AppScope.resolveOwnerAppCode(ownerAppCode);
+        } catch (AppScope.AppScopeRequiredException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        } catch (AppScope.AppScopeMismatchException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
+        }
+    }
+
+    private static String resolveOwnerFilter(String ownerAppCode) {
+        if (AppScope.isBound())
+            return requireOwnerAppCode(ownerAppCode);
         if (ownerAppCode == null || ownerAppCode.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ownerAppCode is required");
+            return null;
         return ownerAppCode.trim();
     }
 
