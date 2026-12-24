@@ -146,7 +146,7 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: pending（ADR-0162 boundary harden）；CI pending。
+- Code HEAD: `3b84cf8`；CI [#51500693554](https://github.com/xinghunbuxiu/framework-core/actions/runs/51500693554) success（provider 404 对齐 + storage_key 强制 owner）。
 - Flyway 至 **V121**；ADR-0158/0159/0160：**DONE**；ADR-0161/0162：**PARTIAL**（逻辑+物理命名空间闭合；缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。

@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0162 boundary harden（provider 404 对齐 + storage_key 强制 owner；pending commit/CI）。
+- Reconciled against code: ADR-0162 boundary harden（HEAD `3b84cf8` / CI #51500693554）。
 - Reconciled on: 2026-12-24
 - Latest documentation decision: ADR-0162 (objectId per-APP unique); ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
