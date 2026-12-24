@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: AppScope/tenancy in-repo closeout；Manifest handoff（HEAD `444c621`；feature CI #51609095838 on `2dc39f9`）。
+- Reconciled against code: AppScope closeout + Manifest handoff；ledger CI #51613145139 on `5aea996`；jooq-codegen host-port race harden（HEAD `5486333`）。
 - Reconciled on: 2026-12-24
 - Latest documentation decision: ADR-0168/0167；ADR-0161 S3 TC + appCode；生产 Manifest EXTERNAL-BLOCKED（`APP_MANIFEST_PRODUCTION_RESOLVER.md`）
 - Production deployment: not authorized

@@ -146,7 +146,7 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `444c621`（Manifest production handoff runbook）；feature CI [#51609095838](https://github.com/xinghunbuxiu/framework-core/actions/runs/51609095838) on `2dc39f9`。
+- Code HEAD: `5486333`（jooq-codegen host-port harden）；docs CI [#51613145139](https://github.com/xinghunbuxiu/framework-core/actions/runs/51613145139) on `5aea996` green；feature CI [#51609095838](https://github.com/xinghunbuxiu/framework-core/actions/runs/51609095838) on `2dc39f9`。`444c621` CI failed on host-port flake only（[#51612984573](https://github.com/xinghunbuxiu/framework-core/actions/runs/51612984573)）。
 - Flyway 至 **V126**；ADR-0158…0160/0163…0168：**DONE**；ADR-0167：**DONE**；ADR-0161/0162：**PARTIAL**（S3 兼容 live TC 已绿；生产桶仍运维侧）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010；handoff `APP_MANIFEST_PRODUCTION_RESOLVER.md`）。
