@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0164 providerId/connectionId APP scope（CI pending after push）。
+- Reconciled against code: ADR-0164 providerId/connectionId APP scope（HEAD `b65dc6f` / CI #51529681709）。
 - Reconciled on: 2026-12-24
 - Latest documentation decision: ADR-0164 (providerId/connectionId/eventId/jobId per-APP); ADR-0163; ADR-0162; ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized

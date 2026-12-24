@@ -146,8 +146,8 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: ADR-0164 push pending CI（V123）；前一绿：`abb7089` / CI [#51515204016](https://github.com/xinghunbuxiu/framework-core/actions/runs/51515204016)（ADR-0163）。
-- Flyway 至 **V123**；ADR-0158/0159/0160/0163/0164：**DONE**（CI pending）；ADR-0161/0162：**PARTIAL**（对象/Provider/Connection/Reporting 租户边界已收；缺 live S3；存量 APP 需 `appCode`）。
+- Code HEAD: `b65dc6f`；CI [#51529681709](https://github.com/xinghunbuxiu/framework-core/actions/runs/51529681709) success（ADR-0164 provider/connection APP 作用域 + schema sync）。
+- Flyway 至 **V123**；ADR-0158/0159/0160/0163/0164：**DONE**；ADR-0161/0162：**PARTIAL**（对象/Provider/Connection/Reporting 租户边界已收；缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
 
