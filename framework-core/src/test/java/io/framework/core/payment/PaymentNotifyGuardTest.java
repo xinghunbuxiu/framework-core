@@ -61,7 +61,7 @@ class PaymentNotifyGuardTest {
     ) {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         return new PaymentAccountAccess.Order(
-            "ord_1", "acct_1", amountMinor, currency, "lunch", null, "{}",
+            "ord_1", "acct_1", "app.a", amountMinor, currency, "lunch", null, "{}",
             status, channelTradeId, 1L, now, now);
     }
 }

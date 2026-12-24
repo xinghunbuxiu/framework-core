@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0164 providerId/connectionId APP scope（HEAD `b65dc6f` / CI #51529681709）。
+- Reconciled against code: ADR-0165 Payment account/order/refund APP scope（CI pending after push）。
 - Reconciled on: 2026-12-24
-- Latest documentation decision: ADR-0164 (providerId/connectionId/eventId/jobId per-APP); ADR-0163; ADR-0162; ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
+- Latest documentation decision: ADR-0165 (payment accountId/orderId/refundId per-APP); ADR-0164; ADR-0163; ADR-0162; ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
 - Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — 配置层收口 + CI 绿；外部 BLOCKED 仍诚实标注
 
@@ -153,7 +153,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Organization Directory | DONE (unit + local PG install smoke) | ADR-0032/0044/0045/0073/0074; units (+ central facilities) + member/DataScope + optional Node bind + parent CONTAINS materialize |
 | Organization central facility kinds | DONE (unit) | ADR-0073; `CENTRAL_WAREHOUSE`/`CENTRAL_KITCHEN`; hierarchy + CHECK + Gate enum |
 | Organization parent CONTAINS materialize | DONE (unit) | ADR-0074/0106; bind-node auto-materialize when both Nodes ready; explicit Gate for repair; clear/disable revoke mirror |
-| Payment Account + scope USES | DONE (unit + local PG install smoke) | ADR-0038; payment-only account; opaque scopeRefs resolve; exclusive SPI |
+| Payment Account + scope USES | DONE (unit + local PG install smoke) | ADR-0038/0165; `(owner, accountId)` PK；CallerApp Gate；opaque scopeRefs resolve; exclusive SPI |
 | File & Storage upload | PARTIAL (unit + local PG install smoke) | ADR-0039/0041/0139/0160/0161/0164; put/presign/PENDING/disable-purge; trusted CallerApp（非请求体 ownerAppCode）; `(owner, providerId)` PK + per-APP LOCAL default lazy ensure; Connection owner match; `s3.compatible` + connection-lookup; **no live S3/MinIO acceptance** |
 | Storage APP tenancy + CallerApp | PARTIAL (unit + Host PG) | ADR-0161/0162/0164; `(owner, objectId|providerId)` PK；`storage_key`∈`apps/<owner>/`；provider/secret/connection 错主/缺失同 not-found；Provider 变更 ownership-first；缺 live S3 / 存量 `appCode` |
 | Storage lifecycle PENDING + purge | PARTIAL (unit) | ADR-0139; PENDING reservation; confirm key match; LOCAL purge; expired meta Runner; S3 delete needs creds |
@@ -181,8 +181,9 @@ A successful build does not complete a row unless the stated acceptance behavior
 | `fw_node_relation` payment USES reify | DONE (unit) | ADR-0057/0104; reify/bind-with-source auto-materialize; explicit `materialize-relation` for repair; UNIT USES→ACCOUNT rules at install |
 | Payment USES unbind revokes Core relation | DONE (unit) | ADR-0058; unbind-scope revokes platform mirror idempotently; relation_id kept as audit pointer |
 | Plugin USES materialize protocol | DONE (docs) | ADR-0104; SoT/trigger/idempotent/revoke/install boundaries for all plugins |
-| Payment order accept ledger | DONE (unit) | ADR-0064; `payment.order.accept\|get`; ACCEPTED durable |
-| Payment refund accept ledger | DONE (unit) | ADR-0065; `payment.refund.accept\|get`; ACCEPTED durable |
+| Payment account / order / refund APP scope | DONE (unit + Host PG) | ADR-0165; `(owner, accountId|orderId|refundId)` PK；Gate CallerApp；错主≡缺失；跨 APP 同名 create OK |
+| Payment order accept ledger | DONE (unit) | ADR-0064/0165; `payment.order.accept\|get`; `(owner, orderId)`；ACCEPTED durable |
+| Payment refund accept ledger | DONE (unit) | ADR-0065/0165; `payment.refund.accept\|get`; `(owner, refundId)`；ACCEPTED durable |
 | Payment order LOCAL completion | DONE (unit) | ADR-0066/0072; ACTIVE-gated; channel adapter → COMPLETED + `channel_trade_id`; per-order FAILED |
 | Payment refund LOCAL completion | DONE (unit) | ADR-0067/0072; ACTIVE-gated; channel adapter → COMPLETED + `channel_refund_id`; per-refund FAILED |
 | Payment LOCAL channel evidence | DONE (unit) | ADR-0072; `PaymentChannelAdapter` default `local_*` ids; Gate get exposes evidence |

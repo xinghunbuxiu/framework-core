@@ -77,15 +77,17 @@ public class PaymentOrderCompletionRunner {
         if (!exclusiveHostStores.isRegisteredForOwner(OWNER_PLUGIN_ID))
             return;
         for (PaymentAccountAccess.Order order : accounts.listAcceptedOrders(batchSize)) {
+            String owner = order.ownerAppCode();
             try {
-                PaymentAccountAccess.Account account = accounts.findActive(order.accountId())
+                PaymentAccountAccess.Account account = accounts.findActive(order.accountId(), owner)
                     .orElseThrow(() -> new IllegalStateException(
                         "Active account missing for order " + order.orderId()));
                 PaymentChannelAdapter.ChargeResult charged = channel.charge(order, account);
-                accounts.markOrderCompleted(order.orderId(), order.revision(), charged.channelTradeId());
+                accounts.markOrderCompleted(
+                    order.orderId(), owner, order.revision(), charged.channelTradeId());
             } catch (RuntimeException exception) {
                 try {
-                    accounts.markOrderFailed(order.orderId(), order.revision());
+                    accounts.markOrderFailed(order.orderId(), owner, order.revision());
                 } catch (RuntimeException markFailure) {
                     exception.addSuppressed(markFailure);
                 }

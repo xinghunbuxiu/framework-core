@@ -29,7 +29,7 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 收款账户、下单/退款受理与渠道完成 Host 薄存储（ADR-0038/0051/0057/0064…0067/0087）。
+ * 收款账户、下单/退款受理与渠道完成 Host 薄存储（ADR-0038/0051/0057/0064…0067/0087/0165）。
  */
 @Service
 public class PaymentAccountService implements PaymentAccountAccess {
@@ -45,6 +45,8 @@ public class PaymentAccountService implements PaymentAccountAccess {
     private static final Field<String> ACCOUNT_ID_COL = DSL.field(DSL.name("account_id"), String.class);
     private static final Field<String> USE_SCOPE_REF = DSL.field(DSL.name("scope_ref"), String.class);
     private static final Field<String> USE_ACCOUNT_ID = DSL.field(DSL.name("account_id"), String.class);
+    private static final Field<String> USE_OWNER_APP_CODE =
+        DSL.field(DSL.name("owner_app_code"), String.class);
     private static final Field<String> USE_SOURCE_NODE_ID =
         DSL.field(DSL.name("source_node_id"), String.class);
     private static final Field<String> USE_TARGET_NODE_ID =
@@ -133,7 +135,8 @@ public class PaymentAccountService implements PaymentAccountAccess {
         if (certificateSecretRef != null && !certificateSecretRef.isBlank())
             certRef = SecretRefs.requireHandle(certificateSecretRef, "certificateSecretRef");
 
-        if (dsl.fetchExists(dsl.selectOne().from(ACCOUNT).where(ACCOUNT_ID_COL.eq(id))))
+        if (dsl.fetchExists(dsl.selectOne().from(ACCOUNT)
+            .where(OWNER_APP_CODE.eq(owner).and(ACCOUNT_ID_COL.eq(id)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Account already exists");
 
         OffsetDateTime now = OffsetDateTime.now();
@@ -153,7 +156,7 @@ public class PaymentAccountService implements PaymentAccountAccess {
             .set(CREATED_AT, now)
             .set(UPDATED_AT, now)
             .execute();
-        return findActive(id).orElseThrow();
+        return findActive(id, owner).orElseThrow();
     }
 
     @Override
@@ -166,10 +169,12 @@ public class PaymentAccountService implements PaymentAccountAccess {
         String notifyUrl,
         String apiSecretRef,
         String certificateSecretRef,
-        long expectedRevision
+        long expectedRevision,
+        String ownerAppCode
     ) {
         String id = requireAccountId(accountId);
-        requireActiveForUpdate(id, expectedRevision);
+        String owner = requireOwnerAppCode(ownerAppCode);
+        requireActiveForUpdate(id, owner, expectedRevision);
         String name = requireDisplayName(displayName);
         String no = requireMerchantNo(merchantNo);
         String appId = optionalText(channelAppId, 128, "channelAppId");
@@ -188,31 +193,36 @@ public class PaymentAccountService implements PaymentAccountAccess {
             .set(CERTIFICATE_SECRET_REF, certRef)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(ACCOUNT_ID_COL.eq(id)
+            .where(OWNER_APP_CODE.eq(owner)
+                .and(ACCOUNT_ID_COL.eq(id))
                 .and(STATUS.eq(PaymentCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Account revision conflict");
-        return findActive(id).orElseThrow();
+        return findActive(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public Account disable(String accountId, long expectedRevision) {
+    public Account disable(String accountId, long expectedRevision, String ownerAppCode) {
         String id = requireAccountId(accountId);
-        requireActiveForUpdate(id, expectedRevision);
+        String owner = requireOwnerAppCode(ownerAppCode);
+        requireActiveForUpdate(id, owner, expectedRevision);
         int updated = dsl.update(ACCOUNT)
             .set(STATUS, PaymentCodes.STATUS_DISABLED)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(ACCOUNT_ID_COL.eq(id)
+            .where(OWNER_APP_CODE.eq(owner)
+                .and(ACCOUNT_ID_COL.eq(id))
                 .and(STATUS.eq(PaymentCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Account revision conflict");
-        Record row = dsl.selectFrom(ACCOUNT).where(ACCOUNT_ID_COL.eq(id)).fetchOne();
+        Record row = dsl.selectFrom(ACCOUNT)
+            .where(OWNER_APP_CODE.eq(owner).and(ACCOUNT_ID_COL.eq(id)))
+            .fetchOne();
         if (row == null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found");
         return toView(row);
@@ -220,53 +230,62 @@ public class PaymentAccountService implements PaymentAccountAccess {
 
     @Override
     @Transactional
-    public Account bindFrameworkNode(String accountId, String frameworkNodeId, long expectedRevision) {
+    public Account bindFrameworkNode(
+        String accountId, String frameworkNodeId, long expectedRevision, String ownerAppCode
+    ) {
         String id = requireAccountId(accountId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         String nodeId = requireNodeId(frameworkNodeId, "frameworkNodeId");
-        requireActiveForUpdate(id, expectedRevision);
+        requireActiveForUpdate(id, owner, expectedRevision);
         if (dsl.fetchExists(dsl.selectOne().from(ACCOUNT)
-            .where(FRAMEWORK_NODE_ID.eq(nodeId).and(ACCOUNT_ID_COL.ne(id)))))
+            .where(FRAMEWORK_NODE_ID.eq(nodeId)
+                .and(DSL.not(OWNER_APP_CODE.eq(owner).and(ACCOUNT_ID_COL.eq(id)))))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "frameworkNodeId already bound");
         int updated = dsl.update(ACCOUNT)
             .set(FRAMEWORK_NODE_ID, nodeId)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(ACCOUNT_ID_COL.eq(id)
+            .where(OWNER_APP_CODE.eq(owner)
+                .and(ACCOUNT_ID_COL.eq(id))
                 .and(STATUS.eq(PaymentCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Account revision conflict");
-        return findActive(id).orElseThrow();
+        return findActive(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public Account clearFrameworkNode(String accountId, long expectedRevision) {
+    public Account clearFrameworkNode(String accountId, long expectedRevision, String ownerAppCode) {
         String id = requireAccountId(accountId);
-        requireActiveForUpdate(id, expectedRevision);
+        String owner = requireOwnerAppCode(ownerAppCode);
+        requireActiveForUpdate(id, owner, expectedRevision);
         int updated = dsl.update(ACCOUNT)
             .setNull(FRAMEWORK_NODE_ID)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(ACCOUNT_ID_COL.eq(id)
+            .where(OWNER_APP_CODE.eq(owner)
+                .and(ACCOUNT_ID_COL.eq(id))
                 .and(STATUS.eq(PaymentCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Account revision conflict");
-        return findActive(id).orElseThrow();
+        return findActive(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<Account> listActive(String channel) {
+    public List<Account> listActive(String channel, String ownerAppCode) {
         Condition condition = STATUS.eq(PaymentCodes.STATUS_ACTIVE);
         if (channel != null && !channel.isBlank())
             condition = condition.and(CHANNEL.eq(PaymentCodes.requireChannel(channel)));
+        if (ownerAppCode != null && !ownerAppCode.isBlank())
+            condition = condition.and(OWNER_APP_CODE.eq(ownerAppCode.trim()));
         return dsl.selectFrom(ACCOUNT)
             .where(condition)
-            .orderBy(ACCOUNT_ID_COL.asc())
+            .orderBy(OWNER_APP_CODE.asc(), ACCOUNT_ID_COL.asc())
             .fetch(this::toView);
     }
 
@@ -274,18 +293,39 @@ public class PaymentAccountService implements PaymentAccountAccess {
     @Transactional(readOnly = true)
     public Optional<Account> findActive(String accountId) {
         String id = requireAccountId(accountId);
-        Record row = dsl.selectFrom(ACCOUNT)
+        // ADR-0165: accountId is APP-local; id-only is ambiguous when multiple owners share the name.
+        var rows = dsl.selectFrom(ACCOUNT)
             .where(ACCOUNT_ID_COL.eq(id).and(STATUS.eq(PaymentCodes.STATUS_ACTIVE)))
+            .fetch(this::toView);
+        if (rows.size() != 1)
+            return Optional.empty();
+        return Optional.of(rows.get(0));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Account> findActive(String accountId, String ownerAppCode) {
+        if (ownerAppCode == null || ownerAppCode.isBlank())
+            return Optional.empty();
+        String id = requireAccountId(accountId);
+        String owner = ownerAppCode.trim();
+        Record row = dsl.selectFrom(ACCOUNT)
+            .where(OWNER_APP_CODE.eq(owner)
+                .and(ACCOUNT_ID_COL.eq(id))
+                .and(STATUS.eq(PaymentCodes.STATUS_ACTIVE)))
             .fetchOne();
         return Optional.ofNullable(row).map(this::toView);
     }
 
     @Override
     @Transactional
-    public ScopeBinding bindScope(String scopeRef, String accountId, String sourceNodeId) {
+    public ScopeBinding bindScope(
+        String scopeRef, String accountId, String ownerAppCode, String sourceNodeId
+    ) {
         String scope = requireScopeRef(scopeRef);
         String account = requireAccountId(accountId);
-        Account active = findActive(account)
+        String owner = requireOwnerAppCode(ownerAppCode);
+        Account active = findActive(account, owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "accountId not found or inactive"));
         String source = normalizeOptionalNodeId(sourceNodeId, "sourceNodeId");
         String target = null;
@@ -297,7 +337,9 @@ public class PaymentAccountService implements PaymentAccountAccess {
         }
         OffsetDateTime now = OffsetDateTime.now();
         Record existing = dsl.selectFrom(USE)
-            .where(USE_SCOPE_REF.eq(scope).and(USE_ACCOUNT_ID.eq(account)))
+            .where(USE_OWNER_APP_CODE.eq(owner)
+                .and(USE_SCOPE_REF.eq(scope))
+                .and(USE_ACCOUNT_ID.eq(account)))
             .forUpdate()
             .fetchOne();
         if (existing != null) {
@@ -312,18 +354,20 @@ public class PaymentAccountService implements PaymentAccountAccess {
             } else {
                 update.setNull(USE_SOURCE_NODE_ID).setNull(USE_TARGET_NODE_ID);
             }
-            int updated = update.where(USE_SCOPE_REF.eq(scope)
+            int updated = update.where(USE_OWNER_APP_CODE.eq(owner)
+                    .and(USE_SCOPE_REF.eq(scope))
                     .and(USE_ACCOUNT_ID.eq(account))
                     .and(USE_REVISION.eq(existing.get(USE_REVISION))))
                 .execute();
             if (updated != 1)
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Binding revision conflict");
-            ScopeBinding bound = bindingOf(scope, account);
-            return source == null ? bound : materializeRelation(scope, account, bound.revision());
+            ScopeBinding bound = bindingOf(scope, account, owner);
+            return source == null ? bound : materializeRelation(scope, account, owner, bound.revision());
         }
         var insert = dsl.insertInto(USE)
             .set(USE_SCOPE_REF, scope)
             .set(USE_ACCOUNT_ID, account)
+            .set(USE_OWNER_APP_CODE, owner)
             .set(USE_STATUS, PaymentCodes.STATUS_ACTIVE)
             .set(USE_REVISION, 1L)
             .set(USE_CREATED_AT, now)
@@ -334,19 +378,24 @@ public class PaymentAccountService implements PaymentAccountAccess {
             insert.setNull(USE_SOURCE_NODE_ID).setNull(USE_TARGET_NODE_ID);
         }
         insert.execute();
-        ScopeBinding bound = bindingOf(scope, account);
-        return source == null ? bound : materializeRelation(scope, account, bound.revision());
+        ScopeBinding bound = bindingOf(scope, account, owner);
+        return source == null ? bound : materializeRelation(scope, account, owner, bound.revision());
     }
 
     @Override
     @Transactional
-    public ScopeBinding unbindScope(String scopeRef, String accountId, long expectedRevision) {
+    public ScopeBinding unbindScope(
+        String scopeRef, String accountId, String ownerAppCode, long expectedRevision
+    ) {
         String scope = requireScopeRef(scopeRef);
         String account = requireAccountId(accountId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expectedRevision must be positive");
         Record current = dsl.selectFrom(USE)
-            .where(USE_SCOPE_REF.eq(scope).and(USE_ACCOUNT_ID.eq(account)))
+            .where(USE_OWNER_APP_CODE.eq(owner)
+                .and(USE_SCOPE_REF.eq(scope))
+                .and(USE_ACCOUNT_ID.eq(account)))
             .forUpdate()
             .fetchOne();
         if (current == null)
@@ -365,7 +414,8 @@ public class PaymentAccountService implements PaymentAccountAccess {
             .set(USE_STATUS, PaymentCodes.STATUS_DISABLED)
             .set(USE_REVISION, expectedRevision + 1)
             .set(USE_UPDATED_AT, currentOffsetDateTime())
-            .where(USE_SCOPE_REF.eq(scope)
+            .where(USE_OWNER_APP_CODE.eq(owner)
+                .and(USE_SCOPE_REF.eq(scope))
                 .and(USE_ACCOUNT_ID.eq(account))
                 .and(USE_STATUS.eq(PaymentCodes.STATUS_ACTIVE))
                 .and(USE_REVISION.eq(expectedRevision)))
@@ -373,7 +423,9 @@ public class PaymentAccountService implements PaymentAccountAccess {
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Binding revision conflict");
         Record row = dsl.selectFrom(USE)
-            .where(USE_SCOPE_REF.eq(scope).and(USE_ACCOUNT_ID.eq(account)))
+            .where(USE_OWNER_APP_CODE.eq(owner)
+                .and(USE_SCOPE_REF.eq(scope))
+                .and(USE_ACCOUNT_ID.eq(account)))
             .fetchOne();
         if (row == null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Binding not found");
@@ -385,15 +437,17 @@ public class PaymentAccountService implements PaymentAccountAccess {
     public ScopeBinding reifyScope(
         String scopeRef,
         String accountId,
+        String ownerAppCode,
         String sourceNodeId,
         long expectedRevision
     ) {
         String scope = requireScopeRef(scopeRef);
         String account = requireAccountId(accountId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         String source = requireNodeId(sourceNodeId, "sourceNodeId");
         if (expectedRevision < 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expectedRevision must be positive");
-        Account active = findActive(account)
+        Account active = findActive(account, owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "accountId not found or inactive"));
         if (active.frameworkNodeId() == null || active.frameworkNodeId().isBlank())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "account frameworkNodeId is required");
@@ -402,26 +456,31 @@ public class PaymentAccountService implements PaymentAccountAccess {
             .set(USE_TARGET_NODE_ID, active.frameworkNodeId())
             .set(USE_REVISION, expectedRevision + 1)
             .set(USE_UPDATED_AT, currentOffsetDateTime())
-            .where(USE_SCOPE_REF.eq(scope)
+            .where(USE_OWNER_APP_CODE.eq(owner)
+                .and(USE_SCOPE_REF.eq(scope))
                 .and(USE_ACCOUNT_ID.eq(account))
                 .and(USE_STATUS.eq(PaymentCodes.STATUS_ACTIVE))
                 .and(USE_REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Binding revision conflict");
-        // ADR-0104: reify completes projections → auto-materialize into fw_node_relation.
-        return materializeRelation(scope, account, expectedRevision + 1);
+        return materializeRelation(scope, account, owner, expectedRevision + 1);
     }
 
     @Override
     @Transactional
-    public ScopeBinding materializeRelation(String scopeRef, String accountId, long expectedRevision) {
+    public ScopeBinding materializeRelation(
+        String scopeRef, String accountId, String ownerAppCode, long expectedRevision
+    ) {
         String scope = requireScopeRef(scopeRef);
         String account = requireAccountId(accountId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expectedRevision must be positive");
         Record row = dsl.selectFrom(USE)
-            .where(USE_SCOPE_REF.eq(scope).and(USE_ACCOUNT_ID.eq(account)))
+            .where(USE_OWNER_APP_CODE.eq(owner)
+                .and(USE_SCOPE_REF.eq(scope))
+                .and(USE_ACCOUNT_ID.eq(account)))
             .forUpdate()
             .fetchOne();
         if (row == null)
@@ -436,7 +495,7 @@ public class PaymentAccountService implements PaymentAccountAccess {
         if (sourceText == null || sourceText.isBlank() || targetText == null || targetText.isBlank())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "sourceNodeId and targetNodeId projections are required");
-        Account active = findActive(account)
+        Account active = findActive(account, owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "accountId not found or inactive"));
         if (active.frameworkNodeId() == null || !active.frameworkNodeId().equals(targetText))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -473,14 +532,15 @@ public class PaymentAccountService implements PaymentAccountAccess {
             .set(USE_RELATION_ID, created.id())
             .set(USE_REVISION, expectedRevision + 1)
             .set(USE_UPDATED_AT, currentOffsetDateTime())
-            .where(USE_SCOPE_REF.eq(scope)
+            .where(USE_OWNER_APP_CODE.eq(owner)
+                .and(USE_SCOPE_REF.eq(scope))
                 .and(USE_ACCOUNT_ID.eq(account))
                 .and(USE_STATUS.eq(PaymentCodes.STATUS_ACTIVE))
                 .and(USE_REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Binding revision conflict");
-        return bindingOf(scope, account);
+        return bindingOf(scope, account, owner);
     }
 
     @Override
@@ -489,7 +549,7 @@ public class PaymentAccountService implements PaymentAccountAccess {
         String scope = requireScopeRef(scopeRef);
         return dsl.selectFrom(USE)
             .where(USE_SCOPE_REF.eq(scope).and(USE_STATUS.eq(PaymentCodes.STATUS_ACTIVE)))
-            .orderBy(USE_ACCOUNT_ID.asc())
+            .orderBy(USE_OWNER_APP_CODE.asc(), USE_ACCOUNT_ID.asc())
             .fetch(this::toBinding);
     }
 
@@ -498,6 +558,7 @@ public class PaymentAccountService implements PaymentAccountAccess {
     public Order appendAcceptedOrder(
         String orderId,
         String accountId,
+        String ownerAppCode,
         long amountMinor,
         String currency,
         String subject,
@@ -506,7 +567,8 @@ public class PaymentAccountService implements PaymentAccountAccess {
     ) {
         String oid = requireOrderId(orderId);
         String account = requireAccountId(accountId);
-        if (findActive(account).isEmpty())
+        String owner = requireOwnerAppCode(ownerAppCode);
+        if (findActive(account, owner).isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "accountId not found or inactive");
         if (amountMinor < 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "amountMinor must be positive");
@@ -514,12 +576,14 @@ public class PaymentAccountService implements PaymentAccountAccess {
         String subj = optionalText(subject, 200, "subject");
         String biz = optionalText(bizRef, 128, "bizRef");
         String payload = requirePayload(payloadJson);
-        if (dsl.fetchExists(dsl.selectOne().from(ORDER).where(ORDER_ID.eq(oid))))
+        if (dsl.fetchExists(dsl.selectOne().from(ORDER)
+            .where(OWNER_APP_CODE.eq(owner).and(ORDER_ID.eq(oid)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Order already exists");
         OffsetDateTime now = OffsetDateTime.now();
         dsl.insertInto(ORDER)
             .set(ORDER_ID, oid)
             .set(ACCOUNT_ID_COL, account)
+            .set(OWNER_APP_CODE, owner)
             .set(AMOUNT_MINOR, amountMinor)
             .set(CURRENCY, ccy)
             .set(SUBJECT, subj)
@@ -530,14 +594,17 @@ public class PaymentAccountService implements PaymentAccountAccess {
             .set(CREATED_AT, now)
             .set(UPDATED_AT, now)
             .execute();
-        return findOrder(oid).orElseThrow();
+        return findOrder(oid, owner).orElseThrow();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Order> findOrder(String orderId) {
+    public Optional<Order> findOrder(String orderId, String ownerAppCode) {
         String oid = requireOrderId(orderId);
-        return Optional.ofNullable(dsl.selectFrom(ORDER).where(ORDER_ID.eq(oid)).fetchOne())
+        String owner = requireOwnerAppCode(ownerAppCode);
+        return Optional.ofNullable(dsl.selectFrom(ORDER)
+                .where(OWNER_APP_CODE.eq(owner).and(ORDER_ID.eq(oid)))
+                .fetchOne())
             .map(this::toOrder);
     }
 
@@ -555,27 +622,32 @@ public class PaymentAccountService implements PaymentAccountAccess {
 
     @Override
     @Transactional
-    public Order markOrderCompleted(String orderId, long expectedRevision, String channelTradeId) {
+    public Order markOrderCompleted(
+        String orderId, String ownerAppCode, long expectedRevision, String channelTradeId
+    ) {
         String tradeId = requireChannelEvidenceId(channelTradeId, "channelTradeId");
-        return transitionOrder(orderId, expectedRevision,
+        return transitionOrder(orderId, ownerAppCode, expectedRevision,
             PaymentCodes.ORDER_ACCEPTED, PaymentCodes.ORDER_COMPLETED, tradeId);
     }
 
     @Override
     @Transactional
-    public Order markOrderFailed(String orderId, long expectedRevision) {
-        return transitionOrder(orderId, expectedRevision,
+    public Order markOrderFailed(String orderId, String ownerAppCode, long expectedRevision) {
+        return transitionOrder(orderId, ownerAppCode, expectedRevision,
             PaymentCodes.ORDER_ACCEPTED, PaymentCodes.ORDER_FAILED, null);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public PrepayOutcome prepayOrder(String orderId, String buyerRef, String clientIp, String payMode) {
-        Order order = findOrder(requireOrderId(orderId))
+    public PrepayOutcome prepayOrder(
+        String orderId, String ownerAppCode, String buyerRef, String clientIp, String payMode
+    ) {
+        String owner = requireOwnerAppCode(ownerAppCode);
+        Order order = findOrder(requireOrderId(orderId), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "order not found"));
         if (!PaymentCodes.ORDER_ACCEPTED.equals(order.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "order must be ACCEPTED");
-        Account account = findActive(order.accountId())
+        Account account = findActive(order.accountId(), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "account inactive"));
         String mode = PaymentPayModes.require(payMode);
         if (PaymentPayModes.JSAPI.equals(mode) && (buyerRef == null || buyerRef.isBlank()))
@@ -589,11 +661,12 @@ public class PaymentAccountService implements PaymentAccountAccess {
 
     @Override
     @Transactional
-    public Order completeFromChannelNotify(String accountId, String rawBody) {
-        Account account = findActive(requireAccountId(accountId))
+    public Order completeFromChannelNotify(String accountId, String ownerAppCode, String rawBody) {
+        String owner = requireOwnerAppCode(ownerAppCode);
+        Account account = findActive(requireAccountId(accountId), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "account not found"));
         PaymentChannelAdapter.NotifyResult notified = requireChannel().verifyNotify(account, rawBody);
-        Order order = findOrder(notified.orderId())
+        Order order = findOrder(notified.orderId(), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "order not found"));
         if (!account.accountId().equals(order.accountId()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "notify account mismatch");
@@ -605,13 +678,16 @@ public class PaymentAccountService implements PaymentAccountAccess {
                 "order already completed with different channelTradeId");
         if (!PaymentCodes.ORDER_ACCEPTED.equals(order.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "order must be ACCEPTED");
-        return markOrderCompleted(order.orderId(), order.revision(), notified.channelTradeId());
+        return markOrderCompleted(order.orderId(), owner, order.revision(), notified.channelTradeId());
     }
 
     @Override
     @Transactional
-    public ChargeCodeOutcome chargeWithAuthCode(String orderId, String authCode, String clientIp) {
-        Order order = findOrder(requireOrderId(orderId))
+    public ChargeCodeOutcome chargeWithAuthCode(
+        String orderId, String ownerAppCode, String authCode, String clientIp
+    ) {
+        String owner = requireOwnerAppCode(ownerAppCode);
+        Order order = findOrder(requireOrderId(orderId), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "order not found"));
         if (PaymentCodes.ORDER_COMPLETED.equals(order.status()))
             return new ChargeCodeOutcome(
@@ -621,13 +697,13 @@ public class PaymentAccountService implements PaymentAccountAccess {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "order must be ACCEPTED");
         if (authCode == null || authCode.isBlank())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "authCode is required");
-        Account account = findActive(order.accountId())
+        Account account = findActive(order.accountId(), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "account inactive"));
         PaymentChannelAdapter.ChargeCodeResult charged =
             requireChannel().chargeCode(order, account, authCode, clientIp);
         if (charged.paid()) {
             Order completed = markOrderCompleted(
-                order.orderId(), order.revision(), charged.channelTradeId());
+                order.orderId(), owner, order.revision(), charged.channelTradeId());
             return new ChargeCodeOutcome(
                 completed.orderId(), true, false, completed.channelTradeId(), null,
                 completed.status(), completed.revision());
@@ -639,8 +715,9 @@ public class PaymentAccountService implements PaymentAccountAccess {
 
     @Override
     @Transactional
-    public SyncChannelOutcome syncFromChannel(String orderId) {
-        Order order = findOrder(requireOrderId(orderId))
+    public SyncChannelOutcome syncFromChannel(String orderId, String ownerAppCode) {
+        String owner = requireOwnerAppCode(ownerAppCode);
+        Order order = findOrder(requireOrderId(orderId), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "order not found"));
         if (PaymentCodes.ORDER_COMPLETED.equals(order.status()))
             return new SyncChannelOutcome(
@@ -648,12 +725,12 @@ public class PaymentAccountService implements PaymentAccountAccess {
                 order.status(), order.revision());
         if (!PaymentCodes.ORDER_ACCEPTED.equals(order.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "order must be ACCEPTED");
-        Account account = findActive(order.accountId())
+        Account account = findActive(order.accountId(), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "account inactive"));
         PaymentChannelAdapter.QueryOrderResult queried = requireChannel().queryOrder(order, account);
         if (queried.paid()) {
             Order completed = markOrderCompleted(
-                order.orderId(), order.revision(), queried.channelTradeId());
+                order.orderId(), owner, order.revision(), queried.channelTradeId());
             return new SyncChannelOutcome(
                 completed.orderId(), true, false, completed.channelTradeId(), queried.tradeState(),
                 completed.status(), completed.revision());
@@ -665,8 +742,9 @@ public class PaymentAccountService implements PaymentAccountAccess {
 
     @Override
     @Transactional
-    public CloseChannelOutcome closeOnChannel(String orderId) {
-        Order order = findOrder(requireOrderId(orderId))
+    public CloseChannelOutcome closeOnChannel(String orderId, String ownerAppCode) {
+        String owner = requireOwnerAppCode(ownerAppCode);
+        Order order = findOrder(requireOrderId(orderId), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "order not found"));
         if (PaymentCodes.ORDER_FAILED.equals(order.status()))
             return new CloseChannelOutcome(order.orderId(), true, order.status(), order.revision());
@@ -674,17 +752,18 @@ public class PaymentAccountService implements PaymentAccountAccess {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "completed order cannot be closed");
         if (!PaymentCodes.ORDER_ACCEPTED.equals(order.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "order must be ACCEPTED");
-        Account account = findActive(order.accountId())
+        Account account = findActive(order.accountId(), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "account inactive"));
         requireChannel().closeOrder(order, account);
-        Order failed = markOrderFailed(order.orderId(), order.revision());
+        Order failed = markOrderFailed(order.orderId(), owner, order.revision());
         return new CloseChannelOutcome(failed.orderId(), true, failed.status(), failed.revision());
     }
 
     @Override
     @Transactional
-    public CancelChannelOutcome cancelOnChannel(String orderId) {
-        Order order = findOrder(requireOrderId(orderId))
+    public CancelChannelOutcome cancelOnChannel(String orderId, String ownerAppCode) {
+        String owner = requireOwnerAppCode(ownerAppCode);
+        Order order = findOrder(requireOrderId(orderId), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "order not found"));
         if (PaymentCodes.ORDER_FAILED.equals(order.status()))
             return new CancelChannelOutcome(order.orderId(), true, order.status(), order.revision());
@@ -692,10 +771,10 @@ public class PaymentAccountService implements PaymentAccountAccess {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "completed order cannot be cancelled");
         if (!PaymentCodes.ORDER_ACCEPTED.equals(order.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "order must be ACCEPTED");
-        Account account = findActive(order.accountId())
+        Account account = findActive(order.accountId(), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "account inactive"));
         requireChannel().cancelOrder(order, account);
-        Order failed = markOrderFailed(order.orderId(), order.revision());
+        Order failed = markOrderFailed(order.orderId(), owner, order.revision());
         return new CancelChannelOutcome(failed.orderId(), true, failed.status(), failed.revision());
     }
 
@@ -712,24 +791,28 @@ public class PaymentAccountService implements PaymentAccountAccess {
     public Refund appendAcceptedRefund(
         String refundId,
         String orderId,
+        String ownerAppCode,
         long amountMinor,
         String reason,
         String payloadJson
     ) {
         String rid = requireRefundId(refundId);
         String oid = requireOrderId(orderId);
-        if (findOrder(oid).isEmpty())
+        String owner = requireOwnerAppCode(ownerAppCode);
+        if (findOrder(oid, owner).isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "orderId not found");
         if (amountMinor < 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "amountMinor must be positive");
         String why = optionalText(reason, 500, "reason");
         String payload = requirePayload(payloadJson);
-        if (dsl.fetchExists(dsl.selectOne().from(REFUND).where(REFUND_ID.eq(rid))))
+        if (dsl.fetchExists(dsl.selectOne().from(REFUND)
+            .where(OWNER_APP_CODE.eq(owner).and(REFUND_ID.eq(rid)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Refund already exists");
         OffsetDateTime now = OffsetDateTime.now();
         dsl.insertInto(REFUND)
             .set(REFUND_ID, rid)
             .set(ORDER_ID, oid)
+            .set(OWNER_APP_CODE, owner)
             .set(AMOUNT_MINOR, amountMinor)
             .set(REASON, why)
             .set(PAYLOAD_JSON, JSONB.valueOf(payload))
@@ -738,14 +821,17 @@ public class PaymentAccountService implements PaymentAccountAccess {
             .set(CREATED_AT, now)
             .set(UPDATED_AT, now)
             .execute();
-        return findRefund(rid).orElseThrow();
+        return findRefund(rid, owner).orElseThrow();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Refund> findRefund(String refundId) {
+    public Optional<Refund> findRefund(String refundId, String ownerAppCode) {
         String rid = requireRefundId(refundId);
-        return Optional.ofNullable(dsl.selectFrom(REFUND).where(REFUND_ID.eq(rid)).fetchOne())
+        String owner = requireOwnerAppCode(ownerAppCode);
+        return Optional.ofNullable(dsl.selectFrom(REFUND)
+                .where(OWNER_APP_CODE.eq(owner).and(REFUND_ID.eq(rid)))
+                .fetchOne())
             .map(this::toRefund);
     }
 
@@ -763,40 +849,44 @@ public class PaymentAccountService implements PaymentAccountAccess {
 
     @Override
     @Transactional
-    public Refund markRefundCompleted(String refundId, long expectedRevision, String channelRefundId) {
+    public Refund markRefundCompleted(
+        String refundId, String ownerAppCode, long expectedRevision, String channelRefundId
+    ) {
         String evidence = requireChannelEvidenceId(channelRefundId, "channelRefundId");
-        return transitionRefund(refundId, expectedRevision,
+        return transitionRefund(refundId, ownerAppCode, expectedRevision,
             PaymentCodes.REFUND_ACCEPTED, PaymentCodes.REFUND_COMPLETED, evidence);
     }
 
     @Override
     @Transactional
-    public Refund markRefundFailed(String refundId, long expectedRevision) {
-        return transitionRefund(refundId, expectedRevision,
+    public Refund markRefundFailed(String refundId, String ownerAppCode, long expectedRevision) {
+        return transitionRefund(refundId, ownerAppCode, expectedRevision,
             PaymentCodes.REFUND_ACCEPTED, PaymentCodes.REFUND_FAILED, null);
     }
 
     @Override
     @Transactional
-    public Refund executeChannelRefund(String refundId) {
-        Refund refund = findRefund(requireRefundId(refundId))
+    public Refund executeChannelRefund(String refundId, String ownerAppCode) {
+        String owner = requireOwnerAppCode(ownerAppCode);
+        Refund refund = findRefund(requireRefundId(refundId), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "refund not found"));
         if (!PaymentCodes.REFUND_ACCEPTED.equals(refund.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "refund must be ACCEPTED");
-        Order order = findOrder(refund.orderId())
+        Order order = findOrder(refund.orderId(), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "order not found"));
         if (!PaymentCodes.ORDER_COMPLETED.equals(order.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "order must be COMPLETED");
-        Account account = findActive(order.accountId())
+        Account account = findActive(order.accountId(), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "account inactive"));
         PaymentChannelAdapter.RefundResult refunded = requireChannel().refund(refund, order, account);
-        return markRefundCompleted(refund.refundId(), refund.revision(), refunded.channelRefundId());
+        return markRefundCompleted(refund.refundId(), owner, refund.revision(), refunded.channelRefundId());
     }
 
     @Override
     @Transactional
-    public SyncRefundOutcome syncRefundFromChannel(String refundId) {
-        Refund refund = findRefund(requireRefundId(refundId))
+    public SyncRefundOutcome syncRefundFromChannel(String refundId, String ownerAppCode) {
+        String owner = requireOwnerAppCode(ownerAppCode);
+        Refund refund = findRefund(requireRefundId(refundId), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "refund not found"));
         if (PaymentCodes.REFUND_COMPLETED.equals(refund.status()))
             return new SyncRefundOutcome(
@@ -804,15 +894,15 @@ public class PaymentAccountService implements PaymentAccountAccess {
                 refund.status(), refund.revision());
         if (!PaymentCodes.REFUND_ACCEPTED.equals(refund.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "refund must be ACCEPTED");
-        Order order = findOrder(refund.orderId())
+        Order order = findOrder(refund.orderId(), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "order not found"));
-        Account account = findActive(order.accountId())
+        Account account = findActive(order.accountId(), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "account inactive"));
         PaymentChannelAdapter.QueryRefundResult queried =
             requireChannel().queryRefund(refund, order, account);
         if (queried.refunded()) {
             Refund completed = markRefundCompleted(
-                refund.refundId(), refund.revision(), queried.channelRefundId());
+                refund.refundId(), owner, refund.revision(), queried.channelRefundId());
             return new SyncRefundOutcome(
                 completed.refundId(), true, false, completed.channelRefundId(), queried.refundState(),
                 completed.status(), completed.revision());
@@ -824,8 +914,11 @@ public class PaymentAccountService implements PaymentAccountAccess {
 
     @Override
     @Transactional(readOnly = true)
-    public DownloadBillOutcome downloadBill(String accountId, String billDate, String billType) {
-        Account account = findActive(requireAccountId(accountId))
+    public DownloadBillOutcome downloadBill(
+        String accountId, String ownerAppCode, String billDate, String billType
+    ) {
+        String owner = requireOwnerAppCode(ownerAppCode);
+        Account account = findActive(requireAccountId(accountId), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "account inactive"));
         if (billDate == null || billDate.isBlank())
             throw new IllegalArgumentException("billDate is required");
@@ -843,8 +936,11 @@ public class PaymentAccountService implements PaymentAccountAccess {
 
     @Override
     @Transactional(readOnly = true)
-    public DownloadBillOutcome downloadFundFlow(String accountId, String billDate, String billType) {
-        Account account = findActive(requireAccountId(accountId))
+    public DownloadBillOutcome downloadFundFlow(
+        String accountId, String ownerAppCode, String billDate, String billType
+    ) {
+        String owner = requireOwnerAppCode(ownerAppCode);
+        Account account = findActive(requireAccountId(accountId), owner)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "account inactive"));
         if (billDate == null || billDate.isBlank())
             throw new IllegalArgumentException("billDate is required");
@@ -871,14 +967,22 @@ public class PaymentAccountService implements PaymentAccountAccess {
 
     private Order transitionOrder(
         String orderId,
+        String ownerAppCode,
         long expectedRevision,
         String fromStatus,
         String toStatus,
         String channelTradeId
     ) {
         String oid = requireOrderId(orderId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
+        Order current = findOrder(oid, owner)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+        if (!fromStatus.equals(current.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Order revision conflict");
+        if (current.revision() != expectedRevision)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Order revision conflict");
         var update = dsl.update(ORDER)
             .set(STATUS, toStatus)
             .set(REVISION, expectedRevision + 1)
@@ -886,25 +990,34 @@ public class PaymentAccountService implements PaymentAccountAccess {
         if (channelTradeId != null)
             update = update.set(CHANNEL_TRADE_ID, channelTradeId);
         int updated = update
-            .where(ORDER_ID.eq(oid)
+            .where(OWNER_APP_CODE.eq(owner)
+                .and(ORDER_ID.eq(oid))
                 .and(STATUS.eq(fromStatus))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Order revision conflict");
-        return findOrder(oid).orElseThrow();
+        return findOrder(oid, owner).orElseThrow();
     }
 
     private Refund transitionRefund(
         String refundId,
+        String ownerAppCode,
         long expectedRevision,
         String fromStatus,
         String toStatus,
         String channelRefundId
     ) {
         String rid = requireRefundId(refundId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
+        Refund current = findRefund(rid, owner)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Refund not found"));
+        if (!fromStatus.equals(current.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Refund revision conflict");
+        if (current.revision() != expectedRevision)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Refund revision conflict");
         var update = dsl.update(REFUND)
             .set(STATUS, toStatus)
             .set(REVISION, expectedRevision + 1)
@@ -912,13 +1025,14 @@ public class PaymentAccountService implements PaymentAccountAccess {
         if (channelRefundId != null)
             update = update.set(CHANNEL_REFUND_ID, channelRefundId);
         int updated = update
-            .where(REFUND_ID.eq(rid)
+            .where(OWNER_APP_CODE.eq(owner)
+                .and(REFUND_ID.eq(rid))
                 .and(STATUS.eq(fromStatus))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Refund revision conflict");
-        return findRefund(rid).orElseThrow();
+        return findRefund(rid, owner).orElseThrow();
     }
 
     private Order toOrder(Record row) {
@@ -926,6 +1040,7 @@ public class PaymentAccountService implements PaymentAccountAccess {
         return new Order(
             row.get(ORDER_ID),
             row.get(ACCOUNT_ID_COL),
+            row.get(OWNER_APP_CODE),
             row.get(AMOUNT_MINOR),
             row.get(CURRENCY),
             row.get(SUBJECT),
@@ -943,6 +1058,7 @@ public class PaymentAccountService implements PaymentAccountAccess {
         return new Refund(
             row.get(REFUND_ID),
             row.get(ORDER_ID),
+            row.get(OWNER_APP_CODE),
             row.get(AMOUNT_MINOR),
             row.get(REASON),
             payload == null ? "{}" : payload.data(),
@@ -953,9 +1069,9 @@ public class PaymentAccountService implements PaymentAccountAccess {
             row.get(UPDATED_AT));
     }
 
-    private ScopeBinding bindingOf(String scope, String account) {
+    private ScopeBinding bindingOf(String scope, String account, String owner) {
         return listActiveBindingsByScope(scope).stream()
-            .filter(binding -> account.equals(binding.accountId()))
+            .filter(binding -> account.equals(binding.accountId()) && owner.equals(binding.ownerAppCode()))
             .findFirst()
             .orElseThrow();
     }
@@ -965,6 +1081,7 @@ public class PaymentAccountService implements PaymentAccountAccess {
         return new ScopeBinding(
             row.get(USE_SCOPE_REF),
             row.get(USE_ACCOUNT_ID),
+            row.get(USE_OWNER_APP_CODE),
             row.get(USE_SOURCE_NODE_ID),
             row.get(USE_TARGET_NODE_ID),
             relationId == null ? null : relationId.toString(),
@@ -982,10 +1099,13 @@ public class PaymentAccountService implements PaymentAccountAccess {
         }
     }
 
-    private Account requireActiveForUpdate(String id, long expectedRevision) {
+    private Account requireActiveForUpdate(String id, String owner, long expectedRevision) {
         if (expectedRevision < 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expectedRevision must be positive");
-        Record row = dsl.selectFrom(ACCOUNT).where(ACCOUNT_ID_COL.eq(id)).forUpdate().fetchOne();
+        Record row = dsl.selectFrom(ACCOUNT)
+            .where(OWNER_APP_CODE.eq(owner).and(ACCOUNT_ID_COL.eq(id)))
+            .forUpdate()
+            .fetchOne();
         if (row == null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found");
         if (!PaymentCodes.STATUS_ACTIVE.equals(row.get(STATUS)))

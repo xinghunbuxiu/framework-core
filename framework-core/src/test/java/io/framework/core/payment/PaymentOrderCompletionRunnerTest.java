@@ -26,18 +26,18 @@ class PaymentOrderCompletionRunnerTest {
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         when(lifecycle.isRegisteredForOwner("io.framework.payment")).thenReturn(true);
         PaymentAccountAccess.Order accepted = new PaymentAccountAccess.Order(
-            "ord_1", "pay.store", 199L, "CNY", "sku", "biz.1", "{}", "ACCEPTED", null, 1L,
+            "ord_1", "pay.store", "app.a", 199L, "CNY", "sku", "biz.1", "{}", "ACCEPTED", null, 1L,
             OffsetDateTime.now(), OffsetDateTime.now());
         PaymentAccountAccess.Account account = account("pay.store");
         when(accounts.listAcceptedOrders(50)).thenReturn(List.of(accepted));
-        when(accounts.findActive("pay.store")).thenReturn(Optional.of(account));
+        when(accounts.findActive("pay.store", "app.a")).thenReturn(Optional.of(account));
         when(channel.charge(accepted, account))
             .thenReturn(new PaymentChannelAdapter.ChargeResult("local_ord_1"));
         PaymentOrderCompletionRunner runner =
             new PaymentOrderCompletionRunner(accounts, channel, lifecycle, 200, 50, "local");
         runner.drainOnce();
-        verify(accounts).markOrderCompleted(eq("ord_1"), eq(1L), eq("local_ord_1"));
-        verify(accounts, never()).markOrderFailed(anyString(), anyLong());
+        verify(accounts).markOrderCompleted(eq("ord_1"), eq("app.a"), eq(1L), eq("local_ord_1"));
+        verify(accounts, never()).markOrderFailed(anyString(), anyString(), anyLong());
     }
 
     @Test
@@ -73,19 +73,19 @@ class PaymentOrderCompletionRunnerTest {
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         when(lifecycle.isRegisteredForOwner("io.framework.payment")).thenReturn(true);
         PaymentAccountAccess.Order accepted = new PaymentAccountAccess.Order(
-            "ord_2", "pay.store", 199L, "CNY", null, null, "{}", "ACCEPTED", null, 2L,
+            "ord_2", "pay.store", "app.a", 199L, "CNY", null, null, "{}", "ACCEPTED", null, 2L,
             OffsetDateTime.now(), OffsetDateTime.now());
         PaymentAccountAccess.Account account = account("pay.store");
         when(accounts.listAcceptedOrders(50)).thenReturn(List.of(accepted));
-        when(accounts.findActive("pay.store")).thenReturn(Optional.of(account));
+        when(accounts.findActive("pay.store", "app.a")).thenReturn(Optional.of(account));
         when(channel.charge(accepted, account))
             .thenReturn(new PaymentChannelAdapter.ChargeResult("local_ord_2"));
-        when(accounts.markOrderCompleted("ord_2", 2L, "local_ord_2"))
+        when(accounts.markOrderCompleted("ord_2", "app.a", 2L, "local_ord_2"))
             .thenThrow(new RuntimeException("boom"));
         PaymentOrderCompletionRunner runner =
             new PaymentOrderCompletionRunner(accounts, channel, lifecycle, 200, 50, "local");
         runner.drainOnce();
-        verify(accounts).markOrderFailed(eq("ord_2"), eq(2L));
+        verify(accounts).markOrderFailed(eq("ord_2"), eq("app.a"), eq(2L));
     }
 
     private static PaymentAccountAccess.Account account(String accountId) {

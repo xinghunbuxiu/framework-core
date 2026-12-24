@@ -1,6 +1,7 @@
 package io.framework.payment;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.framework.api.app.CallerApps;
 import io.framework.api.node.NodeHandler;
 import io.framework.api.payment.PaymentAccountAccess;
 import io.framework.api.plugin.NodeContribution;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -22,9 +24,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PaymentAccountPluginProviderTest {
+    private static final String OWNER = "demo.app";
+    private static final UUID APP_NODE = UUID.fromString("aaaaaaaa-aaaa-bbbb-cccc-dddddddddddd");
+
     private final PaymentAccountPluginProvider provider = new PaymentAccountPluginProvider();
     private final InMemoryAccounts accounts = new InMemoryAccounts();
     private Map<String, NodeHandler> handlers;
+    private final AuthenticatedContext callerAuth = callerAuth(OWNER);
 
     @BeforeEach
     void setUp() {
@@ -81,7 +87,7 @@ class PaymentAccountPluginProviderTest {
 
     @Test
     void acceptsOrderAndRefundWithoutChannelCall() {
-        AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+        AuthenticatedContext auth = callerAuth;
         handlers.get(PaymentAccountPluginProvider.ACTION_CREATE).handle(JsonNodeFactory.instance.objectNode()
             .put("accountId", "pay.store")
             .put("displayName", "Store")
@@ -173,7 +179,7 @@ class PaymentAccountPluginProviderTest {
 
     @Test
     void chargeCodeCompletesAcceptedOrder() {
-        AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+        AuthenticatedContext auth = callerAuth;
         handlers.get(PaymentAccountPluginProvider.ACTION_CREATE).handle(JsonNodeFactory.instance.objectNode()
             .put("accountId", "pay.pos")
             .put("displayName", "POS")
@@ -229,7 +235,7 @@ class PaymentAccountPluginProviderTest {
 
     @Test
     void syncChannelCompletesAcceptedOrderFromChannel() {
-        AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+        AuthenticatedContext auth = callerAuth;
         handlers.get(PaymentAccountPluginProvider.ACTION_CREATE).handle(JsonNodeFactory.instance.objectNode()
             .put("accountId", "pay.sync")
             .put("displayName", "Sync")
@@ -274,7 +280,7 @@ class PaymentAccountPluginProviderTest {
 
     @Test
     void closeChannelFailsAcceptedOrder() {
-        AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+        AuthenticatedContext auth = callerAuth;
         handlers.get(PaymentAccountPluginProvider.ACTION_CREATE).handle(JsonNodeFactory.instance.objectNode()
             .put("accountId", "pay.close")
             .put("displayName", "Close")
@@ -308,7 +314,7 @@ class PaymentAccountPluginProviderTest {
 
     @Test
     void cancelChannelFailsAcceptedOrder() {
-        AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+        AuthenticatedContext auth = callerAuth;
         handlers.get(PaymentAccountPluginProvider.ACTION_CREATE).handle(JsonNodeFactory.instance.objectNode()
             .put("accountId", "pay.cancel")
             .put("displayName", "Cancel")
@@ -342,7 +348,7 @@ class PaymentAccountPluginProviderTest {
 
     @Test
     void downloadBillReturnsContentForWechatAccount() {
-        AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+        AuthenticatedContext auth = callerAuth;
         handlers.get(PaymentAccountPluginProvider.ACTION_CREATE).handle(JsonNodeFactory.instance.objectNode()
             .put("accountId", "pay.bill")
             .put("displayName", "Bill")
@@ -367,7 +373,7 @@ class PaymentAccountPluginProviderTest {
 
     @Test
     void downloadFundFlowReturnsContentForWechatAccount() {
-        AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+        AuthenticatedContext auth = callerAuth;
         handlers.get(PaymentAccountPluginProvider.ACTION_CREATE).handle(JsonNodeFactory.instance.objectNode()
             .put("accountId", "pay.fund")
             .put("displayName", "Fund")
@@ -391,7 +397,7 @@ class PaymentAccountPluginProviderTest {
 
     @Test
     void syncRefundChannelCompletesAcceptedRefund() {
-        AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+        AuthenticatedContext auth = callerAuth;
         handlers.get(PaymentAccountPluginProvider.ACTION_CREATE).handle(JsonNodeFactory.instance.objectNode()
             .put("accountId", "pay.rsync")
             .put("displayName", "RSync")
@@ -441,7 +447,7 @@ class PaymentAccountPluginProviderTest {
 
     @Test
     void resolveUsesCallerOrderedScopeRefs() {
-        AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+        AuthenticatedContext auth = callerAuth;
         handlers.get(PaymentAccountPluginProvider.ACTION_CREATE).handle(JsonNodeFactory.instance.objectNode()
             .put("accountId", "pay.platform")
             .put("displayName", "Platform")
@@ -484,7 +490,7 @@ class PaymentAccountPluginProviderTest {
 
     @Test
     void bindNodeAndReifyScopeProjectsNodeIds() {
-        AuthenticatedContext auth = new AuthenticatedContext(null, null, null, Map.of());
+        AuthenticatedContext auth = callerAuth;
         handlers.get(PaymentAccountPluginProvider.ACTION_CREATE).handle(JsonNodeFactory.instance.objectNode()
             .put("accountId", "pay.store")
             .put("displayName", "Store")
@@ -531,6 +537,79 @@ class PaymentAccountPluginProviderTest {
         assertTrue(accounts.revokedRelationIds.contains("33333333-3333-3333-3333-333333333333"));
     }
 
+
+    @Test
+    void accountOrderRefundIdsArePerAppScoped() {
+        handlers.get(PaymentAccountPluginProvider.ACTION_CREATE).handle(JsonNodeFactory.instance.objectNode()
+            .put("accountId", "pay.shared")
+            .put("displayName", "A")
+            .put("channel", "WECHAT")
+            .put("merchantNo", "100")
+            .put("apiSecretRef", "secret:a")
+            .put("ownerAppCode", OWNER), callerAuth);
+        handlers.get(PaymentAccountPluginProvider.ACTION_ORDER_ACCEPT).handle(
+            JsonNodeFactory.instance.objectNode()
+                .put("orderId", "ord.shared")
+                .put("accountId", "pay.shared")
+                .put("amountMinor", 10)
+                .put("currency", "CNY"),
+            callerAuth);
+
+        AuthenticatedContext other = callerAuth("other.app");
+        var otherAccount = handlers.get(PaymentAccountPluginProvider.ACTION_CREATE).handle(
+            JsonNodeFactory.instance.objectNode()
+                .put("accountId", "pay.shared")
+                .put("displayName", "B")
+                .put("channel", "WECHAT")
+                .put("merchantNo", "200")
+                .put("apiSecretRef", "secret:b")
+                .put("ownerAppCode", "other.app"), other);
+        assertEquals("ACTIVE", otherAccount.path("status").asText());
+        var otherOrder = handlers.get(PaymentAccountPluginProvider.ACTION_ORDER_ACCEPT).handle(
+            JsonNodeFactory.instance.objectNode()
+                .put("orderId", "ord.shared")
+                .put("accountId", "pay.shared")
+                .put("amountMinor", 20)
+                .put("currency", "CNY"),
+            other);
+        assertEquals(true, otherOrder.path("accepted").asBoolean());
+
+        assertEquals(1, handlers.get(PaymentAccountPluginProvider.ACTION_LIST)
+            .handle(JsonNodeFactory.instance.objectNode(), callerAuth).path("items").size());
+        assertEquals(1, handlers.get(PaymentAccountPluginProvider.ACTION_LIST)
+            .handle(JsonNodeFactory.instance.objectNode(), other).path("items").size());
+        assertEquals(true, handlers.get(PaymentAccountPluginProvider.ACTION_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("accountId", "pay.shared"), callerAuth)
+            .path("found").asBoolean());
+        assertEquals(true, handlers.get(PaymentAccountPluginProvider.ACTION_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("accountId", "pay.shared"), other)
+            .path("found").asBoolean());
+        assertEquals(false, handlers.get(PaymentAccountPluginProvider.ACTION_ORDER_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("orderId", "ord.missing"), callerAuth)
+            .path("found").asBoolean());
+        // foreign order id for this caller when only other owns a different id is still found by id under owner
+        assertEquals(true, handlers.get(PaymentAccountPluginProvider.ACTION_ORDER_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("orderId", "ord.shared"), callerAuth)
+            .path("found").asBoolean());
+        assertEquals(true, handlers.get(PaymentAccountPluginProvider.ACTION_ORDER_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("orderId", "ord.shared"), other)
+            .path("found").asBoolean());
+        assertEquals(10, handlers.get(PaymentAccountPluginProvider.ACTION_ORDER_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("orderId", "ord.shared"), callerAuth)
+            .path("amountMinor").asLong());
+        assertEquals(20, handlers.get(PaymentAccountPluginProvider.ACTION_ORDER_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("orderId", "ord.shared"), other)
+            .path("amountMinor").asLong());
+    }
+
+    private static AuthenticatedContext callerAuth(String ownerAppCode) {
+        UUID node = OWNER.equals(ownerAppCode) ? APP_NODE
+            : UUID.fromString("bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee");
+        return new AuthenticatedContext(null, null, null, Map.of(
+            CallerApps.ATTR_APP_NODE_ID, node.toString(),
+            CallerApps.ATTR_APP_CODE, ownerAppCode));
+    }
+
     private static final class InMemoryAccounts implements PaymentAccountAccess {
         private final ConcurrentHashMap<String, Account> rows = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, ScopeBinding> bindings = new ConcurrentHashMap<>();
@@ -539,6 +618,22 @@ class PaymentAccountPluginProviderTest {
         private final Set<String> revokedRelationIds = ConcurrentHashMap.newKeySet();
         private final Set<String> channelPaidOrderIds = ConcurrentHashMap.newKeySet();
         private final Set<String> channelRefundedIds = ConcurrentHashMap.newKeySet();
+
+        private static String accountKey(String ownerAppCode, String accountId) {
+            return ownerAppCode + "\0" + accountId;
+        }
+
+        private static String orderKey(String ownerAppCode, String orderId) {
+            return ownerAppCode + "\0" + orderId;
+        }
+
+        private static String refundKey(String ownerAppCode, String refundId) {
+            return ownerAppCode + "\0" + refundId;
+        }
+
+        private static String bindingKey(String ownerAppCode, String scopeRef, String accountId) {
+            return ownerAppCode + "\0" + scopeRef + "\0" + accountId;
+        }
 
         void forceChannelPaid(String orderId) {
             channelPaidOrderIds.add(orderId);
@@ -552,98 +647,122 @@ class PaymentAccountPluginProviderTest {
         public Account create(String accountId, String displayName, String channel, String merchantNo,
                               String channelAppId, String notifyUrl, String apiSecretRef,
                               String certificateSecretRef, String ownerAppCode) {
+            String key = accountKey(ownerAppCode, accountId);
+            if (rows.containsKey(key))
+                throw new IllegalStateException("Account already exists");
             OffsetDateTime now = OffsetDateTime.now();
             Account account = new Account(accountId, displayName, channel, merchantNo,
                 blankToNull(channelAppId), blankToNull(notifyUrl), apiSecretRef,
                 blankToNull(certificateSecretRef), ownerAppCode, null, "ACTIVE", 1L, now, now);
-            rows.put(accountId, account);
+            rows.put(key, account);
             return account;
         }
 
         @Override
         public Account update(String accountId, String displayName, String merchantNo, String channelAppId,
                               String notifyUrl, String apiSecretRef, String certificateSecretRef,
-                              long expectedRevision) {
-            Account current = rows.get(accountId);
+                              long expectedRevision, String ownerAppCode) {
+            Account current = requireOwned(accountId, ownerAppCode);
             OffsetDateTime now = OffsetDateTime.now();
             Account next = new Account(accountId, displayName, current.channel(), merchantNo,
                 blankToNull(channelAppId), blankToNull(notifyUrl), apiSecretRef,
                 blankToNull(certificateSecretRef), current.ownerAppCode(), current.frameworkNodeId(),
                 "ACTIVE", expectedRevision + 1, current.createdAt(), now);
-            rows.put(accountId, next);
+            rows.put(accountKey(ownerAppCode, accountId), next);
             return next;
         }
 
         @Override
-        public Account disable(String accountId, long expectedRevision) {
-            Account current = rows.get(accountId);
+        public Account disable(String accountId, long expectedRevision, String ownerAppCode) {
+            Account current = requireOwned(accountId, ownerAppCode);
             Account next = new Account(current.accountId(), current.displayName(), current.channel(),
                 current.merchantNo(), current.channelAppId(), current.notifyUrl(), current.apiSecretRef(),
                 current.certificateSecretRef(), current.ownerAppCode(), current.frameworkNodeId(),
                 "DISABLED", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
-            rows.put(accountId, next);
+            rows.put(accountKey(ownerAppCode, accountId), next);
             return next;
         }
 
         @Override
-        public Account bindFrameworkNode(String accountId, String frameworkNodeId, long expectedRevision) {
-            Account current = rows.get(accountId);
+        public Account bindFrameworkNode(String accountId, String frameworkNodeId, long expectedRevision,
+                                         String ownerAppCode) {
+            Account current = requireOwned(accountId, ownerAppCode);
             Account next = new Account(current.accountId(), current.displayName(), current.channel(),
                 current.merchantNo(), current.channelAppId(), current.notifyUrl(), current.apiSecretRef(),
                 current.certificateSecretRef(), current.ownerAppCode(), frameworkNodeId,
                 "ACTIVE", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
-            rows.put(accountId, next);
+            rows.put(accountKey(ownerAppCode, accountId), next);
             return next;
         }
 
         @Override
-        public Account clearFrameworkNode(String accountId, long expectedRevision) {
-            Account current = rows.get(accountId);
+        public Account clearFrameworkNode(String accountId, long expectedRevision, String ownerAppCode) {
+            Account current = requireOwned(accountId, ownerAppCode);
             Account next = new Account(current.accountId(), current.displayName(), current.channel(),
                 current.merchantNo(), current.channelAppId(), current.notifyUrl(), current.apiSecretRef(),
                 current.certificateSecretRef(), current.ownerAppCode(), null,
                 "ACTIVE", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
-            rows.put(accountId, next);
+            rows.put(accountKey(ownerAppCode, accountId), next);
             return next;
         }
 
         @Override
-        public List<Account> listActive(String channel) {
+        public List<Account> listActive(String channel, String ownerAppCode) {
             return rows.values().stream()
                 .filter(account -> "ACTIVE".equals(account.status()))
                 .filter(account -> channel == null || channel.isBlank() || channel.equals(account.channel()))
+                .filter(account -> ownerAppCode == null || ownerAppCode.isBlank()
+                    || ownerAppCode.equals(account.ownerAppCode()))
                 .toList();
         }
 
         @Override
         public Optional<Account> findActive(String accountId) {
-            Account account = rows.get(accountId);
-            if (account == null || !"ACTIVE".equals(account.status())) return Optional.empty();
+            List<Account> matches = rows.values().stream()
+                .filter(account -> accountId.equals(account.accountId()))
+                .filter(account -> "ACTIVE".equals(account.status()))
+                .toList();
+            if (matches.size() != 1)
+                return Optional.empty();
+            return Optional.of(matches.get(0));
+        }
+
+        @Override
+        public Optional<Account> findActive(String accountId, String ownerAppCode) {
+            if (ownerAppCode == null || ownerAppCode.isBlank())
+                return Optional.empty();
+            Account account = rows.get(accountKey(ownerAppCode, accountId));
+            if (account == null || !"ACTIVE".equals(account.status()))
+                return Optional.empty();
             return Optional.of(account);
         }
 
         @Override
-        public ScopeBinding bindScope(String scopeRef, String accountId, String sourceNodeId) {
-            String key = scopeRef + "|" + accountId;
-            Account account = rows.get(accountId);
+        public ScopeBinding bindScope(String scopeRef, String accountId, String ownerAppCode,
+                                      String sourceNodeId) {
+            Account account = requireOwned(accountId, ownerAppCode);
+            String key = bindingKey(ownerAppCode, scopeRef, accountId);
             String target = null;
             String source = blankToNull(sourceNodeId);
-            if (source != null) {
+            if (source != null)
                 target = account.frameworkNodeId();
-            }
-            ScopeBinding binding = new ScopeBinding(scopeRef, accountId, source, target, null, "ACTIVE", 1L,
-                OffsetDateTime.now(), OffsetDateTime.now());
+            ScopeBinding binding = new ScopeBinding(scopeRef, accountId, ownerAppCode, source, target, null,
+                "ACTIVE", 1L, OffsetDateTime.now(), OffsetDateTime.now());
             bindings.put(key, binding);
-            return source == null ? binding : materializeRelation(scopeRef, accountId, binding.revision());
+            return source == null ? binding
+                : materializeRelation(scopeRef, accountId, ownerAppCode, binding.revision());
         }
 
         @Override
-        public ScopeBinding unbindScope(String scopeRef, String accountId, long expectedRevision) {
-            String key = scopeRef + "|" + accountId;
+        public ScopeBinding unbindScope(String scopeRef, String accountId, String ownerAppCode,
+                                        long expectedRevision) {
+            String key = bindingKey(ownerAppCode, scopeRef, accountId);
             ScopeBinding current = bindings.get(key);
+            if (current == null)
+                throw new IllegalArgumentException("Binding not found");
             if (current.relationId() != null)
                 revokedRelationIds.add(current.relationId());
-            ScopeBinding next = new ScopeBinding(scopeRef, accountId, current.sourceNodeId(),
+            ScopeBinding next = new ScopeBinding(scopeRef, accountId, ownerAppCode, current.sourceNodeId(),
                 current.targetNodeId(), current.relationId(), "DISABLED", expectedRevision + 1,
                 OffsetDateTime.now(), OffsetDateTime.now());
             bindings.put(key, next);
@@ -652,28 +771,30 @@ class PaymentAccountPluginProviderTest {
 
         @Override
         public ScopeBinding reifyScope(
-            String scopeRef, String accountId, String sourceNodeId, long expectedRevision
+            String scopeRef, String accountId, String ownerAppCode, String sourceNodeId, long expectedRevision
         ) {
-            String key = scopeRef + "|" + accountId;
-            Account account = rows.get(accountId);
+            String key = bindingKey(ownerAppCode, scopeRef, accountId);
+            Account account = requireOwned(accountId, ownerAppCode);
             ScopeBinding current = bindings.get(key);
-            ScopeBinding projected = new ScopeBinding(scopeRef, accountId, sourceNodeId,
+            ScopeBinding projected = new ScopeBinding(scopeRef, accountId, ownerAppCode, sourceNodeId,
                 account.frameworkNodeId(), current == null ? null : current.relationId(),
                 "ACTIVE", expectedRevision + 1,
                 OffsetDateTime.now(), OffsetDateTime.now());
             bindings.put(key, projected);
-            return materializeRelation(scopeRef, accountId, projected.revision());
+            return materializeRelation(scopeRef, accountId, ownerAppCode, projected.revision());
         }
 
         @Override
-        public ScopeBinding materializeRelation(String scopeRef, String accountId, long expectedRevision) {
-            String key = scopeRef + "|" + accountId;
+        public ScopeBinding materializeRelation(
+            String scopeRef, String accountId, String ownerAppCode, long expectedRevision
+        ) {
+            String key = bindingKey(ownerAppCode, scopeRef, accountId);
             ScopeBinding current = bindings.get(key);
             if (current == null || !"ACTIVE".equals(current.status()))
                 throw new IllegalArgumentException("binding not found or inactive");
             if (current.sourceNodeId() == null || current.targetNodeId() == null)
                 throw new IllegalArgumentException("node projections required");
-            ScopeBinding next = new ScopeBinding(scopeRef, accountId, current.sourceNodeId(),
+            ScopeBinding next = new ScopeBinding(scopeRef, accountId, ownerAppCode, current.sourceNodeId(),
                 current.targetNodeId(), "33333333-3333-3333-3333-333333333333",
                 "ACTIVE", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
             bindings.put(key, next);
@@ -690,29 +811,27 @@ class PaymentAccountPluginProviderTest {
 
         @Override
         public Order appendAcceptedOrder(
-            String orderId,
-            String accountId,
-            long amountMinor,
-            String currency,
-            String subject,
-            String bizRef,
-            String payloadJson
+            String orderId, String accountId, String ownerAppCode, long amountMinor, String currency,
+            String subject, String bizRef, String payloadJson
         ) {
-            if (findActive(accountId).isEmpty())
+            if (findActive(accountId, ownerAppCode).isEmpty())
                 throw new IllegalArgumentException("accountId not found or inactive");
+            String key = orderKey(ownerAppCode, orderId);
+            if (orders.containsKey(key))
+                throw new IllegalStateException("Order already exists");
             OffsetDateTime now = OffsetDateTime.now();
-            Order order = new Order(orderId, accountId, amountMinor,
+            Order order = new Order(orderId, accountId, ownerAppCode, amountMinor,
                 currency == null ? null : currency.trim().toUpperCase(),
                 blankToNull(subject), blankToNull(bizRef),
                 payloadJson == null || payloadJson.isBlank() ? "{}" : payloadJson,
                 "ACCEPTED", null, 1L, now, now);
-            orders.put(orderId, order);
+            orders.put(key, order);
             return order;
         }
 
         @Override
-        public Optional<Order> findOrder(String orderId) {
-            return Optional.ofNullable(orders.get(orderId));
+        public Optional<Order> findOrder(String orderId, String ownerAppCode) {
+            return Optional.ofNullable(orders.get(orderKey(ownerAppCode, orderId)));
         }
 
         @Override
@@ -724,18 +843,20 @@ class PaymentAccountPluginProviderTest {
         }
 
         @Override
-        public Order markOrderCompleted(String orderId, long expectedRevision, String channelTradeId) {
-            return transitionOrder(orderId, expectedRevision, "COMPLETED", channelTradeId);
+        public Order markOrderCompleted(String orderId, String ownerAppCode, long expectedRevision,
+                                        String channelTradeId) {
+            return transitionOrder(orderId, ownerAppCode, expectedRevision, "COMPLETED", channelTradeId);
         }
 
         @Override
-        public Order markOrderFailed(String orderId, long expectedRevision) {
-            return transitionOrder(orderId, expectedRevision, "FAILED", null);
+        public Order markOrderFailed(String orderId, String ownerAppCode, long expectedRevision) {
+            return transitionOrder(orderId, ownerAppCode, expectedRevision, "FAILED", null);
         }
 
         @Override
-        public PrepayOutcome prepayOrder(String orderId, String buyerRef, String clientIp, String payMode) {
-            Order order = orders.get(orderId);
+        public PrepayOutcome prepayOrder(String orderId, String ownerAppCode, String buyerRef,
+                                         String clientIp, String payMode) {
+            Order order = orders.get(orderKey(ownerAppCode, orderId));
             if (order == null || !"ACCEPTED".equals(order.status()))
                 throw new IllegalStateException("order must be ACCEPTED");
             String mode = payMode == null || payMode.isBlank() ? "JSAPI" : payMode.trim().toUpperCase();
@@ -754,8 +875,9 @@ class PaymentAccountPluginProviderTest {
         }
 
         @Override
-        public ChargeCodeOutcome chargeWithAuthCode(String orderId, String authCode, String clientIp) {
-            Order order = orders.get(orderId);
+        public ChargeCodeOutcome chargeWithAuthCode(String orderId, String ownerAppCode, String authCode,
+                                                    String clientIp) {
+            Order order = orders.get(orderKey(ownerAppCode, orderId));
             if (order == null)
                 throw new IllegalArgumentException("order not found");
             if ("COMPLETED".equals(order.status()))
@@ -771,15 +893,15 @@ class PaymentAccountPluginProviderTest {
                     order.orderId(), false, true, null, authCode.substring("pending:".length()),
                     order.status(), order.revision());
             }
-            Order completed = markOrderCompleted(orderId, order.revision(), "micropay_" + orderId);
+            Order completed = markOrderCompleted(orderId, ownerAppCode, order.revision(), "micropay_" + orderId);
             return new ChargeCodeOutcome(
                 completed.orderId(), true, false, completed.channelTradeId(), null,
                 completed.status(), completed.revision());
         }
 
         @Override
-        public SyncChannelOutcome syncFromChannel(String orderId) {
-            Order order = orders.get(orderId);
+        public SyncChannelOutcome syncFromChannel(String orderId, String ownerAppCode) {
+            Order order = orders.get(orderKey(ownerAppCode, orderId));
             if (order == null)
                 throw new IllegalArgumentException("order not found");
             if ("COMPLETED".equals(order.status()))
@@ -789,7 +911,7 @@ class PaymentAccountPluginProviderTest {
             if (!"ACCEPTED".equals(order.status()))
                 throw new IllegalStateException("order must be ACCEPTED");
             if (channelPaidOrderIds.contains(orderId)) {
-                Order completed = markOrderCompleted(orderId, order.revision(), "query_" + orderId);
+                Order completed = markOrderCompleted(orderId, ownerAppCode, order.revision(), "query_" + orderId);
                 return new SyncChannelOutcome(
                     completed.orderId(), true, false, completed.channelTradeId(), "SUCCESS",
                     completed.status(), completed.revision());
@@ -800,8 +922,8 @@ class PaymentAccountPluginProviderTest {
         }
 
         @Override
-        public CloseChannelOutcome closeOnChannel(String orderId) {
-            Order order = orders.get(orderId);
+        public CloseChannelOutcome closeOnChannel(String orderId, String ownerAppCode) {
+            Order order = orders.get(orderKey(ownerAppCode, orderId));
             if (order == null)
                 throw new IllegalArgumentException("order not found");
             if ("FAILED".equals(order.status()))
@@ -810,13 +932,13 @@ class PaymentAccountPluginProviderTest {
                 throw new IllegalStateException("completed order cannot be closed");
             if (!"ACCEPTED".equals(order.status()))
                 throw new IllegalStateException("order must be ACCEPTED");
-            Order failed = markOrderFailed(orderId, order.revision());
+            Order failed = markOrderFailed(orderId, ownerAppCode, order.revision());
             return new CloseChannelOutcome(failed.orderId(), true, failed.status(), failed.revision());
         }
 
         @Override
-        public CancelChannelOutcome cancelOnChannel(String orderId) {
-            Order order = orders.get(orderId);
+        public CancelChannelOutcome cancelOnChannel(String orderId, String ownerAppCode) {
+            Order order = orders.get(orderKey(ownerAppCode, orderId));
             if (order == null)
                 throw new IllegalArgumentException("order not found");
             if ("FAILED".equals(order.status()))
@@ -825,15 +947,14 @@ class PaymentAccountPluginProviderTest {
                 throw new IllegalStateException("completed order cannot be cancelled");
             if (!"ACCEPTED".equals(order.status()))
                 throw new IllegalStateException("order must be ACCEPTED");
-            Order failed = markOrderFailed(orderId, order.revision());
+            Order failed = markOrderFailed(orderId, ownerAppCode, order.revision());
             return new CancelChannelOutcome(failed.orderId(), true, failed.status(), failed.revision());
         }
 
         @Override
-        public Order completeFromChannelNotify(String accountId, String rawBody) {
+        public Order completeFromChannelNotify(String accountId, String ownerAppCode, String rawBody) {
             if (rawBody == null || !rawBody.contains("out_trade_no"))
                 throw new IllegalArgumentException("invalid notify");
-            // test helper: rawBody format "orderId=xxx;tradeId=yyy"
             String orderId = null;
             String tradeId = null;
             for (String part : rawBody.split(";")) {
@@ -845,26 +966,26 @@ class PaymentAccountPluginProviderTest {
             }
             if (orderId == null || tradeId == null)
                 throw new IllegalArgumentException("notify missing orderId/tradeId");
-            Order order = orders.get(orderId);
+            Order order = orders.get(orderKey(ownerAppCode, orderId));
             if (order == null || !accountId.equals(order.accountId()))
                 throw new IllegalStateException("notify account mismatch");
-            return markOrderCompleted(orderId, order.revision(), tradeId);
+            return markOrderCompleted(orderId, ownerAppCode, order.revision(), tradeId);
         }
 
         @Override
-        public Refund executeChannelRefund(String refundId) {
-            Refund refund = refunds.get(refundId);
+        public Refund executeChannelRefund(String refundId, String ownerAppCode) {
+            Refund refund = refunds.get(refundKey(ownerAppCode, refundId));
             if (refund == null || !"ACCEPTED".equals(refund.status()))
                 throw new IllegalStateException("refund must be ACCEPTED");
-            Order order = orders.get(refund.orderId());
+            Order order = orders.get(orderKey(ownerAppCode, refund.orderId()));
             if (order == null || !"COMPLETED".equals(order.status()))
                 throw new IllegalStateException("order must be COMPLETED");
-            return markRefundCompleted(refundId, refund.revision(), "ch_refund_" + refundId);
+            return markRefundCompleted(refundId, ownerAppCode, refund.revision(), "ch_refund_" + refundId);
         }
 
         @Override
-        public SyncRefundOutcome syncRefundFromChannel(String refundId) {
-            Refund refund = refunds.get(refundId);
+        public SyncRefundOutcome syncRefundFromChannel(String refundId, String ownerAppCode) {
+            Refund refund = refunds.get(refundKey(ownerAppCode, refundId));
             if (refund == null)
                 throw new IllegalArgumentException("refund not found");
             if ("COMPLETED".equals(refund.status()))
@@ -874,7 +995,8 @@ class PaymentAccountPluginProviderTest {
             if (!"ACCEPTED".equals(refund.status()))
                 throw new IllegalStateException("refund must be ACCEPTED");
             if (channelRefundedIds.contains(refundId)) {
-                Refund completed = markRefundCompleted(refundId, refund.revision(), "query_" + refundId);
+                Refund completed = markRefundCompleted(
+                    refundId, ownerAppCode, refund.revision(), "query_" + refundId);
                 return new SyncRefundOutcome(
                     completed.refundId(), true, false, completed.channelRefundId(), "SUCCESS",
                     completed.status(), completed.revision());
@@ -885,54 +1007,48 @@ class PaymentAccountPluginProviderTest {
         }
 
         @Override
-        public DownloadBillOutcome downloadBill(String accountId, String billDate, String billType) {
-            Account account = findActive(accountId)
+        public DownloadBillOutcome downloadBill(String accountId, String ownerAppCode, String billDate,
+                                                String billType) {
+            Account account = findActive(accountId, ownerAppCode)
                 .orElseThrow(() -> new IllegalStateException("account inactive"));
             String type = billType == null || billType.isBlank() ? "ALL" : billType.trim();
             return new DownloadBillOutcome(
-                account.accountId(),
-                billDate.trim(),
-                type,
-                "CONTENT",
-                "交易时间,公众账号ID\n2026-12-18,wxAPP",
-                null);
+                account.accountId(), billDate.trim(), type, "CONTENT",
+                "交易时间,公众账号ID\n2026-12-18,wxAPP", null);
         }
 
         @Override
-        public DownloadBillOutcome downloadFundFlow(String accountId, String billDate, String billType) {
-            Account account = findActive(accountId)
+        public DownloadBillOutcome downloadFundFlow(String accountId, String ownerAppCode, String billDate,
+                                                    String billType) {
+            Account account = findActive(accountId, ownerAppCode)
                 .orElseThrow(() -> new IllegalStateException("account inactive"));
             String type = billType == null || billType.isBlank() ? "Basic" : billType.trim();
             return new DownloadBillOutcome(
-                account.accountId(),
-                billDate.trim(),
-                type,
-                "CONTENT",
-                "记账时间,微信支付业务单号\n2026-12-18,1000",
-                null);
+                account.accountId(), billDate.trim(), type, "CONTENT",
+                "记账时间,微信支付业务单号\n2026-12-18,1000", null);
         }
 
         @Override
         public Refund appendAcceptedRefund(
-            String refundId,
-            String orderId,
-            long amountMinor,
-            String reason,
+            String refundId, String orderId, String ownerAppCode, long amountMinor, String reason,
             String payloadJson
         ) {
-            if (findOrder(orderId).isEmpty())
+            if (findOrder(orderId, ownerAppCode).isEmpty())
                 throw new IllegalArgumentException("orderId not found");
+            String key = refundKey(ownerAppCode, refundId);
+            if (refunds.containsKey(key))
+                throw new IllegalStateException("Refund already exists");
             OffsetDateTime now = OffsetDateTime.now();
-            Refund refund = new Refund(refundId, orderId, amountMinor, blankToNull(reason),
+            Refund refund = new Refund(refundId, orderId, ownerAppCode, amountMinor, blankToNull(reason),
                 payloadJson == null || payloadJson.isBlank() ? "{}" : payloadJson,
                 "ACCEPTED", null, 1L, now, now);
-            refunds.put(refundId, refund);
+            refunds.put(key, refund);
             return refund;
         }
 
         @Override
-        public Optional<Refund> findRefund(String refundId) {
-            return Optional.ofNullable(refunds.get(refundId));
+        public Optional<Refund> findRefund(String refundId, String ownerAppCode) {
+            return Optional.ofNullable(refunds.get(refundKey(ownerAppCode, refundId)));
         }
 
         @Override
@@ -944,40 +1060,53 @@ class PaymentAccountPluginProviderTest {
         }
 
         @Override
-        public Refund markRefundCompleted(String refundId, long expectedRevision, String channelRefundId) {
-            return transitionRefund(refundId, expectedRevision, "COMPLETED", channelRefundId);
+        public Refund markRefundCompleted(String refundId, String ownerAppCode, long expectedRevision,
+                                          String channelRefundId) {
+            return transitionRefund(refundId, ownerAppCode, expectedRevision, "COMPLETED", channelRefundId);
         }
 
         @Override
-        public Refund markRefundFailed(String refundId, long expectedRevision) {
-            return transitionRefund(refundId, expectedRevision, "FAILED", null);
+        public Refund markRefundFailed(String refundId, String ownerAppCode, long expectedRevision) {
+            return transitionRefund(refundId, ownerAppCode, expectedRevision, "FAILED", null);
+        }
+
+        private Account requireOwned(String accountId, String ownerAppCode) {
+            Account current = rows.get(accountKey(ownerAppCode, accountId));
+            if (current == null)
+                throw new IllegalArgumentException("Account not found");
+            return current;
         }
 
         private Order transitionOrder(
-            String orderId, long expectedRevision, String toStatus, String channelTradeId
+            String orderId, String ownerAppCode, long expectedRevision, String toStatus, String channelTradeId
         ) {
-            Order current = orders.get(orderId);
-            if (current == null || current.revision() != expectedRevision
-                || !"ACCEPTED".equals(current.status()))
+            String key = orderKey(ownerAppCode, orderId);
+            Order current = orders.get(key);
+            if (current == null)
+                throw new IllegalArgumentException("Order not found");
+            if (current.revision() != expectedRevision || !"ACCEPTED".equals(current.status()))
                 throw new IllegalStateException("Order revision conflict");
-            Order next = new Order(current.orderId(), current.accountId(), current.amountMinor(),
-                current.currency(), current.subject(), current.bizRef(), current.payloadJson(),
-                toStatus, channelTradeId, expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
-            orders.put(orderId, next);
+            Order next = new Order(current.orderId(), current.accountId(), current.ownerAppCode(),
+                current.amountMinor(), current.currency(), current.subject(), current.bizRef(),
+                current.payloadJson(), toStatus, channelTradeId, expectedRevision + 1,
+                current.createdAt(), OffsetDateTime.now());
+            orders.put(key, next);
             return next;
         }
 
         private Refund transitionRefund(
-            String refundId, long expectedRevision, String toStatus, String channelRefundId
+            String refundId, String ownerAppCode, long expectedRevision, String toStatus, String channelRefundId
         ) {
-            Refund current = refunds.get(refundId);
-            if (current == null || current.revision() != expectedRevision
-                || !"ACCEPTED".equals(current.status()))
+            String key = refundKey(ownerAppCode, refundId);
+            Refund current = refunds.get(key);
+            if (current == null)
+                throw new IllegalArgumentException("Refund not found");
+            if (current.revision() != expectedRevision || !"ACCEPTED".equals(current.status()))
                 throw new IllegalStateException("Refund revision conflict");
-            Refund next = new Refund(current.refundId(), current.orderId(), current.amountMinor(),
-                current.reason(), current.payloadJson(), toStatus, channelRefundId,
+            Refund next = new Refund(current.refundId(), current.orderId(), current.ownerAppCode(),
+                current.amountMinor(), current.reason(), current.payloadJson(), toStatus, channelRefundId,
                 expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
-            refunds.put(refundId, next);
+            refunds.put(key, next);
             return next;
         }
 

@@ -77,19 +77,20 @@ public class PaymentRefundCompletionRunner {
         if (!exclusiveHostStores.isRegisteredForOwner(OWNER_PLUGIN_ID))
             return;
         for (PaymentAccountAccess.Refund refund : accounts.listAcceptedRefunds(batchSize)) {
+            String owner = refund.ownerAppCode();
             try {
-                PaymentAccountAccess.Order order = accounts.findOrder(refund.orderId())
+                PaymentAccountAccess.Order order = accounts.findOrder(refund.orderId(), owner)
                     .orElseThrow(() -> new IllegalStateException(
                         "Order missing for refund " + refund.refundId()));
-                PaymentAccountAccess.Account account = accounts.findActive(order.accountId())
+                PaymentAccountAccess.Account account = accounts.findActive(order.accountId(), owner)
                     .orElseThrow(() -> new IllegalStateException(
                         "Active account missing for refund " + refund.refundId()));
                 PaymentChannelAdapter.RefundResult refunded = channel.refund(refund, order, account);
                 accounts.markRefundCompleted(
-                    refund.refundId(), refund.revision(), refunded.channelRefundId());
+                    refund.refundId(), owner, refund.revision(), refunded.channelRefundId());
             } catch (RuntimeException exception) {
                 try {
-                    accounts.markRefundFailed(refund.refundId(), refund.revision());
+                    accounts.markRefundFailed(refund.refundId(), owner, refund.revision());
                 } catch (RuntimeException markFailure) {
                     exception.addSuppressed(markFailure);
                 }
