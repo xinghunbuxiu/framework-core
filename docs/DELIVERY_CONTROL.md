@@ -146,7 +146,7 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: pending push（ADR-0167 Device/Payment/Integration/Reporting AppScope）；前基线 `e8fcfe8` / CI [#51565876264](https://github.com/xinghunbuxiu/framework-core/actions/runs/51565876264)（Storage 试点）。
+- Code HEAD: `f7b141b`；CI [#51570649963](https://github.com/xinghunbuxiu/framework-core/actions/runs/51570649963) success（ADR-0167 Device/Payment/Integration/Reporting AppScope）。
 - Flyway 至 **V125**；ADR-0158/0159/0160/0163/0164/0165/0166：**DONE**；ADR-0167：**PARTIAL**（Gate/`AppScope` + Messaging/Storage/Device/Payment/Integration/Reporting Host；Workflow/Search/AI/Scheduler 待迁）；ADR-0161/0162：**PARTIAL**（缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
