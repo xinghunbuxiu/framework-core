@@ -263,7 +263,9 @@ class IntegrationCenterHostInstallPostgresTest {
     }
 
     private AuthenticatedContext auth() {
-        return new AuthenticatedContext(null, null, null, Map.of());
+        return new AuthenticatedContext(null, null, null, Map.of(
+            CallerApps.ATTR_APP_NODE_ID, UUID.fromString("00000000-0000-4000-8000-000000000222").toString(),
+            CallerApps.ATTR_APP_CODE, "demo.app"));
     }
 
     private Path resolvePackagedPluginJar() {
