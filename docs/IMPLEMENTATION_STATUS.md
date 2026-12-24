@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0168 Event/Organization PLATFORM_SHARED + ADR-0167 AppScope batch（HEAD `8284e64` / CI #51595931955）。
+- Reconciled against code: MinIO Testcontainers live S3 + APP activate appCode gate（HEAD pending CI）。
 - Reconciled on: 2026-12-24
-- Latest documentation decision: ADR-0168 (Event/Organization PLATFORM_SHARED); ADR-0167; ADR-0166…0160; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
+- Latest documentation decision: ADR-0168; ADR-0167; ADR-0161 live MinIO TC; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
 - Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — 配置层收口 + CI 绿；外部 BLOCKED 仍诚实标注
 
@@ -154,8 +154,8 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Organization central facility kinds | DONE (unit) | ADR-0073; `CENTRAL_WAREHOUSE`/`CENTRAL_KITCHEN`; hierarchy + CHECK + Gate enum |
 | Organization parent CONTAINS materialize | DONE (unit) | ADR-0074/0106; bind-node auto-materialize when both Nodes ready; explicit Gate for repair; clear/disable revoke mirror |
 | Payment Account + scope USES | DONE (unit + local PG install smoke) | ADR-0038/0165; `(owner, accountId)` PK；CallerApp Gate；opaque scopeRefs resolve; exclusive SPI |
-| File & Storage upload | PARTIAL (unit + local PG install smoke) | ADR-0039/0041/0139/0160/0161/0164; put/presign/PENDING/disable-purge; trusted CallerApp（非请求体 ownerAppCode）; `(owner, providerId)` PK + per-APP LOCAL default lazy ensure; Connection owner match; `s3.compatible` + connection-lookup; **no live S3/MinIO acceptance** |
-| Storage APP tenancy + CallerApp | PARTIAL (unit + Host PG) | ADR-0161/0162/0164; `(owner, objectId|providerId)` PK；`storage_key`∈`apps/<owner>/`；provider/secret/connection 错主/缺失同 not-found；Provider 变更 ownership-first；缺 live S3 / 存量 `appCode` |
+| File & Storage upload | PARTIAL (unit + MinIO TC) | ADR-0039/0041/0139/0160/0161/0164; LOCAL DONE；`S3CompatibleBlobStoreMinioTest` put/get/delete/presign（Testcontainers MinIO）；RustFS 同 S3 API；生产/外部 MinIO 运维环境仍非本仓库验收 |
+| Storage APP tenancy + CallerApp | PARTIAL (unit + Host PG) | ADR-0161/0162/0164; APP_OWNED PK；激活 SYS/APP 强制 `appCode`；attr 写唯一校验；存量补码 runbook `APP_CODE_BACKFILL.md`；生产 Manifest/registry 仍 PARTIAL |
 | Storage lifecycle PENDING + purge | PARTIAL (unit) | ADR-0139; PENDING reservation; confirm key match; LOCAL purge; expired meta Runner; S3 delete needs creds |
 | Event bus Kafka/Redpanda produce | PARTIAL (producer-only) | ADR-0040/0129; `framework.event.bus.mode=noop\|kafka`; **explicitly producer-only** — no consumer group/offset/ack/rebalance; process-local fan-out remains the subscription path |
 | Business SPI ACTIVE registration | DONE (unit) | Exclusive Host store SPIs register only while owning plugin ACTIVE |

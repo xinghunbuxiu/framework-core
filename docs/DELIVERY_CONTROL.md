@@ -137,7 +137,7 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 **平台分层收口（ADR-0167/0168）**：隔离与鉴权归 Core/关系；插件不参与租户。APP_OWNED Host 至 V126；Event/Organization 已明示 PLATFORM_SHARED。停「逐插件加 owner」主线。
 
-**Next:** live MinIO/RustFS；存量 APP 补 `appCode`；单实例 only。
+**Next:** 生产 Manifest 外部 registry 适配；单实例 only（ADR-0013）；存量 APP 按 `docs/runbooks/APP_CODE_BACKFILL.md` 运维补码。
 
 
 ## 8. Current checkpoint — 2026-12-24
@@ -146,8 +146,8 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `8284e64`；CI [#51595931955](https://github.com/xinghunbuxiu/framework-core/actions/runs/51595931955) success（ADR-0168 Event/Organization PLATFORM_SHARED）。
-- Flyway 至 **V126**；ADR-0158/0159/0160/0163/0164/0165/0166/0168：**DONE**；ADR-0167：**DONE**（Gate/`AppScope` + APP_OWNED Host；共享族见 0168）；ADR-0161/0162：**PARTIAL**（缺 live S3；存量 APP 需 `appCode`）。
+- Code HEAD: pending push（MinIO TC live S3 + APP activate `appCode`）。Prior `8284e64` / CI [#51595931955](https://github.com/xinghunbuxiu/framework-core/actions/runs/51595931955)。
+- Flyway 至 **V126**；ADR-0158/0159/0160/0163/0164/0165/0166/0168：**DONE**；ADR-0167：**DONE**；ADR-0161/0162：**PARTIAL**（MinIO TC 已绿；生产 S3/Manifest 与存量补码运维仍开放）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
 

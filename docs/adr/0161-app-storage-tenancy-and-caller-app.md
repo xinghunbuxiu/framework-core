@@ -28,7 +28,11 @@ S3 等为该 APP 的可选扩展配置，不是第二套业务存储。
 5. **Connection 使用**：Storage 解析 `connectionId` 时，Connection.`ownerAppCode` 必须等于
    CallerApp.`ownerAppCode`（跨 APP 共享授权另立项；本 ADR 默认拒绝）。
 6. **生命周期**：Provider / Connection / Secret 非 ACTIVE 时，I/O 立即拒绝。
-7. **live MinIO/RustFS**：无真实环境则保持 PARTIAL/BLOCKED；不得用 Mock 宣称验收完成。
+7. **live MinIO/RustFS**：以 S3 兼容 API 验收；仓库内用 Testcontainers MinIO
+   （`S3CompatibleBlobStoreMinioTest`）。RustFS 走同一 `s3.compatible` 路径。
+   不得用内存 Mock 宣称验收完成；外部生产桶仍非本 ADR 范围。
+8. **激活门闩**：`SYS/APP` `activatePending` 前必须已有唯一 `attributes.appCode`；
+   存量补码见 `docs/runbooks/APP_CODE_BACKFILL.md`。NodeAttr 写入校验唯一性。
 
 ## Consequences
 

@@ -230,9 +230,9 @@
 - [x] PENDING 预签名预约 + expires；过期 Runner 清元数据；confirm 必须匹配 storageKey。
 - [x] 预签名 TTL clamp；confirm 禁止任意 key。
 - [x] Provider 重试语义、跨 Provider 迁移、内容扫描。（明确 OUT OF V1；disable purge 已有）
-- [x] live MinIO/RustFS 双后端验收（无 Testcontainers 前 PARTIAL）。（诚实 PARTIAL/BLOCKED；LOCAL 路径 DONE）
+- [x] live MinIO/RustFS 双后端验收（无 Testcontainers 前 PARTIAL）。（`S3CompatibleBlobStoreMinioTest` MinIO TC put/get/presign；RustFS 同 `s3.compatible`；LOCAL DONE）
 
-**验收**：LOCAL put→disable→blob 清理路径已实现；S3 live 验收仍 PARTIAL/BLOCKED。
+**验收**：LOCAL put→disable→blob 清理路径已实现；MinIO Testcontainers live 路径已覆盖；外部生产桶仍非仓库内验收。
 
 ### 3.13 Organization（组织中心）
 

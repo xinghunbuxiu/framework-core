@@ -13,6 +13,7 @@ import java.util.UUID;
 @Service
 public class NodeService {
     private final NodeRepository repository;
+    private final NodeAttrRepository attributes;
     private final NodeTypeRepository types;
     private final NodeSchemaValidator schemaValidator;
     private final ObjectMapper objectMapper;
@@ -20,11 +21,13 @@ public class NodeService {
     private final PlatformRoleCatalogRepository platformRoleCatalog;
     private final PlatformAdministratorGuard administratorGuard;
 
-    public NodeService(NodeRepository repository, NodeTypeRepository types,
+    public NodeService(NodeRepository repository, NodeAttrRepository attributes,
+                       NodeTypeRepository types,
                        NodeSchemaValidator schemaValidator, ObjectMapper objectMapper,
                        ApplicationEventPublisher events, PlatformRoleCatalogRepository platformRoleCatalog,
                        PlatformAdministratorGuard administratorGuard) {
         this.repository = repository;
+        this.attributes = attributes;
         this.types = types;
         this.schemaValidator = schemaValidator;
         this.objectMapper = objectMapper;
@@ -110,9 +113,26 @@ public class NodeService {
         if (!NodeTypeStatus.ACTIVE.matches(type.status()))
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "NodeType is not active");
         lockActiveOwnerAndParent(current.ownerNodeId(), current.parentNodeId());
+        requireAppCodeWhenActivatingApp(current);
         if (repository.activatePending(id, expectedRevision) != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Node revision conflict");
         return get(id);
+    }
+
+    /** ADR-0161：激活 SYS/APP 前必须具备合法唯一 attributes.appCode（存量靠 attr 补齐）。 */
+    private void requireAppCodeWhenActivatingApp(NodeDtos.NodeView current) {
+        if (!PlatformBootstrap.APP_TYPE_ID.equals(current.typeId()))
+            return;
+        JsonNode attrs = attributes.find(current.id())
+            .map(NodeAttrDtos.NodeAttrView::attributes)
+            .orElse(null);
+        JsonNode code = attrs == null ? null : attrs.get("appCode");
+        if (code == null || !code.isTextual() || code.asText().isBlank())
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                "APP Node requires attributes.appCode before activation");
+        String appCode = code.asText().trim();
+        if (repository.appCodeTaken(appCode, current.id()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "attributes.appCode already in use");
     }
 
     @Transactional

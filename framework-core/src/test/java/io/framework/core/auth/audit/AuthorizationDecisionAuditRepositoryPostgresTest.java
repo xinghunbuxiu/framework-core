@@ -183,8 +183,14 @@ class AuthorizationDecisionAuditRepositoryPostgresTest {
     }
 
     private UUID activeNode(UUID typeId, String name) {
+        com.fasterxml.jackson.databind.JsonNode attrs = null;
+        if (PlatformBootstrap.APP_TYPE_ID.equals(typeId)) {
+            attrs = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode()
+                .put("appCode", "test." + name.toLowerCase()
+                    .replaceAll("[^a-z0-9]+", ".").replaceAll("^\\.|\\.$", ""));
+        }
         var pending = nodes.create(new NodeDtos.CreateRequest(
-            typeId, PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, name, null));
+            typeId, PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, name, null, attrs));
         return nodes.activatePending(pending.id(), pending.revision()).id();
     }
 

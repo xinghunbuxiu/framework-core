@@ -79,6 +79,7 @@ public class NodeAttrService {
         var type = types.findForShare(node.typeId()).orElseThrow(() ->
             new IllegalStateException("NodeType is missing for Node " + nodeId));
         schemaValidator.validate(type.attributesSchema(), value);
+        assertUniqueAppCode(node.typeId(), nodeId, value);
         String json;
         try { json = objectMapper.writeValueAsString(value); }
         catch (Exception e) { throw new IllegalArgumentException("Cannot serialize Node attributes", e); }
@@ -110,5 +111,19 @@ public class NodeAttrService {
     private void requireObject(JsonNode value, String field) {
         if (value == null || !value.isObject())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " must be a JSON object");
+    }
+
+    /** ADR-0161：SYS/APP 写 attributes 时校验 appCode 唯一；允许先空后补（激活时再强制）。 */
+    private void assertUniqueAppCode(UUID typeId, UUID nodeId, JsonNode attributes) {
+        if (!PlatformBootstrap.APP_TYPE_ID.equals(typeId))
+            return;
+        JsonNode code = attributes.get("appCode");
+        if (code == null || !code.isTextual())
+            return;
+        String appCode = code.asText().trim();
+        if (appCode.isEmpty())
+            return;
+        if (nodes.appCodeTaken(appCode, nodeId))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "attributes.appCode already in use");
     }
 }
