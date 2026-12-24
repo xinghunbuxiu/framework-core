@@ -8,7 +8,7 @@ import io.framework.core.jooq.tables.FwPluginAiModel;
 
 import java.time.OffsetDateTime;
 
-import org.jooq.Record1;
+import org.jooq.Record2;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -125,13 +125,28 @@ public class FwPluginAiModelRecord extends UpdatableRecordImpl<FwPluginAiModelRe
         return (OffsetDateTime) get(6);
     }
 
+    /**
+     * Setter for <code>fw_plugin_ai_model.owner_app_code</code>.
+     */
+    public FwPluginAiModelRecord setOwnerAppCode(String value) {
+        set(7, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_ai_model.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(7);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record1<String> key() {
-        return (Record1) super.key();
+    public Record2<String, String> key() {
+        return (Record2) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -148,7 +163,7 @@ public class FwPluginAiModelRecord extends UpdatableRecordImpl<FwPluginAiModelRe
     /**
      * Create a detached, initialised FwPluginAiModelRecord
      */
-    public FwPluginAiModelRecord(String modelId, String displayName, String providerRef, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public FwPluginAiModelRecord(String modelId, String displayName, String providerRef, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String ownerAppCode) {
         super(FwPluginAiModel.FW_PLUGIN_AI_MODEL);
 
         setModelId(modelId);
@@ -158,6 +173,7 @@ public class FwPluginAiModelRecord extends UpdatableRecordImpl<FwPluginAiModelRe
         setRevision(revision);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

@@ -9,7 +9,7 @@ import io.framework.core.jooq.tables.FwPluginSchedulerJob;
 import java.time.OffsetDateTime;
 
 import org.jooq.JSONB;
-import org.jooq.Record1;
+import org.jooq.Record2;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -291,13 +291,28 @@ public class FwPluginSchedulerJobRecord extends UpdatableRecordImpl<FwPluginSche
         return (Integer) get(17);
     }
 
+    /**
+     * Setter for <code>fw_plugin_scheduler_job.owner_app_code</code>.
+     */
+    public FwPluginSchedulerJobRecord setOwnerAppCode(String value) {
+        set(18, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_scheduler_job.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(18);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record1<String> key() {
-        return (Record1) super.key();
+    public Record2<String, String> key() {
+        return (Record2) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -314,7 +329,7 @@ public class FwPluginSchedulerJobRecord extends UpdatableRecordImpl<FwPluginSche
     /**
      * Create a detached, initialised FwPluginSchedulerJobRecord
      */
-    public FwPluginSchedulerJobRecord(String jobId, String displayName, String cronExpression, String status, OffsetDateTime lastRunAt, String lastRunStatus, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String fireEventTypeId, JSONB firePayloadJson, String fireGateActionId, JSONB fireGatePayloadJson, String timezone, String misfirePolicy, OffsetDateTime nextRunAt, OffsetDateTime lockedUntil, Integer consecutiveFailures) {
+    public FwPluginSchedulerJobRecord(String jobId, String displayName, String cronExpression, String status, OffsetDateTime lastRunAt, String lastRunStatus, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String fireEventTypeId, JSONB firePayloadJson, String fireGateActionId, JSONB fireGatePayloadJson, String timezone, String misfirePolicy, OffsetDateTime nextRunAt, OffsetDateTime lockedUntil, Integer consecutiveFailures, String ownerAppCode) {
         super(FwPluginSchedulerJob.FW_PLUGIN_SCHEDULER_JOB);
 
         setJobId(jobId);
@@ -335,6 +350,7 @@ public class FwPluginSchedulerJobRecord extends UpdatableRecordImpl<FwPluginSche
         setNextRunAt(nextRunAt);
         setLockedUntil(lockedUntil);
         setConsecutiveFailures(consecutiveFailures);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

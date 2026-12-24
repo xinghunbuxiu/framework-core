@@ -9,7 +9,7 @@ import io.framework.core.jooq.tables.FwPluginWorkflowStep;
 import java.time.OffsetDateTime;
 
 import org.jooq.JSONB;
-import org.jooq.Record1;
+import org.jooq.Record2;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -126,13 +126,28 @@ public class FwPluginWorkflowStepRecord extends UpdatableRecordImpl<FwPluginWork
         return (OffsetDateTime) get(6);
     }
 
+    /**
+     * Setter for <code>fw_plugin_workflow_step.owner_app_code</code>.
+     */
+    public FwPluginWorkflowStepRecord setOwnerAppCode(String value) {
+        set(7, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_workflow_step.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(7);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record1<String> key() {
-        return (Record1) super.key();
+    public Record2<String, String> key() {
+        return (Record2) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -149,7 +164,7 @@ public class FwPluginWorkflowStepRecord extends UpdatableRecordImpl<FwPluginWork
     /**
      * Create a detached, initialised FwPluginWorkflowStepRecord
      */
-    public FwPluginWorkflowStepRecord(String stepId, String instanceId, String nodeId, String nodeType, String status, JSONB detailJson, OffsetDateTime createdAt) {
+    public FwPluginWorkflowStepRecord(String stepId, String instanceId, String nodeId, String nodeType, String status, JSONB detailJson, OffsetDateTime createdAt, String ownerAppCode) {
         super(FwPluginWorkflowStep.FW_PLUGIN_WORKFLOW_STEP);
 
         setStepId(stepId);
@@ -159,6 +174,7 @@ public class FwPluginWorkflowStepRecord extends UpdatableRecordImpl<FwPluginWork
         setStatus(status);
         setDetailJson(detailJson);
         setCreatedAt(createdAt);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

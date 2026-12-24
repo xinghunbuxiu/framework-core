@@ -152,6 +152,11 @@ public class FwPluginSchedulerJob extends TableImpl<FwPluginSchedulerJobRecord> 
      */
     public final TableField<FwPluginSchedulerJobRecord, Integer> CONSECUTIVE_FAILURES = createField(DSL.name("consecutive_failures"), SQLDataType.INTEGER.nullable(false).defaultValue(DSL.field(DSL.raw("0"), SQLDataType.INTEGER)), this, "");
 
+    /**
+     * The column <code>fw_plugin_scheduler_job.owner_app_code</code>.
+     */
+    public final TableField<FwPluginSchedulerJobRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginSchedulerJob(Name alias, Table<FwPluginSchedulerJobRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -221,7 +226,7 @@ public class FwPluginSchedulerJob extends TableImpl<FwPluginSchedulerJobRecord> 
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_SCHEDULER_JOB_ACTIVE);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_SCHEDULER_JOB_ACTIVE, Indexes.IX_FW_PLUGIN_SCHEDULER_JOB_ID, Indexes.IX_FW_PLUGIN_SCHEDULER_JOB_OWNER_ACTIVE);
     }
 
     @Override

@@ -102,6 +102,11 @@ public class FwPluginWorkflowDefinition extends TableImpl<FwPluginWorkflowDefini
      */
     public final TableField<FwPluginWorkflowDefinitionRecord, Integer> GRAPH_VERSION = createField(DSL.name("graph_version"), SQLDataType.INTEGER.nullable(false).defaultValue(DSL.field(DSL.raw("1"), SQLDataType.INTEGER)), this, "");
 
+    /**
+     * The column <code>fw_plugin_workflow_definition.owner_app_code</code>.
+     */
+    public final TableField<FwPluginWorkflowDefinitionRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginWorkflowDefinition(Name alias, Table<FwPluginWorkflowDefinitionRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -173,7 +178,7 @@ public class FwPluginWorkflowDefinition extends TableImpl<FwPluginWorkflowDefini
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_WORKFLOW_DEFINITION_ACTIVE);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_WORKFLOW_DEFINITION_ACTIVE, Indexes.IX_FW_PLUGIN_WORKFLOW_DEFINITION_ID, Indexes.IX_FW_PLUGIN_WORKFLOW_DEFINITION_OWNER_ACTIVE);
     }
 
     @Override

@@ -9,7 +9,7 @@ import io.framework.core.jooq.tables.FwPluginWorkflowTask;
 import java.time.OffsetDateTime;
 
 import org.jooq.JSONB;
-import org.jooq.Record1;
+import org.jooq.Record2;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -141,13 +141,28 @@ public class FwPluginWorkflowTaskRecord extends UpdatableRecordImpl<FwPluginWork
         return (OffsetDateTime) get(7);
     }
 
+    /**
+     * Setter for <code>fw_plugin_workflow_task.owner_app_code</code>.
+     */
+    public FwPluginWorkflowTaskRecord setOwnerAppCode(String value) {
+        set(8, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_workflow_task.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(8);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record1<String> key() {
-        return (Record1) super.key();
+    public Record2<String, String> key() {
+        return (Record2) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -164,7 +179,7 @@ public class FwPluginWorkflowTaskRecord extends UpdatableRecordImpl<FwPluginWork
     /**
      * Create a detached, initialised FwPluginWorkflowTaskRecord
      */
-    public FwPluginWorkflowTaskRecord(String taskId, String instanceId, String nodeId, String status, String assigneeRef, JSONB outputJson, OffsetDateTime createdAt, OffsetDateTime completedAt) {
+    public FwPluginWorkflowTaskRecord(String taskId, String instanceId, String nodeId, String status, String assigneeRef, JSONB outputJson, OffsetDateTime createdAt, OffsetDateTime completedAt, String ownerAppCode) {
         super(FwPluginWorkflowTask.FW_PLUGIN_WORKFLOW_TASK);
 
         setTaskId(taskId);
@@ -175,6 +190,7 @@ public class FwPluginWorkflowTaskRecord extends UpdatableRecordImpl<FwPluginWork
         setOutputJson(outputJson);
         setCreatedAt(createdAt);
         setCompletedAt(completedAt);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

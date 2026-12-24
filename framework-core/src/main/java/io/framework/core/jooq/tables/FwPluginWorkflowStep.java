@@ -97,6 +97,11 @@ public class FwPluginWorkflowStep extends TableImpl<FwPluginWorkflowStepRecord> 
      */
     public final TableField<FwPluginWorkflowStepRecord, OffsetDateTime> CREATED_AT = createField(DSL.name("created_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_plugin_workflow_step.owner_app_code</code>.
+     */
+    public final TableField<FwPluginWorkflowStepRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginWorkflowStep(Name alias, Table<FwPluginWorkflowStepRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }

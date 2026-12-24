@@ -8,7 +8,7 @@ import io.framework.core.jooq.tables.FwPluginSchedulerRun;
 
 import java.time.OffsetDateTime;
 
-import org.jooq.Record1;
+import org.jooq.Record2;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -140,13 +140,28 @@ public class FwPluginSchedulerRunRecord extends UpdatableRecordImpl<FwPluginSche
         return (OffsetDateTime) get(7);
     }
 
+    /**
+     * Setter for <code>fw_plugin_scheduler_run.owner_app_code</code>.
+     */
+    public FwPluginSchedulerRunRecord setOwnerAppCode(String value) {
+        set(8, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_scheduler_run.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(8);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record1<String> key() {
-        return (Record1) super.key();
+    public Record2<String, String> key() {
+        return (Record2) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -163,7 +178,7 @@ public class FwPluginSchedulerRunRecord extends UpdatableRecordImpl<FwPluginSche
     /**
      * Create a detached, initialised FwPluginSchedulerRunRecord
      */
-    public FwPluginSchedulerRunRecord(String runId, String jobId, String status, String fireKind, OffsetDateTime startedAt, OffsetDateTime finishedAt, String error, OffsetDateTime createdAt) {
+    public FwPluginSchedulerRunRecord(String runId, String jobId, String status, String fireKind, OffsetDateTime startedAt, OffsetDateTime finishedAt, String error, OffsetDateTime createdAt, String ownerAppCode) {
         super(FwPluginSchedulerRun.FW_PLUGIN_SCHEDULER_RUN);
 
         setRunId(runId);
@@ -174,6 +189,7 @@ public class FwPluginSchedulerRunRecord extends UpdatableRecordImpl<FwPluginSche
         setFinishedAt(finishedAt);
         setError(error);
         setCreatedAt(createdAt);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

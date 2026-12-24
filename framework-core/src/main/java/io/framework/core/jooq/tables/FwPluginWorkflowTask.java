@@ -102,6 +102,11 @@ public class FwPluginWorkflowTask extends TableImpl<FwPluginWorkflowTaskRecord> 
      */
     public final TableField<FwPluginWorkflowTaskRecord, OffsetDateTime> COMPLETED_AT = createField(DSL.name("completed_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
 
+    /**
+     * The column <code>fw_plugin_workflow_task.owner_app_code</code>.
+     */
+    public final TableField<FwPluginWorkflowTaskRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginWorkflowTask(Name alias, Table<FwPluginWorkflowTaskRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -171,7 +176,7 @@ public class FwPluginWorkflowTask extends TableImpl<FwPluginWorkflowTaskRecord> 
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_WORKFLOW_TASK_INSTANCE, Indexes.IX_FW_PLUGIN_WORKFLOW_TASK_OPEN);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_WORKFLOW_TASK_INSTANCE, Indexes.IX_FW_PLUGIN_WORKFLOW_TASK_OPEN, Indexes.IX_FW_PLUGIN_WORKFLOW_TASK_OWNER_OPEN);
     }
 
     @Override

@@ -9,7 +9,7 @@ import io.framework.core.jooq.tables.FwPluginWorkflowDefinition;
 import java.time.OffsetDateTime;
 
 import org.jooq.JSONB;
-import org.jooq.Record1;
+import org.jooq.Record2;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -141,13 +141,28 @@ public class FwPluginWorkflowDefinitionRecord extends UpdatableRecordImpl<FwPlug
         return (Integer) get(7);
     }
 
+    /**
+     * Setter for <code>fw_plugin_workflow_definition.owner_app_code</code>.
+     */
+    public FwPluginWorkflowDefinitionRecord setOwnerAppCode(String value) {
+        set(8, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_workflow_definition.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(8);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record1<String> key() {
-        return (Record1) super.key();
+    public Record2<String, String> key() {
+        return (Record2) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -164,7 +179,7 @@ public class FwPluginWorkflowDefinitionRecord extends UpdatableRecordImpl<FwPlug
     /**
      * Create a detached, initialised FwPluginWorkflowDefinitionRecord
      */
-    public FwPluginWorkflowDefinitionRecord(String definitionId, String displayName, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, JSONB graphJson, Integer graphVersion) {
+    public FwPluginWorkflowDefinitionRecord(String definitionId, String displayName, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, JSONB graphJson, Integer graphVersion, String ownerAppCode) {
         super(FwPluginWorkflowDefinition.FW_PLUGIN_WORKFLOW_DEFINITION);
 
         setDefinitionId(definitionId);
@@ -175,6 +190,7 @@ public class FwPluginWorkflowDefinitionRecord extends UpdatableRecordImpl<FwPlug
         setUpdatedAt(updatedAt);
         setGraphJson(graphJson);
         setGraphVersion(graphVersion);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

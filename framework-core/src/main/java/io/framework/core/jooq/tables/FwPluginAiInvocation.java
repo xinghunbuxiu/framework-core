@@ -107,6 +107,11 @@ public class FwPluginAiInvocation extends TableImpl<FwPluginAiInvocationRecord> 
      */
     public final TableField<FwPluginAiInvocationRecord, String> LAST_ERROR = createField(DSL.name("last_error"), SQLDataType.VARCHAR(1000), this, "");
 
+    /**
+     * The column <code>fw_plugin_ai_invocation.owner_app_code</code>.
+     */
+    public final TableField<FwPluginAiInvocationRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginAiInvocation(Name alias, Table<FwPluginAiInvocationRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -176,7 +181,7 @@ public class FwPluginAiInvocation extends TableImpl<FwPluginAiInvocationRecord> 
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_AI_INVOCATION_ACCEPTED, Indexes.IX_FW_PLUGIN_AI_INVOCATION_MODEL);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_AI_INVOCATION_ACCEPTED, Indexes.IX_FW_PLUGIN_AI_INVOCATION_MODEL, Indexes.IX_FW_PLUGIN_AI_INVOCATION_OWNER_ACCEPTED);
     }
 
     @Override

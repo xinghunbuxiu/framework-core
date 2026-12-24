@@ -129,6 +129,11 @@ public class FwPluginWorkflowInstance extends TableImpl<FwPluginWorkflowInstance
      */
     public final TableField<FwPluginWorkflowInstanceRecord, OffsetDateTime> LOCKED_UNTIL = createField(DSL.name("locked_until"), SQLDataType.TIMESTAMPWITHTIMEZONE(6), this, "");
 
+    /**
+     * The column <code>fw_plugin_workflow_instance.owner_app_code</code>.
+     */
+    public final TableField<FwPluginWorkflowInstanceRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginWorkflowInstance(Name alias, Table<FwPluginWorkflowInstanceRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -200,7 +205,7 @@ public class FwPluginWorkflowInstance extends TableImpl<FwPluginWorkflowInstance
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_WORKFLOW_INSTANCE_ACCEPTED, Indexes.IX_FW_PLUGIN_WORKFLOW_INSTANCE_DEFINITION, Indexes.IX_FW_PLUGIN_WORKFLOW_INSTANCE_RUNNING);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_WORKFLOW_INSTANCE_ACCEPTED, Indexes.IX_FW_PLUGIN_WORKFLOW_INSTANCE_DEFINITION, Indexes.IX_FW_PLUGIN_WORKFLOW_INSTANCE_OWNER_ACCEPTED, Indexes.IX_FW_PLUGIN_WORKFLOW_INSTANCE_RUNNING);
     }
 
     @Override

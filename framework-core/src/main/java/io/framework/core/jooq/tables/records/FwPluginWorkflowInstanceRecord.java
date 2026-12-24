@@ -9,7 +9,7 @@ import io.framework.core.jooq.tables.FwPluginWorkflowInstance;
 import java.time.OffsetDateTime;
 
 import org.jooq.JSONB;
-import org.jooq.Record1;
+import org.jooq.Record2;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -216,13 +216,28 @@ public class FwPluginWorkflowInstanceRecord extends UpdatableRecordImpl<FwPlugin
         return (OffsetDateTime) get(12);
     }
 
+    /**
+     * Setter for <code>fw_plugin_workflow_instance.owner_app_code</code>.
+     */
+    public FwPluginWorkflowInstanceRecord setOwnerAppCode(String value) {
+        set(13, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_workflow_instance.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(13);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record1<String> key() {
-        return (Record1) super.key();
+    public Record2<String, String> key() {
+        return (Record2) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -239,7 +254,7 @@ public class FwPluginWorkflowInstanceRecord extends UpdatableRecordImpl<FwPlugin
     /**
      * Create a detached, initialised FwPluginWorkflowInstanceRecord
      */
-    public FwPluginWorkflowInstanceRecord(String instanceId, String definitionId, String businessKey, JSONB inputJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String currentNodeId, JSONB contextJson, JSONB graphJson, Integer graphVersion, OffsetDateTime lockedUntil) {
+    public FwPluginWorkflowInstanceRecord(String instanceId, String definitionId, String businessKey, JSONB inputJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String currentNodeId, JSONB contextJson, JSONB graphJson, Integer graphVersion, OffsetDateTime lockedUntil, String ownerAppCode) {
         super(FwPluginWorkflowInstance.FW_PLUGIN_WORKFLOW_INSTANCE);
 
         setInstanceId(instanceId);
@@ -255,6 +270,7 @@ public class FwPluginWorkflowInstanceRecord extends UpdatableRecordImpl<FwPlugin
         setGraphJson(graphJson);
         setGraphVersion(graphVersion);
         setLockedUntil(lockedUntil);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

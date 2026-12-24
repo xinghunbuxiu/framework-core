@@ -9,7 +9,7 @@ import io.framework.core.jooq.tables.FwPluginSearchDocument;
 import java.time.OffsetDateTime;
 
 import org.jooq.JSONB;
-import org.jooq.Record2;
+import org.jooq.Record3;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -111,13 +111,28 @@ public class FwPluginSearchDocumentRecord extends UpdatableRecordImpl<FwPluginSe
         return (OffsetDateTime) get(5);
     }
 
+    /**
+     * Setter for <code>fw_plugin_search_document.owner_app_code</code>.
+     */
+    public FwPluginSearchDocumentRecord setOwnerAppCode(String value) {
+        set(6, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_search_document.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(6);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record2<String, String> key() {
-        return (Record2) super.key();
+    public Record3<String, String, String> key() {
+        return (Record3) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -134,7 +149,7 @@ public class FwPluginSearchDocumentRecord extends UpdatableRecordImpl<FwPluginSe
     /**
      * Create a detached, initialised FwPluginSearchDocumentRecord
      */
-    public FwPluginSearchDocumentRecord(String indexId, String documentId, JSONB bodyJson, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt) {
+    public FwPluginSearchDocumentRecord(String indexId, String documentId, JSONB bodyJson, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String ownerAppCode) {
         super(FwPluginSearchDocument.FW_PLUGIN_SEARCH_DOCUMENT);
 
         setIndexId(indexId);
@@ -143,6 +158,7 @@ public class FwPluginSearchDocumentRecord extends UpdatableRecordImpl<FwPluginSe
         setRevision(revision);
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

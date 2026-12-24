@@ -686,6 +686,7 @@ CREATE TABLE public.fw_plugin_ai_invocation (
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     output_json jsonb,
     last_error character varying(1000),
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_ai_invocation_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_ai_invocation_status CHECK (((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'COMPLETED'::character varying, 'FAILED'::character varying])::text[])))
 );
@@ -703,6 +704,7 @@ CREATE TABLE public.fw_plugin_ai_model (
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_ai_model_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_ai_model_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))
 );
@@ -1295,6 +1297,7 @@ CREATE TABLE public.fw_plugin_scheduler_job (
     next_run_at timestamp with time zone,
     locked_until timestamp with time zone,
     consecutive_failures integer DEFAULT 0 NOT NULL,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_scheduler_job_consecutive_failures CHECK ((consecutive_failures >= 0)),
     CONSTRAINT ck_fw_plugin_scheduler_job_fire_payload CHECK ((((fire_event_type_id IS NULL) AND (fire_payload_json IS NULL)) OR ((fire_event_type_id IS NOT NULL) AND (char_length(TRIM(BOTH FROM fire_event_type_id)) > 0)))),
     CONSTRAINT ck_fw_plugin_scheduler_job_gate_payload CHECK ((((fire_gate_action_id IS NULL) AND (fire_gate_payload_json IS NULL)) OR ((fire_gate_action_id IS NOT NULL) AND (char_length(TRIM(BOTH FROM fire_gate_action_id)) > 0)))),
@@ -1318,6 +1321,7 @@ CREATE TABLE public.fw_plugin_scheduler_run (
     finished_at timestamp with time zone,
     error character varying(1000),
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_scheduler_run_fire_kind CHECK (((fire_kind)::text = ANY ((ARRAY['EVENT'::character varying, 'GATE'::character varying, 'BOTH'::character varying])::text[]))),
     CONSTRAINT ck_fw_plugin_scheduler_run_status CHECK (((status)::text = ANY ((ARRAY['OK'::character varying, 'FAILED'::character varying])::text[])))
 );
@@ -1334,6 +1338,7 @@ CREATE TABLE public.fw_plugin_search_document (
     revision bigint NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_search_document_revision CHECK ((revision > 0))
 );
 
@@ -1349,6 +1354,7 @@ CREATE TABLE public.fw_plugin_search_index (
     revision bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_search_index_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_search_index_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))
 );
@@ -1368,6 +1374,7 @@ CREATE TABLE public.fw_plugin_search_query (
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     result_json jsonb,
     last_error character varying(1000),
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_search_query_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_search_query_status CHECK (((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'COMPLETED'::character varying, 'FAILED'::character varying])::text[])))
 );
@@ -1457,6 +1464,7 @@ CREATE TABLE public.fw_plugin_workflow_definition (
     updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     graph_json jsonb DEFAULT '{"edges": [{"to": "end", "from": "start"}], "nodes": [{"id": "start", "type": "START"}, {"id": "end", "type": "END"}]}'::jsonb NOT NULL,
     graph_version integer DEFAULT 1 NOT NULL,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_workflow_definition_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_workflow_definition_status CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'DISABLED'::character varying])::text[])))
 );
@@ -1480,6 +1488,7 @@ CREATE TABLE public.fw_plugin_workflow_instance (
     graph_json jsonb,
     graph_version integer,
     locked_until timestamp with time zone,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_workflow_instance_revision CHECK ((revision > 0)),
     CONSTRAINT ck_fw_plugin_workflow_instance_status CHECK (((status)::text = ANY ((ARRAY['ACCEPTED'::character varying, 'RUNNING'::character varying, 'WAITING'::character varying, 'COMPLETED'::character varying, 'FAILED'::character varying, 'CANCELLED'::character varying])::text[])))
 );
@@ -1497,6 +1506,7 @@ CREATE TABLE public.fw_plugin_workflow_step (
     status character varying(16) NOT NULL,
     detail_json jsonb,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_workflow_step_status CHECK (((status)::text = ANY ((ARRAY['OK'::character varying, 'FAILED'::character varying, 'WAITING'::character varying])::text[])))
 );
 
@@ -1514,6 +1524,7 @@ CREATE TABLE public.fw_plugin_workflow_task (
     output_json jsonb,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
     completed_at timestamp with time zone,
+    owner_app_code character varying(200) NOT NULL,
     CONSTRAINT ck_fw_plugin_workflow_task_status CHECK (((status)::text = ANY ((ARRAY['OPEN'::character varying, 'COMPLETED'::character varying, 'REJECTED'::character varying])::text[])))
 );
 
@@ -1920,7 +1931,7 @@ ALTER TABLE ONLY public.fw_runtime_event
 --
 
 ALTER TABLE ONLY public.fw_plugin_ai_invocation
-    ADD CONSTRAINT pk_fw_plugin_ai_invocation PRIMARY KEY (invocation_id);
+    ADD CONSTRAINT pk_fw_plugin_ai_invocation PRIMARY KEY (owner_app_code, invocation_id);
 
 
 --
@@ -1928,7 +1939,7 @@ ALTER TABLE ONLY public.fw_plugin_ai_invocation
 --
 
 ALTER TABLE ONLY public.fw_plugin_ai_model
-    ADD CONSTRAINT pk_fw_plugin_ai_model PRIMARY KEY (model_id);
+    ADD CONSTRAINT pk_fw_plugin_ai_model PRIMARY KEY (owner_app_code, model_id);
 
 
 --
@@ -2152,7 +2163,7 @@ ALTER TABLE ONLY public.fw_plugin_reporting_report
 --
 
 ALTER TABLE ONLY public.fw_plugin_scheduler_job
-    ADD CONSTRAINT pk_fw_plugin_scheduler_job PRIMARY KEY (job_id);
+    ADD CONSTRAINT pk_fw_plugin_scheduler_job PRIMARY KEY (owner_app_code, job_id);
 
 
 --
@@ -2160,7 +2171,7 @@ ALTER TABLE ONLY public.fw_plugin_scheduler_job
 --
 
 ALTER TABLE ONLY public.fw_plugin_scheduler_run
-    ADD CONSTRAINT pk_fw_plugin_scheduler_run PRIMARY KEY (run_id);
+    ADD CONSTRAINT pk_fw_plugin_scheduler_run PRIMARY KEY (owner_app_code, run_id);
 
 
 --
@@ -2168,7 +2179,7 @@ ALTER TABLE ONLY public.fw_plugin_scheduler_run
 --
 
 ALTER TABLE ONLY public.fw_plugin_search_document
-    ADD CONSTRAINT pk_fw_plugin_search_document PRIMARY KEY (index_id, document_id);
+    ADD CONSTRAINT pk_fw_plugin_search_document PRIMARY KEY (owner_app_code, index_id, document_id);
 
 
 --
@@ -2176,7 +2187,7 @@ ALTER TABLE ONLY public.fw_plugin_search_document
 --
 
 ALTER TABLE ONLY public.fw_plugin_search_index
-    ADD CONSTRAINT pk_fw_plugin_search_index PRIMARY KEY (index_id);
+    ADD CONSTRAINT pk_fw_plugin_search_index PRIMARY KEY (owner_app_code, index_id);
 
 
 --
@@ -2184,7 +2195,7 @@ ALTER TABLE ONLY public.fw_plugin_search_index
 --
 
 ALTER TABLE ONLY public.fw_plugin_search_query
-    ADD CONSTRAINT pk_fw_plugin_search_query PRIMARY KEY (query_id);
+    ADD CONSTRAINT pk_fw_plugin_search_query PRIMARY KEY (owner_app_code, query_id);
 
 
 --
@@ -2208,7 +2219,7 @@ ALTER TABLE ONLY public.fw_plugin_storage_provider
 --
 
 ALTER TABLE ONLY public.fw_plugin_workflow_definition
-    ADD CONSTRAINT pk_fw_plugin_workflow_definition PRIMARY KEY (definition_id);
+    ADD CONSTRAINT pk_fw_plugin_workflow_definition PRIMARY KEY (owner_app_code, definition_id);
 
 
 --
@@ -2216,7 +2227,7 @@ ALTER TABLE ONLY public.fw_plugin_workflow_definition
 --
 
 ALTER TABLE ONLY public.fw_plugin_workflow_instance
-    ADD CONSTRAINT pk_fw_plugin_workflow_instance PRIMARY KEY (instance_id);
+    ADD CONSTRAINT pk_fw_plugin_workflow_instance PRIMARY KEY (owner_app_code, instance_id);
 
 
 --
@@ -2224,7 +2235,7 @@ ALTER TABLE ONLY public.fw_plugin_workflow_instance
 --
 
 ALTER TABLE ONLY public.fw_plugin_workflow_step
-    ADD CONSTRAINT pk_fw_plugin_workflow_step PRIMARY KEY (step_id);
+    ADD CONSTRAINT pk_fw_plugin_workflow_step PRIMARY KEY (owner_app_code, step_id);
 
 
 --
@@ -2232,7 +2243,7 @@ ALTER TABLE ONLY public.fw_plugin_workflow_step
 --
 
 ALTER TABLE ONLY public.fw_plugin_workflow_task
-    ADD CONSTRAINT pk_fw_plugin_workflow_task PRIMARY KEY (task_id);
+    ADD CONSTRAINT pk_fw_plugin_workflow_task PRIMARY KEY (owner_app_code, task_id);
 
 
 --
@@ -2807,10 +2818,31 @@ CREATE INDEX ix_fw_plugin_ai_invocation_model ON public.fw_plugin_ai_invocation 
 
 
 --
+-- Name: ix_fw_plugin_ai_invocation_owner_accepted; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_ai_invocation_owner_accepted ON public.fw_plugin_ai_invocation USING btree (owner_app_code, status, created_at) WHERE ((status)::text = 'ACCEPTED'::text);
+
+
+--
 -- Name: ix_fw_plugin_ai_model_active; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_fw_plugin_ai_model_active ON public.fw_plugin_ai_model USING btree (status) WHERE ((status)::text = 'ACTIVE'::text);
+
+
+--
+-- Name: ix_fw_plugin_ai_model_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_ai_model_id ON public.fw_plugin_ai_model USING btree (model_id);
+
+
+--
+-- Name: ix_fw_plugin_ai_model_owner_active; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_ai_model_owner_active ON public.fw_plugin_ai_model USING btree (owner_app_code, status);
 
 
 --
@@ -3199,10 +3231,31 @@ CREATE INDEX ix_fw_plugin_scheduler_job_active ON public.fw_plugin_scheduler_job
 
 
 --
+-- Name: ix_fw_plugin_scheduler_job_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_scheduler_job_id ON public.fw_plugin_scheduler_job USING btree (job_id);
+
+
+--
+-- Name: ix_fw_plugin_scheduler_job_owner_active; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_scheduler_job_owner_active ON public.fw_plugin_scheduler_job USING btree (owner_app_code, status);
+
+
+--
 -- Name: ix_fw_plugin_scheduler_run_job_started; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX ix_fw_plugin_scheduler_run_job_started ON public.fw_plugin_scheduler_run USING btree (job_id, started_at DESC);
+
+
+--
+-- Name: ix_fw_plugin_scheduler_run_owner_job_started; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_scheduler_run_owner_job_started ON public.fw_plugin_scheduler_run USING btree (owner_app_code, job_id, started_at DESC);
 
 
 --
@@ -3220,6 +3273,20 @@ CREATE INDEX ix_fw_plugin_search_index_active ON public.fw_plugin_search_index U
 
 
 --
+-- Name: ix_fw_plugin_search_index_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_search_index_id ON public.fw_plugin_search_index USING btree (index_id);
+
+
+--
+-- Name: ix_fw_plugin_search_index_owner_active; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_search_index_owner_active ON public.fw_plugin_search_index USING btree (owner_app_code, status);
+
+
+--
 -- Name: ix_fw_plugin_search_query_accepted; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3231,6 +3298,13 @@ CREATE INDEX ix_fw_plugin_search_query_accepted ON public.fw_plugin_search_query
 --
 
 CREATE INDEX ix_fw_plugin_search_query_index ON public.fw_plugin_search_query USING btree (index_id, created_at);
+
+
+--
+-- Name: ix_fw_plugin_search_query_owner_accepted; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_search_query_owner_accepted ON public.fw_plugin_search_query USING btree (owner_app_code, status, created_at) WHERE ((status)::text = 'ACCEPTED'::text);
 
 
 --
@@ -3304,6 +3378,20 @@ CREATE INDEX ix_fw_plugin_workflow_definition_active ON public.fw_plugin_workflo
 
 
 --
+-- Name: ix_fw_plugin_workflow_definition_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_workflow_definition_id ON public.fw_plugin_workflow_definition USING btree (definition_id);
+
+
+--
+-- Name: ix_fw_plugin_workflow_definition_owner_active; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_workflow_definition_owner_active ON public.fw_plugin_workflow_definition USING btree (owner_app_code, status);
+
+
+--
 -- Name: ix_fw_plugin_workflow_instance_accepted; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -3315,6 +3403,13 @@ CREATE INDEX ix_fw_plugin_workflow_instance_accepted ON public.fw_plugin_workflo
 --
 
 CREATE INDEX ix_fw_plugin_workflow_instance_definition ON public.fw_plugin_workflow_instance USING btree (definition_id, created_at);
+
+
+--
+-- Name: ix_fw_plugin_workflow_instance_owner_accepted; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_workflow_instance_owner_accepted ON public.fw_plugin_workflow_instance USING btree (owner_app_code, status, created_at) WHERE ((status)::text = 'ACCEPTED'::text);
 
 
 --
@@ -3343,6 +3438,13 @@ CREATE INDEX ix_fw_plugin_workflow_task_instance ON public.fw_plugin_workflow_ta
 --
 
 CREATE INDEX ix_fw_plugin_workflow_task_open ON public.fw_plugin_workflow_task USING btree (status, created_at) WHERE ((status)::text = 'OPEN'::text);
+
+
+--
+-- Name: ix_fw_plugin_workflow_task_owner_open; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_plugin_workflow_task_owner_open ON public.fw_plugin_workflow_task USING btree (owner_app_code, status, created_at) WHERE ((status)::text = 'OPEN'::text);
 
 
 --
@@ -3495,7 +3597,7 @@ ALTER TABLE ONLY public.fw_platform_role_catalog_entry
 --
 
 ALTER TABLE ONLY public.fw_plugin_ai_invocation
-    ADD CONSTRAINT fk_fw_plugin_ai_invocation_model FOREIGN KEY (model_id) REFERENCES public.fw_plugin_ai_model(model_id);
+    ADD CONSTRAINT fk_fw_plugin_ai_invocation_model FOREIGN KEY (owner_app_code, model_id) REFERENCES public.fw_plugin_ai_model(owner_app_code, model_id);
 
 
 --
@@ -3623,7 +3725,7 @@ ALTER TABLE ONLY public.fw_plugin_reporting_export
 --
 
 ALTER TABLE ONLY public.fw_plugin_scheduler_run
-    ADD CONSTRAINT fk_fw_plugin_scheduler_run_job FOREIGN KEY (job_id) REFERENCES public.fw_plugin_scheduler_job(job_id);
+    ADD CONSTRAINT fk_fw_plugin_scheduler_run_job FOREIGN KEY (owner_app_code, job_id) REFERENCES public.fw_plugin_scheduler_job(owner_app_code, job_id);
 
 
 --
@@ -3631,7 +3733,7 @@ ALTER TABLE ONLY public.fw_plugin_scheduler_run
 --
 
 ALTER TABLE ONLY public.fw_plugin_search_document
-    ADD CONSTRAINT fk_fw_plugin_search_document_index FOREIGN KEY (index_id) REFERENCES public.fw_plugin_search_index(index_id);
+    ADD CONSTRAINT fk_fw_plugin_search_document_index FOREIGN KEY (owner_app_code, index_id) REFERENCES public.fw_plugin_search_index(owner_app_code, index_id);
 
 
 --
@@ -3639,7 +3741,7 @@ ALTER TABLE ONLY public.fw_plugin_search_document
 --
 
 ALTER TABLE ONLY public.fw_plugin_search_query
-    ADD CONSTRAINT fk_fw_plugin_search_query_index FOREIGN KEY (index_id) REFERENCES public.fw_plugin_search_index(index_id);
+    ADD CONSTRAINT fk_fw_plugin_search_query_index FOREIGN KEY (owner_app_code, index_id) REFERENCES public.fw_plugin_search_index(owner_app_code, index_id);
 
 
 --
@@ -3647,7 +3749,7 @@ ALTER TABLE ONLY public.fw_plugin_search_query
 --
 
 ALTER TABLE ONLY public.fw_plugin_workflow_instance
-    ADD CONSTRAINT fk_fw_plugin_workflow_instance_definition FOREIGN KEY (definition_id) REFERENCES public.fw_plugin_workflow_definition(definition_id);
+    ADD CONSTRAINT fk_fw_plugin_workflow_instance_definition FOREIGN KEY (owner_app_code, definition_id) REFERENCES public.fw_plugin_workflow_definition(owner_app_code, definition_id);
 
 
 --
@@ -3655,7 +3757,7 @@ ALTER TABLE ONLY public.fw_plugin_workflow_instance
 --
 
 ALTER TABLE ONLY public.fw_plugin_workflow_step
-    ADD CONSTRAINT fk_fw_plugin_workflow_step_instance FOREIGN KEY (instance_id) REFERENCES public.fw_plugin_workflow_instance(instance_id);
+    ADD CONSTRAINT fk_fw_plugin_workflow_step_instance FOREIGN KEY (owner_app_code, instance_id) REFERENCES public.fw_plugin_workflow_instance(owner_app_code, instance_id);
 
 
 --
@@ -3663,7 +3765,7 @@ ALTER TABLE ONLY public.fw_plugin_workflow_step
 --
 
 ALTER TABLE ONLY public.fw_plugin_workflow_task
-    ADD CONSTRAINT fk_fw_plugin_workflow_task_instance FOREIGN KEY (instance_id) REFERENCES public.fw_plugin_workflow_instance(instance_id);
+    ADD CONSTRAINT fk_fw_plugin_workflow_task_instance FOREIGN KEY (owner_app_code, instance_id) REFERENCES public.fw_plugin_workflow_instance(owner_app_code, instance_id);
 
 
 --

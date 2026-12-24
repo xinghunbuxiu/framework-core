@@ -9,7 +9,7 @@ import io.framework.core.jooq.tables.FwPluginSearchQuery;
 import java.time.OffsetDateTime;
 
 import org.jooq.JSONB;
-import org.jooq.Record1;
+import org.jooq.Record2;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -156,13 +156,28 @@ public class FwPluginSearchQueryRecord extends UpdatableRecordImpl<FwPluginSearc
         return (String) get(8);
     }
 
+    /**
+     * Setter for <code>fw_plugin_search_query.owner_app_code</code>.
+     */
+    public FwPluginSearchQueryRecord setOwnerAppCode(String value) {
+        set(9, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_search_query.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(9);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record1<String> key() {
-        return (Record1) super.key();
+    public Record2<String, String> key() {
+        return (Record2) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -179,7 +194,7 @@ public class FwPluginSearchQueryRecord extends UpdatableRecordImpl<FwPluginSearc
     /**
      * Create a detached, initialised FwPluginSearchQueryRecord
      */
-    public FwPluginSearchQueryRecord(String queryId, String indexId, JSONB queryJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, JSONB resultJson, String lastError) {
+    public FwPluginSearchQueryRecord(String queryId, String indexId, JSONB queryJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, JSONB resultJson, String lastError, String ownerAppCode) {
         super(FwPluginSearchQuery.FW_PLUGIN_SEARCH_QUERY);
 
         setQueryId(queryId);
@@ -191,6 +206,7 @@ public class FwPluginSearchQueryRecord extends UpdatableRecordImpl<FwPluginSearc
         setUpdatedAt(updatedAt);
         setResultJson(resultJson);
         setLastError(lastError);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

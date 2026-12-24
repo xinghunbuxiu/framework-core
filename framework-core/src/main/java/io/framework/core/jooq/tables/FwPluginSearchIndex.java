@@ -92,6 +92,11 @@ public class FwPluginSearchIndex extends TableImpl<FwPluginSearchIndexRecord> {
      */
     public final TableField<FwPluginSearchIndexRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_plugin_search_index.owner_app_code</code>.
+     */
+    public final TableField<FwPluginSearchIndexRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginSearchIndex(Name alias, Table<FwPluginSearchIndexRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -161,7 +166,7 @@ public class FwPluginSearchIndex extends TableImpl<FwPluginSearchIndexRecord> {
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_SEARCH_INDEX_ACTIVE);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_SEARCH_INDEX_ACTIVE, Indexes.IX_FW_PLUGIN_SEARCH_INDEX_ID, Indexes.IX_FW_PLUGIN_SEARCH_INDEX_OWNER_ACTIVE);
     }
 
     @Override

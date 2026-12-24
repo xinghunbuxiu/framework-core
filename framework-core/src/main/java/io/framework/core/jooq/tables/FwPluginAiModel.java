@@ -96,6 +96,11 @@ public class FwPluginAiModel extends TableImpl<FwPluginAiModelRecord> {
      */
     public final TableField<FwPluginAiModelRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_plugin_ai_model.owner_app_code</code>.
+     */
+    public final TableField<FwPluginAiModelRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginAiModel(Name alias, Table<FwPluginAiModelRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -165,7 +170,7 @@ public class FwPluginAiModel extends TableImpl<FwPluginAiModelRecord> {
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_AI_MODEL_ACTIVE);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_AI_MODEL_ACTIVE, Indexes.IX_FW_PLUGIN_AI_MODEL_ID, Indexes.IX_FW_PLUGIN_AI_MODEL_OWNER_ACTIVE);
     }
 
     @Override

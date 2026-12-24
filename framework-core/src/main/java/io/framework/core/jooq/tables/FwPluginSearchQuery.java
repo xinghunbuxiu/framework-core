@@ -107,6 +107,11 @@ public class FwPluginSearchQuery extends TableImpl<FwPluginSearchQueryRecord> {
      */
     public final TableField<FwPluginSearchQueryRecord, String> LAST_ERROR = createField(DSL.name("last_error"), SQLDataType.VARCHAR(1000), this, "");
 
+    /**
+     * The column <code>fw_plugin_search_query.owner_app_code</code>.
+     */
+    public final TableField<FwPluginSearchQueryRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginSearchQuery(Name alias, Table<FwPluginSearchQueryRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -176,7 +181,7 @@ public class FwPluginSearchQuery extends TableImpl<FwPluginSearchQueryRecord> {
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_SEARCH_QUERY_ACCEPTED, Indexes.IX_FW_PLUGIN_SEARCH_QUERY_INDEX);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_SEARCH_QUERY_ACCEPTED, Indexes.IX_FW_PLUGIN_SEARCH_QUERY_INDEX, Indexes.IX_FW_PLUGIN_SEARCH_QUERY_OWNER_ACCEPTED);
     }
 
     @Override

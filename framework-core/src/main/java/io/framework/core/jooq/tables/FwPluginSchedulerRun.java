@@ -101,6 +101,11 @@ public class FwPluginSchedulerRun extends TableImpl<FwPluginSchedulerRunRecord> 
      */
     public final TableField<FwPluginSchedulerRunRecord, OffsetDateTime> CREATED_AT = createField(DSL.name("created_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_plugin_scheduler_run.owner_app_code</code>.
+     */
+    public final TableField<FwPluginSchedulerRunRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginSchedulerRun(Name alias, Table<FwPluginSchedulerRunRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -170,7 +175,7 @@ public class FwPluginSchedulerRun extends TableImpl<FwPluginSchedulerRunRecord> 
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_SCHEDULER_RUN_JOB_STARTED);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_SCHEDULER_RUN_JOB_STARTED, Indexes.IX_FW_PLUGIN_SCHEDULER_RUN_OWNER_JOB_STARTED);
     }
 
     @Override

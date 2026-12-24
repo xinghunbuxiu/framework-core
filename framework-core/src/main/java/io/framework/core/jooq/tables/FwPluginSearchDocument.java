@@ -92,6 +92,11 @@ public class FwPluginSearchDocument extends TableImpl<FwPluginSearchDocumentReco
      */
     public final TableField<FwPluginSearchDocumentRecord, OffsetDateTime> UPDATED_AT = createField(DSL.name("updated_at"), SQLDataType.TIMESTAMPWITHTIMEZONE(6).nullable(false).defaultValue(DSL.field(DSL.raw("CURRENT_TIMESTAMP"), SQLDataType.TIMESTAMPWITHTIMEZONE)), this, "");
 
+    /**
+     * The column <code>fw_plugin_search_document.owner_app_code</code>.
+     */
+    public final TableField<FwPluginSearchDocumentRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginSearchDocument(Name alias, Table<FwPluginSearchDocumentRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
