@@ -146,7 +146,7 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: pending push（ADR-0168 Event/Organization PLATFORM_SHARED）。Prior feature `5a57267` / CI [#51589036956](https://github.com/xinghunbuxiu/framework-core/actions/runs/51589036956)。
+- Code HEAD: `8284e64`；CI [#51595931955](https://github.com/xinghunbuxiu/framework-core/actions/runs/51595931955) success（ADR-0168 Event/Organization PLATFORM_SHARED）。
 - Flyway 至 **V126**；ADR-0158/0159/0160/0163/0164/0165/0166/0168：**DONE**；ADR-0167：**DONE**（Gate/`AppScope` + APP_OWNED Host；共享族见 0168）；ADR-0161/0162：**PARTIAL**（缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。

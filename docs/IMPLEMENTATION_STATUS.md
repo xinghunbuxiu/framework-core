@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0168 Event/Organization PLATFORM_SHARED + ADR-0167 AppScope batch（HEAD pending CI）。
+- Reconciled against code: ADR-0168 Event/Organization PLATFORM_SHARED + ADR-0167 AppScope batch（HEAD `8284e64` / CI #51595931955）。
 - Reconciled on: 2026-12-24
 - Latest documentation decision: ADR-0168 (Event/Organization PLATFORM_SHARED); ADR-0167; ADR-0166…0160; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
