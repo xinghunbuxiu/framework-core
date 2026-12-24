@@ -221,9 +221,9 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Search query accept ledger | PARTIAL (unit) | ADR-0054/0142/0153; accept/get + DataScope + hit unitId filter |
 | Search LOCAL completion runner | SUPERSEDED | ADR-0061 noop replaced by ADR-0134 local index |
 | Search local document index + query hits | PARTIAL (unit) | ADR-0134; document upsert/list; substring executor; result_json hits; **not** ES/OpenSearch |
-| Reporting report plugin | DONE (unit) | ADR-0049/0081; REPORT CRUD + update first-slice |
-| Reporting report update | DONE (unit) | ADR-0081; Gate `reporting.report.update`; displayName only |
-| Reporting export accept ledger | PARTIAL (unit) | ADR-0055/0140/0154; accept/get/cancel + optional DataScope when params.unitId set |
+| Reporting report plugin | DONE (unit) | ADR-0049/0081/0163; REPORT CRUD + CallerApp owner；`(owner, reportId)` PK |
+| Reporting report update | DONE (unit) | ADR-0081/0163; Gate `reporting.report.update`；ownership-first |
+| Reporting export accept ledger | PARTIAL (unit) | ADR-0055/0140/0154/0163; accept/get/cancel + `(owner, exportId)` PK；optional DataScope when params.unitId set |
 | Reporting LOCAL completion runner | SUPERSEDED | ADR-0062 noop replaced by ADR-0135 local export |
 | Reporting local export artifact | PARTIAL (unit) | ADR-0135; CSV/JSON artifact_json with contentBase64; **not** BI/Storage dump |
 | AI model plugin | DONE (unit) | ADR-0050/0082; MODEL CRUD + update first-slice |
