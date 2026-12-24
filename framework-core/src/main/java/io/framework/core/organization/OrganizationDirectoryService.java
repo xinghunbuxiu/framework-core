@@ -32,6 +32,7 @@ import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
  * 组织目录 Host 薄存储（ADR-0032/0044/0045/0074/0150）。
+ * <p>PLATFORM_SHARED：机构 spine，全局 PK，不改为 APP_OWNED（ADR-0109/0168）。
  */
 @Service
 public class OrganizationDirectoryService implements OrganizationDirectoryAccess {

@@ -67,10 +67,11 @@ Framework 把通用能力做成一等插件；App 经 Gate 组装业务。目标
 
 ## 4. 一机构多 App
 
-- **共用**：组织树、成员、DataScope、登录身份。
-- **隔离**：各 App 业务材料默认互不可见（Core `AppScope` + Host 存，ADR-0167）；
+- **共用（PLATFORM_SHARED，ADR-0168）**：组织树、成员、DataScope、登录身份；
+  Event 类型目录 / outbox / 订阅（平台总线词汇，全局 id）。谁能调用仍靠 Gate 授权。
+- **隔离（APP_OWNED，ADR-0167）**：各 App 业务材料默认互不可见（Core `AppScope` + Host `(owner, id)`）；
   以及对本 App 批准的 Gate grants（`APP.GRANTS_ACTION` 等关系——注册后由平台安排）。
-- **默认拒绝**：访问不是自己的材料 → 不允许（等同不存在），**除非**平台另有显式授权关系。
+- **默认拒绝**：对 APP_OWNED 材料，访问非己 → 不允许（等同不存在），**除非**平台另有显式授权关系。
 - **绑定能力时**：payment / device 等 USES 使用调用方传入的 `scopeRef`；推荐与机构单位 Framework Node 对齐（UUID scope），避免跨 App 裸业务键冲突。
 - **停用一个 App**：`APP.SUSPENDED`；不要为此拆掉共用组织。
 

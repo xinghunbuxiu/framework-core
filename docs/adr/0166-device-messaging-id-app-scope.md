@@ -28,4 +28,5 @@ Device（`deviceId`/`commandId`）与 Messaging（`channelId`/`messageId`/inbox/
 ## Consequences
 
 - Flyway V125；Device/Messaging SPI/Host/Plugin 对齐 ADR-0165。
-- Workflow/Search/AI/Scheduler/Event/Organization 另立项。
+- Workflow/Search/AI/Scheduler：ADR-0167 + Flyway V126（APP_OWNED）。  
+- Event/Organization：ADR-0168（PLATFORM_SHARED，不迁 owner）。

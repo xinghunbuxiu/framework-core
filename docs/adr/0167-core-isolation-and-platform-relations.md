@@ -47,4 +47,4 @@
 
 - 插件作者：只写业务；隔离与鉴权是平台的事。  
 - 直接单测 handler 时须 `AppScope.enter`（或走 `GateDispatcher`）。  
-- Organization 等机构 spine 仍共享（ADR-0109），不改为 APP_OWNED。
+- Organization / Event 为 **PLATFORM_SHARED**（ADR-0168），不改为 APP_OWNED。

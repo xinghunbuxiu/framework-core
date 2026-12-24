@@ -20,6 +20,7 @@ import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
  * 事件 outbox / 类型目录 / 订阅 / 投递账本 Host 薄存储（ADR-0035/0042/0129/0146）。
+ * <p>PLATFORM_SHARED：全局 PK，不按 {@code owner_app_code} 行隔离（ADR-0168）。
  */
 @Service
 public class EventOutboxService implements EventOutboxAccess {

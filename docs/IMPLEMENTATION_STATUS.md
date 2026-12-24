@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0167 Core AppScope — Messaging/Storage/Device/Payment/Integration/Reporting + Workflow/Search/AI/Scheduler（HEAD `5a57267` / CI #51589036956）。
+- Reconciled against code: ADR-0168 Event/Organization PLATFORM_SHARED + ADR-0167 AppScope batch（HEAD pending CI）。
 - Reconciled on: 2026-12-24
-- Latest documentation decision: ADR-0167 (Core isolation + platform relations; plugins no tenancy); ADR-0166; ADR-0165; ADR-0164; ADR-0163; ADR-0162; ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
+- Latest documentation decision: ADR-0168 (Event/Organization PLATFORM_SHARED); ADR-0167; ADR-0166…0160; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
 - Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — 配置层收口 + CI 绿；外部 BLOCKED 仍诚实标注
 
@@ -211,7 +211,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Messaging channel update | DONE (unit) | ADR-0078/0166; Gate `messaging.channel.update`; displayName only; kind immutable |
 | Messaging send accept ledger | DONE (unit) | ADR-0052/0166; `(owner, messageId)`；`messaging.message.send\|get`; ACCEPTED durable |
 | Device / Messaging APP ID scope | DONE (unit) | ADR-0166; Flyway V125；错主≡缺失；Host runner 全局 poll + 行 owner；Workflow MESSAGE id-only 唯一 ACTIVE |
-| Core AppScope + relation isolation | PARTIAL (unit) | ADR-0167; Gate 绑定 AppScope；Messaging/Storage/Device/Payment/Integration/Reporting/Workflow/Search/AI/Scheduler Host+Plugin 已迁（Flyway V126；插件用 AppScope）；Event/Organization 共享模式待明示 |
+| Core AppScope + relation isolation | DONE (unit) | ADR-0167/0168; Gate `AppScope` + APP_OWNED Host（至 V126）；Event/Organization 明示 PLATFORM_SHARED（全局 PK，Gate 授权，不迁 owner） |
 | Messaging LOCAL delivery runner | SUPERSEDED | ADR-0059 noop replaced by ADR-0132 Provider path |
 | Messaging Provider send + receipts | PARTIAL (unit) | ADR-0132/0149; IN_APP DELIVERED; EMAIL/SMS/PUSH BLOCKED; recipient scheme; Gate list-failed/replay; **no** SMTP/SMS/Push adapters/templates |
 | Workflow definition plugin | DONE (unit) | ADR-0047/0079; DEFINITION CRUD + update first-slice |
