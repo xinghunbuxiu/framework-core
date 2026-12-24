@@ -164,7 +164,9 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
         String owner = CallerApps.require(context).ownerAppCode();
         StorageObjectAccess.ObjectMeta meta = objects().findActive(request.objectId(), owner)
             .orElseThrow(() -> new IllegalArgumentException("Object not found"));
-        StorageObjectAccess.S3Credentials credentials = requireS3Credentials(meta.providerId());
+        StorageObjectAccess.Provider provider = objects().findActiveProvider(meta.providerId(), owner)
+            .orElseThrow(() -> new IllegalArgumentException("Provider not found"));
+        StorageObjectAccess.S3Credentials credentials = requireS3Credentials(provider);
         return mapper.valueToTree(PresignView.from(objects().presignGet(
             request.objectId(),
             owner,
@@ -277,11 +279,6 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
         if (StorageObjectAccess.TYPE_LOCAL.equals(provider.providerType()))
             return null;
         return requireS3Credentials(provider);
-    }
-
-    private StorageObjectAccess.S3Credentials requireS3Credentials(String providerId) {
-        return requireS3Credentials(objects().findActiveProvider(providerId)
-            .orElseThrow(() -> new IllegalArgumentException("Provider not found")));
     }
 
     private StorageObjectAccess.S3Credentials requireS3Credentials(StorageObjectAccess.Provider provider) {

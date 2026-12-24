@@ -171,6 +171,26 @@ class StorageObjectServiceTenancyPostgresTest {
     }
 
     @Test
+    void providerMutationForeignDisabledIsNotFoundNotConflict() {
+        StorageObjectAccess.Provider appA = objects.ensureDefaultLocalProvider("app.a");
+        StorageObjectAccess.Provider extra = objects.createProvider(
+            "storage.extra.app.a", "Extra", StorageObjectAccess.TYPE_LOCAL,
+            null, null, null, "apps/app.a/extra/", null, null, null, "app.a", false);
+        objects.disableProvider(extra.providerId(), extra.revision(), "app.a");
+
+        // Wrong owner must not learn the id exists via 409 (status/revision probed first).
+        assertThatThrownBy(() -> objects.disableProvider(extra.providerId(), 99L, "app.b"))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+            .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThatThrownBy(() -> objects.updateProvider(
+            appA.providerId(), "x", null, null, null, null, null, null, null, "app.b", 99L))
+            .isInstanceOf(ResponseStatusException.class)
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+            .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
     void createProviderRejectsReservedLocalIdForOtherApp() {
         assertThatThrownBy(() -> objects.createProvider(
             "storage.local.app.b", "Hijack", StorageObjectAccess.TYPE_LOCAL,

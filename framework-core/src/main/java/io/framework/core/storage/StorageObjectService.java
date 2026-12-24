@@ -344,8 +344,7 @@ public class StorageObjectService implements StorageObjectAccess {
         }
         // ID occupied by another App: fail closed (do not adopt foreign provider).
         if (findActiveProvider(providerId).isPresent())
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Default local provider id is owned by another App");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider already exists");
         try {
             return createProvider(
                 providerId,
@@ -478,8 +477,8 @@ public class StorageObjectService implements StorageObjectAccess {
         String owner = requireOwnerAppCode(ownerAppCode);
         String id = requireId(objectId, "objectId");
         Record row = requireActiveObjectRowOwned(id, owner);
-        Provider provider = effectiveForIo(findActiveProvider(row.get(O_PROVIDER))
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "provider inactive")));
+        Provider provider = effectiveForIo(findActiveProvider(row.get(O_PROVIDER), owner)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "providerId not found or inactive")));
         if (!TYPE_S3.equals(provider.providerType()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "presign requires S3 provider");
         int expire = normalizeExpire(expireSeconds);
@@ -654,8 +653,8 @@ public class StorageObjectService implements StorageObjectAccess {
         String owner = requireOwnerAppCode(ownerAppCode);
         String id = requireId(objectId, "objectId");
         Record row = requireActiveObjectRowOwned(id, owner);
-        Provider provider = effectiveForIo(findActiveProvider(row.get(O_PROVIDER))
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "provider inactive")));
+        Provider provider = effectiveForIo(findActiveProvider(row.get(O_PROVIDER), owner)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "providerId not found or inactive")));
         String key = row.get(O_KEY);
         if (TYPE_LOCAL.equals(provider.providerType()))
             return readLocalBlob(key);
@@ -719,16 +718,14 @@ public class StorageObjectService implements StorageObjectAccess {
         if (expectedRevision < 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expectedRevision must be positive");
         Record row = dsl.selectFrom(PROVIDER).where(P_ID.eq(id)).forUpdate().fetchOne();
-        if (row == null)
+        // Ownership before status/revision so foreign ids cannot be probed via 409.
+        if (row == null || row.get(P_OWNER) == null || !ownerAppCode.equals(row.get(P_OWNER)))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Provider not found");
         if (!StorageCodes.STATUS_ACTIVE.equals(row.get(P_STATUS)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider is not active");
         if (row.get(P_REVISION) == null || row.get(P_REVISION) != expectedRevision)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider revision conflict");
-        Provider current = toProvider(row);
-        if (current.ownerAppCode() == null || !ownerAppCode.equals(current.ownerAppCode()))
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Provider not found");
-        return current;
+        return toProvider(row);
     }
 
     private Record requireActiveObjectRowOwned(String id, String ownerAppCode) {
