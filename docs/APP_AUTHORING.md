@@ -29,7 +29,8 @@ Framework 把通用能力做成一等插件；App 经 Gate 组装业务。目标
 2. 列出需要的 Gate actions（先查 catalog，再写 Manifest）。
 3. 选定 **能力包**（§5），确认机构已安装对应一等插件。
 4. 约定与本机构其他 App 的：**共用组织**、**隔离业务库**（ADR-0109）。
-5. 准备 Manifest：生产走资产注册中心适配器；隔离开发见下方 **沙箱 resolver**（ADR-0110）。
+5. 准备 Manifest：生产走资产注册中心适配器（现状 **EXTERNAL-BLOCKED**，见
+   `docs/runbooks/APP_MANIFEST_PRODUCTION_RESOLVER.md`）；隔离开发见下方 **沙箱 resolver**（ADR-0110）。
 
 ## 2. 第一条成功调用（推荐顺序）
 

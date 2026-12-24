@@ -73,7 +73,7 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 
 | ID | Work item | Status | Acceptance |
 |---|---|---|---|
-| APP-01 | Bind App action requests and runtime grants to the authoritative current Manifest version and content | PARTIAL | `AppManifestResolver` and runtime enforcement are implemented. Requests and grants are bound to exact version + SHA-256; new versions make old grants ineffective. Production adapter to the authoritative external App registry is not configured; App actions fail closed until it is. Isolated/dev sandbox resolver shipped (ADR-0110) so App DX is unblocked without a production registry. |
+| APP-01 | Bind App action requests and runtime grants to the authoritative current Manifest version and content | PARTIAL | Port/enforcement + sandbox (ADR-0110) DONE. Production adapter **EXTERNAL-BLOCKED** on `ai_business` published-version API; handoff `docs/runbooks/APP_MANIFEST_PRODUCTION_RESOLVER.md`. Fail closed until configured. |
 | GATE-01 | Provide authenticated read-only catalog of active EXTERNAL Gate actions | DONE | schemaVersion 2: EXTERNAL actions + capability/nodeType + packs projection (ADR-0111); INTERNAL/provider internals never exposed; incomplete packs return empty actions |
 | GATE-02 | Preserve existing external/internal invocation boundary | DONE | Gate rejects INTERNAL actions before authentication; regression tests remain green |
 
@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**平台分层收口（ADR-0167/0168）**：隔离与鉴权归 Core/关系；插件不参与租户。APP_OWNED Host 至 V126；Event/Organization 已明示 PLATFORM_SHARED。停「逐插件加 owner」主线。
+**平台分层收口（ADR-0167/0168）**：**本仓库 DONE**（APP_OWNED 至 V126；Event/Organization PLATFORM_SHARED；S3 兼容 live TC；APP 激活/`core.app.register` 强制 `appCode`）。单实例拓扑仍为 ADR-0013（多实例 OUT OF V1）。
 
-**Next:** 生产 Manifest 外部 registry 适配；单实例 only（ADR-0013）；存量 APP 按 `docs/runbooks/APP_CODE_BACKFILL.md` 运维补码。
+**Next:** 生产 App Manifest resolver — **EXTERNAL-BLOCKED**（等 `ai_business` 已发布读 API；契约见 `docs/runbooks/APP_MANIFEST_PRODUCTION_RESOLVER.md`）。运维：隔离包 live 验收；存量 APP 按 `APP_CODE_BACKFILL.md` 补码。
 
 
 ## 8. Current checkpoint — 2026-12-24
@@ -146,10 +146,10 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `2dc39f9`；CI [#51609095838](https://github.com/xinghunbuxiu/framework-core/actions/runs/51609095838) success（S3Mock live TC + `core.app.register` appCode）。
-- Flyway 至 **V126**；ADR-0158/0159/0160/0163/0164/0165/0166/0168：**DONE**；ADR-0167：**DONE**；ADR-0161/0162：**PARTIAL**（S3 兼容 live TC 已绿；生产桶/Manifest registry 与存量补码运维仍开放）。
+- Code HEAD: `61ed09d`；CI [#51609095838](https://github.com/xinghunbuxiu/framework-core/actions/runs/51609095838) on `2dc39f9`（S3Mock live TC + appCode register）；ledger follow-ups on `61ed09d`。
+- Flyway 至 **V126**；ADR-0158…0160/0163…0168：**DONE**；ADR-0167：**DONE**；ADR-0161/0162：**PARTIAL**（S3 兼容 live TC 已绿；生产桶仍运维侧）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
-- App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
+- App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010；handoff `APP_MANIFEST_PRODUCTION_RESOLVER.md`）。
 
 ### Completed Auth and Gate work
 
