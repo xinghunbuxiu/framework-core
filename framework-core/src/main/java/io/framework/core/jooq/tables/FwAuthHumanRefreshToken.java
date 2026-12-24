@@ -220,7 +220,7 @@ public class FwAuthHumanRefreshToken extends TableImpl<FwAuthHumanRefreshTokenRe
     @Override
     public List<Check<FwAuthHumanRefreshTokenRecord>> getChecks() {
         return Arrays.asList(
-            Internal.createCheck(this, DSL.name("ck_fw_auth_human_refresh_token_status"), "(((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'ROTATED'::character varying, 'REVOKED'::character varying])::text[])))", true)
+            Internal.createCheck(this, DSL.name("ck_fw_auth_human_refresh_token_status"), "(((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'ROTATED'::character varying, 'REVOKED'::character varying, 'EXPIRED'::character varying])::text[])))", true)
         );
     }
 

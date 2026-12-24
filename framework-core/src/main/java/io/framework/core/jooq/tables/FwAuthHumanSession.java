@@ -262,7 +262,7 @@ public class FwAuthHumanSession extends TableImpl<FwAuthHumanSessionRecord> {
     public List<Check<FwAuthHumanSessionRecord>> getChecks() {
         return Arrays.asList(
             Internal.createCheck(this, DSL.name("ck_fw_auth_human_session_revisions"), "(((identity_revision > 0) AND (credential_revision > 0)))", true),
-            Internal.createCheck(this, DSL.name("ck_fw_auth_human_session_status"), "(((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'REVOKED'::character varying])::text[])))", true)
+            Internal.createCheck(this, DSL.name("ck_fw_auth_human_session_status"), "(((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'REVOKED'::character varying, 'EXPIRED'::character varying])::text[])))", true)
         );
     }
 
