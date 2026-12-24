@@ -146,7 +146,7 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `61ed09d`；CI [#51609095838](https://github.com/xinghunbuxiu/framework-core/actions/runs/51609095838) on `2dc39f9`（S3Mock live TC + appCode register）；ledger follow-ups on `61ed09d`。
+- Code HEAD: `444c621`（Manifest production handoff runbook）；feature CI [#51609095838](https://github.com/xinghunbuxiu/framework-core/actions/runs/51609095838) on `2dc39f9`。
 - Flyway 至 **V126**；ADR-0158…0160/0163…0168：**DONE**；ADR-0167：**DONE**；ADR-0161/0162：**PARTIAL**（S3 兼容 live TC 已绿；生产桶仍运维侧）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010；handoff `APP_MANIFEST_PRODUCTION_RESOLVER.md`）。

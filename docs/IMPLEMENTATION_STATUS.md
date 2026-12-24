@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: S3 live TC + APP `appCode` gate（HEAD `2dc39f9` / CI #51609095838）。
+- Reconciled against code: AppScope/tenancy in-repo closeout；Manifest handoff（HEAD `444c621`；feature CI #51609095838 on `2dc39f9`）。
 - Reconciled on: 2026-12-24
-- Latest documentation decision: ADR-0168; ADR-0167; ADR-0161 live MinIO TC; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
+- Latest documentation decision: ADR-0168/0167；ADR-0161 S3 TC + appCode；生产 Manifest EXTERNAL-BLOCKED（`APP_MANIFEST_PRODUCTION_RESOLVER.md`）
 - Production deployment: not authorized
 - Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — 配置层收口 + CI 绿；外部 BLOCKED 仍诚实标注
 
