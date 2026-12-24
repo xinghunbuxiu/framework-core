@@ -27,18 +27,18 @@ class ReportingCompletionRunnerTest {
         when(lifecycle.isRegisteredForOwner("io.framework.reporting")).thenReturn(true);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         ReportingReportAccess.Export accepted = new ReportingReportAccess.Export(
-            "ex_1", "demo.sales", "{}", "ACCEPTED", null, null, 1L, now, now);
+            "ex_1", "demo.sales", "app.reports", "{}", "ACCEPTED", null, null, 1L, now, now);
         when(reports.listAccepted(50)).thenReturn(List.of(accepted));
         when(exporter.export(accepted)).thenReturn("{\"backend\":\"local\",\"format\":\"csv\"}");
-        when(reports.markCompleted(anyString(), anyLong(), anyString())).thenReturn(accepted);
+        when(reports.markCompleted(anyString(), anyString(), anyLong(), anyString())).thenReturn(accepted);
 
         ReportingCompletionRunner runner = new ReportingCompletionRunner(
             reports, exporter, lifecycle, 200, 50);
         runner.drainOnce();
 
         verify(exporter).export(accepted);
-        verify(reports).markCompleted(eq("ex_1"), eq(1L), anyString());
-        verify(reports, never()).markFailed(anyString(), anyLong(), anyString());
+        verify(reports).markCompleted(eq("ex_1"), eq("app.reports"), eq(1L), anyString());
+        verify(reports, never()).markFailed(anyString(), anyString(), anyLong(), anyString());
     }
 
     @Test
@@ -62,16 +62,16 @@ class ReportingCompletionRunnerTest {
         when(lifecycle.isRegisteredForOwner("io.framework.reporting")).thenReturn(true);
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         ReportingReportAccess.Export accepted = new ReportingReportAccess.Export(
-            "ex_2", "demo.sales", "{}", "ACCEPTED", null, null, 2L, now, now);
+            "ex_2", "demo.sales", "app.reports", "{}", "ACCEPTED", null, null, 2L, now, now);
         when(reports.listAccepted(50)).thenReturn(List.of(accepted));
         when(exporter.export(accepted)).thenThrow(new RuntimeException("boom"));
-        when(reports.markFailed(anyString(), anyLong(), anyString())).thenReturn(accepted);
+        when(reports.markFailed(anyString(), anyString(), anyLong(), anyString())).thenReturn(accepted);
 
         ReportingCompletionRunner runner = new ReportingCompletionRunner(
             reports, exporter, lifecycle, 200, 50);
         runner.drainOnce();
 
-        verify(reports).markFailed(eq("ex_2"), eq(2L), anyString());
-        verify(reports, never()).markCompleted(anyString(), anyLong(), anyString());
+        verify(reports).markFailed(eq("ex_2"), eq("app.reports"), eq(2L), anyString());
+        verify(reports, never()).markCompleted(anyString(), anyString(), anyLong(), anyString());
     }
 }

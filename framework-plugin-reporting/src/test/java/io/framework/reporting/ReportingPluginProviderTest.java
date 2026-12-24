@@ -67,30 +67,76 @@ class ReportingPluginProviderTest {
         var created = handlers.get(ReportingPluginProvider.ACTION_REPORT_CREATE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("reportId", "demo.daily")
-                .put("displayName", "Daily"), auth);
+                .put("displayName", "Daily"), callerAuth);
         assertEquals("ACTIVE", created.path("status").asText());
 
         var listed = handlers.get(ReportingPluginProvider.ACTION_REPORT_LIST)
-            .handle(JsonNodeFactory.instance.objectNode(), auth);
+            .handle(JsonNodeFactory.instance.objectNode(), callerAuth);
         assertEquals(1, listed.path("items").size());
 
         var updated = handlers.get(ReportingPluginProvider.ACTION_REPORT_UPDATE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("reportId", "demo.daily")
                 .put("displayName", "Daily v2")
-                .put("expectedRevision", 1), auth);
+                .put("expectedRevision", 1), callerAuth);
         assertEquals("Daily v2", updated.path("displayName").asText());
         assertEquals(2, updated.path("revision").asLong());
 
         var disabled = handlers.get(ReportingPluginProvider.ACTION_REPORT_DISABLE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("reportId", "demo.daily")
-                .put("expectedRevision", 2), auth);
+                .put("expectedRevision", 2), callerAuth);
         assertEquals("DISABLED", disabled.path("status").asText());
         assertEquals(0, handlers.get(ReportingPluginProvider.ACTION_REPORT_LIST)
-            .handle(JsonNodeFactory.instance.objectNode(), auth).path("items").size());
+            .handle(JsonNodeFactory.instance.objectNode(), callerAuth).path("items").size());
         assertFalse(handlers.get(ReportingPluginProvider.ACTION_REPORT_GET)
-            .handle(JsonNodeFactory.instance.objectNode().put("reportId", "missing"), auth)
+            .handle(JsonNodeFactory.instance.objectNode().put("reportId", "missing"), callerAuth)
+            .path("found").asBoolean());
+    }
+
+    @Test
+    void reportAndExportIdsArePerAppScoped() {
+        var handlers = provider.contribute(context).iterator().next().handlers();
+        handlers.get(ReportingPluginProvider.ACTION_REPORT_CREATE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("reportId", "shared.report")
+                .put("displayName", "A"), callerAuth);
+        handlers.get(ReportingPluginProvider.ACTION_EXPORT_ACCEPT)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("exportId", "shared.export")
+                .put("reportId", "shared.report")
+                .set("params", JsonNodeFactory.instance.objectNode()), callerAuth);
+
+        AuthenticatedContext otherApp = new AuthenticatedContext(null, null, null, Map.of(
+            CallerApps.ATTR_APP_NODE_ID, UUID.fromString("bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee").toString(),
+            CallerApps.ATTR_APP_CODE, "other.app"));
+        var otherReport = handlers.get(ReportingPluginProvider.ACTION_REPORT_CREATE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("reportId", "shared.report")
+                .put("displayName", "B"), otherApp);
+        assertEquals("ACTIVE", otherReport.path("status").asText());
+        var otherExport = handlers.get(ReportingPluginProvider.ACTION_EXPORT_ACCEPT)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("exportId", "shared.export")
+                .put("reportId", "shared.report")
+                .set("params", JsonNodeFactory.instance.objectNode()), otherApp);
+        assertTrue(otherExport.path("accepted").asBoolean());
+
+        assertEquals(1, handlers.get(ReportingPluginProvider.ACTION_REPORT_LIST)
+            .handle(JsonNodeFactory.instance.objectNode(), callerAuth).path("items").size());
+        assertEquals(1, handlers.get(ReportingPluginProvider.ACTION_REPORT_LIST)
+            .handle(JsonNodeFactory.instance.objectNode(), otherApp).path("items").size());
+        assertTrue(handlers.get(ReportingPluginProvider.ACTION_REPORT_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("reportId", "shared.report"), callerAuth)
+            .path("found").asBoolean());
+        assertTrue(handlers.get(ReportingPluginProvider.ACTION_REPORT_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("reportId", "shared.report"), otherApp)
+            .path("found").asBoolean());
+        assertTrue(handlers.get(ReportingPluginProvider.ACTION_EXPORT_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("exportId", "shared.export"), callerAuth)
+            .path("found").asBoolean());
+        assertTrue(handlers.get(ReportingPluginProvider.ACTION_EXPORT_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("exportId", "shared.export"), otherApp)
             .path("found").asBoolean());
     }
 
@@ -101,7 +147,7 @@ class ReportingPluginProviderTest {
         handlers.get(ReportingPluginProvider.ACTION_REPORT_CREATE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("reportId", "demo.daily")
-                .put("displayName", "Daily"), auth);
+                .put("displayName", "Daily"), callerAuth);
 
         var accepted = handlers.get(ReportingPluginProvider.ACTION_EXPORT_ACCEPT)
             .handle(JsonNodeFactory.instance.objectNode()
@@ -120,7 +166,7 @@ class ReportingPluginProviderTest {
         handlers.get(ReportingPluginProvider.ACTION_REPORT_CREATE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("reportId", "demo.daily")
-                .put("displayName", "Daily"), auth);
+                .put("displayName", "Daily"), callerAuth);
 
         assertThrows(IllegalArgumentException.class, () ->
             handlers.get(ReportingPluginProvider.ACTION_EXPORT_ACCEPT)
@@ -138,7 +184,7 @@ class ReportingPluginProviderTest {
         handlers.get(ReportingPluginProvider.ACTION_REPORT_CREATE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("reportId", "demo.daily")
-                .put("displayName", "Daily"), auth);
+                .put("displayName", "Daily"), callerAuth);
 
         var accepted = handlers.get(ReportingPluginProvider.ACTION_EXPORT_ACCEPT)
             .handle(JsonNodeFactory.instance.objectNode()
@@ -174,7 +220,7 @@ class ReportingPluginProviderTest {
         handlers.get(ReportingPluginProvider.ACTION_REPORT_CREATE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("reportId", "demo.daily")
-                .put("displayName", "Daily"), auth);
+                .put("displayName", "Daily"), callerAuth);
 
         handlers.get(ReportingPluginProvider.ACTION_EXPORT_ACCEPT)
             .handle(JsonNodeFactory.instance.objectNode()
@@ -197,7 +243,7 @@ class ReportingPluginProviderTest {
         handlers.get(ReportingPluginProvider.ACTION_REPORT_CREATE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("reportId", "demo.daily")
-                .put("displayName", "Daily"), auth);
+                .put("displayName", "Daily"), callerAuth);
 
         handlers.get(ReportingPluginProvider.ACTION_EXPORT_ACCEPT)
             .handle(JsonNodeFactory.instance.objectNode()
@@ -230,7 +276,7 @@ class ReportingPluginProviderTest {
         handlers.get(ReportingPluginProvider.ACTION_REPORT_CREATE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("reportId", "demo.daily")
-                .put("displayName", "Daily"), auth);
+                .put("displayName", "Daily"), callerAuth);
 
         assertThrows(CallerApps.CallerAppRequiredException.class, () ->
             handlers.get(ReportingPluginProvider.ACTION_EXPORT_ACCEPT)
@@ -246,11 +292,11 @@ class ReportingPluginProviderTest {
         handlers.get(ReportingPluginProvider.ACTION_REPORT_CREATE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("reportId", "demo.disabled")
-                .put("displayName", "Disabled"), auth);
+                .put("displayName", "Disabled"), callerAuth);
         handlers.get(ReportingPluginProvider.ACTION_REPORT_DISABLE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("reportId", "demo.disabled")
-                .put("expectedRevision", 1), auth);
+                .put("expectedRevision", 1), callerAuth);
 
         assertThrows(IllegalArgumentException.class, () ->
             handlers.get(ReportingPluginProvider.ACTION_EXPORT_ACCEPT)
@@ -262,61 +308,78 @@ class ReportingPluginProviderTest {
         private final ConcurrentHashMap<String, Report> rows = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, Export> exports = new ConcurrentHashMap<>();
 
+        private static String reportKey(String owner, String reportId) {
+            return owner + "\0" + reportId;
+        }
+
+        private static String exportKey(String owner, String exportId) {
+            return owner + "\0" + exportId;
+        }
+
         @Override
-        public Report create(String reportId, String displayName) {
-            Report report = new Report(reportId, displayName, "ACTIVE", 1L,
+        public Report create(String reportId, String displayName, String ownerAppCode) {
+            Report report = new Report(reportId, displayName, ownerAppCode, "ACTIVE", 1L,
                 OffsetDateTime.now(), OffsetDateTime.now());
-            rows.put(reportId, report);
+            rows.put(reportKey(ownerAppCode, reportId), report);
             return report;
         }
 
         @Override
-        public Report update(String reportId, String displayName, long expectedRevision) {
-            Report current = rows.get(reportId);
+        public Report update(String reportId, String displayName, long expectedRevision, String ownerAppCode) {
+            Report current = rows.get(reportKey(ownerAppCode, reportId));
             if (current == null || current.revision() != expectedRevision
                 || !"ACTIVE".equals(current.status()))
                 throw new IllegalStateException("Report revision conflict");
-            Report next = new Report(current.reportId(), displayName,
+            Report next = new Report(current.reportId(), displayName, current.ownerAppCode(),
                 "ACTIVE", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
-            rows.put(reportId, next);
+            rows.put(reportKey(ownerAppCode, reportId), next);
             return next;
         }
 
         @Override
-        public Report disable(String reportId, long expectedRevision) {
-            Report current = rows.get(reportId);
-            Report next = new Report(current.reportId(), current.displayName(),
+        public Report disable(String reportId, long expectedRevision, String ownerAppCode) {
+            Report current = rows.get(reportKey(ownerAppCode, reportId));
+            Report next = new Report(current.reportId(), current.displayName(), current.ownerAppCode(),
                 "DISABLED", expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
-            rows.put(reportId, next);
+            rows.put(reportKey(ownerAppCode, reportId), next);
             return next;
         }
 
         @Override
         public List<Report> listActive() {
-            return rows.values().stream().filter(report -> "ACTIVE".equals(report.status())).toList();
+            return listActive(null);
         }
 
         @Override
-        public Optional<Report> find(String reportId) {
-            return Optional.ofNullable(rows.get(reportId));
+        public List<Report> listActive(String ownerAppCode) {
+            return rows.values().stream()
+                .filter(report -> "ACTIVE".equals(report.status()))
+                .filter(report -> ownerAppCode == null || ownerAppCode.isBlank()
+                    || ownerAppCode.equals(report.ownerAppCode()))
+                .toList();
         }
 
         @Override
-        public Optional<Report> findActive(String reportId) {
-            return find(reportId).filter(report -> "ACTIVE".equals(report.status()));
+        public Optional<Report> find(String reportId, String ownerAppCode) {
+            return Optional.ofNullable(rows.get(reportKey(ownerAppCode, reportId)));
         }
 
         @Override
-        public Export appendAccepted(String exportId, String reportId, String paramsJson) {
-            Export export = new Export(exportId, reportId, paramsJson, "ACCEPTED",
+        public Optional<Report> findActive(String reportId, String ownerAppCode) {
+            return find(reportId, ownerAppCode).filter(report -> "ACTIVE".equals(report.status()));
+        }
+
+        @Override
+        public Export appendAccepted(String exportId, String reportId, String ownerAppCode, String paramsJson) {
+            Export export = new Export(exportId, reportId, ownerAppCode, paramsJson, "ACCEPTED",
                 null, null, 1L, OffsetDateTime.now(), OffsetDateTime.now());
-            exports.put(exportId, export);
+            exports.put(exportKey(ownerAppCode, exportId), export);
             return export;
         }
 
         @Override
-        public Optional<Export> findExport(String exportId) {
-            return Optional.ofNullable(exports.get(exportId));
+        public Optional<Export> findExport(String exportId, String ownerAppCode) {
+            return Optional.ofNullable(exports.get(exportKey(ownerAppCode, exportId)));
         }
 
         @Override
@@ -328,22 +391,23 @@ class ReportingPluginProviderTest {
         }
 
         @Override
-        public Export markCompleted(String exportId, long expectedRevision, String artifactJson) {
-            Export current = exports.get(exportId);
-            Export next = new Export(current.exportId(), current.reportId(), current.paramsJson(),
-                "COMPLETED", artifactJson, null, expectedRevision + 1,
+        public Export markCompleted(String exportId, String ownerAppCode, long expectedRevision,
+                                    String artifactJson) {
+            Export current = exports.get(exportKey(ownerAppCode, exportId));
+            Export next = new Export(current.exportId(), current.reportId(), current.ownerAppCode(),
+                current.paramsJson(), "COMPLETED", artifactJson, null, expectedRevision + 1,
                 current.createdAt(), OffsetDateTime.now());
-            exports.put(exportId, next);
+            exports.put(exportKey(ownerAppCode, exportId), next);
             return next;
         }
 
         @Override
-        public Export markFailed(String exportId, long expectedRevision, String error) {
-            Export current = exports.get(exportId);
-            Export next = new Export(current.exportId(), current.reportId(), current.paramsJson(),
-                "FAILED", null, error, expectedRevision + 1,
+        public Export markFailed(String exportId, String ownerAppCode, long expectedRevision, String error) {
+            Export current = exports.get(exportKey(ownerAppCode, exportId));
+            Export next = new Export(current.exportId(), current.reportId(), current.ownerAppCode(),
+                current.paramsJson(), "FAILED", null, error, expectedRevision + 1,
                 current.createdAt(), OffsetDateTime.now());
-            exports.put(exportId, next);
+            exports.put(exportKey(ownerAppCode, exportId), next);
             return next;
         }
     }

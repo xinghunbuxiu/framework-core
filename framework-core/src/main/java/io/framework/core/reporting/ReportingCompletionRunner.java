@@ -71,10 +71,11 @@ public class ReportingCompletionRunner {
         for (ReportingReportAccess.Export export : reports.listAccepted(batchSize)) {
             try {
                 String artifact = exporter.export(export);
-                reports.markCompleted(export.exportId(), export.revision(), artifact);
+                reports.markCompleted(export.exportId(), export.ownerAppCode(), export.revision(), artifact);
             } catch (RuntimeException exception) {
                 try {
-                    reports.markFailed(export.exportId(), export.revision(), exception.toString());
+                    reports.markFailed(export.exportId(), export.ownerAppCode(), export.revision(),
+                        exception.toString());
                 } catch (RuntimeException markFailure) {
                     exception.addSuppressed(markFailure);
                 }

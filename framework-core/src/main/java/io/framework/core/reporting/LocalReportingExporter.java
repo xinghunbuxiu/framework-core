@@ -46,7 +46,10 @@ public class LocalReportingExporter {
     public String export(ReportingReportAccess.Export export) {
         if (export == null)
             throw new IllegalArgumentException("export is required");
-        ReportingReportAccess.Report report = reports.findActive(export.reportId())
+        String owner = export.ownerAppCode();
+        if (owner == null || owner.isBlank())
+            throw new IllegalStateException("export ownerAppCode is required");
+        ReportingReportAccess.Report report = reports.findActive(export.reportId(), owner)
             .orElseThrow(() -> new IllegalStateException("report inactive: " + export.reportId()));
         JsonNode params;
         try {

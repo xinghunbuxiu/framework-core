@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
- * 报表与导出执行账本（ADR-0049/0055/0062/0081/0135）。
+ * 报表与导出执行账本（ADR-0049/0055/0062/0081/0135/0163）。
  */
 @Service
 public class ReportingReportService implements ReportingReportAccess {
@@ -31,6 +31,7 @@ public class ReportingReportService implements ReportingReportAccess {
     private static final Table<?> REPORT = DSL.table(DSL.name("fw_plugin_reporting_report"));
     private static final Field<String> REPORT_ID_COL = DSL.field(DSL.name("report_id"), String.class);
     private static final Field<String> DISPLAY_NAME = DSL.field(DSL.name("display_name"), String.class);
+    private static final Field<String> OWNER_APP = DSL.field(DSL.name("owner_app_code"), String.class);
     private static final Field<String> STATUS = DSL.field(DSL.name("status"), String.class);
     private static final Field<Long> REVISION = DSL.field(DSL.name("revision"), Long.class);
     private static final Field<OffsetDateTime> CREATED_AT =
@@ -52,99 +53,124 @@ public class ReportingReportService implements ReportingReportAccess {
 
     @Override
     @Transactional
-    public Report create(String reportId, String displayName) {
+    public Report create(String reportId, String displayName, String ownerAppCode) {
         String id = requireId(reportId);
         String name = requireDisplayName(displayName);
-        if (dsl.fetchExists(dsl.selectOne().from(REPORT).where(REPORT_ID_COL.eq(id))))
+        String owner = requireOwnerAppCode(ownerAppCode);
+        if (dsl.fetchExists(dsl.selectOne().from(REPORT)
+            .where(OWNER_APP.eq(owner).and(REPORT_ID_COL.eq(id)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Report already exists");
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         dsl.insertInto(REPORT)
             .set(REPORT_ID_COL, id)
             .set(DISPLAY_NAME, name)
+            .set(OWNER_APP, owner)
             .set(STATUS, ReportingCodes.STATUS_ACTIVE)
             .set(REVISION, 1L)
             .set(CREATED_AT, now)
             .set(UPDATED_AT, now)
             .execute();
-        return find(id).orElseThrow();
+        return find(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public Report update(String reportId, String displayName, long expectedRevision) {
+    public Report update(String reportId, String displayName, long expectedRevision, String ownerAppCode) {
         String id = requireId(reportId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
+        requireActiveReportForUpdate(id, owner, expectedRevision);
         String name = requireDisplayName(displayName);
         int updated = dsl.update(REPORT)
             .set(DISPLAY_NAME, name)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(REPORT_ID_COL.eq(id)
+            .where(OWNER_APP.eq(owner)
+                .and(REPORT_ID_COL.eq(id))
                 .and(STATUS.eq(ReportingCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Report revision conflict");
-        return find(id).orElseThrow();
+        return find(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public Report disable(String reportId, long expectedRevision) {
+    public Report disable(String reportId, long expectedRevision, String ownerAppCode) {
         String id = requireId(reportId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
+        requireActiveReportForUpdate(id, owner, expectedRevision);
         int updated = dsl.update(REPORT)
             .set(STATUS, ReportingCodes.STATUS_DISABLED)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(REPORT_ID_COL.eq(id)
+            .where(OWNER_APP.eq(owner)
+                .and(REPORT_ID_COL.eq(id))
                 .and(STATUS.eq(ReportingCodes.STATUS_ACTIVE))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Report revision conflict");
-        return find(id).orElseThrow();
+        return find(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Report> listActive() {
+        return listActive(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Report> listActive(String ownerAppCode) {
+        var condition = STATUS.eq(ReportingCodes.STATUS_ACTIVE);
+        if (ownerAppCode != null && !ownerAppCode.isBlank())
+            condition = condition.and(OWNER_APP.eq(ownerAppCode.trim()));
         return dsl.selectFrom(REPORT)
-            .where(STATUS.eq(ReportingCodes.STATUS_ACTIVE))
-            .orderBy(REPORT_ID_COL.asc())
+            .where(condition)
+            .orderBy(OWNER_APP.asc(), REPORT_ID_COL.asc())
             .fetch(this::mapReport);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Report> find(String reportId) {
+    public Optional<Report> find(String reportId, String ownerAppCode) {
         String id = requireId(reportId);
-        return Optional.ofNullable(dsl.selectFrom(REPORT).where(REPORT_ID_COL.eq(id)).fetchOne())
+        String owner = requireOwnerAppCode(ownerAppCode);
+        return Optional.ofNullable(dsl.selectFrom(REPORT)
+                .where(OWNER_APP.eq(owner).and(REPORT_ID_COL.eq(id)))
+                .fetchOne())
             .map(this::mapReport);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Report> findActive(String reportId) {
-        return find(reportId).filter(report -> ReportingCodes.STATUS_ACTIVE.equals(report.status()));
+    public Optional<Report> findActive(String reportId, String ownerAppCode) {
+        return find(reportId, ownerAppCode)
+            .filter(report -> ReportingCodes.STATUS_ACTIVE.equals(report.status()));
     }
 
     @Override
     @Transactional
-    public Export appendAccepted(String exportId, String reportId, String paramsJson) {
+    public Export appendAccepted(String exportId, String reportId, String ownerAppCode, String paramsJson) {
         String eid = requireExportId(exportId);
         String report = requireId(reportId);
-        if (findActive(report).isEmpty())
+        String owner = requireOwnerAppCode(ownerAppCode);
+        if (findActive(report, owner).isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "reportId not found or inactive");
         String params = requireParams(paramsJson);
-        if (dsl.fetchExists(dsl.selectOne().from(EXPORT).where(EXPORT_ID.eq(eid))))
+        if (dsl.fetchExists(dsl.selectOne().from(EXPORT)
+            .where(OWNER_APP.eq(owner).and(EXPORT_ID.eq(eid)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Export already exists");
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
         dsl.insertInto(EXPORT)
             .set(EXPORT_ID, eid)
             .set(REPORT_ID_COL, report)
+            .set(OWNER_APP, owner)
             .set(PARAMS_JSON, JSONB.valueOf(params))
             .set(STATUS, ReportingCodes.EXPORT_ACCEPTED)
             .setNull(ARTIFACT_JSON)
@@ -153,14 +179,17 @@ public class ReportingReportService implements ReportingReportAccess {
             .set(CREATED_AT, now)
             .set(UPDATED_AT, now)
             .execute();
-        return findExport(eid).orElseThrow();
+        return findExport(eid, owner).orElseThrow();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Export> findExport(String exportId) {
+    public Optional<Export> findExport(String exportId, String ownerAppCode) {
         String eid = requireExportId(exportId);
-        return Optional.ofNullable(dsl.selectFrom(EXPORT).where(EXPORT_ID.eq(eid)).fetchOne())
+        String owner = requireOwnerAppCode(ownerAppCode);
+        return Optional.ofNullable(dsl.selectFrom(EXPORT)
+                .where(OWNER_APP.eq(owner).and(EXPORT_ID.eq(eid)))
+                .fetchOne())
             .map(this::mapExport);
     }
 
@@ -178,8 +207,9 @@ public class ReportingReportService implements ReportingReportAccess {
 
     @Override
     @Transactional
-    public Export markCompleted(String exportId, long expectedRevision, String artifactJson) {
+    public Export markCompleted(String exportId, String ownerAppCode, long expectedRevision, String artifactJson) {
         String eid = requireExportId(exportId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         String artifact = requireParams(artifactJson);
@@ -189,19 +219,21 @@ public class ReportingReportService implements ReportingReportAccess {
             .setNull(LAST_ERROR)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(EXPORT_ID.eq(eid)
+            .where(OWNER_APP.eq(owner)
+                .and(EXPORT_ID.eq(eid))
                 .and(STATUS.eq(ReportingCodes.EXPORT_ACCEPTED))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Export revision conflict");
-        return findExport(eid).orElseThrow();
+        return findExport(eid, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public Export markFailed(String exportId, long expectedRevision, String error) {
+    public Export markFailed(String exportId, String ownerAppCode, long expectedRevision, String error) {
         String eid = requireExportId(exportId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         String truncated = truncateError(error);
@@ -210,19 +242,31 @@ public class ReportingReportService implements ReportingReportAccess {
             .set(LAST_ERROR, truncated)
             .set(REVISION, expectedRevision + 1)
             .set(UPDATED_AT, currentOffsetDateTime())
-            .where(EXPORT_ID.eq(eid)
+            .where(OWNER_APP.eq(owner)
+                .and(EXPORT_ID.eq(eid))
                 .and(STATUS.eq(ReportingCodes.EXPORT_ACCEPTED))
                 .and(REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Export revision conflict");
-        return findExport(eid).orElseThrow();
+        return findExport(eid, owner).orElseThrow();
+    }
+
+    /** Ownership before status/revision — no probe oracle. */
+    private void requireActiveReportForUpdate(String id, String owner, long expectedRevision) {
+        Report current = find(id, owner).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found"));
+        if (!ReportingCodes.STATUS_ACTIVE.equals(current.status()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Report is not active");
+        if (current.revision() != expectedRevision)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Report revision conflict");
     }
 
     private Report mapReport(Record row) {
         return new Report(
             row.get(REPORT_ID_COL),
             row.get(DISPLAY_NAME),
+            row.get(OWNER_APP),
             row.get(STATUS),
             row.get(REVISION),
             row.get(CREATED_AT),
@@ -235,6 +279,7 @@ public class ReportingReportService implements ReportingReportAccess {
         return new Export(
             row.get(EXPORT_ID),
             row.get(REPORT_ID_COL),
+            row.get(OWNER_APP),
             params == null ? "{}" : params.data(),
             row.get(STATUS),
             artifact == null ? null : artifact.data(),
@@ -248,6 +293,12 @@ public class ReportingReportService implements ReportingReportAccess {
         if (reportId == null || !REPORT_ID.matcher(reportId).matches())
             throw new IllegalArgumentException("Invalid reportId");
         return reportId;
+    }
+
+    private static String requireOwnerAppCode(String ownerAppCode) {
+        if (ownerAppCode == null || ownerAppCode.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ownerAppCode is required");
+        return ownerAppCode.trim();
     }
 
     private static String requireDisplayName(String displayName) {

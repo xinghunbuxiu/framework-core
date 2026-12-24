@@ -61,40 +61,45 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
     }
 
     private JsonNode listReports(JsonNode input, AuthenticatedContext context) {
-        List<ReportView> items = reports().listActive().stream().map(ReportView::from).toList();
+        String owner = CallerApps.require(context).ownerAppCode();
+        List<ReportView> items = reports().listActive(owner).stream().map(ReportView::from).toList();
         return mapper.valueToTree(new ReportListResponse(items));
     }
 
     private JsonNode getReport(JsonNode input, AuthenticatedContext context) {
         ReportGetRequest request = read(input, ReportGetRequest.class);
-        return reports().find(request.reportId())
+        String owner = CallerApps.require(context).ownerAppCode();
+        return reports().find(request.reportId(), owner)
             .<JsonNode>map(report -> mapper.valueToTree(ReportGetResponse.found(report)))
             .orElseGet(() -> mapper.valueToTree(ReportGetResponse.missing()));
     }
 
     private JsonNode createReport(JsonNode input, AuthenticatedContext context) {
         ReportCreateRequest request = read(input, ReportCreateRequest.class);
+        String owner = CallerApps.require(context).ownerAppCode();
         return mapper.valueToTree(ReportView.from(reports().create(
-            request.reportId(), request.displayName())));
+            request.reportId(), request.displayName(), owner)));
     }
 
     private JsonNode updateReport(JsonNode input, AuthenticatedContext context) {
         ReportUpdateRequest request = read(input, ReportUpdateRequest.class);
+        String owner = CallerApps.require(context).ownerAppCode();
         return mapper.valueToTree(ReportView.from(reports().update(
-            request.reportId(), request.displayName(), request.expectedRevision())));
+            request.reportId(), request.displayName(), request.expectedRevision(), owner)));
     }
 
     private JsonNode disableReport(JsonNode input, AuthenticatedContext context) {
         ReportDisableRequest request = read(input, ReportDisableRequest.class);
+        String owner = CallerApps.require(context).ownerAppCode();
         return mapper.valueToTree(ReportView.from(reports().disable(
-            request.reportId(), request.expectedRevision())));
+            request.reportId(), request.expectedRevision(), owner)));
     }
 
     private JsonNode acceptExport(JsonNode input, AuthenticatedContext context) {
-        // Async completion has no AuthenticatedContext — stamp trusted owner here (ADR-0161).
+        // Async completion has no AuthenticatedContext — stamp trusted owner here (ADR-0161/0163).
         String owner = CallerApps.require(context).ownerAppCode();
         ExportAcceptRequest request = read(input, ExportAcceptRequest.class);
-        if (reports().findActive(request.reportId()).isEmpty())
+        if (reports().findActive(request.reportId(), owner).isEmpty())
             throw new IllegalArgumentException("reportId not found or inactive");
         ObjectNode params = stampOwnerAppCode(request.params(), owner);
         requireDataScopeIfUnitClaimed(params, context);
@@ -103,7 +108,7 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
             : request.exportId();
         String paramsJson = params.toString();
         ReportingReportAccess.Export stored = reports().appendAccepted(
-            exportId, request.reportId(), paramsJson);
+            exportId, request.reportId(), owner, paramsJson);
         return mapper.valueToTree(new ExportAcceptResponse(
             true, stored.exportId(), stored.reportId(), stored.status()));
     }
@@ -160,8 +165,7 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
     private JsonNode getExport(JsonNode input, AuthenticatedContext context) {
         String owner = CallerApps.require(context).ownerAppCode();
         ExportGetRequest request = read(input, ExportGetRequest.class);
-        return reports().findExport(request.exportId())
-            .filter(export -> ownedByCaller(export, owner))
+        return reports().findExport(request.exportId(), owner)
             .<JsonNode>map(export -> mapper.valueToTree(ExportGetResponse.found(export)))
             .orElseGet(() -> mapper.valueToTree(ExportGetResponse.missing()));
     }
@@ -173,33 +177,14 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
             throw new IllegalArgumentException("exportId is required");
         if (request.expectedRevision() == null || request.expectedRevision() < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
-        ReportingReportAccess.Export current = reports().findExport(request.exportId())
-            .filter(export -> ownedByCaller(export, owner))
+        ReportingReportAccess.Export current = reports().findExport(request.exportId(), owner)
             .orElseThrow(() -> new IllegalArgumentException("export not found"));
         if (!"ACCEPTED".equals(current.status()))
             throw new IllegalArgumentException("export is not ACCEPTED");
         ReportingReportAccess.Export failed = reports().markFailed(
-            request.exportId(), request.expectedRevision(), "CANCELLED");
+            request.exportId(), owner, request.expectedRevision(), "CANCELLED");
         return mapper.valueToTree(new ExportCancelResponse(
             true, failed.exportId(), failed.status(), failed.lastError(), failed.revision()));
-    }
-
-    /** accept 时戳记的 owner；无戳记（存量）fail closed，避免跨 APP 读/取消。 */
-    boolean ownedByCaller(ReportingReportAccess.Export export, String ownerAppCode) {
-        if (export == null || ownerAppCode == null || ownerAppCode.isBlank())
-            return false;
-        String stamped = stampedOwnerAppCode(export.paramsJson());
-        return ownerAppCode.equals(stamped);
-    }
-
-    String stampedOwnerAppCode(String paramsJson) {
-        try {
-            JsonNode params = mapper.readTree(
-                paramsJson == null || paramsJson.isBlank() ? "{}" : paramsJson);
-            return textField(params, "ownerAppCode");
-        } catch (Exception exception) {
-            return null;
-        }
     }
 
     private ReportingReportAccess reports() {

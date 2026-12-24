@@ -32,15 +32,15 @@ class LocalReportingExporterTest {
         ReportingReportService reports = mock(ReportingReportService.class);
         ObjectMapper mapper = new ObjectMapper();
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        when(reports.findActive("demo.sales")).thenReturn(Optional.of(
-            new ReportingReportAccess.Report("demo.sales", "Sales", "ACTIVE", 1L, now, now)));
+        when(reports.findActive("demo.sales", "app.reports")).thenReturn(Optional.of(
+            new ReportingReportAccess.Report("demo.sales", "Sales", "app.reports", "ACTIVE", 1L, now, now)));
         LocalReportingExporter exporter = new LocalReportingExporter(
             reports,
             mock(ExclusiveHostStoreSpiLifecycle.class),
             mock(PluginServiceRegistry.class),
             mapper);
         ReportingReportAccess.Export export = new ReportingReportAccess.Export(
-            "ex_1", "demo.sales", "{}", "ACCEPTED", null, null, 1L, now, now);
+            "ex_1", "demo.sales", "app.reports", "{}", "ACCEPTED", null, null, 1L, now, now);
 
         JsonNode artifact = mapper.readTree(exporter.export(export));
         assertEquals("local", artifact.path("backend").asText());
@@ -60,8 +60,8 @@ class LocalReportingExporterTest {
         StorageObjectAccess storage = mock(StorageObjectAccess.class);
         ObjectMapper mapper = new ObjectMapper();
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        when(reports.findActive("demo.sales")).thenReturn(Optional.of(
-            new ReportingReportAccess.Report("demo.sales", "Sales", "ACTIVE", 1L, now, now)));
+        when(reports.findActive("demo.sales", "app.reports")).thenReturn(Optional.of(
+            new ReportingReportAccess.Report("demo.sales", "Sales", "app.reports", "ACTIVE", 1L, now, now)));
         when(lifecycle.isRegisteredForOwner("io.framework.storage")).thenReturn(true);
         when(services.resolve(
             eq(StorageObjectAccessConfiguration.SERVICE_ID),
@@ -87,6 +87,7 @@ class LocalReportingExporterTest {
         ReportingReportAccess.Export export = new ReportingReportAccess.Export(
             "ex_2",
             "demo.sales",
+            "app.reports",
             "{\"persistStorage\":true,\"ownerAppCode\":\"app.reports\"}",
             "ACCEPTED",
             null,
@@ -114,8 +115,8 @@ class LocalReportingExporterTest {
         PluginServiceRegistry services = mock(PluginServiceRegistry.class);
         ObjectMapper mapper = new ObjectMapper();
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        when(reports.findActive("demo.sales")).thenReturn(Optional.of(
-            new ReportingReportAccess.Report("demo.sales", "Sales", "ACTIVE", 1L, now, now)));
+        when(reports.findActive("demo.sales", "app.reports")).thenReturn(Optional.of(
+            new ReportingReportAccess.Report("demo.sales", "Sales", "app.reports", "ACTIVE", 1L, now, now)));
         when(lifecycle.isRegisteredForOwner("io.framework.storage")).thenReturn(true);
 
         LocalReportingExporter exporter = new LocalReportingExporter(
@@ -123,6 +124,7 @@ class LocalReportingExporterTest {
         ReportingReportAccess.Export export = new ReportingReportAccess.Export(
             "ex_missing_owner",
             "demo.sales",
+            "app.reports",
             "{\"persistStorage\":true}",
             "ACCEPTED",
             null,
@@ -144,8 +146,8 @@ class LocalReportingExporterTest {
         StorageObjectAccess storage = mock(StorageObjectAccess.class);
         ObjectMapper mapper = new ObjectMapper();
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        when(reports.findActive("demo.sales")).thenReturn(Optional.of(
-            new ReportingReportAccess.Report("demo.sales", "Sales", "ACTIVE", 1L, now, now)));
+        when(reports.findActive("demo.sales", "app.reports")).thenReturn(Optional.of(
+            new ReportingReportAccess.Report("demo.sales", "Sales", "app.reports", "ACTIVE", 1L, now, now)));
         when(lifecycle.isRegisteredForOwner("io.framework.storage")).thenReturn(true);
         when(services.resolve(
             eq(StorageObjectAccessConfiguration.SERVICE_ID),
@@ -165,6 +167,7 @@ class LocalReportingExporterTest {
         ReportingReportAccess.Export export = new ReportingReportAccess.Export(
             "ex_3",
             "demo.sales",
+            "app.reports",
             "{\"persistStorage\":true,\"downloadPresignSeconds\":120,\"ownerAppCode\":\"app.reports\"}",
             "ACCEPTED",
             null,
