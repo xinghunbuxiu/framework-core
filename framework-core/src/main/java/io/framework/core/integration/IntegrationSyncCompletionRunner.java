@@ -82,7 +82,7 @@ public class IntegrationSyncCompletionRunner {
                 completeInboundMapped(job);
             } catch (RuntimeException exception) {
                 try {
-                    connections.markSyncFailed(job.jobId(), job.revision());
+                    connections.markSyncFailed(job.jobId(), job.ownerAppCode(), job.revision());
                 } catch (RuntimeException markFailure) {
                     exception.addSuppressed(markFailure);
                 }
@@ -94,7 +94,7 @@ public class IntegrationSyncCompletionRunner {
 
     private void completeInboundMapped(IntegrationConnectionAccess.SyncJob job) {
         IntegrationConnectionAccess.SyncMapping mapping = connections
-            .findSyncMapping(job.connectionId(), job.resourceType())
+            .findSyncMapping(job.connectionId(), job.ownerAppCode(), job.resourceType())
             .orElseThrow(() -> new IllegalArgumentException("Sync mapping not found"));
         JsonNode spec;
         try {
@@ -109,7 +109,8 @@ public class IntegrationSyncCompletionRunner {
         if (!responseRules.isEmpty()) {
             responseNode.set("mapped", SyncFieldMapper.apply(job.requestJson(), responseRules));
         }
-        connections.finishInboundSyncMapped(job.jobId(), job.revision(), responseNode.toString());
+        connections.finishInboundSyncMapped(
+            job.jobId(), job.ownerAppCode(), job.revision(), responseNode.toString());
     }
 
     @PreDestroy

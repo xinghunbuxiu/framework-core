@@ -23,6 +23,11 @@ public class IntegrationConnectionLookupService implements IntegrationConnection
         return connections.findActive(connectionId).map(this::toSnapshot);
     }
 
+    @Override
+    public Optional<ConnectionSnapshot> findActive(String connectionId, String ownerAppCode) {
+        return connections.findActive(connectionId, ownerAppCode).map(this::toSnapshot);
+    }
+
     private ConnectionSnapshot toSnapshot(IntegrationConnectionAccess.Connection connection) {
         return new ConnectionSnapshot(
             connection.connectionId(),

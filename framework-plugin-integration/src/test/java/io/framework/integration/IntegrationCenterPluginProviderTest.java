@@ -337,6 +337,34 @@ class IntegrationCenterPluginProviderTest {
     }
 
     @Test
+    void createAllowsSameConnectionIdAcrossApps() {
+        var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
+        handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTION_CREATE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("connectionId", "shared.http")
+                .put("connectorId", "http.rest")
+                .put("displayName", "Mine")
+                .put("secretRef", "secret:mine")
+                .put("ownerAppCode", OWNER), auth);
+        var otherAuth = callerAuth("other.app");
+        var other = handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTION_CREATE)
+            .handle(JsonNodeFactory.instance.objectNode()
+                .put("connectionId", "shared.http")
+                .put("connectorId", "http.rest")
+                .put("displayName", "Theirs")
+                .put("secretRef", "secret:theirs")
+                .put("ownerAppCode", "other.app"), otherAuth);
+        assertEquals("other.app", other.path("ownerAppCode").asText());
+        assertEquals(2, store.listActive(null).size());
+        assertTrue(handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTION_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("connectionId", "shared.http"), auth)
+            .path("found").asBoolean());
+        assertTrue(handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTION_GET)
+            .handle(JsonNodeFactory.instance.objectNode().put("connectionId", "shared.http"), otherAuth)
+            .path("found").asBoolean());
+    }
+
+    @Test
     void rejectsConnectionDeleteWhileAcceptedSyncExists() {
         store.create("demo.http.rest", "http.rest", "Demo", "secret:demo-http-rest", "demo.app", "{}");
         var handlers = contribution(IntegrationCenterPluginProvider.CONNECTION_CONTRIBUTION_KEY).handlers();
@@ -360,7 +388,7 @@ class IntegrationCenterPluginProviderTest {
             assertTrue(expected.getMessage().contains("ACCEPTED"));
         }
 
-        store.markSyncFailed("sync_block_delete", 1L);
+        store.markSyncFailed("sync_block_delete", OWNER, 1L);
         var deleted = handlers.get(IntegrationCenterPluginProvider.ACTION_CONNECTION_DELETE)
             .handle(JsonNodeFactory.instance.objectNode()
                 .put("connectionId", "demo.http.rest")
@@ -843,20 +871,41 @@ class IntegrationCenterPluginProviderTest {
         private final ConcurrentHashMap<String, SyncResourceTemplate> syncResources = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, SyncMapping> syncMappings = new ConcurrentHashMap<>();
 
+        private static String connectionKey(String ownerAppCode, String connectionId) {
+            return ownerAppCode + "\0" + connectionId;
+        }
+
+        private static String eventKey(String ownerAppCode, String eventId) {
+            return ownerAppCode + "\0" + eventId;
+        }
+
+        private static String jobKey(String ownerAppCode, String jobId) {
+            return ownerAppCode + "\0" + jobId;
+        }
+
+        private static String resourceKey(String ownerAppCode, String connectionId, String resourceType) {
+            return ownerAppCode + "\0" + connectionId + "\0" + resourceType;
+        }
+
         @Override
         public Connection create(String connectionId, String connectorId, String displayName,
                                  String secretRef, String ownerAppCode, String configJson) {
+            String key = connectionKey(ownerAppCode, connectionId);
+            if (rows.containsKey(key))
+                throw new IllegalStateException("Connection already exists");
             String config = configJson == null || configJson.isBlank() ? "{}" : configJson;
             Connection connection = new Connection(connectionId, connectorId, displayName, secretRef,
                 ownerAppCode, config, "ACTIVE", 1L, OffsetDateTime.now(), OffsetDateTime.now());
-            rows.put(connectionId, connection);
+            rows.put(key, connection);
             return connection;
         }
 
         @Override
         public Connection update(String connectionId, String displayName, String secretRef,
-                                 String configJson, long expectedRevision) {
-            Connection current = rows.get(connectionId);
+                                 String configJson, long expectedRevision, String ownerAppCode) {
+            Connection current = rows.get(connectionKey(ownerAppCode, connectionId));
+            if (current == null)
+                throw new IllegalStateException("Connection not found");
             String config = configJson == null || configJson.isBlank()
                 ? (current.configJson() == null ? "{}" : current.configJson())
                 : configJson;
@@ -865,24 +914,27 @@ class IntegrationCenterPluginProviderTest {
                 current.ownerAppCode(), config,
                 "ACTIVE", expectedRevision + 1,
                 current.createdAt(), OffsetDateTime.now());
-            rows.put(connectionId, next);
+            rows.put(connectionKey(ownerAppCode, connectionId), next);
             return next;
         }
 
         @Override
-        public Connection delete(String connectionId, long expectedRevision) {
-            Connection current = rows.get(connectionId);
+        public Connection delete(String connectionId, long expectedRevision, String ownerAppCode) {
+            String key = connectionKey(ownerAppCode, connectionId);
+            Connection current = rows.get(key);
             if (current == null)
                 throw new IllegalStateException("Connection not found");
             boolean hasAcceptedWebhook = webhooks.values().stream()
                 .anyMatch(event -> connectionId.equals(event.connectionId())
+                    && ownerAppCode.equals(event.ownerAppCode())
                     && WEBHOOK_ACCEPTED.equals(event.status()));
             boolean hasAcceptedSync = syncJobs.values().stream()
                 .anyMatch(job -> connectionId.equals(job.connectionId())
+                    && ownerAppCode.equals(job.ownerAppCode())
                     && SYNC_ACCEPTED.equals(job.status()));
             if (hasAcceptedWebhook || hasAcceptedSync)
                 throw new IllegalStateException("Connection has ACCEPTED webhook or Sync work");
-            rows.remove(connectionId);
+            rows.remove(key);
             return new Connection(current.connectionId(), current.connectorId(), current.displayName(),
                 current.secretRef(), current.ownerAppCode(),
                 current.configJson() == null ? "{}" : current.configJson(),
@@ -905,55 +957,66 @@ class IntegrationCenterPluginProviderTest {
 
         @Override
         public Optional<Connection> findActive(String connectionId) {
-            return Optional.ofNullable(rows.get(connectionId));
+            List<Connection> matches = rows.values().stream()
+                .filter(connection -> connectionId.equals(connection.connectionId()))
+                .filter(connection -> "ACTIVE".equals(connection.status()))
+                .toList();
+            if (matches.size() != 1)
+                return Optional.empty();
+            return Optional.of(matches.get(0));
         }
 
         @Override
         public Optional<Connection> findActive(String connectionId, String ownerAppCode) {
-            return findActive(connectionId)
-                .filter(connection -> ownerAppCode != null && ownerAppCode.equals(connection.ownerAppCode()));
+            if (ownerAppCode == null || ownerAppCode.isBlank())
+                return Optional.empty();
+            return Optional.ofNullable(rows.get(connectionKey(ownerAppCode, connectionId)))
+                .filter(connection -> "ACTIVE".equals(connection.status()));
         }
 
         @Override
-        public WebhookEvent appendAcceptedWebhook(String eventId, String connectionId, String payloadJson) {
-            if (findActive(connectionId).isEmpty())
+        public WebhookEvent appendAcceptedWebhook(String eventId, String connectionId, String ownerAppCode,
+                                                  String payloadJson) {
+            if (findActive(connectionId, ownerAppCode).isEmpty())
                 throw new IllegalArgumentException("connectionId not found or inactive");
-            if (webhooks.containsKey(eventId))
+            String key = eventKey(ownerAppCode, eventId);
+            if (webhooks.containsKey(key))
                 throw new IllegalStateException("Webhook event already exists");
             if (payloadJson == null || payloadJson.isBlank())
                 throw new IllegalArgumentException("payloadJson is required");
             OffsetDateTime now = OffsetDateTime.now();
             WebhookEvent event = new WebhookEvent(
-                eventId, connectionId, payloadJson, WEBHOOK_ACCEPTED, 1L, now, now);
-            webhooks.put(eventId, event);
+                eventId, connectionId, ownerAppCode, payloadJson, WEBHOOK_ACCEPTED, 1L, now, now);
+            webhooks.put(key, event);
             return event;
         }
 
         @Override
         public WebhookSyncFanOut appendAcceptedWebhookWithInboundSync(
-            String eventId, String connectionId, String payloadJson, String resourceType
+            String eventId, String connectionId, String ownerAppCode, String payloadJson, String resourceType
         ) {
             if (resourceType == null || resourceType.isBlank())
                 throw new IllegalArgumentException("resourceType is required");
-            if (syncJobs.containsKey(eventId))
+            if (syncJobs.containsKey(jobKey(ownerAppCode, eventId)))
                 throw new IllegalStateException("Sync job already exists");
-            WebhookEvent webhook = appendAcceptedWebhook(eventId, connectionId, payloadJson);
+            WebhookEvent webhook = appendAcceptedWebhook(eventId, connectionId, ownerAppCode, payloadJson);
             SyncJob sync = appendAcceptedSyncJob(
-                eventId, connectionId, SYNC_DIRECTION_INBOUND, resourceType, payloadJson);
+                eventId, connectionId, ownerAppCode, SYNC_DIRECTION_INBOUND, resourceType, payloadJson);
             return new WebhookSyncFanOut(webhook, sync);
         }
 
         @Override
-        public Optional<WebhookEvent> findWebhook(String eventId) {
-            return Optional.ofNullable(webhooks.get(eventId));
+        public Optional<WebhookEvent> findWebhook(String eventId, String ownerAppCode) {
+            return Optional.ofNullable(webhooks.get(eventKey(ownerAppCode, eventId)));
         }
 
         @Override
-        public List<WebhookEvent> listAcceptedWebhooks(String connectionId, int limit) {
+        public List<WebhookEvent> listAcceptedWebhooks(String connectionId, String ownerAppCode, int limit) {
             if (limit < 1 || limit > 200)
                 throw new IllegalArgumentException("limit must be between 1 and 200");
             return webhooks.values().stream()
                 .filter(event -> connectionId.equals(event.connectionId()))
+                .filter(event -> ownerAppCode.equals(event.ownerAppCode()))
                 .filter(event -> WEBHOOK_ACCEPTED.equals(event.status()))
                 .limit(limit)
                 .toList();
@@ -970,55 +1033,60 @@ class IntegrationCenterPluginProviderTest {
         }
 
         @Override
-        public WebhookEvent markWebhookCompleted(String eventId, long expectedRevision) {
-            return transitionWebhook(eventId, expectedRevision, WEBHOOK_COMPLETED);
+        public WebhookEvent markWebhookCompleted(String eventId, String ownerAppCode, long expectedRevision) {
+            return transitionWebhook(eventId, ownerAppCode, expectedRevision, WEBHOOK_COMPLETED);
         }
 
         @Override
-        public WebhookEvent markWebhookFailed(String eventId, long expectedRevision) {
-            return transitionWebhook(eventId, expectedRevision, WEBHOOK_FAILED);
+        public WebhookEvent markWebhookFailed(String eventId, String ownerAppCode, long expectedRevision) {
+            return transitionWebhook(eventId, ownerAppCode, expectedRevision, WEBHOOK_FAILED);
         }
 
-        private WebhookEvent transitionWebhook(String eventId, long expectedRevision, String toStatus) {
-            WebhookEvent current = webhooks.get(eventId);
+        private WebhookEvent transitionWebhook(
+            String eventId, String ownerAppCode, long expectedRevision, String toStatus
+        ) {
+            String key = eventKey(ownerAppCode, eventId);
+            WebhookEvent current = webhooks.get(key);
             if (current == null || !WEBHOOK_ACCEPTED.equals(current.status())
                 || current.revision() != expectedRevision)
                 throw new IllegalStateException("Webhook revision mismatch or not ACCEPTED");
             WebhookEvent next = new WebhookEvent(
-                current.eventId(), current.connectionId(), current.payloadJson(),
+                current.eventId(), current.connectionId(), current.ownerAppCode(), current.payloadJson(),
                 toStatus, expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
-            webhooks.put(eventId, next);
+            webhooks.put(key, next);
             return next;
         }
 
         @Override
-        public SyncJob appendAcceptedSyncJob(String jobId, String connectionId, String direction,
-                                             String resourceType, String requestJson) {
-            if (findActive(connectionId).isEmpty())
+        public SyncJob appendAcceptedSyncJob(String jobId, String connectionId, String ownerAppCode,
+                                             String direction, String resourceType, String requestJson) {
+            if (findActive(connectionId, ownerAppCode).isEmpty())
                 throw new IllegalArgumentException("connectionId not found or inactive");
-            if (syncJobs.containsKey(jobId))
+            String key = jobKey(ownerAppCode, jobId);
+            if (syncJobs.containsKey(key))
                 throw new IllegalStateException("Sync job already exists");
             OffsetDateTime now = OffsetDateTime.now();
             if (requestJson == null || requestJson.isBlank())
                 throw new IllegalArgumentException("requestJson is required");
             SyncJob job = new SyncJob(
-                jobId, connectionId, direction, resourceType,
+                jobId, connectionId, ownerAppCode, direction, resourceType,
                 requestJson, SYNC_ACCEPTED, null, null, 1L, now, now);
-            syncJobs.put(jobId, job);
+            syncJobs.put(key, job);
             return job;
         }
 
         @Override
-        public Optional<SyncJob> findSyncJob(String jobId) {
-            return Optional.ofNullable(syncJobs.get(jobId));
+        public Optional<SyncJob> findSyncJob(String jobId, String ownerAppCode) {
+            return Optional.ofNullable(syncJobs.get(jobKey(ownerAppCode, jobId)));
         }
 
         @Override
-        public List<SyncJob> listAcceptedSyncJobs(String connectionId, int limit) {
+        public List<SyncJob> listAcceptedSyncJobs(String connectionId, String ownerAppCode, int limit) {
             if (limit < 1 || limit > 200)
                 throw new IllegalArgumentException("limit must be between 1 and 200");
             return syncJobs.values().stream()
                 .filter(job -> connectionId.equals(job.connectionId()))
+                .filter(job -> ownerAppCode.equals(job.ownerAppCode()))
                 .filter(job -> SYNC_ACCEPTED.equals(job.status()))
                 .limit(limit)
                 .toList();
@@ -1035,43 +1103,40 @@ class IntegrationCenterPluginProviderTest {
         }
 
         @Override
-        public SyncJob markSyncCompleted(String jobId, long expectedRevision) {
-            return transition(jobId, expectedRevision, SYNC_COMPLETED);
+        public SyncJob markSyncCompleted(String jobId, String ownerAppCode, long expectedRevision) {
+            return transition(jobId, ownerAppCode, expectedRevision, SYNC_COMPLETED);
         }
 
         @Override
-        public SyncJob markSyncFailed(String jobId, long expectedRevision) {
-            return transition(jobId, expectedRevision, SYNC_FAILED);
+        public SyncJob markSyncFailed(String jobId, String ownerAppCode, long expectedRevision) {
+            return transition(jobId, ownerAppCode, expectedRevision, SYNC_FAILED);
         }
 
-        private SyncJob transition(String jobId, long expectedRevision, String toStatus) {
-            SyncJob current = syncJobs.get(jobId);
+        private SyncJob transition(String jobId, String ownerAppCode, long expectedRevision, String toStatus) {
+            String key = jobKey(ownerAppCode, jobId);
+            SyncJob current = syncJobs.get(key);
             if (current == null || !SYNC_ACCEPTED.equals(current.status())
                 || current.revision() != expectedRevision)
                 throw new IllegalStateException("Sync job revision mismatch or not ACCEPTED");
             SyncJob next = new SyncJob(
-                current.jobId(), current.connectionId(), current.direction(), current.resourceType(),
-                current.requestJson(), toStatus, current.httpStatus(), current.responseJson(),
-                expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
-            syncJobs.put(jobId, next);
+                current.jobId(), current.connectionId(), current.ownerAppCode(), current.direction(),
+                current.resourceType(), current.requestJson(), toStatus, current.httpStatus(),
+                current.responseJson(), expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
+            syncJobs.put(key, next);
             return next;
         }
 
-        private static String resourceKey(String connectionId, String resourceType) {
-            return connectionId + "\0" + resourceType;
-        }
-
         @Override
-        public SyncResourceTemplate createSyncResource(String connectionId, String resourceType,
-                                                       String method, String path, String headersJson,
-                                                       String queryJson) {
-            if (findActive(connectionId).isEmpty())
+        public SyncResourceTemplate createSyncResource(String connectionId, String ownerAppCode,
+                                                       String resourceType, String method, String path,
+                                                       String headersJson, String queryJson) {
+            if (findActive(connectionId, ownerAppCode).isEmpty())
                 throw new IllegalArgumentException("connectionId not found or inactive");
             if (headersJson == null || headersJson.isBlank())
                 throw new IllegalArgumentException("headersJson is required");
             if (queryJson == null || queryJson.isBlank())
                 throw new IllegalArgumentException("queryJson is required");
-            String key = resourceKey(connectionId, resourceType);
+            String key = resourceKey(ownerAppCode, connectionId, resourceType);
             if (syncResources.containsKey(key))
                 throw new IllegalStateException("Sync resource template already exists");
             OffsetDateTime now = OffsetDateTime.now();
@@ -1082,14 +1147,15 @@ class IntegrationCenterPluginProviderTest {
         }
 
         @Override
-        public SyncResourceTemplate updateSyncResource(String connectionId, String resourceType,
-                                                       String method, String path, String headersJson,
-                                                       String queryJson, long expectedRevision) {
+        public SyncResourceTemplate updateSyncResource(String connectionId, String ownerAppCode,
+                                                       String resourceType, String method, String path,
+                                                       String headersJson, String queryJson,
+                                                       long expectedRevision) {
             if (headersJson == null || headersJson.isBlank())
                 throw new IllegalArgumentException("headersJson is required");
             if (queryJson == null || queryJson.isBlank())
                 throw new IllegalArgumentException("queryJson is required");
-            String key = resourceKey(connectionId, resourceType);
+            String key = resourceKey(ownerAppCode, connectionId, resourceType);
             SyncResourceTemplate current = syncResources.get(key);
             if (current == null || current.revision() != expectedRevision)
                 throw new IllegalStateException("Sync resource template revision mismatch or missing");
@@ -1101,39 +1167,43 @@ class IntegrationCenterPluginProviderTest {
         }
 
         @Override
-        public SyncJob finishSyncWithHttp(String jobId, long expectedRevision, String toStatus,
-                                          int httpStatus, String responseJson) {
-            SyncJob current = syncJobs.get(jobId);
+        public SyncJob finishSyncWithHttp(String jobId, String ownerAppCode, long expectedRevision,
+                                          String toStatus, int httpStatus, String responseJson) {
+            String key = jobKey(ownerAppCode, jobId);
+            SyncJob current = syncJobs.get(key);
             if (current == null || !SYNC_ACCEPTED.equals(current.status())
                 || current.revision() != expectedRevision)
                 throw new IllegalStateException("Sync job revision mismatch or not ACCEPTED");
             SyncJob next = new SyncJob(
-                current.jobId(), current.connectionId(), current.direction(), current.resourceType(),
-                current.requestJson(), toStatus, httpStatus, responseJson, expectedRevision + 1,
-                current.createdAt(), OffsetDateTime.now());
-            syncJobs.put(jobId, next);
+                current.jobId(), current.connectionId(), current.ownerAppCode(), current.direction(),
+                current.resourceType(), current.requestJson(), toStatus, httpStatus, responseJson,
+                expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
+            syncJobs.put(key, next);
             return next;
         }
 
         @Override
-        public SyncJob finishInboundSyncMapped(String jobId, long expectedRevision, String responseJson) {
-            SyncJob current = syncJobs.get(jobId);
+        public SyncJob finishInboundSyncMapped(String jobId, String ownerAppCode, long expectedRevision,
+                                               String responseJson) {
+            String key = jobKey(ownerAppCode, jobId);
+            SyncJob current = syncJobs.get(key);
             if (current == null || !SYNC_ACCEPTED.equals(current.status())
                 || !SYNC_DIRECTION_INBOUND.equals(current.direction())
                 || current.revision() != expectedRevision)
                 throw new IllegalStateException("Sync job revision mismatch, not ACCEPTED, or not INBOUND");
             SyncJob next = new SyncJob(
-                current.jobId(), current.connectionId(), current.direction(), current.resourceType(),
-                current.requestJson(), SYNC_COMPLETED, null, responseJson, expectedRevision + 1,
-                current.createdAt(), OffsetDateTime.now());
-            syncJobs.put(jobId, next);
+                current.jobId(), current.connectionId(), current.ownerAppCode(), current.direction(),
+                current.resourceType(), current.requestJson(), SYNC_COMPLETED, null, responseJson,
+                expectedRevision + 1, current.createdAt(), OffsetDateTime.now());
+            syncJobs.put(key, next);
             return next;
         }
 
         @Override
-        public void deleteSyncResource(String connectionId, String resourceType, long expectedRevision) {
-            rejectCatalogDeleteWithAcceptedSync(connectionId, resourceType);
-            String key = resourceKey(connectionId, resourceType);
+        public void deleteSyncResource(String connectionId, String ownerAppCode, String resourceType,
+                                       long expectedRevision) {
+            rejectCatalogDeleteWithAcceptedSync(connectionId, ownerAppCode, resourceType);
+            String key = resourceKey(ownerAppCode, connectionId, resourceType);
             SyncResourceTemplate current = syncResources.get(key);
             if (current == null || current.revision() != expectedRevision)
                 throw new IllegalStateException("Sync resource template revision mismatch or missing");
@@ -1141,27 +1211,32 @@ class IntegrationCenterPluginProviderTest {
         }
 
         @Override
-        public Optional<SyncResourceTemplate> findSyncResource(String connectionId, String resourceType) {
-            return Optional.ofNullable(syncResources.get(resourceKey(connectionId, resourceType)));
+        public Optional<SyncResourceTemplate> findSyncResource(String connectionId, String ownerAppCode,
+                                                               String resourceType) {
+            return Optional.ofNullable(
+                syncResources.get(resourceKey(ownerAppCode, connectionId, resourceType)));
         }
 
         @Override
-        public List<SyncResourceTemplate> listSyncResources(String connectionId, int limit) {
+        public List<SyncResourceTemplate> listSyncResources(String connectionId, String ownerAppCode,
+                                                            int limit) {
             if (limit < 1 || limit > 200)
                 throw new IllegalArgumentException("limit must be between 1 and 200");
-            return syncResources.values().stream()
-                .filter(template -> connectionId.equals(template.connectionId()))
+            return syncResources.entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith(ownerAppCode + "\0" + connectionId + "\0"))
+                .map(Map.Entry::getValue)
                 .limit(limit)
                 .toList();
         }
 
         @Override
-        public SyncMapping createSyncMapping(String connectionId, String resourceType, String specJson) {
-            if (findActive(connectionId).isEmpty())
+        public SyncMapping createSyncMapping(String connectionId, String ownerAppCode, String resourceType,
+                                             String specJson) {
+            if (findActive(connectionId, ownerAppCode).isEmpty())
                 throw new IllegalArgumentException("connectionId not found or inactive");
             if (specJson == null || specJson.isBlank())
                 throw new IllegalArgumentException("specJson is required");
-            String key = resourceKey(connectionId, resourceType);
+            String key = resourceKey(ownerAppCode, connectionId, resourceType);
             if (syncMappings.containsKey(key))
                 throw new IllegalStateException("Sync mapping already exists");
             OffsetDateTime now = OffsetDateTime.now();
@@ -1171,9 +1246,9 @@ class IntegrationCenterPluginProviderTest {
         }
 
         @Override
-        public SyncMapping updateSyncMapping(String connectionId, String resourceType, String specJson,
-                                             long expectedRevision) {
-            String key = resourceKey(connectionId, resourceType);
+        public SyncMapping updateSyncMapping(String connectionId, String ownerAppCode, String resourceType,
+                                             String specJson, long expectedRevision) {
+            String key = resourceKey(ownerAppCode, connectionId, resourceType);
             SyncMapping current = syncMappings.get(key);
             if (current == null || current.revision() != expectedRevision)
                 throw new IllegalStateException("Sync mapping revision mismatch or missing");
@@ -1184,18 +1259,22 @@ class IntegrationCenterPluginProviderTest {
         }
 
         @Override
-        public void deleteSyncMapping(String connectionId, String resourceType, long expectedRevision) {
-            rejectCatalogDeleteWithAcceptedSync(connectionId, resourceType);
-            String key = resourceKey(connectionId, resourceType);
+        public void deleteSyncMapping(String connectionId, String ownerAppCode, String resourceType,
+                                      long expectedRevision) {
+            rejectCatalogDeleteWithAcceptedSync(connectionId, ownerAppCode, resourceType);
+            String key = resourceKey(ownerAppCode, connectionId, resourceType);
             SyncMapping current = syncMappings.get(key);
             if (current == null || current.revision() != expectedRevision)
                 throw new IllegalStateException("Sync mapping revision mismatch or missing");
             syncMappings.remove(key);
         }
 
-        private void rejectCatalogDeleteWithAcceptedSync(String connectionId, String resourceType) {
+        private void rejectCatalogDeleteWithAcceptedSync(
+            String connectionId, String ownerAppCode, String resourceType
+        ) {
             boolean hasAccepted = syncJobs.values().stream()
                 .anyMatch(job -> connectionId.equals(job.connectionId())
+                    && ownerAppCode.equals(job.ownerAppCode())
                     && resourceType.equals(job.resourceType())
                     && SYNC_ACCEPTED.equals(job.status()));
             if (hasAccepted)
@@ -1203,16 +1282,19 @@ class IntegrationCenterPluginProviderTest {
         }
 
         @Override
-        public Optional<SyncMapping> findSyncMapping(String connectionId, String resourceType) {
-            return Optional.ofNullable(syncMappings.get(resourceKey(connectionId, resourceType)));
+        public Optional<SyncMapping> findSyncMapping(String connectionId, String ownerAppCode,
+                                                     String resourceType) {
+            return Optional.ofNullable(
+                syncMappings.get(resourceKey(ownerAppCode, connectionId, resourceType)));
         }
 
         @Override
-        public List<SyncMapping> listSyncMappings(String connectionId, int limit) {
+        public List<SyncMapping> listSyncMappings(String connectionId, String ownerAppCode, int limit) {
             if (limit < 1 || limit > 200)
                 throw new IllegalArgumentException("limit must be between 1 and 200");
-            return syncMappings.values().stream()
-                .filter(mapping -> connectionId.equals(mapping.connectionId()))
+            return syncMappings.entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith(ownerAppCode + "\0" + connectionId + "\0"))
+                .map(Map.Entry::getValue)
                 .limit(limit)
                 .toList();
         }

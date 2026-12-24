@@ -208,8 +208,10 @@ class StorageObjectServiceTenancyPostgresTest {
     }
 
     @Test
-    void ensureDefaultDoesNotAdoptForeignHijackedLocalId() {
-        // Simulate pre-fix row: foreign owner already occupies storage.local.app.b
+    void ensureDefaultCreatesOwnLocalWhenForeignSharesProviderIdString() {
+        // ADR-0164: (owner, provider_id) PK — foreign row with same provider_id string
+        // must not block this App's ensure (API still forbids creating reserved local id
+        // for the wrong owner via createProvider).
         jdbc.update("""
             INSERT INTO fw_plugin_storage_provider (
               provider_id, display_name, provider_type, prefix, owner_app_code,
@@ -219,18 +221,49 @@ class StorageObjectServiceTenancyPostgresTest {
               'app.a', TRUE, 'ACTIVE', 1, NOW(), NOW())
             """);
 
-        assertThatThrownBy(() -> objects.ensureDefaultLocalProvider("app.b"))
-            .isInstanceOf(ResponseStatusException.class)
-            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
-            .isEqualTo(HttpStatus.CONFLICT);
+        StorageObjectAccess.Provider created = objects.ensureDefaultLocalProvider("app.b");
+        assertThat(created.ownerAppCode()).isEqualTo("app.b");
+        assertThat(created.providerId()).isEqualTo("storage.local.app.b");
+        assertThat(objects.findActiveProvider("storage.local.app.b", "app.b")).isPresent();
+        assertThat(objects.findActiveProvider("storage.local.app.b", "app.a")).isPresent();
 
-        assertThatThrownBy(() -> objects.put(
-            "obj.b", "b.txt", "text/plain", "app.b", null, null, "x".getBytes()))
-            .isInstanceOf(ResponseStatusException.class)
-            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
-            .isEqualTo(HttpStatus.CONFLICT);
+        assertThat(objects.put(
+            "obj.b", "b.txt", "text/plain", "app.b", null, null, "x".getBytes()).ownerAppCode())
+            .isEqualTo("app.b");
+    }
 
-        assertThat(objects.findDefaultProvider("app.b")).isEmpty();
-        assertThat(objects.findActiveProvider("storage.local.app.b", "app.b")).isEmpty();
+    @Test
+    void createProviderAllowsSameProviderIdAcrossApps() {
+        objects.createProvider(
+            "storage.s3.shared.name", "A", StorageObjectAccess.TYPE_LOCAL,
+            null, null, null, "apps/app.a/", null, null, null, "app.a", false);
+        StorageObjectAccess.Provider b = objects.createProvider(
+            "storage.s3.shared.name", "B", StorageObjectAccess.TYPE_LOCAL,
+            null, null, null, "apps/app.b/", null, null, null, "app.b", false);
+        assertThat(b.ownerAppCode()).isEqualTo("app.b");
+        assertThat(objects.findActiveProvider("storage.s3.shared.name", "app.a")).isPresent();
+        assertThat(objects.findActiveProvider("storage.s3.shared.name", "app.b")).isPresent();
+    }
+
+    @Test
+    void providerUpdateDisableOnlyTouchesOwningRowWhenIdsCollide() {
+        StorageObjectAccess.Provider a = objects.createProvider(
+            "storage.shared.collide", "A", StorageObjectAccess.TYPE_LOCAL,
+            null, null, null, "apps/app.a/", null, null, null, "app.a", false);
+        StorageObjectAccess.Provider b = objects.createProvider(
+            "storage.shared.collide", "B", StorageObjectAccess.TYPE_LOCAL,
+            null, null, null, "apps/app.b/", null, null, null, "app.b", false);
+
+        StorageObjectAccess.Provider updated = objects.updateProvider(
+            a.providerId(), "A-updated", null, null, null, null, null, null, null, "app.a", 1L);
+        assertThat(updated.displayName()).isEqualTo("A-updated");
+        assertThat(objects.findActiveProvider("storage.shared.collide", "app.b").orElseThrow().displayName())
+            .isEqualTo("B");
+
+        objects.disableProvider(b.providerId(), b.revision(), "app.b");
+        assertThat(objects.findActiveProvider("storage.shared.collide", "app.b")).isEmpty();
+        assertThat(objects.findActiveProvider("storage.shared.collide", "app.a")).isPresent();
+        // Id-only lookup is ambiguous when both existed; after B disabled, A is the sole ACTIVE hit.
+        assertThat(objects.findActiveProvider("storage.shared.collide")).isPresent();
     }
 }

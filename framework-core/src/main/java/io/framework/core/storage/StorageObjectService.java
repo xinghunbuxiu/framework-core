@@ -133,7 +133,8 @@ public class StorageObjectService implements StorageObjectAccess {
         if (TYPE_S3.equals(type) && (bucketName == null || bucketName.isBlank()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "S3 provider requires bucketName");
 
-        if (dsl.fetchExists(dsl.selectOne().from(PROVIDER).where(P_ID.eq(id))))
+        if (dsl.fetchExists(dsl.selectOne().from(PROVIDER)
+            .where(P_ID.eq(id).and(P_OWNER.eq(owner)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider already exists");
 
         if (makeDefault)
@@ -158,7 +159,7 @@ public class StorageObjectService implements StorageObjectAccess {
             .set(P_CREATED, now)
             .set(P_UPDATED, now)
             .execute();
-        return findActiveProvider(id).orElseThrow();
+        return findActiveProvider(id, owner).orElseThrow();
     }
 
     @Override
@@ -218,12 +219,13 @@ public class StorageObjectService implements StorageObjectAccess {
             .set(P_REVISION, expectedRevision + 1)
             .set(P_UPDATED, currentOffsetDateTime())
             .where(P_ID.eq(id)
+                .and(P_OWNER.eq(owner))
                 .and(P_STATUS.eq(StorageCodes.STATUS_ACTIVE))
                 .and(P_REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider revision conflict");
-        return findActiveProvider(id).orElseThrow();
+        return findActiveProvider(id, owner).orElseThrow();
     }
 
     @Override
@@ -241,12 +243,15 @@ public class StorageObjectService implements StorageObjectAccess {
             .set(P_REVISION, expectedRevision + 1)
             .set(P_UPDATED, currentOffsetDateTime())
             .where(P_ID.eq(id)
+                .and(P_OWNER.eq(owner))
                 .and(P_STATUS.eq(StorageCodes.STATUS_ACTIVE))
                 .and(P_REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider revision conflict");
-        Record row = dsl.selectFrom(PROVIDER).where(P_ID.eq(id)).fetchOne();
+        Record row = dsl.selectFrom(PROVIDER)
+            .where(P_ID.eq(id).and(P_OWNER.eq(owner)))
+            .fetchOne();
         if (row == null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Provider not found");
         return toProvider(row);
@@ -264,6 +269,7 @@ public class StorageObjectService implements StorageObjectAccess {
             .set(P_REVISION, expectedRevision + 1)
             .set(P_UPDATED, currentOffsetDateTime())
             .where(P_ID.eq(id)
+                .and(P_OWNER.eq(owner))
                 .and(P_STATUS.eq(StorageCodes.STATUS_ACTIVE))
                 .and(P_REVISION.eq(expectedRevision)))
             .execute();
@@ -276,18 +282,26 @@ public class StorageObjectService implements StorageObjectAccess {
     @Transactional(readOnly = true)
     public Optional<Provider> findActiveProvider(String providerId) {
         String id = requireId(providerId, "providerId");
-        Record row = dsl.selectFrom(PROVIDER)
+        // ADR-0164: providerId is APP-local; id-only is ambiguous when multiple owners share the name.
+        var rows = dsl.selectFrom(PROVIDER)
             .where(P_ID.eq(id).and(P_STATUS.eq(StorageCodes.STATUS_ACTIVE)))
-            .fetchOne();
-        return Optional.ofNullable(row).map(this::toProvider);
+            .fetch(this::toProvider);
+        if (rows.size() != 1)
+            return Optional.empty();
+        return Optional.of(rows.get(0));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<Provider> findActiveProvider(String providerId, String ownerAppCode) {
+        String id = requireId(providerId, "providerId");
         String owner = requireOwnerAppCode(ownerAppCode);
-        return findActiveProvider(providerId)
-            .filter(provider -> owner.equals(provider.ownerAppCode()));
+        Record row = dsl.selectFrom(PROVIDER)
+            .where(P_ID.eq(id)
+                .and(P_OWNER.eq(owner))
+                .and(P_STATUS.eq(StorageCodes.STATUS_ACTIVE)))
+            .fetchOne();
+        return Optional.ofNullable(row).map(this::toProvider);
     }
 
     @Override
@@ -336,9 +350,6 @@ public class StorageObjectService implements StorageObjectAccess {
                 return current;
             return setDefaultProvider(current.providerId(), current.revision(), owner);
         }
-        // ID occupied by another App: fail closed (do not adopt foreign provider).
-        if (findActiveProvider(providerId).isPresent())
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider already exists");
         try {
             return createProvider(
                 providerId,
@@ -598,7 +609,7 @@ public class StorageObjectService implements StorageObjectAccess {
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Object revision conflict");
-        purgeBlobIfUnreferenced(providerId, key, credentials);
+        purgeBlobIfUnreferenced(providerId, owner, key, credentials);
         Record next = dsl.selectFrom(OBJECT)
             .where(O_ID.eq(id).and(O_OWNER.eq(owner)))
             .fetchOne();
@@ -633,7 +644,7 @@ public class StorageObjectService implements StorageObjectAccess {
                 continue;
             removed++;
             try {
-                purgeBlobIfUnreferenced(providerId, key, credentials);
+                purgeBlobIfUnreferenced(providerId, owner, key, credentials);
             } catch (RuntimeException ignored) {
                 // meta already removed; blob cleanup best-effort
             }
@@ -711,9 +722,13 @@ public class StorageObjectService implements StorageObjectAccess {
     private Provider requireActiveProviderForUpdate(String id, long expectedRevision, String ownerAppCode) {
         if (expectedRevision < 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expectedRevision must be positive");
-        Record row = dsl.selectFrom(PROVIDER).where(P_ID.eq(id)).forUpdate().fetchOne();
+        // ADR-0164: lock by (owner, provider_id); id-only is ambiguous across Apps.
+        Record row = dsl.selectFrom(PROVIDER)
+            .where(P_ID.eq(id).and(P_OWNER.eq(ownerAppCode)))
+            .forUpdate()
+            .fetchOne();
         // Ownership before status/revision so foreign ids cannot be probed via 409.
-        if (row == null || row.get(P_OWNER) == null || !ownerAppCode.equals(row.get(P_OWNER)))
+        if (row == null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Provider not found");
         if (!StorageCodes.STATUS_ACTIVE.equals(row.get(P_STATUS)))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Provider is not active");
@@ -757,6 +772,7 @@ public class StorageObjectService implements StorageObjectAccess {
 
     private void purgeBlobIfUnreferenced(
         String providerId,
+        String ownerAppCode,
         String storageKey,
         S3Credentials credentials
     ) {
@@ -767,7 +783,11 @@ public class StorageObjectService implements StorageObjectAccess {
                 .and(O_STATUS.in(StorageCodes.STATUS_ACTIVE, StorageCodes.STATUS_PENDING))));
         if (stillReferenced)
             return;
-        Record providerRow = dsl.selectFrom(PROVIDER).where(P_ID.eq(providerId)).fetchOne();
+        if (ownerAppCode == null || ownerAppCode.isBlank() || providerId == null || providerId.isBlank())
+            return;
+        Record providerRow = dsl.selectFrom(PROVIDER)
+            .where(P_ID.eq(providerId).and(P_OWNER.eq(ownerAppCode)))
+            .fetchOne();
         if (providerRow == null)
             return;
         Provider provider = effectiveForIo(toProvider(providerRow));
@@ -900,13 +920,12 @@ public class StorageObjectService implements StorageObjectAccess {
     private IntegrationConnectionAccess.Connection requireOwnedS3CompatibleConnection(
         String connectionId, String ownerAppCode
     ) {
-        IntegrationConnectionAccess.Connection bound = connections.findActive(connectionId).orElse(null);
-        if (bound == null
-            || ownerAppCode == null
-            || ownerAppCode.isBlank()
-            || !ownerAppCode.equals(bound.ownerAppCode())) {
+        if (ownerAppCode == null || ownerAppCode.isBlank())
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "connectionId not found");
-        }
+        IntegrationConnectionAccess.Connection bound =
+            connections.findActive(connectionId, ownerAppCode).orElse(null);
+        if (bound == null)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "connectionId not found");
         if (!FirstPartyConnectorContributionLifecycle.CONNECTOR_S3_COMPATIBLE.equals(bound.connectorId()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "connectionId must use connector " + FirstPartyConnectorContributionLifecycle.CONNECTOR_S3_COMPATIBLE);

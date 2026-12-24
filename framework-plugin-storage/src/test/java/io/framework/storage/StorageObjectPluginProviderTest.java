@@ -250,12 +250,25 @@ class StorageObjectPluginProviderTest {
         private final ConcurrentHashMap<String, ConnectionSnapshot> rows = new ConcurrentHashMap<>();
 
         void put(ConnectionSnapshot snapshot) {
-            rows.put(snapshot.connectionId(), snapshot);
+            rows.put(snapshot.ownerAppCode() + "\0" + snapshot.connectionId(), snapshot);
         }
 
         @Override
         public Optional<ConnectionSnapshot> findActive(String connectionId) {
-            ConnectionSnapshot snapshot = rows.get(connectionId);
+            var matches = rows.values().stream()
+                .filter(snapshot -> connectionId.equals(snapshot.connectionId()))
+                .filter(snapshot -> "ACTIVE".equals(snapshot.status()))
+                .toList();
+            if (matches.size() != 1)
+                return Optional.empty();
+            return Optional.of(matches.get(0));
+        }
+
+        @Override
+        public Optional<ConnectionSnapshot> findActive(String connectionId, String ownerAppCode) {
+            if (ownerAppCode == null || ownerAppCode.isBlank())
+                return Optional.empty();
+            ConnectionSnapshot snapshot = rows.get(ownerAppCode + "\0" + connectionId);
             if (snapshot == null || !"ACTIVE".equals(snapshot.status()))
                 return Optional.empty();
             return Optional.of(snapshot);

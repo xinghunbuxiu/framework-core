@@ -26,11 +26,11 @@ class IntegrationSyncCompletionRunnerTest {
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         when(lifecycle.isRegisteredForOwner("io.framework.integration")).thenReturn(true);
         IntegrationConnectionAccess.SyncJob inbound = new IntegrationConnectionAccess.SyncJob(
-            "sync_1", "demo.http.rest", "INBOUND", "order",
+            "sync_1", "demo.http.rest", "demo.app", "INBOUND", "order",
             "{\"data\":{\"tradeNo\":\"T1\"}}", "ACCEPTED", null, null, 1L,
             OffsetDateTime.now(), OffsetDateTime.now());
         when(connections.listAcceptedSyncJobs(50)).thenReturn(List.of(inbound));
-        when(connections.findSyncMapping("demo.http.rest", "order")).thenReturn(Optional.of(
+        when(connections.findSyncMapping("demo.http.rest", "demo.app", "order")).thenReturn(Optional.of(
             new IntegrationConnectionAccess.SyncMapping(
                 "demo.http.rest", "order",
                 "{\"request\":[],\"response\":[{\"op\":\"copy\",\"from\":\"data.tradeNo\",\"to\":\"channelTradeId\"}]}",
@@ -39,11 +39,12 @@ class IntegrationSyncCompletionRunnerTest {
             new IntegrationSyncCompletionRunner(connections, lifecycle, 200, 50);
         runner.drainOnce();
         ArgumentCaptor<String> responseCaptor = ArgumentCaptor.forClass(String.class);
-        verify(connections).finishInboundSyncMapped(eq("sync_1"), eq(1L), responseCaptor.capture());
+        verify(connections).finishInboundSyncMapped(
+            eq("sync_1"), eq("demo.app"), eq(1L), responseCaptor.capture());
         assertTrue(responseCaptor.getValue().contains("channelTradeId"));
         assertTrue(responseCaptor.getValue().contains("T1"));
-        verify(connections, never()).markSyncCompleted(anyString(), anyLong());
-        verify(connections, never()).markSyncFailed(anyString(), anyLong());
+        verify(connections, never()).markSyncCompleted(anyString(), anyString(), anyLong());
+        verify(connections, never()).markSyncFailed(anyString(), anyString(), anyLong());
     }
 
     @Test
@@ -52,15 +53,15 @@ class IntegrationSyncCompletionRunnerTest {
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         when(lifecycle.isRegisteredForOwner("io.framework.integration")).thenReturn(true);
         IntegrationConnectionAccess.SyncJob inbound = new IntegrationConnectionAccess.SyncJob(
-            "sync_1", "demo.http.rest", "INBOUND", "order", "{}", "ACCEPTED", null, null, 1L,
+            "sync_1", "demo.http.rest", "demo.app", "INBOUND", "order", "{}", "ACCEPTED", null, null, 1L,
             OffsetDateTime.now(), OffsetDateTime.now());
         when(connections.listAcceptedSyncJobs(50)).thenReturn(List.of(inbound));
-        when(connections.findSyncMapping("demo.http.rest", "order")).thenReturn(Optional.empty());
+        when(connections.findSyncMapping("demo.http.rest", "demo.app", "order")).thenReturn(Optional.empty());
         IntegrationSyncCompletionRunner runner =
             new IntegrationSyncCompletionRunner(connections, lifecycle, 200, 50);
         runner.drainOnce();
-        verify(connections).markSyncFailed(eq("sync_1"), eq(1L));
-        verify(connections, never()).finishInboundSyncMapped(anyString(), anyLong(), anyString());
+        verify(connections).markSyncFailed(eq("sync_1"), eq("demo.app"), eq(1L));
+        verify(connections, never()).finishInboundSyncMapped(anyString(), anyString(), anyLong(), anyString());
     }
 
     @Test
@@ -69,15 +70,15 @@ class IntegrationSyncCompletionRunnerTest {
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         when(lifecycle.isRegisteredForOwner("io.framework.integration")).thenReturn(true);
         IntegrationConnectionAccess.SyncJob outbound = new IntegrationConnectionAccess.SyncJob(
-            "sync_out", "demo.http.rest", "OUTBOUND", "order", "{}", "ACCEPTED", null, null, 1L,
+            "sync_out", "demo.http.rest", "demo.app", "OUTBOUND", "order", "{}", "ACCEPTED", null, null, 1L,
             OffsetDateTime.now(), OffsetDateTime.now());
         when(connections.listAcceptedSyncJobs(50)).thenReturn(List.of(outbound));
         IntegrationSyncCompletionRunner runner =
             new IntegrationSyncCompletionRunner(connections, lifecycle, 200, 50);
         runner.drainOnce();
-        verify(connections, never()).finishInboundSyncMapped(anyString(), anyLong(), anyString());
-        verify(connections, never()).markSyncCompleted(anyString(), anyLong());
-        verify(connections, never()).markSyncFailed(anyString(), anyLong());
+        verify(connections, never()).finishInboundSyncMapped(anyString(), anyString(), anyLong(), anyString());
+        verify(connections, never()).markSyncCompleted(anyString(), anyString(), anyLong());
+        verify(connections, never()).markSyncFailed(anyString(), anyString(), anyLong());
     }
 
     @Test
@@ -97,18 +98,18 @@ class IntegrationSyncCompletionRunnerTest {
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         when(lifecycle.isRegisteredForOwner("io.framework.integration")).thenReturn(true);
         IntegrationConnectionAccess.SyncJob accepted = new IntegrationConnectionAccess.SyncJob(
-            "sync_2", "demo.http.rest", "INBOUND", "sku", "{}", "ACCEPTED", null, null, 2L,
+            "sync_2", "demo.http.rest", "demo.app", "INBOUND", "sku", "{}", "ACCEPTED", null, null, 2L,
             OffsetDateTime.now(), OffsetDateTime.now());
         when(connections.listAcceptedSyncJobs(50)).thenReturn(List.of(accepted));
-        when(connections.findSyncMapping("demo.http.rest", "sku")).thenReturn(Optional.of(
+        when(connections.findSyncMapping("demo.http.rest", "demo.app", "sku")).thenReturn(Optional.of(
             new IntegrationConnectionAccess.SyncMapping(
                 "demo.http.rest", "sku", "{\"request\":[],\"response\":[]}",
                 1L, OffsetDateTime.now(), OffsetDateTime.now())));
-        when(connections.finishInboundSyncMapped(eq("sync_2"), eq(2L), anyString()))
+        when(connections.finishInboundSyncMapped(eq("sync_2"), eq("demo.app"), eq(2L), anyString()))
             .thenThrow(new RuntimeException("boom"));
         IntegrationSyncCompletionRunner runner =
             new IntegrationSyncCompletionRunner(connections, lifecycle, 200, 50);
         runner.drainOnce();
-        verify(connections).markSyncFailed(eq("sync_2"), eq(2L));
+        verify(connections).markSyncFailed(eq("sync_2"), eq("demo.app"), eq(2L));
     }
 }

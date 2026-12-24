@@ -70,10 +70,10 @@ public class IntegrationWebhookCompletionRunner {
             return;
         for (IntegrationConnectionAccess.WebhookEvent event : connections.listAcceptedWebhooks(batchSize)) {
             try {
-                connections.markWebhookCompleted(event.eventId(), event.revision());
+                connections.markWebhookCompleted(event.eventId(), event.ownerAppCode(), event.revision());
             } catch (RuntimeException exception) {
                 try {
-                    connections.markWebhookFailed(event.eventId(), event.revision());
+                    connections.markWebhookFailed(event.eventId(), event.ownerAppCode(), event.revision());
                 } catch (RuntimeException markFailure) {
                     exception.addSuppressed(markFailure);
                 }

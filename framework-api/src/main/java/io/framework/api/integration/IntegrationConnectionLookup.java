@@ -26,5 +26,12 @@ public interface IntegrationConnectionLookup {
         String status
     ) {}
 
+    /**
+     * Host-internal id-only lookup. Ambiguous when multiple Apps share {@code connectionId}
+     * (ADR-0164); prefer {@link #findActive(String, String)}.
+     */
     Optional<ConnectionSnapshot> findActive(String connectionId);
+
+    /** ACTIVE Connection 且 {@code ownerAppCode} 匹配；否则 empty。 */
+    Optional<ConnectionSnapshot> findActive(String connectionId, String ownerAppCode);
 }

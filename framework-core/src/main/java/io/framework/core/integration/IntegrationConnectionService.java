@@ -25,7 +25,7 @@ import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
  * 集成中心 CONNECTION + webhook/Sync 受理账本 + Sync 资源模板的 Host 薄存储
- * （ADR-0029/0107/0114/0115/0116/0117/0118）。
+ * （ADR-0029/0107/0114/0115/0116/0117/0118/0164）。
  * 连接器目录与 secret 可用性由插件校验；Host 只校验句柄格式与持久化。
  */
 @Service
@@ -45,6 +45,9 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     private static final Field<String> WEBHOOK_EVENT_ID = DSL.field(DSL.name("event_id"), String.class);
     private static final Field<String> WEBHOOK_CONNECTION_ID =
         DSL.field(DSL.name("connection_id"), String.class);
+    /** ADR-0164：JOOQ 生成列同步前用 DSL 字段读写。 */
+    private static final Field<String> WEBHOOK_OWNER =
+        DSL.field(DSL.name("owner_app_code"), String.class);
     private static final Field<JSONB> WEBHOOK_PAYLOAD =
         DSL.field(DSL.name("payload_json"), JSONB.class);
     private static final Field<String> WEBHOOK_STATUS = DSL.field(DSL.name("status"), String.class);
@@ -58,6 +61,8 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     private static final Field<String> SYNC_JOB_ID = DSL.field(DSL.name("job_id"), String.class);
     private static final Field<String> SYNC_CONNECTION_ID =
         DSL.field(DSL.name("connection_id"), String.class);
+    private static final Field<String> SYNC_OWNER =
+        DSL.field(DSL.name("owner_app_code"), String.class);
     private static final Field<String> SYNC_DIRECTION = DSL.field(DSL.name("direction"), String.class);
     private static final Field<String> SYNC_RESOURCE_TYPE =
         DSL.field(DSL.name("resource_type"), String.class);
@@ -78,6 +83,8 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
         DSL.table(DSL.name("fw_plugin_integration_sync_resource"));
     private static final Field<String> SYNC_RESOURCE_CONNECTION_ID =
         DSL.field(DSL.name("connection_id"), String.class);
+    private static final Field<String> SYNC_RESOURCE_OWNER =
+        DSL.field(DSL.name("owner_app_code"), String.class);
     private static final Field<String> SYNC_RESOURCE_TYPE_COL =
         DSL.field(DSL.name("resource_type"), String.class);
     private static final Field<String> SYNC_RESOURCE_METHOD =
@@ -99,6 +106,8 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
         DSL.table(DSL.name("fw_plugin_integration_sync_mapping"));
     private static final Field<String> SYNC_MAPPING_CONNECTION_ID =
         DSL.field(DSL.name("connection_id"), String.class);
+    private static final Field<String> SYNC_MAPPING_OWNER =
+        DSL.field(DSL.name("owner_app_code"), String.class);
     private static final Field<String> SYNC_MAPPING_RESOURCE_TYPE =
         DSL.field(DSL.name("resource_type"), String.class);
     private static final Field<JSONB> SYNC_MAPPING_SPEC =
@@ -132,7 +141,8 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
         String config = normalizeConfigJson(configJson);
 
         if (dsl.fetchExists(Tables.FW_PLUGIN_INTEGRATION_CONNECTION,
-            Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID.eq(id)))
+            Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID.eq(id)
+                .and(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.OWNER_APP_CODE.eq(owner))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Connection already exists");
 
         OffsetDateTime now = OffsetDateTime.now();
@@ -148,15 +158,16 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .set(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CREATED_AT, now)
             .set(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.UPDATED_AT, now)
             .execute();
-        return findActive(id).orElseThrow();
+        return findActive(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional
     public Connection update(String connectionId, String displayName, String secretRef,
-                             String configJson, long expectedRevision) {
+                             String configJson, long expectedRevision, String ownerAppCode) {
         String id = requireConnectionId(connectionId);
-        requireActiveForUpdate(id, expectedRevision);
+        String owner = requireOwnerAppCode(ownerAppCode);
+        requireActiveForUpdate(id, owner, expectedRevision);
         String name = requireDisplayName(displayName);
         String handle = SecretRefs.requireHandle(secretRef, "secretRef");
         String config = normalizeConfigJson(configJson);
@@ -168,24 +179,28 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .set(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.REVISION, expectedRevision + 1)
             .set(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.UPDATED_AT, currentOffsetDateTime())
             .where(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID.eq(id)
+                .and(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.OWNER_APP_CODE.eq(owner))
                 .and(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.STATUS.eq(IntegrationConnectionCodes.STATUS_ACTIVE))
                 .and(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Connection revision conflict");
-        return findActive(id).orElseThrow();
+        return findActive(id, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public Connection delete(String connectionId, long expectedRevision) {
+    public Connection delete(String connectionId, long expectedRevision, String ownerAppCode) {
         String id = requireConnectionId(connectionId);
-        requireActiveForUpdate(id, expectedRevision);
+        String owner = requireOwnerAppCode(ownerAppCode);
+        requireActiveForUpdate(id, owner, expectedRevision);
         boolean hasAcceptedWebhook = dsl.fetchExists(dsl.selectOne().from(WEBHOOK)
             .where(WEBHOOK_CONNECTION_ID.eq(id)
+                .and(WEBHOOK_OWNER.eq(owner))
                 .and(WEBHOOK_STATUS.eq(IntegrationConnectionCodes.WEBHOOK_ACCEPTED))));
         boolean hasAcceptedSync = dsl.fetchExists(dsl.selectOne().from(SYNC)
             .where(SYNC_CONNECTION_ID.eq(id)
+                .and(SYNC_OWNER.eq(owner))
                 .and(SYNC_STATUS.eq(IntegrationConnectionCodes.SYNC_ACCEPTED))));
         if (hasAcceptedWebhook || hasAcceptedSync)
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -195,13 +210,15 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .set(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.REVISION, expectedRevision + 1)
             .set(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.UPDATED_AT, currentOffsetDateTime())
             .where(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID.eq(id)
+                .and(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.OWNER_APP_CODE.eq(owner))
                 .and(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.STATUS.eq(IntegrationConnectionCodes.STATUS_ACTIVE))
                 .and(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Connection revision conflict");
         FwPluginIntegrationConnectionRecord row = dsl.selectFrom(Tables.FW_PLUGIN_INTEGRATION_CONNECTION)
-            .where(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID.eq(id))
+            .where(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID.eq(id)
+                .and(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.OWNER_APP_CODE.eq(owner)))
             .fetchOne();
         if (row == null)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Connection not found");
@@ -232,11 +249,14 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     @Transactional(readOnly = true)
     public Optional<Connection> findActive(String connectionId) {
         String id = requireConnectionId(connectionId);
-        FwPluginIntegrationConnectionRecord row = dsl.selectFrom(Tables.FW_PLUGIN_INTEGRATION_CONNECTION)
+        // ADR-0164: connectionId is APP-local; id-only is ambiguous when multiple owners share the name.
+        var rows = dsl.selectFrom(Tables.FW_PLUGIN_INTEGRATION_CONNECTION)
             .where(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID.eq(id)
                 .and(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.STATUS.eq(IntegrationConnectionCodes.STATUS_ACTIVE)))
-            .fetchOne();
-        return Optional.ofNullable(row).map(this::toView);
+            .fetch(this::toView);
+        if (rows.size() != 1)
+            return Optional.empty();
+        return Optional.of(rows.get(0));
     }
 
     @Override
@@ -244,52 +264,66 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
     public Optional<Connection> findActive(String connectionId, String ownerAppCode) {
         if (ownerAppCode == null || ownerAppCode.isBlank())
             return Optional.empty();
-        return findActive(connectionId)
-            .filter(connection -> ownerAppCode.trim().equals(connection.ownerAppCode()));
+        String id = requireConnectionId(connectionId);
+        String owner = ownerAppCode.trim();
+        FwPluginIntegrationConnectionRecord row = dsl.selectFrom(Tables.FW_PLUGIN_INTEGRATION_CONNECTION)
+            .where(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID.eq(id)
+                .and(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.OWNER_APP_CODE.eq(owner))
+                .and(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.STATUS.eq(IntegrationConnectionCodes.STATUS_ACTIVE)))
+            .fetchOne();
+        return Optional.ofNullable(row).map(this::toView);
     }
 
     @Override
     @Transactional
-    public WebhookEvent appendAcceptedWebhook(String eventId, String connectionId, String payloadJson) {
+    public WebhookEvent appendAcceptedWebhook(String eventId, String connectionId, String ownerAppCode,
+                                              String payloadJson) {
         String eid = requireEventId(eventId);
         String cid = requireConnectionId(connectionId);
-        if (findActive(cid).isEmpty())
+        String owner = requireOwnerAppCode(ownerAppCode);
+        if (findActive(cid, owner).isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectionId not found or inactive");
         String payload = requireJsonObject(payloadJson, "payloadJson");
-        if (dsl.fetchExists(dsl.selectOne().from(WEBHOOK).where(WEBHOOK_EVENT_ID.eq(eid))))
+        if (dsl.fetchExists(dsl.selectOne().from(WEBHOOK)
+            .where(WEBHOOK_EVENT_ID.eq(eid).and(WEBHOOK_OWNER.eq(owner)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Webhook event already exists");
         OffsetDateTime now = OffsetDateTime.now();
         dsl.insertInto(WEBHOOK)
             .set(WEBHOOK_EVENT_ID, eid)
             .set(WEBHOOK_CONNECTION_ID, cid)
+            .set(WEBHOOK_OWNER, owner)
             .set(WEBHOOK_PAYLOAD, JSONB.valueOf(payload))
             .set(WEBHOOK_STATUS, IntegrationConnectionCodes.WEBHOOK_ACCEPTED)
             .set(WEBHOOK_REVISION, 1L)
             .set(WEBHOOK_CREATED_AT, now)
             .set(WEBHOOK_UPDATED_AT, now)
             .execute();
-        return findWebhook(eid).orElseThrow();
+        return findWebhook(eid, owner).orElseThrow();
     }
 
     @Override
     @Transactional
     public WebhookSyncFanOut appendAcceptedWebhookWithInboundSync(
-        String eventId, String connectionId, String payloadJson, String resourceType
+        String eventId, String connectionId, String ownerAppCode, String payloadJson, String resourceType
     ) {
         String eid = requireEventId(eventId);
         String cid = requireConnectionId(connectionId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         String resource = requireResourceType(resourceType);
-        if (findActive(cid).isEmpty())
+        if (findActive(cid, owner).isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectionId not found or inactive");
         String payload = requireJsonObject(payloadJson, "payloadJson");
-        if (dsl.fetchExists(dsl.selectOne().from(WEBHOOK).where(WEBHOOK_EVENT_ID.eq(eid))))
+        if (dsl.fetchExists(dsl.selectOne().from(WEBHOOK)
+            .where(WEBHOOK_EVENT_ID.eq(eid).and(WEBHOOK_OWNER.eq(owner)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Webhook event already exists");
-        if (dsl.fetchExists(dsl.selectOne().from(SYNC).where(SYNC_JOB_ID.eq(eid))))
+        if (dsl.fetchExists(dsl.selectOne().from(SYNC)
+            .where(SYNC_JOB_ID.eq(eid).and(SYNC_OWNER.eq(owner)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Sync job already exists");
         OffsetDateTime now = OffsetDateTime.now();
         dsl.insertInto(WEBHOOK)
             .set(WEBHOOK_EVENT_ID, eid)
             .set(WEBHOOK_CONNECTION_ID, cid)
+            .set(WEBHOOK_OWNER, owner)
             .set(WEBHOOK_PAYLOAD, JSONB.valueOf(payload))
             .set(WEBHOOK_STATUS, IntegrationConnectionCodes.WEBHOOK_ACCEPTED)
             .set(WEBHOOK_REVISION, 1L)
@@ -299,6 +333,7 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
         dsl.insertInto(SYNC)
             .set(SYNC_JOB_ID, eid)
             .set(SYNC_CONNECTION_ID, cid)
+            .set(SYNC_OWNER, owner)
             .set(SYNC_DIRECTION, IntegrationConnectionCodes.SYNC_DIRECTION_INBOUND)
             .set(SYNC_RESOURCE_TYPE, resource)
             .set(SYNC_REQUEST, JSONB.valueOf(payload))
@@ -308,26 +343,31 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .set(SYNC_UPDATED_AT, now)
             .execute();
         return new WebhookSyncFanOut(
-            findWebhook(eid).orElseThrow(),
-            findSyncJob(eid).orElseThrow());
+            findWebhook(eid, owner).orElseThrow(),
+            findSyncJob(eid, owner).orElseThrow());
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<WebhookEvent> findWebhook(String eventId) {
+    public Optional<WebhookEvent> findWebhook(String eventId, String ownerAppCode) {
         String eid = requireEventId(eventId);
-        return Optional.ofNullable(dsl.selectFrom(WEBHOOK).where(WEBHOOK_EVENT_ID.eq(eid)).fetchOne())
+        String owner = requireOwnerAppCode(ownerAppCode);
+        return Optional.ofNullable(dsl.selectFrom(WEBHOOK)
+                .where(WEBHOOK_EVENT_ID.eq(eid).and(WEBHOOK_OWNER.eq(owner)))
+                .fetchOne())
             .map(this::toWebhook);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<WebhookEvent> listAcceptedWebhooks(String connectionId, int limit) {
+    public List<WebhookEvent> listAcceptedWebhooks(String connectionId, String ownerAppCode, int limit) {
         String cid = requireConnectionId(connectionId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (limit < 1 || limit > 200)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be between 1 and 200");
         return dsl.selectFrom(WEBHOOK)
             .where(WEBHOOK_CONNECTION_ID.eq(cid)
+                .and(WEBHOOK_OWNER.eq(owner))
                 .and(WEBHOOK_STATUS.eq(IntegrationConnectionCodes.WEBHOOK_ACCEPTED)))
             .orderBy(WEBHOOK_CREATED_AT.asc())
             .limit(limit)
@@ -348,25 +388,27 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
 
     @Override
     @Transactional
-    public WebhookEvent markWebhookCompleted(String eventId, long expectedRevision) {
-        return transitionWebhook(eventId, expectedRevision,
+    public WebhookEvent markWebhookCompleted(String eventId, String ownerAppCode, long expectedRevision) {
+        return transitionWebhook(eventId, ownerAppCode, expectedRevision,
             IntegrationConnectionCodes.WEBHOOK_ACCEPTED, IntegrationConnectionCodes.WEBHOOK_COMPLETED);
     }
 
     @Override
     @Transactional
-    public WebhookEvent markWebhookFailed(String eventId, long expectedRevision) {
-        return transitionWebhook(eventId, expectedRevision,
+    public WebhookEvent markWebhookFailed(String eventId, String ownerAppCode, long expectedRevision) {
+        return transitionWebhook(eventId, ownerAppCode, expectedRevision,
             IntegrationConnectionCodes.WEBHOOK_ACCEPTED, IntegrationConnectionCodes.WEBHOOK_FAILED);
     }
 
     private WebhookEvent transitionWebhook(
         String eventId,
+        String ownerAppCode,
         long expectedRevision,
         String fromStatus,
         String toStatus
     ) {
         String eid = requireEventId(eventId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         int updated = dsl.update(WEBHOOK)
@@ -374,32 +416,36 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .set(WEBHOOK_REVISION, expectedRevision + 1)
             .set(WEBHOOK_UPDATED_AT, currentOffsetDateTime())
             .where(WEBHOOK_EVENT_ID.eq(eid)
+                .and(WEBHOOK_OWNER.eq(owner))
                 .and(WEBHOOK_STATUS.eq(fromStatus))
                 .and(WEBHOOK_REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Webhook event revision mismatch or not in " + fromStatus);
-        return findWebhook(eid).orElseThrow();
+        return findWebhook(eid, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public SyncJob appendAcceptedSyncJob(String jobId, String connectionId, String direction,
-                                         String resourceType, String requestJson) {
+    public SyncJob appendAcceptedSyncJob(String jobId, String connectionId, String ownerAppCode,
+                                         String direction, String resourceType, String requestJson) {
         String jid = requireJobId(jobId);
         String cid = requireConnectionId(connectionId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         String dir = requireDirection(direction);
         String resource = requireResourceType(resourceType);
-        if (findActive(cid).isEmpty())
+        if (findActive(cid, owner).isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectionId not found or inactive");
         String request = requireJsonObject(requestJson, "requestJson");
-        if (dsl.fetchExists(dsl.selectOne().from(SYNC).where(SYNC_JOB_ID.eq(jid))))
+        if (dsl.fetchExists(dsl.selectOne().from(SYNC)
+            .where(SYNC_JOB_ID.eq(jid).and(SYNC_OWNER.eq(owner)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Sync job already exists");
         OffsetDateTime now = OffsetDateTime.now();
         dsl.insertInto(SYNC)
             .set(SYNC_JOB_ID, jid)
             .set(SYNC_CONNECTION_ID, cid)
+            .set(SYNC_OWNER, owner)
             .set(SYNC_DIRECTION, dir)
             .set(SYNC_RESOURCE_TYPE, resource)
             .set(SYNC_REQUEST, JSONB.valueOf(request))
@@ -408,25 +454,30 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .set(SYNC_CREATED_AT, now)
             .set(SYNC_UPDATED_AT, now)
             .execute();
-        return findSyncJob(jid).orElseThrow();
+        return findSyncJob(jid, owner).orElseThrow();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<SyncJob> findSyncJob(String jobId) {
+    public Optional<SyncJob> findSyncJob(String jobId, String ownerAppCode) {
         String jid = requireJobId(jobId);
-        return Optional.ofNullable(dsl.selectFrom(SYNC).where(SYNC_JOB_ID.eq(jid)).fetchOne())
+        String owner = requireOwnerAppCode(ownerAppCode);
+        return Optional.ofNullable(dsl.selectFrom(SYNC)
+                .where(SYNC_JOB_ID.eq(jid).and(SYNC_OWNER.eq(owner)))
+                .fetchOne())
             .map(this::toSyncJob);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<SyncJob> listAcceptedSyncJobs(String connectionId, int limit) {
+    public List<SyncJob> listAcceptedSyncJobs(String connectionId, String ownerAppCode, int limit) {
         String cid = requireConnectionId(connectionId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (limit < 1 || limit > 200)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be between 1 and 200");
         return dsl.selectFrom(SYNC)
             .where(SYNC_CONNECTION_ID.eq(cid)
+                .and(SYNC_OWNER.eq(owner))
                 .and(SYNC_STATUS.eq(IntegrationConnectionCodes.SYNC_ACCEPTED)))
             .orderBy(SYNC_CREATED_AT.asc())
             .limit(limit)
@@ -447,23 +498,24 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
 
     @Override
     @Transactional
-    public SyncJob markSyncCompleted(String jobId, long expectedRevision) {
-        return transitionSyncJob(jobId, expectedRevision,
+    public SyncJob markSyncCompleted(String jobId, String ownerAppCode, long expectedRevision) {
+        return transitionSyncJob(jobId, ownerAppCode, expectedRevision,
             IntegrationConnectionCodes.SYNC_ACCEPTED, IntegrationConnectionCodes.SYNC_COMPLETED);
     }
 
     @Override
     @Transactional
-    public SyncJob markSyncFailed(String jobId, long expectedRevision) {
-        return transitionSyncJob(jobId, expectedRevision,
+    public SyncJob markSyncFailed(String jobId, String ownerAppCode, long expectedRevision) {
+        return transitionSyncJob(jobId, ownerAppCode, expectedRevision,
             IntegrationConnectionCodes.SYNC_ACCEPTED, IntegrationConnectionCodes.SYNC_FAILED);
     }
 
     @Override
     @Transactional
-    public SyncJob finishSyncWithHttp(String jobId, long expectedRevision, String toStatus,
-                                      int httpStatus, String responseJson) {
+    public SyncJob finishSyncWithHttp(String jobId, String ownerAppCode, long expectedRevision,
+                                      String toStatus, int httpStatus, String responseJson) {
         String jid = requireJobId(jobId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         if (!IntegrationConnectionCodes.SYNC_COMPLETED.equals(toStatus)
@@ -479,19 +531,22 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .set(SYNC_REVISION, expectedRevision + 1)
             .set(SYNC_UPDATED_AT, currentOffsetDateTime())
             .where(SYNC_JOB_ID.eq(jid)
+                .and(SYNC_OWNER.eq(owner))
                 .and(SYNC_STATUS.eq(IntegrationConnectionCodes.SYNC_ACCEPTED))
                 .and(SYNC_REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Sync job revision mismatch or not ACCEPTED");
-        return findSyncJob(jid).orElseThrow();
+        return findSyncJob(jid, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public SyncJob finishInboundSyncMapped(String jobId, long expectedRevision, String responseJson) {
+    public SyncJob finishInboundSyncMapped(String jobId, String ownerAppCode, long expectedRevision,
+                                           String responseJson) {
         String jid = requireJobId(jobId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         String response = requireResponseObject(responseJson);
@@ -501,6 +556,7 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .set(SYNC_REVISION, expectedRevision + 1)
             .set(SYNC_UPDATED_AT, currentOffsetDateTime())
             .where(SYNC_JOB_ID.eq(jid)
+                .and(SYNC_OWNER.eq(owner))
                 .and(SYNC_STATUS.eq(IntegrationConnectionCodes.SYNC_ACCEPTED))
                 .and(SYNC_DIRECTION.eq(IntegrationConnectionCodes.SYNC_DIRECTION_INBOUND))
                 .and(SYNC_REVISION.eq(expectedRevision)))
@@ -508,16 +564,18 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Sync job revision mismatch, not ACCEPTED, or not INBOUND");
-        return findSyncJob(jid).orElseThrow();
+        return findSyncJob(jid, owner).orElseThrow();
     }
 
     private SyncJob transitionSyncJob(
         String jobId,
+        String ownerAppCode,
         long expectedRevision,
         String fromStatus,
         String toStatus
     ) {
         String jid = requireJobId(jobId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
         int updated = dsl.update(SYNC)
@@ -525,34 +583,39 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .set(SYNC_REVISION, expectedRevision + 1)
             .set(SYNC_UPDATED_AT, currentOffsetDateTime())
             .where(SYNC_JOB_ID.eq(jid)
+                .and(SYNC_OWNER.eq(owner))
                 .and(SYNC_STATUS.eq(fromStatus))
                 .and(SYNC_REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Sync job revision mismatch or not in " + fromStatus);
-        return findSyncJob(jid).orElseThrow();
+        return findSyncJob(jid, owner).orElseThrow();
     }
 
     @Override
     @Transactional
-    public SyncResourceTemplate createSyncResource(String connectionId, String resourceType,
-                                                   String method, String path, String headersJson,
-                                                   String queryJson) {
+    public SyncResourceTemplate createSyncResource(String connectionId, String ownerAppCode,
+                                                   String resourceType, String method, String path,
+                                                   String headersJson, String queryJson) {
         String cid = requireConnectionId(connectionId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         String resource = requireResourceType(resourceType);
         String httpMethod = requireHttpMethod(method);
         String httpPath = requireHttpPath(path);
         String headers = requireJsonObject(headersJson, "headersJson");
         String query = requireJsonObject(queryJson, "queryJson");
-        if (findActive(cid).isEmpty())
+        if (findActive(cid, owner).isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectionId not found or inactive");
         if (dsl.fetchExists(dsl.selectOne().from(SYNC_RESOURCE)
-            .where(SYNC_RESOURCE_CONNECTION_ID.eq(cid).and(SYNC_RESOURCE_TYPE_COL.eq(resource)))))
+            .where(SYNC_RESOURCE_CONNECTION_ID.eq(cid)
+                .and(SYNC_RESOURCE_OWNER.eq(owner))
+                .and(SYNC_RESOURCE_TYPE_COL.eq(resource)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Sync resource template already exists");
         OffsetDateTime now = OffsetDateTime.now();
         dsl.insertInto(SYNC_RESOURCE)
             .set(SYNC_RESOURCE_CONNECTION_ID, cid)
+            .set(SYNC_RESOURCE_OWNER, owner)
             .set(SYNC_RESOURCE_TYPE_COL, resource)
             .set(SYNC_RESOURCE_METHOD, httpMethod)
             .set(SYNC_RESOURCE_PATH, httpPath)
@@ -562,15 +625,17 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .set(SYNC_RESOURCE_CREATED_AT, now)
             .set(SYNC_RESOURCE_UPDATED_AT, now)
             .execute();
-        return findSyncResource(cid, resource).orElseThrow();
+        return findSyncResource(cid, owner, resource).orElseThrow();
     }
 
     @Override
     @Transactional
-    public SyncResourceTemplate updateSyncResource(String connectionId, String resourceType,
-                                                   String method, String path, String headersJson,
-                                                   String queryJson, long expectedRevision) {
+    public SyncResourceTemplate updateSyncResource(String connectionId, String ownerAppCode,
+                                                   String resourceType, String method, String path,
+                                                   String headersJson, String queryJson,
+                                                   long expectedRevision) {
         String cid = requireConnectionId(connectionId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         String resource = requireResourceType(resourceType);
         String httpMethod = requireHttpMethod(method);
         String httpPath = requireHttpPath(path);
@@ -578,7 +643,7 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
         String query = requireJsonObject(queryJson, "queryJson");
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
-        if (findActive(cid).isEmpty())
+        if (findActive(cid, owner).isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectionId not found or inactive");
         int updated = dsl.update(SYNC_RESOURCE)
             .set(SYNC_RESOURCE_METHOD, httpMethod)
@@ -588,25 +653,29 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .set(SYNC_RESOURCE_REVISION, expectedRevision + 1)
             .set(SYNC_RESOURCE_UPDATED_AT, currentOffsetDateTime())
             .where(SYNC_RESOURCE_CONNECTION_ID.eq(cid)
+                .and(SYNC_RESOURCE_OWNER.eq(owner))
                 .and(SYNC_RESOURCE_TYPE_COL.eq(resource))
                 .and(SYNC_RESOURCE_REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Sync resource template revision mismatch or missing");
-        return findSyncResource(cid, resource).orElseThrow();
+        return findSyncResource(cid, owner, resource).orElseThrow();
     }
 
     @Override
     @Transactional
-    public void deleteSyncResource(String connectionId, String resourceType, long expectedRevision) {
+    public void deleteSyncResource(String connectionId, String ownerAppCode, String resourceType,
+                                   long expectedRevision) {
         String cid = requireConnectionId(connectionId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         String resource = requireResourceType(resourceType);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
-        rejectCatalogDeleteWithAcceptedSync(cid, resource);
+        rejectCatalogDeleteWithAcceptedSync(cid, owner, resource);
         int deleted = dsl.deleteFrom(SYNC_RESOURCE)
             .where(SYNC_RESOURCE_CONNECTION_ID.eq(cid)
+                .and(SYNC_RESOURCE_OWNER.eq(owner))
                 .and(SYNC_RESOURCE_TYPE_COL.eq(resource))
                 .and(SYNC_RESOURCE_REVISION.eq(expectedRevision)))
             .execute();
@@ -617,23 +686,29 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<SyncResourceTemplate> findSyncResource(String connectionId, String resourceType) {
+    public Optional<SyncResourceTemplate> findSyncResource(String connectionId, String ownerAppCode,
+                                                           String resourceType) {
         String cid = requireConnectionId(connectionId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         String resource = requireResourceType(resourceType);
         return Optional.ofNullable(dsl.selectFrom(SYNC_RESOURCE)
-                .where(SYNC_RESOURCE_CONNECTION_ID.eq(cid).and(SYNC_RESOURCE_TYPE_COL.eq(resource)))
+                .where(SYNC_RESOURCE_CONNECTION_ID.eq(cid)
+                    .and(SYNC_RESOURCE_OWNER.eq(owner))
+                    .and(SYNC_RESOURCE_TYPE_COL.eq(resource)))
                 .fetchOne())
             .map(this::toSyncResource);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<SyncResourceTemplate> listSyncResources(String connectionId, int limit) {
+    public List<SyncResourceTemplate> listSyncResources(String connectionId, String ownerAppCode,
+                                                        int limit) {
         String cid = requireConnectionId(connectionId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (limit < 1 || limit > 200)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be between 1 and 200");
         return dsl.selectFrom(SYNC_RESOURCE)
-            .where(SYNC_RESOURCE_CONNECTION_ID.eq(cid))
+            .where(SYNC_RESOURCE_CONNECTION_ID.eq(cid).and(SYNC_RESOURCE_OWNER.eq(owner)))
             .orderBy(SYNC_RESOURCE_CREATED_AT.asc())
             .limit(limit)
             .fetch(this::toSyncResource);
@@ -641,62 +716,72 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
 
     @Override
     @Transactional
-    public SyncMapping createSyncMapping(String connectionId, String resourceType, String specJson) {
+    public SyncMapping createSyncMapping(String connectionId, String ownerAppCode, String resourceType,
+                                         String specJson) {
         String cid = requireConnectionId(connectionId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         String resource = requireResourceType(resourceType);
         String spec = requireJsonObject(specJson, "specJson");
-        if (findActive(cid).isEmpty())
+        if (findActive(cid, owner).isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectionId not found or inactive");
         if (dsl.fetchExists(dsl.selectOne().from(SYNC_MAPPING)
-            .where(SYNC_MAPPING_CONNECTION_ID.eq(cid).and(SYNC_MAPPING_RESOURCE_TYPE.eq(resource)))))
+            .where(SYNC_MAPPING_CONNECTION_ID.eq(cid)
+                .and(SYNC_MAPPING_OWNER.eq(owner))
+                .and(SYNC_MAPPING_RESOURCE_TYPE.eq(resource)))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Sync mapping already exists");
         OffsetDateTime now = OffsetDateTime.now();
         dsl.insertInto(SYNC_MAPPING)
             .set(SYNC_MAPPING_CONNECTION_ID, cid)
+            .set(SYNC_MAPPING_OWNER, owner)
             .set(SYNC_MAPPING_RESOURCE_TYPE, resource)
             .set(SYNC_MAPPING_SPEC, JSONB.valueOf(spec))
             .set(SYNC_MAPPING_REVISION, 1L)
             .set(SYNC_MAPPING_CREATED_AT, now)
             .set(SYNC_MAPPING_UPDATED_AT, now)
             .execute();
-        return findSyncMapping(cid, resource).orElseThrow();
+        return findSyncMapping(cid, owner, resource).orElseThrow();
     }
 
     @Override
     @Transactional
-    public SyncMapping updateSyncMapping(String connectionId, String resourceType, String specJson,
-                                         long expectedRevision) {
+    public SyncMapping updateSyncMapping(String connectionId, String ownerAppCode, String resourceType,
+                                         String specJson, long expectedRevision) {
         String cid = requireConnectionId(connectionId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         String resource = requireResourceType(resourceType);
         String spec = requireJsonObject(specJson, "specJson");
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
-        if (findActive(cid).isEmpty())
+        if (findActive(cid, owner).isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectionId not found or inactive");
         int updated = dsl.update(SYNC_MAPPING)
             .set(SYNC_MAPPING_SPEC, JSONB.valueOf(spec))
             .set(SYNC_MAPPING_REVISION, expectedRevision + 1)
             .set(SYNC_MAPPING_UPDATED_AT, currentOffsetDateTime())
             .where(SYNC_MAPPING_CONNECTION_ID.eq(cid)
+                .and(SYNC_MAPPING_OWNER.eq(owner))
                 .and(SYNC_MAPPING_RESOURCE_TYPE.eq(resource))
                 .and(SYNC_MAPPING_REVISION.eq(expectedRevision)))
             .execute();
         if (updated != 1)
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                 "Sync mapping revision mismatch or missing");
-        return findSyncMapping(cid, resource).orElseThrow();
+        return findSyncMapping(cid, owner, resource).orElseThrow();
     }
 
     @Override
     @Transactional
-    public void deleteSyncMapping(String connectionId, String resourceType, long expectedRevision) {
+    public void deleteSyncMapping(String connectionId, String ownerAppCode, String resourceType,
+                                  long expectedRevision) {
         String cid = requireConnectionId(connectionId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         String resource = requireResourceType(resourceType);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
-        rejectCatalogDeleteWithAcceptedSync(cid, resource);
+        rejectCatalogDeleteWithAcceptedSync(cid, owner, resource);
         int deleted = dsl.deleteFrom(SYNC_MAPPING)
             .where(SYNC_MAPPING_CONNECTION_ID.eq(cid)
+                .and(SYNC_MAPPING_OWNER.eq(owner))
                 .and(SYNC_MAPPING_RESOURCE_TYPE.eq(resource))
                 .and(SYNC_MAPPING_REVISION.eq(expectedRevision)))
             .execute();
@@ -707,31 +792,38 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<SyncMapping> findSyncMapping(String connectionId, String resourceType) {
+    public Optional<SyncMapping> findSyncMapping(String connectionId, String ownerAppCode,
+                                                 String resourceType) {
         String cid = requireConnectionId(connectionId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         String resource = requireResourceType(resourceType);
         return Optional.ofNullable(dsl.selectFrom(SYNC_MAPPING)
-                .where(SYNC_MAPPING_CONNECTION_ID.eq(cid).and(SYNC_MAPPING_RESOURCE_TYPE.eq(resource)))
+                .where(SYNC_MAPPING_CONNECTION_ID.eq(cid)
+                    .and(SYNC_MAPPING_OWNER.eq(owner))
+                    .and(SYNC_MAPPING_RESOURCE_TYPE.eq(resource)))
                 .fetchOne())
             .map(this::toSyncMapping);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<SyncMapping> listSyncMappings(String connectionId, int limit) {
+    public List<SyncMapping> listSyncMappings(String connectionId, String ownerAppCode, int limit) {
         String cid = requireConnectionId(connectionId);
+        String owner = requireOwnerAppCode(ownerAppCode);
         if (limit < 1 || limit > 200)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "limit must be between 1 and 200");
         return dsl.selectFrom(SYNC_MAPPING)
-            .where(SYNC_MAPPING_CONNECTION_ID.eq(cid))
+            .where(SYNC_MAPPING_CONNECTION_ID.eq(cid).and(SYNC_MAPPING_OWNER.eq(owner)))
             .orderBy(SYNC_MAPPING_CREATED_AT.asc())
             .limit(limit)
             .fetch(this::toSyncMapping);
     }
 
-    private void rejectCatalogDeleteWithAcceptedSync(String connectionId, String resourceType) {
+    private void rejectCatalogDeleteWithAcceptedSync(String connectionId, String ownerAppCode,
+                                                     String resourceType) {
         boolean hasAccepted = dsl.fetchExists(dsl.selectOne().from(SYNC)
             .where(SYNC_CONNECTION_ID.eq(connectionId)
+                .and(SYNC_OWNER.eq(ownerAppCode))
                 .and(SYNC_RESOURCE_TYPE.eq(resourceType))
                 .and(SYNC_STATUS.eq(IntegrationConnectionCodes.SYNC_ACCEPTED))));
         if (hasAccepted)
@@ -770,6 +862,7 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
         return new WebhookEvent(
             row.get(WEBHOOK_EVENT_ID),
             row.get(WEBHOOK_CONNECTION_ID),
+            row.get(WEBHOOK_OWNER),
             payload == null ? "{}" : payload.data(),
             row.get(WEBHOOK_STATUS),
             row.get(WEBHOOK_REVISION),
@@ -783,6 +876,7 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
         return new SyncJob(
             row.get(SYNC_JOB_ID),
             row.get(SYNC_CONNECTION_ID),
+            row.get(SYNC_OWNER),
             row.get(SYNC_DIRECTION),
             row.get(SYNC_RESOURCE_TYPE),
             request == null ? "{}" : request.data(),
@@ -794,11 +888,14 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             row.get(SYNC_UPDATED_AT));
     }
 
-    private FwPluginIntegrationConnectionRecord requireActiveForUpdate(String id, long expectedRevision) {
+    private FwPluginIntegrationConnectionRecord requireActiveForUpdate(
+        String id, String owner, long expectedRevision
+    ) {
         if (expectedRevision < 1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expectedRevision must be positive");
         FwPluginIntegrationConnectionRecord row = dsl.selectFrom(Tables.FW_PLUGIN_INTEGRATION_CONNECTION)
-            .where(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID.eq(id))
+            .where(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID.eq(id)
+                .and(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.OWNER_APP_CODE.eq(owner)))
             .forUpdate()
             .fetchOne();
         if (row == null)
@@ -817,17 +914,18 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             row.getDisplayName(),
             row.getSecretRef(),
             row.getOwnerAppCode(),
-            loadConfigJson(row.getConnectionId()),
+            loadConfigJson(row.getConnectionId(), row.getOwnerAppCode()),
             row.getStatus(),
             row.getRevision(),
             row.getCreatedAt(),
             row.getUpdatedAt());
     }
 
-    private String loadConfigJson(String connectionId) {
+    private String loadConfigJson(String connectionId, String ownerAppCode) {
         JSONB value = dsl.select(CONNECTION_CONFIG_JSON)
             .from(Tables.FW_PLUGIN_INTEGRATION_CONNECTION)
-            .where(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID.eq(connectionId))
+            .where(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID.eq(connectionId)
+                .and(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.OWNER_APP_CODE.eq(ownerAppCode)))
             .fetchOne(CONNECTION_CONFIG_JSON);
         if (value == null || value.data() == null || value.data().isBlank())
             return "{}";

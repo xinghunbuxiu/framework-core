@@ -23,14 +23,14 @@ class IntegrationWebhookCompletionRunnerTest {
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         when(lifecycle.isRegisteredForOwner("io.framework.integration")).thenReturn(true);
         IntegrationConnectionAccess.WebhookEvent accepted = new IntegrationConnectionAccess.WebhookEvent(
-            "evt_1", "demo.http.rest", "{}", "ACCEPTED", 1L,
+            "evt_1", "demo.http.rest", "demo.app", "{}", "ACCEPTED", 1L,
             OffsetDateTime.now(), OffsetDateTime.now());
         when(connections.listAcceptedWebhooks(50)).thenReturn(List.of(accepted));
         IntegrationWebhookCompletionRunner runner =
             new IntegrationWebhookCompletionRunner(connections, lifecycle, 200, 50);
         runner.drainOnce();
-        verify(connections).markWebhookCompleted(eq("evt_1"), eq(1L));
-        verify(connections, never()).markWebhookFailed(anyString(), anyLong());
+        verify(connections).markWebhookCompleted(eq("evt_1"), eq("demo.app"), eq(1L));
+        verify(connections, never()).markWebhookFailed(anyString(), anyString(), anyLong());
     }
 
     @Test
@@ -50,13 +50,14 @@ class IntegrationWebhookCompletionRunnerTest {
         ExclusiveHostStoreSpiLifecycle lifecycle = mock(ExclusiveHostStoreSpiLifecycle.class);
         when(lifecycle.isRegisteredForOwner("io.framework.integration")).thenReturn(true);
         IntegrationConnectionAccess.WebhookEvent accepted = new IntegrationConnectionAccess.WebhookEvent(
-            "evt_2", "demo.http.rest", "{}", "ACCEPTED", 2L,
+            "evt_2", "demo.http.rest", "demo.app", "{}", "ACCEPTED", 2L,
             OffsetDateTime.now(), OffsetDateTime.now());
         when(connections.listAcceptedWebhooks(50)).thenReturn(List.of(accepted));
-        when(connections.markWebhookCompleted("evt_2", 2L)).thenThrow(new RuntimeException("boom"));
+        when(connections.markWebhookCompleted("evt_2", "demo.app", 2L))
+            .thenThrow(new RuntimeException("boom"));
         IntegrationWebhookCompletionRunner runner =
             new IntegrationWebhookCompletionRunner(connections, lifecycle, 200, 50);
         runner.drainOnce();
-        verify(connections).markWebhookFailed(eq("evt_2"), eq(2L));
+        verify(connections).markWebhookFailed(eq("evt_2"), eq("demo.app"), eq(2L));
     }
 }

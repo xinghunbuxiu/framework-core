@@ -2,9 +2,9 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0163 report/export APP scope（HEAD `abb7089` / CI #51515204016）。
+- Reconciled against code: ADR-0164 providerId/connectionId APP scope（CI pending after push）。
 - Reconciled on: 2026-12-24
-- Latest documentation decision: ADR-0163 (reportId/exportId per-APP); ADR-0162; ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
+- Latest documentation decision: ADR-0164 (providerId/connectionId/eventId/jobId per-APP); ADR-0163; ADR-0162; ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
 - Remediation plan: `docs/BUSINESS_PLUGIN_REMEDIATION_PLAN.md` — 配置层收口 + CI 绿；外部 BLOCKED 仍诚实标注
 
@@ -123,7 +123,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Capability | Status | Verified implementation / remaining boundary |
 |---|---|---|
 | Secret Center `SYS/SECRET` | DONE (unit; PG IT needs Docker) | ADR-0028/0127; opaque handles; Key Ring by `keyVersion`; `secret.material.reencrypt` / `secret.key-ring.status`; process-local material SPI |
-| Integration CONNECTOR + CONNECTION CRUD | DONE (code) | ADR-0026/0027/0029/0161; Host store SPI ACTIVE-gated；Connection Gate list/get/mutate 按 CallerApp owner；错主/缺失同 not-found |
+| Integration CONNECTOR + CONNECTION CRUD | DONE (code) | ADR-0026/0027/0029/0161/0164; Host store SPI ACTIVE-gated；`(owner, connectionId)` PK；Connection Gate list/get/mutate 按 CallerApp owner；错主/缺失同 not-found |
 | Integration `http.rest` invoke | DONE (unit) | ADR-0034/0128; Gate invoke; Secret credential JSON; outbound SSRF DNS/IP guard; streamed 65_536 body cap; redirects NEVER |
 | Integration outbound failure taxonomy | DONE (unit) | ADR-0152; `failureKind` on non-2xx Sync; `http.rest[KIND]` transport errors; no auto-retry |
 | Integration inbound webhook accept | DONE (unit) | ADR-0107/0151; Gate `webhook.accept|get|list-accepted`; ACCEPTED ledger; duplicate soft ACK |
@@ -154,8 +154,8 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Organization central facility kinds | DONE (unit) | ADR-0073; `CENTRAL_WAREHOUSE`/`CENTRAL_KITCHEN`; hierarchy + CHECK + Gate enum |
 | Organization parent CONTAINS materialize | DONE (unit) | ADR-0074/0106; bind-node auto-materialize when both Nodes ready; explicit Gate for repair; clear/disable revoke mirror |
 | Payment Account + scope USES | DONE (unit + local PG install smoke) | ADR-0038; payment-only account; opaque scopeRefs resolve; exclusive SPI |
-| File & Storage upload | PARTIAL (unit + local PG install smoke) | ADR-0039/0041/0139/0160/0161; put/presign/PENDING/disable-purge; trusted CallerApp（非请求体 ownerAppCode）; PROVIDER `owner_app_code` + per-APP LOCAL default lazy ensure; Connection owner match; `s3.compatible` + connection-lookup; **no live S3/MinIO acceptance** |
-| Storage APP tenancy + CallerApp | PARTIAL (unit + Host PG) | ADR-0161/0162; `(owner, objectId)` PK；`storage_key`∈`apps/<owner>/`；provider/secret/connection 错主/缺失同 not-found；Provider 变更 ownership-first；缺 live S3 / 存量 `appCode` |
+| File & Storage upload | PARTIAL (unit + local PG install smoke) | ADR-0039/0041/0139/0160/0161/0164; put/presign/PENDING/disable-purge; trusted CallerApp（非请求体 ownerAppCode）; `(owner, providerId)` PK + per-APP LOCAL default lazy ensure; Connection owner match; `s3.compatible` + connection-lookup; **no live S3/MinIO acceptance** |
+| Storage APP tenancy + CallerApp | PARTIAL (unit + Host PG) | ADR-0161/0162/0164; `(owner, objectId|providerId)` PK；`storage_key`∈`apps/<owner>/`；provider/secret/connection 错主/缺失同 not-found；Provider 变更 ownership-first；缺 live S3 / 存量 `appCode` |
 | Storage lifecycle PENDING + purge | PARTIAL (unit) | ADR-0139; PENDING reservation; confirm key match; LOCAL purge; expired meta Runner; S3 delete needs creds |
 | Event bus Kafka/Redpanda produce | PARTIAL (producer-only) | ADR-0040/0129; `framework.event.bus.mode=noop\|kafka`; **explicitly producer-only** — no consumer group/offset/ack/rebalance; process-local fan-out remains the subscription path |
 | Business SPI ACTIVE registration | DONE (unit) | Exclusive Host store SPIs register only while owning plugin ACTIVE |

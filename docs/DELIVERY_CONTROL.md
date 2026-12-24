@@ -135,9 +135,9 @@ ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business f
 
 ## 9. Immediate next action
 
-**仓库侧租户预言机继续收口**：ADR-0163 report/`exportId` 按 APP；Integration Connection Gate CallerApp；secret/connection 绑定统一 not-found。仍开放：`providerId`/`connectionId` 全局 CONFLICT。live MinIO/RustFS 仍 PARTIAL/BLOCKED。
+**仓库侧租户预言机继续收口**：ADR-0164 `providerId`/`connectionId`/webhook `eventId`/sync `jobId` 按 APP；Lookup/Storage 绑定按 `(owner, id)`。仍开放：Payment/Device/Messaging 等业务目录无 CallerApp；live MinIO/RustFS 仍 PARTIAL/BLOCKED；存量 APP 需 `appCode`。
 
-**Next:** `providerId`/`connectionId` 全局 CONFLICT 预言机；或运营者隔离验收 / live MinIO/RustFS；存量 APP 补 `attributes.appCode`；单实例 only。
+**Next:** 运营者隔离验收 / live MinIO/RustFS；或 Payment/Device/Messaging 等业务 ID 作用域；存量 APP 补 `attributes.appCode`；单实例 only。
 
 
 ## 8. Current checkpoint — 2026-12-24
@@ -146,8 +146,8 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: `abb7089`；CI [#51515204016](https://github.com/xinghunbuxiu/framework-core/actions/runs/51515204016) success（ADR-0163 report/export APP 作用域 + schema sync）。
-- Flyway 至 **V122**；ADR-0158/0159/0160/0163：**DONE**；ADR-0161/0162：**PARTIAL**（对象/Provider/Connection/Reporting Gate 租户边界已收；仍有 `providerId`/`connectionId` 全局 CONFLICT；缺 live S3；存量 APP 需 `appCode`）。
+- Code HEAD: ADR-0164 push pending CI（V123）；前一绿：`abb7089` / CI [#51515204016](https://github.com/xinghunbuxiu/framework-core/actions/runs/51515204016)（ADR-0163）。
+- Flyway 至 **V123**；ADR-0158/0159/0160/0163/0164：**DONE**（CI pending）；ADR-0161/0162：**PARTIAL**（对象/Provider/Connection/Reporting 租户边界已收；缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
 

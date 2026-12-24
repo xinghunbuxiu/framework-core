@@ -315,14 +315,12 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
     private IntegrationConnectionLookup.ConnectionSnapshot requireOwnedS3Connection(
         String connectionId, String ownerAppCode
     ) {
-        IntegrationConnectionLookup.ConnectionSnapshot connection = connections().findActive(connectionId)
-            .orElse(null);
-        if (connection == null
-            || ownerAppCode == null
-            || ownerAppCode.isBlank()
-            || !ownerAppCode.equals(connection.ownerAppCode())) {
+        if (ownerAppCode == null || ownerAppCode.isBlank())
             throw new IllegalArgumentException("connectionId not found");
-        }
+        IntegrationConnectionLookup.ConnectionSnapshot connection =
+            connections().findActive(connectionId, ownerAppCode).orElse(null);
+        if (connection == null)
+            throw new IllegalArgumentException("connectionId not found");
         if (!CONNECTOR_S3_COMPATIBLE.equals(connection.connectorId()))
             throw new IllegalArgumentException("connectionId must use connector " + CONNECTOR_S3_COMPATIBLE);
         return connection;
