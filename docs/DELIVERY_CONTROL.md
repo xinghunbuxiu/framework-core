@@ -146,8 +146,8 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: ADR-0165 push pending CI（V124）；前一绿：`b65dc6f` / CI [#51529681709](https://github.com/xinghunbuxiu/framework-core/actions/runs/51529681709)（ADR-0164）。
-- Flyway 至 **V124**；ADR-0158/0159/0160/0163/0164/0165：**DONE**（0165 CI pending）；ADR-0161/0162：**PARTIAL**（对象/Provider/Connection/Reporting/Payment 租户边界已收；缺 live S3；存量 APP 需 `appCode`）。
+- Code HEAD: `7d4beaf`；CI [#51546403366](https://github.com/xinghunbuxiu/framework-core/actions/runs/51546403366) success（ADR-0165 Payment APP 作用域 + schema sync）。
+- Flyway 至 **V124**；ADR-0158/0159/0160/0163/0164/0165：**DONE**；ADR-0161/0162：**PARTIAL**（对象/Provider/Connection/Reporting/Payment 租户边界已收；缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
 

@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0165 Payment account/order/refund APP scope（CI pending after push）。
+- Reconciled against code: ADR-0165 Payment account/order/refund APP scope（HEAD `7d4beaf` / CI #51546403366）。
 - Reconciled on: 2026-12-24
 - Latest documentation decision: ADR-0165 (payment accountId/orderId/refundId per-APP); ADR-0164; ADR-0163; ADR-0162; ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
