@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: secret/connection bind oracle closed（HEAD `310e677` / CI #51508361148）。
+- Reconciled against code: Integration connection Gate CallerApp-scoped（HEAD `66e2519` / CI #51512809012）。
 - Reconciled on: 2026-12-24
 - Latest documentation decision: ADR-0162 (objectId per-APP unique); ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
@@ -123,7 +123,7 @@ A successful build does not complete a row unless the stated acceptance behavior
 | Capability | Status | Verified implementation / remaining boundary |
 |---|---|---|
 | Secret Center `SYS/SECRET` | DONE (unit; PG IT needs Docker) | ADR-0028/0127; opaque handles; Key Ring by `keyVersion`; `secret.material.reencrypt` / `secret.key-ring.status`; process-local material SPI |
-| Integration CONNECTOR + CONNECTION CRUD | DONE (code) | ADR-0026/0027/0029; Host store SPI ACTIVE-gated |
+| Integration CONNECTOR + CONNECTION CRUD | DONE (code) | ADR-0026/0027/0029/0161; Host store SPI ACTIVE-gated；Connection Gate list/get/mutate 按 CallerApp owner；错主/缺失同 not-found |
 | Integration `http.rest` invoke | DONE (unit) | ADR-0034/0128; Gate invoke; Secret credential JSON; outbound SSRF DNS/IP guard; streamed 65_536 body cap; redirects NEVER |
 | Integration outbound failure taxonomy | DONE (unit) | ADR-0152; `failureKind` on non-2xx Sync; `http.rest[KIND]` transport errors; no auto-retry |
 | Integration inbound webhook accept | DONE (unit) | ADR-0107/0151; Gate `webhook.accept|get|list-accepted`; ACCEPTED ledger; duplicate soft ACK |
