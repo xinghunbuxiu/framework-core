@@ -146,8 +146,8 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: pending（ADR-0167 AppScope + Messaging 试点）；CI 待绿后回填。
-- Flyway 至 **V125**；ADR-0158/0159/0160/0163/0164/0165/0166：**DONE**；ADR-0167：**PARTIAL**（契约 + Gate/`AppScope` + Messaging Host 试点）；ADR-0161/0162：**PARTIAL**（缺 live S3；存量 APP 需 `appCode`）。
+- Code HEAD: `ae74c0c`；CI [#51561357950](https://github.com/xinghunbuxiu/framework-core/actions/runs/51561357950) success（ADR-0167 AppScope + Messaging 试点）。
+- Flyway 至 **V125**；ADR-0158/0159/0160/0163/0164/0165/0166：**DONE**；ADR-0167：**PARTIAL**（契约 + Gate/`AppScope` + Messaging Host 试点；其余插件 Host 待迁）；ADR-0161/0162：**PARTIAL**（缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。
 
