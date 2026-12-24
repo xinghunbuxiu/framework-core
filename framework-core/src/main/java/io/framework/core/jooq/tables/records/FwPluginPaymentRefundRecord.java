@@ -9,7 +9,7 @@ import io.framework.core.jooq.tables.FwPluginPaymentRefund;
 import java.time.OffsetDateTime;
 
 import org.jooq.JSONB;
-import org.jooq.Record1;
+import org.jooq.Record2;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -171,13 +171,28 @@ public class FwPluginPaymentRefundRecord extends UpdatableRecordImpl<FwPluginPay
         return (String) get(9);
     }
 
+    /**
+     * Setter for <code>fw_plugin_payment_refund.owner_app_code</code>.
+     */
+    public FwPluginPaymentRefundRecord setOwnerAppCode(String value) {
+        set(10, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_payment_refund.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(10);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record1<String> key() {
-        return (Record1) super.key();
+    public Record2<String, String> key() {
+        return (Record2) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -194,7 +209,7 @@ public class FwPluginPaymentRefundRecord extends UpdatableRecordImpl<FwPluginPay
     /**
      * Create a detached, initialised FwPluginPaymentRefundRecord
      */
-    public FwPluginPaymentRefundRecord(String refundId, String orderId, Long amountMinor, String reason, JSONB payloadJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String channelRefundId) {
+    public FwPluginPaymentRefundRecord(String refundId, String orderId, Long amountMinor, String reason, JSONB payloadJson, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String channelRefundId, String ownerAppCode) {
         super(FwPluginPaymentRefund.FW_PLUGIN_PAYMENT_REFUND);
 
         setRefundId(refundId);
@@ -207,6 +222,7 @@ public class FwPluginPaymentRefundRecord extends UpdatableRecordImpl<FwPluginPay
         setCreatedAt(createdAt);
         setUpdatedAt(updatedAt);
         setChannelRefundId(channelRefundId);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

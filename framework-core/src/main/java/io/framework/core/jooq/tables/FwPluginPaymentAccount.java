@@ -200,7 +200,7 @@ public class FwPluginPaymentAccount extends TableImpl<FwPluginPaymentAccountReco
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_PAYMENT_ACCOUNT_CHANNEL, Indexes.UX_FW_PLUGIN_PAYMENT_ACCOUNT_FRAMEWORK_NODE);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_PAYMENT_ACCOUNT_CHANNEL, Indexes.IX_FW_PLUGIN_PAYMENT_ACCOUNT_ID, Indexes.IX_FW_PLUGIN_PAYMENT_ACCOUNT_OWNER_ACTIVE, Indexes.UX_FW_PLUGIN_PAYMENT_ACCOUNT_FRAMEWORK_NODE);
     }
 
     @Override

@@ -8,7 +8,7 @@ import io.framework.core.jooq.tables.FwPluginPaymentAccount;
 
 import java.time.OffsetDateTime;
 
-import org.jooq.Record1;
+import org.jooq.Record2;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -235,8 +235,8 @@ public class FwPluginPaymentAccountRecord extends UpdatableRecordImpl<FwPluginPa
     // -------------------------------------------------------------------------
 
     @Override
-    public Record1<String> key() {
-        return (Record1) super.key();
+    public Record2<String, String> key() {
+        return (Record2) super.key();
     }
 
     // -------------------------------------------------------------------------

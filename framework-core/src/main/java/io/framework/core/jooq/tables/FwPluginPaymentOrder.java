@@ -123,6 +123,11 @@ public class FwPluginPaymentOrder extends TableImpl<FwPluginPaymentOrderRecord> 
      */
     public final TableField<FwPluginPaymentOrderRecord, String> CHANNEL_TRADE_ID = createField(DSL.name("channel_trade_id"), SQLDataType.VARCHAR(128), this, "");
 
+    /**
+     * The column <code>fw_plugin_payment_order.owner_app_code</code>.
+     */
+    public final TableField<FwPluginPaymentOrderRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginPaymentOrder(Name alias, Table<FwPluginPaymentOrderRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -192,7 +197,7 @@ public class FwPluginPaymentOrder extends TableImpl<FwPluginPaymentOrderRecord> 
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_PAYMENT_ORDER_ACCEPTED, Indexes.IX_FW_PLUGIN_PAYMENT_ORDER_ACCOUNT);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_PAYMENT_ORDER_ACCEPTED, Indexes.IX_FW_PLUGIN_PAYMENT_ORDER_ACCOUNT, Indexes.IX_FW_PLUGIN_PAYMENT_ORDER_OWNER_ACCEPTED);
     }
 
     @Override

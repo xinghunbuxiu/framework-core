@@ -9,7 +9,7 @@ import io.framework.core.jooq.tables.FwPluginPaymentAccountUse;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
-import org.jooq.Record2;
+import org.jooq.Record3;
 import org.jooq.impl.UpdatableRecordImpl;
 
 
@@ -156,13 +156,28 @@ public class FwPluginPaymentAccountUseRecord extends UpdatableRecordImpl<FwPlugi
         return (UUID) get(8);
     }
 
+    /**
+     * Setter for <code>fw_plugin_payment_account_use.owner_app_code</code>.
+     */
+    public FwPluginPaymentAccountUseRecord setOwnerAppCode(String value) {
+        set(9, value);
+        return this;
+    }
+
+    /**
+     * Getter for <code>fw_plugin_payment_account_use.owner_app_code</code>.
+     */
+    public String getOwnerAppCode() {
+        return (String) get(9);
+    }
+
     // -------------------------------------------------------------------------
     // Primary key information
     // -------------------------------------------------------------------------
 
     @Override
-    public Record2<String, String> key() {
-        return (Record2) super.key();
+    public Record3<String, String, String> key() {
+        return (Record3) super.key();
     }
 
     // -------------------------------------------------------------------------
@@ -179,7 +194,7 @@ public class FwPluginPaymentAccountUseRecord extends UpdatableRecordImpl<FwPlugi
     /**
      * Create a detached, initialised FwPluginPaymentAccountUseRecord
      */
-    public FwPluginPaymentAccountUseRecord(String scopeRef, String accountId, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String sourceNodeId, String targetNodeId, UUID relationId) {
+    public FwPluginPaymentAccountUseRecord(String scopeRef, String accountId, String status, Long revision, OffsetDateTime createdAt, OffsetDateTime updatedAt, String sourceNodeId, String targetNodeId, UUID relationId, String ownerAppCode) {
         super(FwPluginPaymentAccountUse.FW_PLUGIN_PAYMENT_ACCOUNT_USE);
 
         setScopeRef(scopeRef);
@@ -191,6 +206,7 @@ public class FwPluginPaymentAccountUseRecord extends UpdatableRecordImpl<FwPlugi
         setSourceNodeId(sourceNodeId);
         setTargetNodeId(targetNodeId);
         setRelationId(relationId);
+        setOwnerAppCode(ownerAppCode);
         resetChangedOnNotNull();
     }
 }

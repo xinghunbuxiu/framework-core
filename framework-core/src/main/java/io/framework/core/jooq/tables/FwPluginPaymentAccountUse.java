@@ -102,6 +102,11 @@ public class FwPluginPaymentAccountUse extends TableImpl<FwPluginPaymentAccountU
      */
     public final TableField<FwPluginPaymentAccountUseRecord, UUID> RELATION_ID = createField(DSL.name("relation_id"), SQLDataType.UUID, this, "");
 
+    /**
+     * The column <code>fw_plugin_payment_account_use.owner_app_code</code>.
+     */
+    public final TableField<FwPluginPaymentAccountUseRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginPaymentAccountUse(Name alias, Table<FwPluginPaymentAccountUseRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -140,7 +145,7 @@ public class FwPluginPaymentAccountUse extends TableImpl<FwPluginPaymentAccountU
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_PAYMENT_ACCOUNT_USE_NODES, Indexes.IX_FW_PLUGIN_PAYMENT_ACCOUNT_USE_RELATION, Indexes.IX_FW_PLUGIN_PAYMENT_ACCOUNT_USE_SCOPE);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_PAYMENT_ACCOUNT_USE_NODES, Indexes.IX_FW_PLUGIN_PAYMENT_ACCOUNT_USE_OWNER_SCOPE, Indexes.IX_FW_PLUGIN_PAYMENT_ACCOUNT_USE_RELATION, Indexes.IX_FW_PLUGIN_PAYMENT_ACCOUNT_USE_SCOPE);
     }
 
     @Override

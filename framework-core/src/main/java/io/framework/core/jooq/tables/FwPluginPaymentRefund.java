@@ -112,6 +112,11 @@ public class FwPluginPaymentRefund extends TableImpl<FwPluginPaymentRefundRecord
      */
     public final TableField<FwPluginPaymentRefundRecord, String> CHANNEL_REFUND_ID = createField(DSL.name("channel_refund_id"), SQLDataType.VARCHAR(128), this, "");
 
+    /**
+     * The column <code>fw_plugin_payment_refund.owner_app_code</code>.
+     */
+    public final TableField<FwPluginPaymentRefundRecord, String> OWNER_APP_CODE = createField(DSL.name("owner_app_code"), SQLDataType.VARCHAR(200).nullable(false), this, "");
+
     private FwPluginPaymentRefund(Name alias, Table<FwPluginPaymentRefundRecord> aliased) {
         this(alias, aliased, (Field<?>[]) null, null);
     }
@@ -181,7 +186,7 @@ public class FwPluginPaymentRefund extends TableImpl<FwPluginPaymentRefundRecord
 
     @Override
     public List<Index> getIndexes() {
-        return Arrays.asList(Indexes.IX_FW_PLUGIN_PAYMENT_REFUND_ACCEPTED, Indexes.IX_FW_PLUGIN_PAYMENT_REFUND_ORDER);
+        return Arrays.asList(Indexes.IX_FW_PLUGIN_PAYMENT_REFUND_ACCEPTED, Indexes.IX_FW_PLUGIN_PAYMENT_REFUND_ORDER, Indexes.IX_FW_PLUGIN_PAYMENT_REFUND_OWNER_ACCEPTED);
     }
 
     @Override
