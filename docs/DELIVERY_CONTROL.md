@@ -146,7 +146,7 @@ This section supersedes earlier verification counts and checkpoint dates in this
 
 ### Verified current main
 
-- Code HEAD: pending（provider mutation ownership-first）；CI pending。
+- Code HEAD: `7568f45`；CI [#51506598112](https://github.com/xinghunbuxiu/framework-core/actions/runs/51506598112) success（Provider 变更先校验 owner，避免 status 预言机）。
 - Flyway 至 **V121**；ADR-0158/0159/0160：**DONE**；ADR-0161/0162：**PARTIAL**（租户边界无已知预言机隐患；缺 live S3；存量 APP 需 `appCode`）。
 - Isolated test package：**READY** + CI packaging smoke（≠ live acceptance）。
 - App Manifest production resolver：**EXTERNAL-BLOCKED**（ADR-0010）。

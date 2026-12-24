@@ -2,7 +2,7 @@
 
 - Repository: `xinghunbuxiu/framework-core`
 - Branch: `main` only
-- Reconciled against code: ADR-0162 provider mutation oracle closed（pending commit/CI）。
+- Reconciled against code: ADR-0162 provider mutation ownership-first（HEAD `7568f45` / CI #51506598112）。
 - Reconciled on: 2026-12-24
 - Latest documentation decision: ADR-0162 (objectId per-APP unique); ADR-0161 CallerApp; ADR-0160 connector catalog; production AppManifestResolver EXTERNAL-BLOCKED (ADR-0010)
 - Production deployment: not authorized
