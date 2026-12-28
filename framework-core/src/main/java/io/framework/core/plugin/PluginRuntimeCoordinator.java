@@ -402,7 +402,7 @@ public class PluginRuntimeCoordinator {
 
         if (!PluginInstallationStatus.UNINSTALLING.matches(current.status())) {
             nodeLifecycle.assertNoExternalDependents(pluginId);
-            current = installations.transition(pluginId,
+            installations.transition(pluginId,
                 PluginInstallationStatus.UNINSTALLING.code(), current.revision());
         }
         nodeLifecycle.archiveBoundNodes(pluginId);
@@ -559,7 +559,7 @@ public class PluginRuntimeCoordinator {
             nodeLifecycle.enableDisabled(pluginId, nodeIds);
             nodesActivated = true;
 
-            current = installations.transition(pluginId,
+            installations.transition(pluginId,
                 PluginInstallationStatus.ACTIVE.code(), current.revision());
             exclusiveHostStores.registerForOwner(pluginId);
 
@@ -835,12 +835,21 @@ public class PluginRuntimeCoordinator {
 
     public record InstallationResult(String pluginId, String pluginVersion,
                                       String artifactSha256, List<UUID> nodeIds,
-                                      long installationRevision) {}
+                                      long installationRevision) {
+        public InstallationResult {
+            nodeIds = List.copyOf(nodeIds);
+        }
+    }
 
     public record RecoveryFailure(String pluginId, String failureType) {}
 
     public record RecoveryReport(List<InstallationResult> recovered,
-                                 List<RecoveryFailure> failures) {}
+                                 List<RecoveryFailure> failures) {
+        public RecoveryReport {
+            recovered = List.copyOf(recovered);
+            failures = List.copyOf(failures);
+        }
+    }
 
     public record LifecycleResult(String pluginId, String status, long revision,
                                   String outcome, boolean completed) {

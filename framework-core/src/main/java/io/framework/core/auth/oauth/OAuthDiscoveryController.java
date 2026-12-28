@@ -35,7 +35,7 @@ public class OAuthDiscoveryController {
                 issuer + "/oauth/authorize",
                 issuer + "/oauth/token",
                 List.of("code"),
-                List.of("authorization_code", "refresh_token"),
+                List.of(OAuthCodes.GRANT_AUTHORIZATION_CODE, OAuthCodes.GRANT_REFRESH_TOKEN),
                 List.of("S256"),
                 List.of("none", "client_secret_basic"),
                 issuer + "/oauth/revoke",
@@ -60,8 +60,8 @@ public class OAuthDiscoveryController {
                 && List.of("localhost", "127.0.0.1").contains(uri.getHost());
             if (!uri.isAbsolute() || uri.getHost() == null || uri.getUserInfo() != null
                 || uri.getQuery() != null || uri.getFragment() != null
-                || !("https".equalsIgnoreCase(uri.getScheme())
-                    || ("http".equalsIgnoreCase(uri.getScheme()) && local)))
+                || !(OAuthCodes.URI_SCHEME_HTTPS.equalsIgnoreCase(uri.getScheme())
+                    || (OAuthCodes.URI_SCHEME_HTTP.equalsIgnoreCase(uri.getScheme()) && local)))
                 throw new IllegalArgumentException();
             String normalized = uri.normalize().toString();
             while (normalized.endsWith("/")) normalized = normalized.substring(0, normalized.length() - 1);
@@ -86,12 +86,26 @@ public class OAuthDiscoveryController {
         @JsonProperty("revocation_endpoint") String revocationEndpoint,
         @JsonProperty("revocation_endpoint_auth_methods_supported")
             List<String> revocationEndpointAuthMethodsSupported
-    ) {}
+    ) {
+        public AuthorizationServerMetadata {
+            responseTypesSupported = List.copyOf(responseTypesSupported);
+            grantTypesSupported = List.copyOf(grantTypesSupported);
+            codeChallengeMethodsSupported = List.copyOf(codeChallengeMethodsSupported);
+            tokenEndpointAuthMethodsSupported = List.copyOf(tokenEndpointAuthMethodsSupported);
+            revocationEndpointAuthMethodsSupported = List.copyOf(revocationEndpointAuthMethodsSupported);
+        }
+    }
 
     public record ProtectedResourceMetadata(
         String resource,
         @JsonProperty("authorization_servers") List<String> authorizationServers,
         @JsonProperty("scopes_supported") List<String> scopesSupported,
         @JsonProperty("bearer_methods_supported") List<String> bearerMethodsSupported
-    ) {}
+    ) {
+        public ProtectedResourceMetadata {
+            authorizationServers = List.copyOf(authorizationServers);
+            scopesSupported = List.copyOf(scopesSupported);
+            bearerMethodsSupported = List.copyOf(bearerMethodsSupported);
+        }
+    }
 }

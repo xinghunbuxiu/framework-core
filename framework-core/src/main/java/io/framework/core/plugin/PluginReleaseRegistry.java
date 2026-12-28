@@ -158,7 +158,7 @@ public final class PluginReleaseRegistry {
     ) throws IOException {
         String id = requireReleaseId(releaseId);
         Path source = sourceReleaseRoot.toAbsolutePath().normalize();
-        if (!Files.isDirectory(source))
+        if (Files.isSymbolicLink(source) || !Files.isDirectory(source))
             throw new IllegalArgumentException("source release-root must be a directory: " + source);
 
         PluginScanResult scanned = new PluginScanner(mapper).scan(source, frameworkApiVersion);
@@ -244,10 +244,15 @@ public final class PluginReleaseRegistry {
             throw new PluginScanException("Published release not found: " + id);
         Path target = Objects.requireNonNull(targetReleaseRoot, "targetReleaseRoot")
             .toAbsolutePath().normalize();
-        Path parent = target.getParent() == null ? target : target.getParent();
+        Path targetFileName = target.getFileName();
+        if (targetFileName == null)
+            throw new IllegalArgumentException("targetReleaseRoot must not be a filesystem root");
+        Path parent = target.getParent();
+        if (parent == null)
+            parent = target;
         Files.createDirectories(parent);
-        Path staging = target.resolveSibling(target.getFileName().toString() + STAGING_SUFFIX);
-        Path previous = target.resolveSibling(target.getFileName().toString() + PREVIOUS_SUFFIX);
+        Path staging = target.resolveSibling(targetFileName + STAGING_SUFFIX);
+        Path previous = target.resolveSibling(targetFileName + PREVIOUS_SUFFIX);
         deleteRecursivelyQuietly(staging);
         deleteRecursivelyQuietly(previous);
         try {
@@ -347,8 +352,14 @@ public final class PluginReleaseRegistry {
 
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                if (attrs.isSymbolicLink())
+                    throw new PluginScanException(
+                        "Plugin release must not contain symbolic links: " + source.relativize(file));
                 Path dest = target.resolve(source.relativize(file));
-                Files.createDirectories(dest.getParent());
+                Path destParent = dest.getParent();
+                if (destParent == null)
+                    throw new IOException("Copied plugin path has no parent: " + dest);
+                Files.createDirectories(destParent);
                 try (InputStream in = Files.newInputStream(file);
                      OutputStream out = Files.newOutputStream(dest)) {
                     in.transferTo(out);

@@ -50,7 +50,7 @@ class DevicePluginProviderTest {
                     }
 
                     @Override
-                    public String resolvePlaintext(String secretRef) {
+                    public String resolvePlaintextForOwner(String secretRef, String ownerAppCode) {
                         return "unused";
                     }
                 };

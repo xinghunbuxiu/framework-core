@@ -4,29 +4,41 @@ import io.framework.core.observability.RuntimeEventRecorder;
 import io.framework.core.observability.context.CorrelationContext;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import org.springframework.http.HttpStatus;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/auth/human")
 public class HumanTokenController {
-    private final HumanIdentityService identities;
+    private final HumanInteractiveLoginService interactiveLogin;
     private final HumanTokenService tokens;
+    private final HumanLoginCaptchaService loginCaptcha;
     @Autowired(required = false)
     private RuntimeEventRecorder runtimeEvents;
 
-    public HumanTokenController(HumanIdentityService identities, HumanTokenService tokens) {
-        this.identities = identities;
+    public HumanTokenController(HumanInteractiveLoginService interactiveLogin, HumanTokenService tokens,
+                                HumanLoginCaptchaService loginCaptcha) {
+        this.interactiveLogin = interactiveLogin;
         this.tokens = tokens;
+        this.loginCaptcha = loginCaptcha;
+    }
+
+    @PostMapping("/captcha")
+    public ResponseEntity<HumanLoginCaptchaService.Challenge> captcha() {
+        return ResponseEntity.ok()
+            .cacheControl(org.springframework.http.CacheControl.noStore())
+            .body(loginCaptcha.issue());
     }
 
     @PostMapping("/login")
     public HumanTokenService.TokenIssue login(@Valid @RequestBody LoginRequest request) {
         HumanCredentialDtos.HumanPrincipal principal;
         try {
-            principal = identities.authenticatePassword(request.identifier(), request.password());
+            principal = interactiveLogin.authenticate(request.identifier(), request.password(),
+                request.captchaChallengeId(), request.captchaAnswer());
         } catch (ResponseStatusException exception) {
             emitLogin(RuntimeEventRecorder.Outcome.REJECTED, "LOGIN_FAILED",
                 null, exception.getStatusCode().value());
@@ -60,6 +72,7 @@ public class HumanTokenController {
             outcome, reasonCode, humanNodeId, null, httpStatus);
     }
 
-    public record LoginRequest(@NotBlank String identifier, @NotBlank String password) {}
+    public record LoginRequest(@NotBlank String identifier, @NotBlank String password,
+                               @NotBlank String captchaChallengeId, @NotBlank String captchaAnswer) {}
     public record RefreshRequest(@NotBlank String refreshToken) {}
 }

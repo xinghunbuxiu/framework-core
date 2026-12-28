@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -77,7 +78,7 @@ public final class DevSandboxAppManifestResolver implements AppManifestResolver 
                 UUID appId = UUID.fromString(key.trim());
                 JsonNode entry = appsNode.get(key);
                 String version = textOr(entry, "manifestVersion", SANDBOX_VERSION);
-                String hash = textOr(entry, "manifestHash", SANDBOX_HASH).toLowerCase();
+                String hash = textOr(entry, "manifestHash", SANDBOX_HASH).toLowerCase(Locale.ROOT);
                 Set<String> permissions = new HashSet<>();
                 JsonNode perms = entry.get("permissions");
                 if (perms != null && perms.isArray()) {

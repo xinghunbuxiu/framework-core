@@ -67,7 +67,7 @@ public final class FirstPartyPluginReleaseSource {
         if (frameworkApiVersion == null || frameworkApiVersion.isBlank())
             throw new IllegalArgumentException("framework API version is required");
         Path normalized = releaseRoot.toAbsolutePath().normalize();
-        if (!Files.isDirectory(normalized))
+        if (Files.isSymbolicLink(normalized) || !Files.isDirectory(normalized))
             throw new IllegalArgumentException("Plugin release root must be an existing directory: " + normalized);
         this.releaseRoot = normalized;
         this.pipeline = pipeline;

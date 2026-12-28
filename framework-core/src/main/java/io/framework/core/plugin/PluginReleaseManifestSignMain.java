@@ -14,10 +14,12 @@ import java.security.PrivateKey;
  * </pre>
  */
 public final class PluginReleaseManifestSignMain {
+    private static final String GENERATE_KEYPAIR_OPTION = "--generate-keypair";
+
     private PluginReleaseManifestSignMain() {}
 
     public static void main(String[] args) throws Exception {
-        if (args.length == 1 && "--generate-keypair".equals(args[0])) {
+        if (args.length == 1 && GENERATE_KEYPAIR_OPTION.equals(args[0])) {
             KeyPairGenerator generator = KeyPairGenerator.getInstance("Ed25519");
             KeyPair pair = generator.generateKeyPair();
             System.out.println("privateKeyPkcs8Base64="

@@ -10,6 +10,10 @@ public record NodeManifest(
     String nodeType,
     List<Entry> entries
 ) {
+    public NodeManifest {
+        entries = List.copyOf(entries);
+    }
+
     public enum Exposure { EXTERNAL, INTERNAL }
     public enum Requirement { REQUIRED, NOT_REQUIRED }
 

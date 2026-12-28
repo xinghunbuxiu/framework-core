@@ -9,6 +9,7 @@ import io.framework.core.jooq.tables.FwAuthClientCredential;
 import io.framework.core.jooq.tables.FwAuthGateDelegatedHumanAssertion;
 import io.framework.core.jooq.tables.FwAuthHumanCredential;
 import io.framework.core.jooq.tables.FwAuthHumanCredentialAuditEvent;
+import io.framework.core.jooq.tables.FwAuthHumanLoginCaptcha;
 import io.framework.core.jooq.tables.FwAuthHumanRefreshToken;
 import io.framework.core.jooq.tables.FwAuthHumanRefreshTokenAuditEvent;
 import io.framework.core.jooq.tables.FwAuthHumanSession;
@@ -82,7 +83,7 @@ import io.framework.core.jooq.tables.FwSecretRef;
 /**
  * Convenience access to all tables in the default schema.
  */
-@SuppressWarnings({ "all", "unchecked", "rawtypes" })
+@SuppressWarnings({ "all", "unchecked", "rawtypes", "this-escape" })
 public class Tables {
 
     /**
@@ -109,6 +110,11 @@ public class Tables {
      * The table <code>fw_auth_human_credential_audit_event</code>.
      */
     public static final FwAuthHumanCredentialAuditEvent FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT = FwAuthHumanCredentialAuditEvent.FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT;
+
+    /**
+     * The table <code>fw_auth_human_login_captcha</code>.
+     */
+    public static final FwAuthHumanLoginCaptcha FW_AUTH_HUMAN_LOGIN_CAPTCHA = FwAuthHumanLoginCaptcha.FW_AUTH_HUMAN_LOGIN_CAPTCHA;
 
     /**
      * The table <code>fw_auth_human_refresh_token</code>.

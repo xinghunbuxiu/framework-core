@@ -31,10 +31,12 @@ import java.util.stream.Collectors;
 public class HumanBrowserSessionController {
     public static final String ACCESS_COOKIE = "fw_human_access";
     public static final String REFRESH_COOKIE = "fw_human_refresh";
+    private static final String OAUTH_AUTHORIZE_PATH = "/oauth/authorize";
     private static final Duration ACCESS_COOKIE_TTL = Duration.ofMinutes(5);
     private static final Duration REFRESH_COOKIE_TTL = Duration.ofDays(30);
 
-    private final HumanIdentityService identities;
+    private final HumanInteractiveLoginService interactiveLogin;
+    private final HumanLoginCaptchaService loginCaptcha;
     private final HumanTokenService tokens;
     private final Set<String> allowedOrigins;
     private final boolean secureCookies;
@@ -42,12 +44,14 @@ public class HumanBrowserSessionController {
     private RuntimeEventRecorder runtimeEvents;
 
     public HumanBrowserSessionController(
-        HumanIdentityService identities,
+        HumanInteractiveLoginService interactiveLogin,
+        HumanLoginCaptchaService loginCaptcha,
         HumanTokenService tokens,
         @Value("${framework.auth.browser.allowed-origins:}") String configuredOrigins,
         @Value("${framework.auth.browser.cookie-secure:true}") boolean secureCookies
     ) {
-        this.identities = identities;
+        this.interactiveLogin = interactiveLogin;
+        this.loginCaptcha = loginCaptcha;
         this.tokens = tokens;
         this.allowedOrigins = Arrays.stream(configuredOrigins.split(","))
             .map(String::trim).filter(value -> !value.isEmpty()).collect(Collectors.toUnmodifiableSet());
@@ -142,6 +146,8 @@ public class HumanBrowserSessionController {
     public ResponseEntity<?> browserLogin(
         @RequestParam("identifier") String identifier,
         @RequestParam("password") String password,
+        @RequestParam("captcha_challenge_id") String captchaChallengeId,
+        @RequestParam("captcha_answer") String captchaAnswer,
         @RequestParam(value = "return_to", required = false) String returnTo,
         @CookieValue(name = REFRESH_COOKIE, required = false) String previousRefreshToken,
         HttpServletRequest httpRequest,
@@ -150,7 +156,8 @@ public class HumanBrowserSessionController {
         requireAllowedOrigin(httpRequest);
         String safeReturnTo = safeReturnTo(returnTo);
         try {
-            var principal = identities.authenticatePassword(identifier, password);
+            var principal = interactiveLogin.authenticate(
+                identifier, password, captchaChallengeId, captchaAnswer);
             tokens.revokeRefreshSession(previousRefreshToken,
                 HumanSessionAuditRepository.RevocationReason.SESSION_REPLACED);
             writeCookies(response, tokens.issue(principal));
@@ -172,6 +179,7 @@ public class HumanBrowserSessionController {
     }
 
     private ResponseEntity<String> loginPageResponse(HttpStatus status, String safeReturnTo, String errorMessage) {
+        HumanLoginCaptchaService.Challenge challenge = loginCaptcha.issue();
         String errorHtml = errorMessage == null || errorMessage.isBlank()
             ? ""
             : "<p class=\"error\" role=\"alert\">" + escapeHtml(errorMessage) + "</p>";
@@ -198,16 +206,21 @@ public class HumanBrowserSessionController {
                 <input id="identifier" name="identifier" autocomplete="username" required>
                 <label for="password">Password</label>
                 <input id="password" name="password" type="password" autocomplete="current-password" required>
+                <input type="hidden" name="captcha_challenge_id" value="%s">
+                <label for="captcha_answer">Verification code</label>
+                <img src="%s" width="144" height="48" alt="Verification code">
+                <input id="captcha_answer" name="captcha_answer" autocomplete="off" maxlength="5" required>
                 <button type="submit">Sign in</button>
               </form>
               <p class="hint">Use the same HUMAN administrator account as the test console (admin).</p>
             </main></body></html>
-            """.formatted(errorHtml, escapeHtml(safeReturnTo));
+            """.formatted(errorHtml, escapeHtml(safeReturnTo), challenge.challengeId(),
+                challenge.imageDataUri());
         return ResponseEntity.status(status).contentType(MediaType.TEXT_HTML)
             .cacheControl(org.springframework.http.CacheControl.noStore())
             .header("X-Frame-Options", "DENY")
             .header("Content-Security-Policy",
-                "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+                "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
             .body(html);
     }
 
@@ -219,7 +232,8 @@ public class HumanBrowserSessionController {
     ) {
         requireAllowedOrigin(httpRequest);
         try {
-            var principal = identities.authenticatePassword(request.identifier(), request.password());
+            var principal = interactiveLogin.authenticate(request.identifier(), request.password(),
+                request.captchaChallengeId(), request.captchaAnswer());
             writeCookies(response, tokens.issue(principal));
             emitAuth("HUMAN_LOGIN", RuntimeEventRecorder.Outcome.SUCCEEDED, "LOGIN_OK",
                 principal.humanIdentityNodeId(), HttpStatus.OK.value(), "Browser JSON login succeeded");
@@ -281,7 +295,7 @@ public class HumanBrowserSessionController {
         try {
             URI uri = URI.create(value);
             if (uri.isAbsolute() || uri.getRawAuthority() != null || uri.getFragment() != null
-                || !"/oauth/authorize".equals(uri.getPath()) || value.startsWith("//")
+                || !OAUTH_AUTHORIZE_PATH.equals(uri.getPath()) || value.startsWith("//")
                 || value.contains("\\")) {
                 throw new IllegalArgumentException("Unsafe return path");
             }
@@ -326,6 +340,7 @@ public class HumanBrowserSessionController {
             .build();
     }
 
-    public record LoginRequest(@NotBlank String identifier, @NotBlank String password) {}
+    public record LoginRequest(@NotBlank String identifier, @NotBlank String password,
+                               @NotBlank String captchaChallengeId, @NotBlank String captchaAnswer) {}
     public record BrowserSessionView(String status) {}
 }

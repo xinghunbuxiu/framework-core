@@ -23,6 +23,8 @@ import java.util.regex.Pattern;
 @Component
 public class LocalReportingExporter {
     private static final String STORAGE_PLUGIN_ID = "io.framework.storage";
+    private static final String FORMAT_CSV = "csv";
+    private static final String FORMAT_JSON = "json";
     private static final Pattern OBJECT_ID =
         Pattern.compile("^[a-z][a-z0-9]*([.][a-z0-9][a-z0-9_-]*)*$");
 
@@ -58,11 +60,11 @@ public class LocalReportingExporter {
         } catch (Exception exception) {
             throw new IllegalArgumentException("Invalid paramsJson", exception);
         }
-        String format = params.path("format").asText("csv").trim().toLowerCase(Locale.ROOT);
+        String format = params.path("format").asText(FORMAT_CSV).trim().toLowerCase(Locale.ROOT);
         String generatedAt = OffsetDateTime.now(ZoneOffset.UTC).toString();
         String body;
         String contentType;
-        if ("json".equals(format)) {
+        if (FORMAT_JSON.equals(format)) {
             ObjectNode payload = mapper.createObjectNode();
             payload.put("reportId", report.reportId());
             payload.put("displayName", report.displayName());
@@ -80,7 +82,7 @@ public class LocalReportingExporter {
                 + csv(report.displayName()) + ","
                 + csv(generatedAt) + "\n";
             contentType = "text/csv";
-            format = "csv";
+            format = FORMAT_CSV;
         }
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         ObjectNode artifact = mapper.createObjectNode();

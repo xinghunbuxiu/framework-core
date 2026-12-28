@@ -1,14 +1,33 @@
 package io.framework.core.event;
 
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
 /**
  * consumerRef 方案解析（ADR-0068/0070）。{@code gate:} 由投递 runner 进程内唤起 Gate。
  */
 public final class EventConsumerRef {
     public enum Scheme {
-        OPAQUE,
-        NOOP,
-        LOG,
-        GATE
+        OPAQUE("opaque"),
+        NOOP("noop"),
+        LOG("log"),
+        GATE("gate");
+
+        private static final Map<String, Scheme> BY_WIRE_VALUE =
+            java.util.Arrays.stream(values()).collect(Collectors.toUnmodifiableMap(
+                scheme -> scheme.wireValue, Function.identity()));
+
+        private final String wireValue;
+
+        Scheme(String wireValue) {
+            this.wireValue = wireValue;
+        }
+
+        private static Scheme fromWireValue(String value) {
+            return BY_WIRE_VALUE.getOrDefault(value, OPAQUE);
+        }
     }
 
     private EventConsumerRef() {}
@@ -19,13 +38,8 @@ public final class EventConsumerRef {
         int colon = consumerRef.indexOf(':');
         if (colon <= 0)
             return Scheme.OPAQUE;
-        String scheme = consumerRef.substring(0, colon).trim().toLowerCase();
-        return switch (scheme) {
-            case "noop" -> Scheme.NOOP;
-            case "log" -> Scheme.LOG;
-            case "gate" -> Scheme.GATE;
-            default -> Scheme.OPAQUE;
-        };
+        String scheme = consumerRef.substring(0, colon).trim().toLowerCase(Locale.ROOT);
+        return Scheme.fromWireValue(scheme);
     }
 
     public static String remainder(String consumerRef) {

@@ -43,7 +43,7 @@ public class SecretMaterialProperties {
     }
 
     public Map<String, String> getPreviousKeys() {
-        return previousKeys;
+        return Map.copyOf(previousKeys);
     }
 
     public void setPreviousKeys(Map<String, String> previousKeys) {

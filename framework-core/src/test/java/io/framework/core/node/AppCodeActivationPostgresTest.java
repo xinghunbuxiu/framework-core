@@ -86,4 +86,40 @@ class AppCodeActivationPostgresTest {
             .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
             .isEqualTo(HttpStatus.CONFLICT);
     }
+
+    @Test
+    void activatedAppCodeCannotBeChangedOrClearedByGenericAttributeWrites() {
+        JsonNode original = mapper.createObjectNode().put("appCode", "stable.tenant.app");
+        var pending = nodes.create(new NodeDtos.CreateRequest(
+            PlatformBootstrap.APP_TYPE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID,
+            PlatformBootstrap.PLATFORM_NODE_ID,
+            "Stable App",
+            null,
+            original));
+        nodes.activatePending(pending.id(), pending.revision());
+        var current = attrs.get(pending.id());
+
+        JsonNode replacement = mapper.createObjectNode().put("appCode", "other.tenant.app");
+        assertImmutable(() -> attrs.replace(pending.id(),
+            new NodeAttrDtos.ReplaceRequest(replacement, current.version())));
+        assertImmutable(() -> attrs.patch(pending.id(),
+            new NodeAttrDtos.PatchRequest(
+                mapper.createObjectNode().putNull("appCode"), current.version())));
+        assertImmutable(() -> attrs.clear(pending.id(), current.version()));
+
+        assertThat(attrs.get(pending.id()).attributes().path("appCode").asText())
+            .isEqualTo("stable.tenant.app");
+    }
+
+    private static void assertImmutable(org.assertj.core.api.ThrowableAssert.ThrowingCallable operation) {
+        assertThatThrownBy(operation)
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(exception -> {
+                ResponseStatusException status = (ResponseStatusException) exception;
+                assertThat(status.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+                assertThat(status.getReason()).isEqualTo(
+                    "Activated APP attributes.appCode is immutable");
+            });
+    }
 }

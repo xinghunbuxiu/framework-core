@@ -10,6 +10,7 @@ import java.util.Base64;
 
 @Component
 public class PasswordHashing {
+    private static final String ENCODING_ID = "pbkdf2-sha256";
     private static final int ITERATIONS = 600_000;
     private static final int SALT_BYTES = 16;
     private static final int HASH_BITS = 256;
@@ -19,7 +20,7 @@ public class PasswordHashing {
         byte[] salt = new byte[SALT_BYTES];
         random.nextBytes(salt);
         byte[] derived = derive(password, salt, ITERATIONS);
-        return "pbkdf2-sha256$" + ITERATIONS + "$"
+        return ENCODING_ID + "$" + ITERATIONS + "$"
             + Base64.getUrlEncoder().withoutPadding().encodeToString(salt) + "$"
             + Base64.getUrlEncoder().withoutPadding().encodeToString(derived);
     }
@@ -27,7 +28,7 @@ public class PasswordHashing {
     public boolean matches(String password, String encoded) {
         try {
             String[] parts = encoded.split("\\$", -1);
-            if (parts.length != 4 || !"pbkdf2-sha256".equals(parts[0])) return false;
+            if (parts.length != 4 || !ENCODING_ID.equals(parts[0])) return false;
             int iterations = Integer.parseInt(parts[1]);
             if (iterations < 100_000 || iterations > 2_000_000) return false;
             byte[] salt = Base64.getUrlDecoder().decode(parts[2]);

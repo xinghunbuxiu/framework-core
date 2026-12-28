@@ -23,6 +23,7 @@ import java.util.Map;
 
 @Component
 public class FrameworkToolsRepository implements McpSyncToolRepository {
+    private static final String JSON_SCHEMA_OBJECT_TYPE = "object";
     private static final TypeReference<Map<String, Object>> JSON_OBJECT = new TypeReference<>() {};
 
     private final GateClient gate;
@@ -88,7 +89,7 @@ public class FrameworkToolsRepository implements McpSyncToolRepository {
             .description("Framework Gate action " + action.action());
         JsonNode outputSchema = action.outputSchema();
         if (outputSchema != null && outputSchema.isObject()
-            && "object".equals(outputSchema.path("type").asText()))
+            && JSON_SCHEMA_OBJECT_TYPE.equals(outputSchema.path("type").asText()))
             builder.outputSchema(mapper.convertValue(outputSchema, JSON_OBJECT));
         return builder.build();
     }

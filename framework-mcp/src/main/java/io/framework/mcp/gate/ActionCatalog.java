@@ -6,6 +6,11 @@ import java.util.List;
 
 /** Gate catalog schemaVersion 2 (ADR-0111). */
 public record ActionCatalog(int schemaVersion, List<ActionDescriptor> actions, List<PackDescriptor> packs) {
+    public ActionCatalog {
+        actions = List.copyOf(actions);
+        packs = List.copyOf(packs);
+    }
+
     public record ActionDescriptor(
         String action,
         String capability,
@@ -22,5 +27,11 @@ public record ActionCatalog(int schemaVersion, List<ActionDescriptor> actions, L
         boolean complete,
         List<String> missingCapabilities,
         List<String> actions
-    ) {}
+    ) {
+        public PackDescriptor {
+            capabilities = List.copyOf(capabilities);
+            missingCapabilities = List.copyOf(missingCapabilities);
+            actions = List.copyOf(actions);
+        }
+    }
 }

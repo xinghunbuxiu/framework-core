@@ -1,0 +1,103 @@
+name: framework-core-preprod
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: framework-core-postgres-preprod
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${FRAMEWORK_DB_NAME:-framework_core_preprod}
+      POSTGRES_USER: ${FRAMEWORK_DB_USER:?set FRAMEWORK_DB_USER}
+      POSTGRES_PASSWORD: ${FRAMEWORK_DB_PASSWORD:?set FRAMEWORK_DB_PASSWORD}
+      TZ: Asia/Shanghai
+    volumes:
+      - /data/applications/framework-core-preprod/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [framework-core]
+
+  core:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.core
+    image: local/framework-core:preprod
+    container_name: framework-core-preprod
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: "8080"
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${FRAMEWORK_DB_NAME:-framework_core_preprod}
+      DATABASE_USERNAME: ${FRAMEWORK_DB_USER:?set FRAMEWORK_DB_USER}
+      DATABASE_PASSWORD: ${FRAMEWORK_DB_PASSWORD:?set FRAMEWORK_DB_PASSWORD}
+      FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET: ${FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET:?set FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET}
+      FRAMEWORK_AUTH_GATE_AUDIENCE_URI: ${FRAMEWORK_AUTH_GATE_AUDIENCE_URI:?set FRAMEWORK_AUTH_GATE_AUDIENCE_URI}
+      FRAMEWORK_AUTH_ISSUER_URI: ${FRAMEWORK_AUTH_ISSUER_URI:-}
+      FRAMEWORK_AUTH_OAUTH_RESOURCE_URI: ${FRAMEWORK_AUTH_OAUTH_RESOURCE_URI:-}
+      FRAMEWORK_CORS_ALLOWED_ORIGINS: ${FRAMEWORK_CORS_ALLOWED_ORIGINS:-}
+      FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS: ${FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS:-}
+      FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE: ${FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE:-false}
+      FRAMEWORK_AUTH_LOGIN_CAPTCHA_RETENTION: ${FRAMEWORK_AUTH_LOGIN_CAPTCHA_RETENTION:-PT1H}
+      FRAMEWORK_AUTH_LOGIN_CAPTCHA_CLEANUP_INTERVAL: ${FRAMEWORK_AUTH_LOGIN_CAPTCHA_CLEANUP_INTERVAL:-300000}
+      FRAMEWORK_AUTH_LOGIN_CAPTCHA_CLEANUP_BATCH_SIZE: ${FRAMEWORK_AUTH_LOGIN_CAPTCHA_CLEANUP_BATCH_SIZE:-500}
+      FRAMEWORK_AUTH_LOGIN_CAPTCHA_ISSUE_WINDOW: ${FRAMEWORK_AUTH_LOGIN_CAPTCHA_ISSUE_WINDOW:-PT1M}
+      FRAMEWORK_AUTH_LOGIN_CAPTCHA_MAX_ISSUES_PER_WINDOW: ${FRAMEWORK_AUTH_LOGIN_CAPTCHA_MAX_ISSUES_PER_WINDOW:-3000}
+      FRAMEWORK_SECRET_MATERIAL_MASTER_KEY: ${FRAMEWORK_SECRET_MATERIAL_MASTER_KEY:?set FRAMEWORK_SECRET_MATERIAL_MASTER_KEY}
+      FRAMEWORK_SECRET_MATERIAL_KEY_VERSION: ${FRAMEWORK_SECRET_MATERIAL_KEY_VERSION:-v1}
+      FRAMEWORK_INITIAL_ADMINISTRATOR_ENABLED: ${FRAMEWORK_INITIAL_ADMINISTRATOR_ENABLED:-true}
+      FRAMEWORK_INITIAL_ADMINISTRATOR_DISPLAY_NAME: ${FRAMEWORK_INITIAL_ADMINISTRATOR_DISPLAY_NAME:-Preprod Administrator}
+      # Optional after the one-shot bootstrap has been disabled.
+      FRAMEWORK_INITIAL_ADMINISTRATOR_IDENTIFIER: ${FRAMEWORK_INITIAL_ADMINISTRATOR_IDENTIFIER:-}
+      FRAMEWORK_INITIAL_ADMINISTRATOR_PASSWORD: ${FRAMEWORK_INITIAL_ADMINISTRATOR_PASSWORD:-}
+      FRAMEWORK_PLUGIN_ENABLED: "false"
+      TZ: Asia/Shanghai
+    ports:
+      - "${FRAMEWORK_CORE_BIND:-192.168.32.151:18088}:8080"
+    healthcheck:
+      # Framework Core does not publish Spring Actuator. Any HTTP response
+      # proves that Tomcat is listening; authorization is tested separately.
+      test: ["CMD-SHELL", "code=$$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 2 http://127.0.0.1:8080/ || true); test \"$$code\" != 000"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    networks:
+      - framework-core
+      - jtyd-platform
+
+  mcp:
+    profiles: ["tls-mcp"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.mcp
+    image: local/framework-mcp:preprod
+    container_name: framework-mcp-preprod
+    restart: unless-stopped
+    depends_on:
+      core:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: "8080"
+      # The MCP profile is disabled by default. These non-secret placeholders
+      # keep Compose interpolation valid without enabling an insecure adapter.
+      FRAMEWORK_CORE_BASE_URL: ${FRAMEWORK_CORE_BASE_URL:-disabled}
+      FRAMEWORK_MCP_RESOURCE_URI: ${FRAMEWORK_MCP_RESOURCE_URI:-disabled}
+      FRAMEWORK_MCP_SERVICE_CLIENT_ID: ${FRAMEWORK_MCP_SERVICE_CLIENT_ID:-disabled}
+      FRAMEWORK_MCP_SERVICE_CLIENT_SECRET: ${FRAMEWORK_MCP_SERVICE_CLIENT_SECRET:-disabled}
+      FRAMEWORK_MCP_ALLOWED_ORIGINS: ${FRAMEWORK_MCP_ALLOWED_ORIGINS:-disabled}
+      FRAMEWORK_MCP_ALLOWED_HOSTS: ${FRAMEWORK_MCP_ALLOWED_HOSTS:-disabled}
+      TZ: Asia/Shanghai
+    ports:
+      - "${FRAMEWORK_MCP_BIND:-192.168.32.151:18089}:8080"
+    networks: [framework-core, jtyd-platform]
+
+networks:
+  framework-core:
+    name: framework-core-preprod
+  jtyd-platform:
+    external: true
+    name: jtyd-platform

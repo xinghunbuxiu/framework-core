@@ -93,9 +93,15 @@ public class DatabaseDiagnosticsService {
     private List<RowCount> readCounts(Set<String> tableNames) {
         return COUNT_TABLES.stream().sorted()
             .filter(tableNames::contains)
-            .map(tableName -> new RowCount(tableName,
-                jdbc.queryForObject("SELECT COUNT(*) FROM " + tableName, Long.class)))
+            .map(tableName -> new RowCount(tableName, readCount(tableName)))
             .toList();
+    }
+
+    private long readCount(String tableName) {
+        Long count = jdbc.queryForObject("SELECT COUNT(*) FROM " + tableName, Long.class);
+        if (count == null)
+            throw new IllegalStateException("COUNT returned no value for " + tableName);
+        return count;
     }
 
     private MigrationCounts readMigrationCounts() {

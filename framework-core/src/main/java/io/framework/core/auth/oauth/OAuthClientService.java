@@ -265,8 +265,8 @@ public class OAuthClientService {
             boolean local = uri.getHost() != null && Set.of("localhost", "127.0.0.1", "[::1]").contains(uri.getHost());
             if (!uri.isAbsolute() || uri.getHost() == null || uri.getUserInfo() != null
                 || uri.getFragment() != null || uri.getQuery() != null
-                || !("https".equalsIgnoreCase(uri.getScheme())
-                    || ("http".equalsIgnoreCase(uri.getScheme()) && local))
+                || !(OAuthCodes.URI_SCHEME_HTTPS.equalsIgnoreCase(uri.getScheme())
+                    || (OAuthCodes.URI_SCHEME_HTTP.equalsIgnoreCase(uri.getScheme()) && local))
                 || value.contains("*")) {
                 throw badRequest("Redirect URIs must be exact HTTPS URIs; HTTP is allowed only for loopback development");
             }
@@ -281,8 +281,9 @@ public class OAuthClientService {
                 URI uri = URI.create(value);
                 boolean local = uri.getHost() != null && Set.of("localhost", "127.0.0.1", "[::1]").contains(uri.getHost());
                 if (!uri.isAbsolute() || uri.getHost() == null || uri.getUserInfo() != null
-                    || uri.getFragment() != null || !("https".equalsIgnoreCase(uri.getScheme())
-                    || ("http".equalsIgnoreCase(uri.getScheme()) && local)))
+                    || uri.getFragment() != null
+                    || !(OAuthCodes.URI_SCHEME_HTTPS.equalsIgnoreCase(uri.getScheme())
+                    || (OAuthCodes.URI_SCHEME_HTTP.equalsIgnoreCase(uri.getScheme()) && local)))
                     throw badRequest("Resource identifiers must be absolute HTTPS URIs");
             } catch (IllegalArgumentException exception) {
                 throw badRequest("Invalid resource URI");

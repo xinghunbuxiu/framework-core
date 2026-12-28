@@ -21,6 +21,12 @@ framework:
     delegated-assertion-retention: ${FRAMEWORK_AUTH_DELEGATED_ASSERTION_RETENTION:PT24H}
     delegated-assertion-cleanup-interval: ${FRAMEWORK_AUTH_DELEGATED_ASSERTION_CLEANUP_INTERVAL:300000}
     delegated-assertion-cleanup-batch-size: ${FRAMEWORK_AUTH_DELEGATED_ASSERTION_CLEANUP_BATCH_SIZE:500}
+    # CAPTCHA rows are short-lived operational state, not audit records.
+    login-captcha-retention: ${FRAMEWORK_AUTH_LOGIN_CAPTCHA_RETENTION:PT1H}
+    login-captcha-cleanup-interval: ${FRAMEWORK_AUTH_LOGIN_CAPTCHA_CLEANUP_INTERVAL:300000}
+    login-captcha-cleanup-batch-size: ${FRAMEWORK_AUTH_LOGIN_CAPTCHA_CLEANUP_BATCH_SIZE:500}
+    login-captcha-issue-window: ${FRAMEWORK_AUTH_LOGIN_CAPTCHA_ISSUE_WINDOW:PT1M}
+    login-captcha-max-issues-per-window: ${FRAMEWORK_AUTH_LOGIN_CAPTCHA_MAX_ISSUES_PER_WINDOW:3000}
     browser:
       allowed-origins: ${FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS:}
       cookie-secure: ${FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE:true}

@@ -3,6 +3,7 @@ package io.framework.device;
 import io.framework.api.device.DeviceAccess;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
@@ -15,7 +16,7 @@ public final class DeviceRules {
     public static String requireKind(String deviceKind) {
         if (deviceKind == null || deviceKind.isBlank())
             throw new IllegalArgumentException("deviceKind is required");
-        String kind = deviceKind.trim().toUpperCase();
+        String kind = deviceKind.trim().toUpperCase(Locale.ROOT);
         if (!Set.of(
             DeviceAccess.KIND_TERMINAL,
             DeviceAccess.KIND_PRINTER,

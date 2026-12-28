@@ -9,6 +9,7 @@ import io.framework.core.jooq.tables.FwAuthClientCredential;
 import io.framework.core.jooq.tables.FwAuthGateDelegatedHumanAssertion;
 import io.framework.core.jooq.tables.FwAuthHumanCredential;
 import io.framework.core.jooq.tables.FwAuthHumanCredentialAuditEvent;
+import io.framework.core.jooq.tables.FwAuthHumanLoginCaptcha;
 import io.framework.core.jooq.tables.FwAuthHumanRefreshToken;
 import io.framework.core.jooq.tables.FwAuthHumanRefreshTokenAuditEvent;
 import io.framework.core.jooq.tables.FwAuthHumanSession;
@@ -82,6 +83,7 @@ import io.framework.core.jooq.tables.records.FwAuthClientCredentialRecord;
 import io.framework.core.jooq.tables.records.FwAuthGateDelegatedHumanAssertionRecord;
 import io.framework.core.jooq.tables.records.FwAuthHumanCredentialAuditEventRecord;
 import io.framework.core.jooq.tables.records.FwAuthHumanCredentialRecord;
+import io.framework.core.jooq.tables.records.FwAuthHumanLoginCaptchaRecord;
 import io.framework.core.jooq.tables.records.FwAuthHumanRefreshTokenAuditEventRecord;
 import io.framework.core.jooq.tables.records.FwAuthHumanRefreshTokenRecord;
 import io.framework.core.jooq.tables.records.FwAuthHumanSessionAuditEventRecord;
@@ -162,7 +164,7 @@ import org.jooq.impl.Internal;
  * A class modelling foreign key relationships and constraints of tables in the
  * default schema.
  */
-@SuppressWarnings({ "all", "unchecked", "rawtypes" })
+@SuppressWarnings({ "all", "unchecked", "rawtypes", "this-escape" })
 public class Keys {
 
     // -------------------------------------------------------------------------
@@ -178,6 +180,7 @@ public class Keys {
     public static final UniqueKey<FwAuthGateDelegatedHumanAssertionRecord> FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION_PKEY = Internal.createUniqueKey(FwAuthGateDelegatedHumanAssertion.FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION, DSL.name("fw_auth_gate_delegated_human_assertion_pkey"), new TableField[] { FwAuthGateDelegatedHumanAssertion.FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION.ID }, true);
     public static final UniqueKey<FwAuthHumanCredentialRecord> FW_AUTH_HUMAN_CREDENTIAL_PKEY = Internal.createUniqueKey(FwAuthHumanCredential.FW_AUTH_HUMAN_CREDENTIAL, DSL.name("fw_auth_human_credential_pkey"), new TableField[] { FwAuthHumanCredential.FW_AUTH_HUMAN_CREDENTIAL.ID }, true);
     public static final UniqueKey<FwAuthHumanCredentialAuditEventRecord> FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT_PKEY = Internal.createUniqueKey(FwAuthHumanCredentialAuditEvent.FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT, DSL.name("fw_auth_human_credential_audit_event_pkey"), new TableField[] { FwAuthHumanCredentialAuditEvent.FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.ID }, true);
+    public static final UniqueKey<FwAuthHumanLoginCaptchaRecord> FW_AUTH_HUMAN_LOGIN_CAPTCHA_PKEY = Internal.createUniqueKey(FwAuthHumanLoginCaptcha.FW_AUTH_HUMAN_LOGIN_CAPTCHA, DSL.name("fw_auth_human_login_captcha_pkey"), new TableField[] { FwAuthHumanLoginCaptcha.FW_AUTH_HUMAN_LOGIN_CAPTCHA.ID }, true);
     public static final UniqueKey<FwAuthHumanRefreshTokenRecord> FW_AUTH_HUMAN_REFRESH_TOKEN_PKEY = Internal.createUniqueKey(FwAuthHumanRefreshToken.FW_AUTH_HUMAN_REFRESH_TOKEN, DSL.name("fw_auth_human_refresh_token_pkey"), new TableField[] { FwAuthHumanRefreshToken.FW_AUTH_HUMAN_REFRESH_TOKEN.ID }, true);
     public static final UniqueKey<FwAuthHumanRefreshTokenRecord> FW_AUTH_HUMAN_REFRESH_TOKEN_TOKEN_HASH_KEY = Internal.createUniqueKey(FwAuthHumanRefreshToken.FW_AUTH_HUMAN_REFRESH_TOKEN, DSL.name("fw_auth_human_refresh_token_token_hash_key"), new TableField[] { FwAuthHumanRefreshToken.FW_AUTH_HUMAN_REFRESH_TOKEN.TOKEN_HASH }, true);
     public static final UniqueKey<FwAuthHumanRefreshTokenAuditEventRecord> FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT_PKEY = Internal.createUniqueKey(FwAuthHumanRefreshTokenAuditEvent.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT, DSL.name("fw_auth_human_refresh_token_audit_event_pkey"), new TableField[] { FwAuthHumanRefreshTokenAuditEvent.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT.ID }, true);

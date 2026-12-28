@@ -9,6 +9,7 @@ import io.framework.core.jooq.tables.FwAuthClientCredential;
 import io.framework.core.jooq.tables.FwAuthGateDelegatedHumanAssertion;
 import io.framework.core.jooq.tables.FwAuthHumanCredential;
 import io.framework.core.jooq.tables.FwAuthHumanCredentialAuditEvent;
+import io.framework.core.jooq.tables.FwAuthHumanLoginCaptcha;
 import io.framework.core.jooq.tables.FwAuthHumanRefreshToken;
 import io.framework.core.jooq.tables.FwAuthHumanRefreshTokenAuditEvent;
 import io.framework.core.jooq.tables.FwAuthHumanSession;
@@ -83,7 +84,7 @@ import org.jooq.impl.Internal;
 /**
  * A class modelling indexes of tables in the default schema.
  */
-@SuppressWarnings({ "all", "unchecked", "rawtypes" })
+@SuppressWarnings({ "all", "unchecked", "rawtypes", "this-escape" })
 public class Indexes {
 
     // -------------------------------------------------------------------------
@@ -110,6 +111,7 @@ public class Indexes {
     public static final Index IX_FW_AUTH_HUMAN_CREDENTIAL_AUDIT_CREDENTIAL_TIME = Internal.createIndex(DSL.name("ix_fw_auth_human_credential_audit_credential_time"), FwAuthHumanCredentialAuditEvent.FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT, new OrderField[] { FwAuthHumanCredentialAuditEvent.FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.CREDENTIAL_ID, FwAuthHumanCredentialAuditEvent.FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.OCCURRED_AT.desc() }, false);
     public static final Index IX_FW_AUTH_HUMAN_CREDENTIAL_AUDIT_HUMAN_TIME = Internal.createIndex(DSL.name("ix_fw_auth_human_credential_audit_human_time"), FwAuthHumanCredentialAuditEvent.FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT, new OrderField[] { FwAuthHumanCredentialAuditEvent.FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.HUMAN_NODE_ID, FwAuthHumanCredentialAuditEvent.FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT.OCCURRED_AT.desc() }, false);
     public static final Index IX_FW_AUTH_HUMAN_CREDENTIAL_IDENTITY_STATUS = Internal.createIndex(DSL.name("ix_fw_auth_human_credential_identity_status"), FwAuthHumanCredential.FW_AUTH_HUMAN_CREDENTIAL, new OrderField[] { FwAuthHumanCredential.FW_AUTH_HUMAN_CREDENTIAL.HUMAN_IDENTITY_NODE_ID, FwAuthHumanCredential.FW_AUTH_HUMAN_CREDENTIAL.STATUS }, false);
+    public static final Index IX_FW_AUTH_HUMAN_LOGIN_CAPTCHA_EXPIRY = Internal.createIndex(DSL.name("ix_fw_auth_human_login_captcha_expiry"), FwAuthHumanLoginCaptcha.FW_AUTH_HUMAN_LOGIN_CAPTCHA, new OrderField[] { FwAuthHumanLoginCaptcha.FW_AUTH_HUMAN_LOGIN_CAPTCHA.EXPIRES_AT, FwAuthHumanLoginCaptcha.FW_AUTH_HUMAN_LOGIN_CAPTCHA.CONSUMED_AT }, false);
     public static final Index IX_FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_HUMAN_TIME = Internal.createIndex(DSL.name("ix_fw_auth_human_refresh_token_audit_human_time"), FwAuthHumanRefreshTokenAuditEvent.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT, new OrderField[] { FwAuthHumanRefreshTokenAuditEvent.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT.HUMAN_NODE_ID, FwAuthHumanRefreshTokenAuditEvent.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT.OCCURRED_AT.desc() }, false);
     public static final Index IX_FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_RELATED_TOKEN = Internal.createIndex(DSL.name("ix_fw_auth_human_refresh_token_audit_related_token"), FwAuthHumanRefreshTokenAuditEvent.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT, new OrderField[] { FwAuthHumanRefreshTokenAuditEvent.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT.RELATED_TOKEN_ID }, false);
     public static final Index IX_FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_SESSION_TIME = Internal.createIndex(DSL.name("ix_fw_auth_human_refresh_token_audit_session_time"), FwAuthHumanRefreshTokenAuditEvent.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT, new OrderField[] { FwAuthHumanRefreshTokenAuditEvent.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT.SESSION_ID, FwAuthHumanRefreshTokenAuditEvent.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT.OCCURRED_AT.desc() }, false);

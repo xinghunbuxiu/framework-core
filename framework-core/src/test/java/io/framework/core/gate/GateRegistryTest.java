@@ -11,6 +11,8 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Map;
 import java.util.UUID;
+import java.util.ArrayList;
+import java.util.List;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -43,6 +45,62 @@ class GateRegistryTest {
         dispatcher.dispatch(new InvocationRequest("demo.echo",
             mapper.readTree("{\"message\":\"hello\"}"), "Bearer token", null, null, UUID.randomUUID()));
         assertThat(seenOwner).hasValue("demo.app");
+        assertThat(AppScope.isBound()).isFalse();
+    }
+
+    @Test
+    void dispatchWithoutCallerAppDoesNotInheritAmbientScopeAndRestoresIt() throws Exception {
+        GateRegistry registry = new GateRegistry(new GateRuntimeRegistry());
+        UUID nodeId = UUID.randomUUID();
+        AtomicReference<Boolean> boundInHandler = new AtomicReference<>();
+        registry.register(new NodeManifest("1", nodeId, "APP.DEMO", List.of(entry("demo.unbound"))),
+            Map.of("demo.unbound", (input, context) -> {
+                boundInHandler.set(AppScope.isBound());
+                return input;
+            }));
+        GateDispatcher dispatcher = new GateDispatcher(registry, (declaration, request) ->
+            new AuthenticatedContext("admin", null, null, Map.of()), ignored -> true);
+        AppScope.enter(new io.framework.api.app.CallerApp(UUID.randomUUID(), "ambient.app"));
+
+        dispatcher.dispatch(new InvocationRequest("demo.unbound",
+            mapper.readTree("{}"), null, null, null, UUID.randomUUID()));
+
+        assertThat(boundInHandler).hasValue(false);
+        assertThat(AppScope.requireOwnerAppCode()).isEqualTo("ambient.app");
+    }
+
+    @Test
+    void nestedDispatchRestoresOuterCallerApp() throws Exception {
+        GateRegistry registry = new GateRegistry(new GateRuntimeRegistry());
+        UUID nodeId = UUID.randomUUID();
+        AtomicReference<GateDispatcher> dispatcherRef = new AtomicReference<>();
+        List<String> observedOwners = new ArrayList<>();
+        registry.register(new NodeManifest("1", nodeId, "APP.DEMO",
+                List.of(entry("demo.outer"), entry("demo.inner"))),
+            Map.of(
+                "demo.outer", (input, context) -> {
+                    observedOwners.add(AppScope.requireOwnerAppCode());
+                    dispatcherRef.get().dispatch(new InvocationRequest("demo.inner",
+                        input, null, null, null, UUID.randomUUID()));
+                    observedOwners.add(AppScope.requireOwnerAppCode());
+                    return input;
+                },
+                "demo.inner", (input, context) -> {
+                    observedOwners.add(AppScope.requireOwnerAppCode());
+                    return input;
+                }));
+        GateDispatcher dispatcher = new GateDispatcher(registry, (declaration, request) -> {
+            String owner = "demo.outer".equals(request.action()) ? "outer.app" : "inner.app";
+            return new AuthenticatedContext("client", UUID.randomUUID(), null, Map.of(
+                CallerApps.ATTR_APP_NODE_ID, UUID.randomUUID().toString(),
+                CallerApps.ATTR_APP_CODE, owner));
+        }, ignored -> true);
+        dispatcherRef.set(dispatcher);
+
+        dispatcher.dispatch(new InvocationRequest("demo.outer",
+            mapper.readTree("{}"), null, null, null, UUID.randomUUID()));
+
+        assertThat(observedOwners).containsExactly("outer.app", "inner.app", "outer.app");
         assertThat(AppScope.isBound()).isFalse();
     }
 

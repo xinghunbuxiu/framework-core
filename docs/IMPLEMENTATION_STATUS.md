@@ -34,6 +34,7 @@ Status meanings:
 | Capability | Status | Verified implementation / remaining boundary |
 |---|---|---|
 | HUMAN identity and credentials | PARTIAL | Normalized identity, PBKDF2 password hashing, authentication, lockout and self-service password change are implemented. Password change requires the current password, records HUMAN-attributed audit, increments credential revision and revokes all sessions, refresh tokens and session-bound OAuth grants. Administrator reset/recovery and credential suspend/revoke remain out of scope. |
+| HUMAN interactive login CAPTCHA | DONE | Auth-owned one-time challenge endpoint shared by token, browser JSON and browser form login; SHA-256 answer hash persistence through generated jOOQ Table/Record types, five-minute expiry, bounded attempts, concurrent replay rejection, bounded issuance and scheduled expiry cleanup. Studio consumes the contract without duplicating CAPTCHA persistence or verification. |
 | HUMAN sessions and access tokens | DONE | Online validation against current identity, credential, session and revision state; logout revokes the session |
 | HUMAN refresh tokens | DONE | Opaque hashed tokens, rotation, replay detection and token-family/session revocation |
 | OAuth Authorization Code + PKCE | DONE | Auth-owned client registry, exact redirect/resource binding, HUMAN consent/session binding, PKCE S256, one-time authorization-code exchange and opaque hashed access/refresh tokens |

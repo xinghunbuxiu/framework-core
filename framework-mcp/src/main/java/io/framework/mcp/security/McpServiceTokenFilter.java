@@ -27,6 +27,9 @@ import java.util.Map;
 import java.util.UUID;
 
 public class McpServiceTokenFilter extends OncePerRequestFilter {
+    private static final String MCP_PATH = "/mcp";
+    private static final String ROOT_PATH = "/";
+    private static final String HTTP_OPTIONS = "OPTIONS";
     public static final String CATALOG_ATTRIBUTE = "framework.mcp.actionCatalog";
     public static final String SERVICE_AUTHORIZATION_ATTRIBUTE = "framework.mcp.serviceAuthorization";
     public static final String OAUTH_ACCESS_TOKEN_ATTRIBUTE = "framework.mcp.oauthAccessToken";
@@ -58,8 +61,8 @@ public class McpServiceTokenFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !"/mcp".equals(request.getServletPath())
-            || "OPTIONS".equalsIgnoreCase(request.getMethod());
+        return !MCP_PATH.equals(request.getServletPath())
+            || HTTP_OPTIONS.equalsIgnoreCase(request.getMethod());
     }
 
     @Override
@@ -134,7 +137,7 @@ public class McpServiceTokenFilter extends OncePerRequestFilter {
         String path = resource.getRawPath();
         return resource.getScheme() + "://" + resource.getRawAuthority()
             + "/.well-known/oauth-protected-resource"
-            + (path == null || path.isBlank() || "/".equals(path) ? "" : path);
+            + (path == null || path.isBlank() || ROOT_PATH.equals(path) ? "" : path);
     }
 
     private void writeError(HttpServletResponse response, int status, String message) throws IOException {

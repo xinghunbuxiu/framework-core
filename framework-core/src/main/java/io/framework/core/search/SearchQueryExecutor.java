@@ -1,5 +1,6 @@
 package io.framework.core.search;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -35,7 +36,7 @@ public class SearchQueryExecutor {
         try {
             request = mapper.readTree(
                 query.queryJson() == null || query.queryJson().isBlank() ? "{}" : query.queryJson());
-        } catch (Exception exception) {
+        } catch (JsonProcessingException exception) {
             throw new IllegalArgumentException("Invalid queryJson", exception);
         }
         String text = firstText(request, "q", "text", "query");
@@ -80,7 +81,7 @@ public class SearchQueryExecutor {
             JsonNode body = mapper.readTree(bodyJson);
             JsonNode value = body.get("unitId");
             return value != null && value.isTextual() && unitId.equals(value.asText());
-        } catch (Exception exception) {
+        } catch (JsonProcessingException exception) {
             return false;
         }
     }

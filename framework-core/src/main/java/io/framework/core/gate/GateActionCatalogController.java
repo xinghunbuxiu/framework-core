@@ -70,7 +70,12 @@ public class GateActionCatalogController {
         return new ActionCatalog(CATALOG_SCHEMA_VERSION, actions, packs);
     }
 
-    public record ActionCatalog(int schemaVersion, List<ActionDescriptor> actions, List<PackDescriptor> packs) {}
+    public record ActionCatalog(int schemaVersion, List<ActionDescriptor> actions, List<PackDescriptor> packs) {
+        public ActionCatalog {
+            actions = List.copyOf(actions);
+            packs = List.copyOf(packs);
+        }
+    }
 
     public record ActionDescriptor(
         String action,
@@ -88,5 +93,11 @@ public class GateActionCatalogController {
         boolean complete,
         List<String> missingCapabilities,
         List<String> actions
-    ) {}
+    ) {
+        public PackDescriptor {
+            capabilities = List.copyOf(capabilities);
+            missingCapabilities = List.copyOf(missingCapabilities);
+            actions = List.copyOf(actions);
+        }
+    }
 }

@@ -72,10 +72,13 @@ public class NodeAttrService {
     }
 
     private NodeAttrDtos.NodeAttrView save(UUID nodeId, JsonNode value, long expectedVersion) {
-        var node = nodes.find(nodeId).orElseThrow(() ->
+        // Serialize attribute changes with activation/archive so appCode cannot change across
+        // the PENDING -> ACTIVE boundary after the activation check has completed.
+        var node = nodes.findForUpdate(nodeId).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Node not found"));
         if (NodeStatus.ARCHIVED.matches(node.status()))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Archived Node attributes are read-only");
+        assertStableAppCode(node, value);
         var type = types.findForShare(node.typeId()).orElseThrow(() ->
             new IllegalStateException("NodeType is missing for Node " + nodeId));
         schemaValidator.validate(type.attributesSchema(), value);
@@ -89,6 +92,33 @@ public class NodeAttrService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "NodeAttr version conflict");
         }
         return get(nodeId);
+    }
+
+    /**
+     * appCode 是 CallerApp 和所有 App 私有数据的稳定租户键。APP 一旦离开 PENDING，
+     * 普通属性写入不得清空或重绑该键；改码只能由未来的显式租户迁移流程完成。
+     */
+    private void assertStableAppCode(NodeDtos.NodeView node, JsonNode proposed) {
+        if (!PlatformBootstrap.APP_TYPE_ID.equals(node.typeId())
+            || NodeStatus.PENDING.matches(node.status()))
+            return;
+        String currentCode = attributes.find(node.id())
+            .map(NodeAttrDtos.NodeAttrView::attributes)
+            .map(NodeAttrService::appCode)
+            .orElse(null);
+        String proposedCode = appCode(proposed);
+        if (currentCode == null || !currentCode.equals(proposedCode))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Activated APP attributes.appCode is immutable");
+    }
+
+    private static String appCode(JsonNode value) {
+        if (value == null || !value.isObject())
+            return null;
+        JsonNode code = value.get("appCode");
+        if (code == null || !code.isTextual() || code.asText().isBlank())
+            return null;
+        return code.asText().trim();
     }
 
     private JsonNode merge(JsonNode target, JsonNode patch) {

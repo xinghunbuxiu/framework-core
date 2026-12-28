@@ -56,7 +56,8 @@ class IntegrationCenterPluginProviderTest {
                     @Override public void assertRegistered(String secretRef) {}
                     @Override public void assertUsableByOwnerApp(String secretRef, String ownerAppCode) {}
                     @Override public boolean hasMaterial(String secretRef) { return true; }
-                    @Override public String resolvePlaintext(String secretRef) { return secretPlaintext; }
+                    @Override public String resolvePlaintextForOwner(
+                        String secretRef, String ownerAppCode) { return secretPlaintext; }
                 };
             throw new IllegalStateException("unexpected service " + serviceId);
         }

@@ -38,5 +38,9 @@ public final class NodeDtos {
         OffsetDateTime archivedAt, String archivedFromStatus
     ) {}
 
-    public record PageView(java.util.List<NodeView> items, int page, int size, long total) {}
+    public record PageView(java.util.List<NodeView> items, int page, int size, long total) {
+        public PageView {
+            items = java.util.List.copyOf(items);
+        }
+    }
 }

@@ -1,0 +1,10 @@
+FROM eclipse-temurin:17-jre
+
+WORKDIR /opt/framework
+
+COPY framework-core/target/framework-core-0.1.0-SNAPSHOT.jar /opt/framework/framework-core.jar
+
+ENV SERVER_PORT=8080
+EXPOSE 8080
+
+ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75", "-jar", "/opt/framework/framework-core.jar"]

@@ -53,7 +53,7 @@ public class OAuthAuthorizationController {
         @RequestHeader(value = HttpHeaders.ACCEPT, required = false) String accept,
         HttpServletRequest servletRequest
     ) {
-        if (!"code".equals(responseType))
+        if (!OAuthCodes.RESPONSE_CODE.equals(responseType))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only response_type=code is supported");
         AuthenticatedContext human;
         try {

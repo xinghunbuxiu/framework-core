@@ -122,6 +122,9 @@ public final class NodeCodes {
     public static final String UNIQUENESS_PER_SOURCE = "PER_SOURCE";
     public static final String UNIQUENESS_PER_DECLARER = "PER_DECLARER";
 
+    public static final String DECLARER_SOURCE_OWNER = "SOURCE_OWNER";
+    public static final String DECLARER_PLATFORM_ONLY = "PLATFORM_ONLY";
+
     public static final String CARDINALITY_ONE_TO_ONE = "ONE_TO_ONE";
     public static final String CARDINALITY_ONE_TO_MANY = "ONE_TO_MANY";
     public static final String CARDINALITY_MANY_TO_ONE = "MANY_TO_ONE";

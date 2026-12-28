@@ -327,5 +327,9 @@ public class OAuthAuthorizationService {
         String redirectUri,
         String csrfToken,
         long expiresIn
-    ) {}
+    ) {
+        public PendingAuthorization {
+            scopes = List.copyOf(scopes);
+        }
+    }
 }

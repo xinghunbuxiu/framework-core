@@ -55,7 +55,10 @@ class StorageObjectPluginProviderTest {
                                 throw new IllegalArgumentException("secret owner mismatch");
                         }
                         @Override public boolean hasMaterial(String secretRef) { return true; }
-                        @Override public String resolvePlaintext(String secretRef) {
+                        @Override public String resolvePlaintextForOwner(
+                            String secretRef, String ownerAppCode) {
+                            if (!OWNER.equals(ownerAppCode))
+                                throw new IllegalArgumentException("secret owner mismatch");
                             return "{\"accessKey\":\"ak\",\"secretKey\":\"sk\"}";
                         }
                     };

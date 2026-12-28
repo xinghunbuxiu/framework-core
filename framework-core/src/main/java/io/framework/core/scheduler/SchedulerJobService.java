@@ -125,13 +125,14 @@ public class SchedulerJobService implements SchedulerJobAccess {
             .set(CREATED_AT, now)
             .set(UPDATED_AT, now);
         if (fireType == null)
-            insert.setNull(FIRE_EVENT_TYPE_ID).setNull(FIRE_PAYLOAD_JSON);
+            insert = insert.setNull(FIRE_EVENT_TYPE_ID).setNull(FIRE_PAYLOAD_JSON);
         else
-            insert.set(FIRE_EVENT_TYPE_ID, fireType).set(FIRE_PAYLOAD_JSON, JSONB.valueOf(firePayload));
+            insert = insert.set(FIRE_EVENT_TYPE_ID, fireType)
+                .set(FIRE_PAYLOAD_JSON, JSONB.valueOf(firePayload));
         if (gateAction == null)
-            insert.setNull(FIRE_GATE_ACTION_ID).setNull(FIRE_GATE_PAYLOAD_JSON);
+            insert = insert.setNull(FIRE_GATE_ACTION_ID).setNull(FIRE_GATE_PAYLOAD_JSON);
         else
-            insert.set(FIRE_GATE_ACTION_ID, gateAction)
+            insert = insert.set(FIRE_GATE_ACTION_ID, gateAction)
                 .set(FIRE_GATE_PAYLOAD_JSON, JSONB.valueOf(gatePayload));
         insert.execute();
         return find(id, owner).orElseThrow();

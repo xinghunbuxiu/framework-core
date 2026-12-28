@@ -5,7 +5,6 @@ import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_CREDENTIAL;
 import static io.framework.core.jooq.Tables.FW_AUTH_HUMAN_SESSION;
 import static io.framework.core.jooq.Tables.FW_NODE;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.core.auth.human.HumanCredentialStatus;
 import io.framework.core.auth.human.HumanSessionStatus;
@@ -24,11 +23,9 @@ import org.springframework.web.server.ResponseStatusException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
@@ -42,11 +39,10 @@ public class OAuthTokenService {
 
     private final DSLContext dsl;
     private final OAuthClientService clients;
-    private final ObjectMapper mapper;
+    private final OAuthTokenCodec codec;
     private final OAuthAuthorizationCodeAuditRepository codeAudit;
     private final OAuthGrantAuditRepository grantAudit;
     private final OAuthRefreshTokenAuditRepository refreshTokenAudit;
-    private final SecureRandom random = new SecureRandom();
     @Autowired(required = false)
     private RuntimeEventRecorder runtimeEvents;
 
@@ -57,7 +53,7 @@ public class OAuthTokenService {
                              OAuthRefreshTokenAuditRepository refreshTokenAudit) {
         this.dsl = dsl;
         this.clients = clients;
-        this.mapper = mapper;
+        this.codec = new OAuthTokenCodec(mapper);
         this.codeAudit = codeAudit;
         this.grantAudit = grantAudit;
         this.refreshTokenAudit = refreshTokenAudit;
@@ -68,7 +64,7 @@ public class OAuthTokenService {
         if (accessToken == null || accessToken.isBlank()
             || expectedResource == null || expectedResource.isBlank())
             return TokenIntrospection.inactive();
-        return introspectByHash(hash(accessToken), expectedResource);
+        return introspectByHash(codec.hash(accessToken), expectedResource);
     }
 
     @Transactional
@@ -184,7 +180,7 @@ public class OAuthTokenService {
             && expectedResource.equals(row.get(t.RESOURCE_URI));
         if (!active) return TokenIntrospection.inactive();
 
-        List<String> scopes = readScopes(row.get(t.SCOPES));
+        List<String> scopes = codec.readScopes(row.get(t.SCOPES));
         return new TokenIntrospection(true, row.get("access_token_id", UUID.class).toString(),
             row.get("grant_id", UUID.class).toString(), row.get(t.CLIENT_ID),
             row.get(t.HUMAN_NODE_ID).toString(),
@@ -216,13 +212,13 @@ public class OAuthTokenService {
 
         if (request.code() == null || request.code().isBlank()
             || request.redirectUri() == null || request.resource() == null
-            || !validVerifier(request.codeVerifier())) {
+            || !codec.validVerifier(request.codeVerifier())) {
             throw exchangeFailure(HttpStatus.BAD_REQUEST,
                 "Authorization code, redirect_uri, resource, and PKCE verifier are required",
                 authenticatedClientId, null, null, "REJECTED", "INVALID_EXCHANGE_REQUEST");
         }
 
-        String codeHash = hash(request.code());
+        String codeHash = codec.hash(request.code());
         var codeReference = Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.as("code_reference");
         var grantReference = Tables.FW_AUTH_OAUTH_GRANT.as("grant_reference");
         Record codeIdentity = dsl.select(
@@ -291,7 +287,7 @@ public class OAuthTokenService {
         }
 
         String expectedChallenge = code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_CHALLENGE);
-        String actualChallenge = pkceChallenge(request.codeVerifier());
+        String actualChallenge = codec.pkceChallenge(request.codeVerifier());
         if (!OAuthCodes.PKCE_S256.equals(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CODE_CHALLENGE_METHOD))
             || !MessageDigest.isEqual(expectedChallenge.getBytes(StandardCharsets.US_ASCII),
                 actualChallenge.getBytes(StandardCharsets.US_ASCII))) {
@@ -311,7 +307,8 @@ public class OAuthTokenService {
                 authenticatedClientId, codeId, grantId, "REJECTED", "GRANT_EXPIRED");
         }
 
-        List<String> scopes = readScopes(code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.SCOPES));
+        List<String> scopes = codec.readScopes(
+            code.get(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.SCOPES));
         int consumed = dsl.update(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE)
             .set(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.CONSUMED_AT, currentOffsetDateTime())
             .where(Tables.FW_AUTH_OAUTH_AUTHORIZATION_CODE.ID.eq(codeId)
@@ -355,7 +352,7 @@ public class OAuthTokenService {
             || request.resource() == null)
             throw badRequest("refresh_token and resource are required");
 
-        String presentedTokenHash = hash(request.refreshToken());
+        String presentedTokenHash = codec.hash(request.refreshToken());
         Record tokenReference = dsl.select(
                 Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.ID,
                 Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_SESSION_ID)
@@ -406,8 +403,8 @@ public class OAuthTokenService {
 
         GrantContext grant = activeGrant(grantId, client.clientId(), request.resource());
         UUID replacementId = UUID.randomUUID();
-        String replacementRefresh = randomToken(48);
-        List<String> scopes = readScopes(grant.scopes());
+        String replacementRefresh = codec.randomToken(48);
+        List<String> scopes = codec.readScopes(grant.scopes());
         IssuedTokens issued = issueTokens(grant, scopes, new RefreshReplacement(
             replacementId, familyId, replacementRefresh));
 
@@ -442,7 +439,7 @@ public class OAuthTokenService {
         if (tokenValue == null || tokenValue.isBlank() || tokenValue.length() > 4096)
             throw badRequest("token is required and must not exceed 4096 characters");
 
-        String tokenHash = hash(tokenValue);
+        String tokenHash = codec.hash(tokenValue);
         RevocationTarget target = findRevocationTarget(tokenHash, request.tokenTypeHint());
         if (target == null || !authentication.client().clientId().equals(target.clientId()))
             return;
@@ -556,7 +553,7 @@ public class OAuthTokenService {
 
     private RevocationTarget findRevocationTarget(String tokenHash, String tokenTypeHint) {
         OffsetDateTime now = OffsetDateTime.now();
-        if ("refresh_token".equals(tokenTypeHint)) {
+        if (OAuthCodes.GRANT_REFRESH_TOKEN.equals(tokenTypeHint)) {
             RevocationTarget refresh = findRefreshRevocationTarget(tokenHash, now);
             return refresh != null ? refresh : findAccessRevocationTarget(tokenHash, now);
         }
@@ -618,7 +615,7 @@ public class OAuthTokenService {
 
     private IssuedTokens issueTokens(GrantContext grant, List<String> scopes,
         RefreshReplacement replacement) {
-        String accessToken = randomToken(32);
+        String accessToken = codec.randomToken(32);
         long expiresIn = Math.min(ACCESS_TOKEN_TTL_SECONDS, grant.remainingSeconds());
         if (expiresIn < 1) throw unauthorized();
 
@@ -628,9 +625,9 @@ public class OAuthTokenService {
                 Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_NODE_ID, Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.HUMAN_SESSION_ID, Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.RESOURCE_URI,
                 Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.SCOPES, Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.EXPIRES_AT)
             .values(
-                UUID.randomUUID(), hash(accessToken), grant.grantId(), grant.clientId(),
+                UUID.randomUUID(), codec.hash(accessToken), grant.grantId(), grant.clientId(),
                 grant.humanNodeId(), grant.humanSessionId(), grant.resourceUri(),
-                JSONB.valueOf(json(scopes)),
+                JSONB.valueOf(codec.json(scopes)),
                 OffsetDateTime.now().plusSeconds(expiresIn))
             .execute();
 
@@ -638,7 +635,7 @@ public class OAuthTokenService {
         UUID refreshId;
         UUID familyId;
         if (replacement == null) {
-            refreshToken = randomToken(48);
+            refreshToken = codec.randomToken(48);
             refreshId = UUID.randomUUID();
             familyId = UUID.randomUUID();
         } else {
@@ -657,7 +654,7 @@ public class OAuthTokenService {
                 Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.CLIENT_ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_NODE_ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.HUMAN_SESSION_ID, Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.EXPIRES_AT)
             .select(select(
                     val(refreshId),
-                    val(hash(refreshToken)),
+                    val(codec.hash(refreshToken)),
                     val(familyId),
                     val(grant.grantId()),
                     val(grant.clientId()),
@@ -913,46 +910,6 @@ public class OAuthTokenService {
     private void requireGrantType(TokenRequest request, String expected) {
         if (request == null || !expected.equals(request.grantType()))
             throw badRequest("Unsupported grant_type");
-    }
-
-    private boolean validVerifier(String verifier) {
-        return verifier != null && verifier.length() >= 43 && verifier.length() <= 128
-            && verifier.matches("[A-Za-z0-9._~-]+");
-    }
-
-    private String pkceChallenge(String verifier) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                .digest(verifier.getBytes(StandardCharsets.US_ASCII));
-            return Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
-        } catch (Exception exception) {
-            throw new IllegalStateException("SHA-256 is unavailable", exception);
-        }
-    }
-
-    private List<String> readScopes(JSONB scopes) {
-        try { return mapper.readValue(scopes.data(), new TypeReference<List<String>>() {}); }
-        catch (Exception exception) { throw new IllegalStateException("Stored OAuth scopes are invalid", exception); }
-    }
-
-    private String json(Object value) {
-        try { return mapper.writeValueAsString(value); }
-        catch (Exception exception) { throw new IllegalStateException("Cannot serialize OAuth scopes", exception); }
-    }
-
-    private String randomToken(int bytes) {
-        byte[] value = new byte[bytes];
-        random.nextBytes(value);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(value);
-    }
-
-    private String hash(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception exception) {
-            throw new IllegalStateException("SHA-256 is unavailable", exception);
-        }
     }
 
     private ResponseStatusException badRequest(String message) {

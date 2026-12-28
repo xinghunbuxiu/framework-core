@@ -5,12 +5,16 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.net.URI;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * http.rest 连接凭证：由 Secret 明文 JSON 解析，不得经 Gate 回传。
  */
 final class HttpRestCredential {
     private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final String ROOT_PATH = "/";
+    private static final String PARENT_PATH_SEGMENT = "..";
+    private static final Set<String> HTTP_SCHEMES = Set.of("http", "https");
 
     private final URI baseUrl;
     private final String authorizationHeader;
@@ -42,7 +46,7 @@ final class HttpRestCredential {
         if (base.getScheme() == null || base.getHost() == null || base.getHost().isBlank())
             throw new IllegalArgumentException("http.rest credential.baseUrl must be absolute with host");
         String scheme = base.getScheme().toLowerCase(Locale.ROOT);
-        if (!scheme.equals("http") && !scheme.equals("https"))
+        if (!HTTP_SCHEMES.contains(scheme))
             throw new IllegalArgumentException("http.rest credential.baseUrl scheme must be http or https");
         if (base.getRawUserInfo() != null)
             throw new IllegalArgumentException("http.rest credential.baseUrl must not include userinfo");
@@ -75,11 +79,11 @@ final class HttpRestCredential {
         if (path.contains("://") || path.startsWith("//"))
             throw new IllegalArgumentException("path must not include a scheme or authority");
         for (String segment : path.split("/")) {
-            if ("..".equals(segment))
+            if (PARENT_PATH_SEGMENT.equals(segment))
                 throw new IllegalArgumentException("path must not contain .. segments");
         }
         String basePath = baseUrl.getRawPath();
-        if (basePath == null || basePath.isEmpty() || "/".equals(basePath))
+        if (basePath == null || basePath.isEmpty() || ROOT_PATH.equals(basePath))
             basePath = "";
         else if (basePath.endsWith("/"))
             basePath = basePath.substring(0, basePath.length() - 1);

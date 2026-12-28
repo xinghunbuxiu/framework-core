@@ -11,4 +11,6 @@ public final class OAuthCodes {
     public static final String AUTH_METHOD_NONE = "none";
     public static final String AUTH_METHOD_CLIENT_SECRET_BASIC = "client_secret_basic";
     public static final String TOKEN_TYPE_BEARER = "Bearer";
+    public static final String URI_SCHEME_HTTP = "http";
+    public static final String URI_SCHEME_HTTPS = "https";
 }

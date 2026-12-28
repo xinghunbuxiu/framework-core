@@ -32,7 +32,7 @@ public class OAuthTokenController {
     ) {
         OAuthTokenService.TokenRequest request = new OAuthTokenService.TokenRequest(
             grantType, clientId, code, redirectUri, codeVerifier, refreshToken, resource);
-        OAuthTokenService.TokenResponse result = "authorization_code".equals(grantType)
+        OAuthTokenService.TokenResponse result = OAuthCodes.GRANT_AUTHORIZATION_CODE.equals(grantType)
             ? codeExchanges.exchange(request, authorization)
             : tokens.refresh(request, authorization);
         return ResponseEntity.ok()

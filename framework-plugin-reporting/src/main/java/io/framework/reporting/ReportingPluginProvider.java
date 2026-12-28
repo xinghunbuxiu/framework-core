@@ -37,6 +37,7 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
 
     public static final String SERVICE_REPORT = "framework.reporting.report";
     public static final String SERVICE_ORGANIZATION = "framework.organization.directory";
+    private static final String STATUS_ACCEPTED = "ACCEPTED";
 
     private final ObjectMapper mapper = new ObjectMapper();
     private PluginContext pluginContext;
@@ -179,7 +180,7 @@ public final class ReportingPluginProvider implements FrameworkPluginProvider {
             throw new IllegalArgumentException("expectedRevision must be positive");
         ReportingReportAccess.Export current = reports().findExport(request.exportId(), owner)
             .orElseThrow(() -> new IllegalArgumentException("export not found"));
-        if (!"ACCEPTED".equals(current.status()))
+        if (!STATUS_ACCEPTED.equals(current.status()))
             throw new IllegalArgumentException("export is not ACCEPTED");
         ReportingReportAccess.Export failed = reports().markFailed(
             request.exportId(), owner, request.expectedRevision(), "CANCELLED");

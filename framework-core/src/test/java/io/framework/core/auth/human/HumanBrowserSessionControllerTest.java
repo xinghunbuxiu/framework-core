@@ -1,5 +1,6 @@
 package io.framework.core.auth.human;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -7,15 +8,29 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.UUID;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 class HumanBrowserSessionControllerTest {
-    private final HumanIdentityService identities = mock(HumanIdentityService.class);
+    private static final UUID CHALLENGE_ID = UUID.fromString("00000000-0000-0000-0000-000000000123");
+    private final HumanInteractiveLoginService interactiveLogin = mock(HumanInteractiveLoginService.class);
+    private final HumanLoginCaptchaService loginCaptcha = mock(HumanLoginCaptchaService.class);
     private final HumanTokenService tokens = mock(HumanTokenService.class);
     private final HumanBrowserSessionController controller =
-        new HumanBrowserSessionController(identities, tokens, "https://console.example", true);
+        new HumanBrowserSessionController(
+            interactiveLogin, loginCaptcha, tokens, "https://console.example", true);
+
+    @BeforeEach
+    void setUp() {
+        when(loginCaptcha.issue()).thenReturn(new HumanLoginCaptchaService.Challenge(
+            CHALLENGE_ID, "data:image/svg+xml;base64,PHN2Zy8+",
+            OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(5)));
+    }
 
     @Test
     void loginRequiresAnExplicitAllowedOrigin() {
@@ -23,11 +38,12 @@ class HumanBrowserSessionControllerTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         assertThatThrownBy(() -> controller.login(
-            new HumanBrowserSessionController.LoginRequest("admin", "password"), request, response))
+            new HumanBrowserSessionController.LoginRequest(
+                "admin", "password", CHALLENGE_ID.toString(), "ABCDE"), request, response))
             .isInstanceOf(ResponseStatusException.class)
             .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN));
-        verifyNoInteractions(identities, tokens);
+        verifyNoInteractions(interactiveLogin, tokens);
     }
 
     @Test
@@ -36,7 +52,8 @@ class HumanBrowserSessionControllerTest {
             java.util.UUID.randomUUID(), java.util.UUID.randomUUID(), 1L, 1L);
         var issue = new HumanTokenService.TokenIssue(
             "access-value", "Bearer", 300, java.util.UUID.randomUUID(), "refresh-value");
-        when(identities.authenticatePassword("admin", "password")).thenReturn(principal);
+        when(interactiveLogin.authenticate(
+            "admin", "password", CHALLENGE_ID.toString(), "ABCDE")).thenReturn(principal);
         when(tokens.issue(principal)).thenReturn(issue);
 
         MockHttpServletRequest request = new MockHttpServletRequest();
@@ -44,7 +61,8 @@ class HumanBrowserSessionControllerTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         var result = controller.login(
-            new HumanBrowserSessionController.LoginRequest("admin", "password"), request, response);
+            new HumanBrowserSessionController.LoginRequest(
+                "admin", "password", CHALLENGE_ID.toString(), "ABCDE"), request, response);
 
         assertThat(result.status()).isEqualTo("ACTIVE");
         assertThat(result.toString()).doesNotContain("access-value", "refresh-value");
@@ -68,7 +86,8 @@ class HumanBrowserSessionControllerTest {
             java.util.UUID.randomUUID(), java.util.UUID.randomUUID(), 1L, 1L);
         var issue = new HumanTokenService.TokenIssue(
             "form-access", "Bearer", 300, java.util.UUID.randomUUID(), "form-refresh");
-        when(identities.authenticatePassword("admin", "password")).thenReturn(principal);
+        when(interactiveLogin.authenticate(
+            "admin", "password", CHALLENGE_ID.toString(), "ABCDE")).thenReturn(principal);
         when(tokens.issue(principal)).thenReturn(issue);
 
         MockHttpServletRequest request = new MockHttpServletRequest();
@@ -76,7 +95,8 @@ class HumanBrowserSessionControllerTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         var result = controller.browserLogin(
-            "admin", "password", "/oauth/authorize?client_id=client-a",
+            "admin", "password", CHALLENGE_ID.toString(), "ABCDE",
+            "/oauth/authorize?client_id=client-a",
             "previous-refresh", request, response);
 
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.FOUND);
@@ -100,17 +120,19 @@ class HumanBrowserSessionControllerTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         assertThatThrownBy(() -> controller.browserLogin(
-            "admin", "password", "/oauth/authorize", null, request, response))
+            "admin", "password", CHALLENGE_ID.toString(), "ABCDE",
+            "/oauth/authorize", null, request, response))
             .isInstanceOf(ResponseStatusException.class)
             .satisfies(exception -> assertThat(((ResponseStatusException) exception).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN));
-        verifyNoInteractions(identities, tokens);
+        verifyNoInteractions(interactiveLogin, tokens);
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).isEmpty();
     }
 
     @Test
     void formLoginRendersHtmlErrorInsteadOfWhitelabelOnUnauthorized() {
-        when(identities.authenticatePassword("admin", "bad"))
+        when(interactiveLogin.authenticate(
+            "admin", "bad", CHALLENGE_ID.toString(), "ABCDE"))
             .thenThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid human credentials"));
 
         MockHttpServletRequest request = new MockHttpServletRequest();
@@ -118,13 +140,15 @@ class HumanBrowserSessionControllerTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         var result = controller.browserLogin(
-            "admin", "bad", "/oauth/authorize?client_id=client-a", null, request, response);
+            "admin", "bad", CHALLENGE_ID.toString(), "ABCDE",
+            "/oauth/authorize?client_id=client-a", null, request, response);
 
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(result.getHeaders().getContentType().toString()).contains("text/html");
         assertThat(String.valueOf(result.getBody()))
             .contains("Invalid account or password")
             .contains("name=\"return_to\"")
+            .contains("name=\"captcha_challenge_id\"")
             .contains("/oauth/authorize?client_id=client-a");
         assertThat(response.getHeaders(HttpHeaders.SET_COOKIE)).isEmpty();
         verifyNoInteractions(tokens);
@@ -139,10 +163,13 @@ class HumanBrowserSessionControllerTest {
         assertThat(result.getHeaders().getCacheControl()).contains("no-store");
         assertThat(result.getBody())
             .contains("name=\"return_to\"")
+            .contains("name=\"captcha_challenge_id\"")
+            .contains("name=\"captcha_answer\"")
             .contains("/oauth/authorize?client_id=client-a&amp;state=o&#39;k&amp;amp=1")
             .doesNotContain("state=o'k&amp=1");
         assertThat(result.getHeaders().getFirst("Content-Security-Policy"))
-            .contains("default-src 'none'", "script-src 'unsafe-inline'", "form-action 'self'", "frame-ancestors 'none'");
+            .contains("default-src 'none'", "script-src 'unsafe-inline'", "img-src data:",
+                "form-action 'self'", "frame-ancestors 'none'");
         assertThat(result.getHeaders().getFirst("X-Frame-Options")).isEqualTo("DENY");
         assertThat(result.getBody()).contains("onsubmit=");
 

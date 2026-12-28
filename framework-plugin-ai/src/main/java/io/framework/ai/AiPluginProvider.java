@@ -33,6 +33,7 @@ public final class AiPluginProvider implements FrameworkPluginProvider {
     public static final String ACTION_INVOCATION_CANCEL = "ai.invocation.cancel";
 
     public static final String SERVICE_MODEL = "framework.ai.model";
+    private static final String STATUS_ACCEPTED = "ACCEPTED";
     private static final int MAX_PROMPT_CHARS = 4_000;
 
     private final ObjectMapper mapper = new ObjectMapper();
@@ -131,7 +132,7 @@ public final class AiPluginProvider implements FrameworkPluginProvider {
         String owner = AppScope.requireOwnerAppCode();
         AiModelAccess.Invocation current = models().findInvocation(request.invocationId(), owner)
             .orElseThrow(() -> new IllegalArgumentException("invocation not found"));
-        if (!"ACCEPTED".equals(current.status()))
+        if (!STATUS_ACCEPTED.equals(current.status()))
             throw new IllegalArgumentException("invocation is not ACCEPTED");
         AiModelAccess.Invocation failed = models().markFailed(
             request.invocationId(), owner, request.expectedRevision(), "CANCELLED");

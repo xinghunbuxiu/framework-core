@@ -90,6 +90,17 @@ class PluginScannerTest {
     }
 
     @Test
+    void rejectsSymbolicLinkArtifactBeforeReadingItsTarget() throws Exception {
+        Path target = directory.resolve("outside-target.bin");
+        Files.writeString(target, "not a plugin");
+        Files.createSymbolicLink(directory.resolve("linked-plugin.jar"), target.getFileName());
+
+        assertThatThrownBy(() -> scanner.scan(directory, "0.1.0-SNAPSHOT"))
+            .isInstanceOf(PluginScanException.class)
+            .hasMessageContaining("regular non-symbolic file");
+    }
+
+    @Test
     void rejectsMissingPackagedDocs() throws Exception {
         Path artifact = directory.resolve("alpha-1.0.0.jar");
         try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(artifact))) {
@@ -104,6 +115,31 @@ class PluginScannerTest {
         assertThatThrownBy(() -> scanner.scan(directory, "0.1.0-SNAPSHOT"))
             .isInstanceOf(PluginScanException.class)
             .hasMessageContaining("Missing required packaged doc");
+    }
+
+    @Test
+    void rejectsPackagedDocWhoseExpandedContentExceedsLimit() throws Exception {
+        Path artifact = directory.resolve("oversized-doc.jar");
+        try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(artifact))) {
+            addEntry(jar, PluginScanner.MANIFEST_ENTRY,
+                mapper.writeValueAsBytes(manifest(
+                    "io.example.oversized", "1.0.0", List.of(), "demo.oversized.run")));
+            addEntry(jar, PluginScanner.README_ENTRY,
+                "a".repeat(PluginScanner.MAX_PACKAGED_DOC_BYTES + 1)
+                    .getBytes(StandardCharsets.UTF_8));
+            addEntry(jar, PluginScanner.AI_CONTRACT_ENTRY,
+                "# AI contract".getBytes(StandardCharsets.UTF_8));
+            addEntry(jar, PluginScanner.PROVIDER_ENTRY,
+                "io.example.MissingProvider\n".getBytes(StandardCharsets.UTF_8));
+        }
+        Files.writeString(directory.resolve(artifact.getFileName() + ".sha256"),
+            sha256(artifact), StandardCharsets.US_ASCII);
+
+        assertThat(Files.size(artifact)).isLessThan(PluginScanner.MAX_PACKAGED_DOC_BYTES);
+        assertThatThrownBy(() -> scanner.scan(directory, "0.1.0-SNAPSHOT"))
+            .isInstanceOf(PluginScanException.class)
+            .hasMessageContaining("packaged doc")
+            .hasMessageContaining("exceeds");
     }
 
     @Test

@@ -17,6 +17,9 @@ public record McpProperties(
     @NotBlank String frameworkBaseUrl,
     @NotNull @Valid Security security
 ) {
+    private static final String HTTP_SCHEME = "http";
+    private static final String ROOT_PATH = "/";
+
     public McpProperties {
         if (frameworkBaseUrl == null || frameworkBaseUrl.isBlank())
             throw new IllegalArgumentException("FRAMEWORK_CORE_BASE_URL is required");
@@ -29,7 +32,7 @@ public record McpProperties(
             || baseUrl.getUserInfo() != null
             || baseUrl.getQuery() != null
             || baseUrl.getFragment() != null
-            || ("http".equals(baseUrl.getScheme()) && !localBase))
+            || (HTTP_SCHEME.equals(baseUrl.getScheme()) && !localBase))
             throw new IllegalArgumentException("FRAMEWORK_CORE_BASE_URL must use HTTPS, except localhost development");
     }
 
@@ -48,11 +51,11 @@ public record McpProperties(
                     || !Set.of("http", "https").contains(parsed.getScheme())
                     || parsed.getHost() == null
                     || (parsed.getRawPath() != null && !parsed.getRawPath().isEmpty()
-                        && !"/".equals(parsed.getRawPath()))
+                        && !ROOT_PATH.equals(parsed.getRawPath()))
                     || parsed.getQuery() != null
                     || parsed.getFragment() != null
                     || origin.contains("*")
-                    || ("http".equals(parsed.getScheme()) && !localOrigin))
+                    || (HTTP_SCHEME.equals(parsed.getScheme()) && !localOrigin))
                     throw new IllegalArgumentException("MCP origins must be exact HTTPS origins; HTTP is allowed only for localhost");
             }
             if (allowedHosts.stream().anyMatch(host -> host.isBlank()

@@ -179,7 +179,7 @@ public class NodeRelationService {
 
         RelationRule rule = findRule(sourceType.relationRules(), request.relationType());
         if (!NodeCodes.ACTOR_FRAMEWORK.equals(actor.kind()) && !platformAuthorization
-            && !"SOURCE_OWNER".equals(rule.declarerPolicy()))
+            && !NodeCodes.DECLARER_SOURCE_OWNER.equals(rule.declarerPolicy()))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                 "This relation rule is restricted to platform declaration");
         validateTargetType(rule, targetType);
@@ -765,7 +765,8 @@ public class NodeRelationService {
                 throw new IllegalStateException("Stored relation rule contains an unsupported invariant: " + relationType);
             }
             String declarerPolicy = text(item, "declarerPolicy");
-            if (!Set.of("SOURCE_OWNER", "PLATFORM_ONLY").contains(declarerPolicy))
+            if (!Set.of(NodeCodes.DECLARER_SOURCE_OWNER, NodeCodes.DECLARER_PLATFORM_ONLY)
+                .contains(declarerPolicy))
                 throw new IllegalStateException("Stored relation rule has an unsupported declarerPolicy: " + relationType);
             return new RelationRule(targetTypes, cardinality, uniqueness, declarerPolicy,
                 allowSelfNode.asBoolean(), acyclicNode.asBoolean(), item.get("attributesSchema"));
@@ -788,8 +789,10 @@ public class NodeRelationService {
                                 String uniquenessMode, boolean acyclic, JsonNode attributes) {
         List<String> lockKeys = new ArrayList<>();
         String uniquenessIdentity = uniquenessMode + ":" + sourceNodeTypeId + ":" + relationType + ":" + sourceNodeId;
-        if (!"PER_SOURCE".equals(uniquenessMode)) uniquenessIdentity += ":" + targetNodeId;
-        if ("PER_DECLARER".equals(uniquenessMode)) uniquenessIdentity += ":" + declaredByNodeId;
+        if (!NodeCodes.UNIQUENESS_PER_SOURCE.equals(uniquenessMode))
+            uniquenessIdentity += ":" + targetNodeId;
+        if (NodeCodes.UNIQUENESS_PER_DECLARER.equals(uniquenessMode))
+            uniquenessIdentity += ":" + declaredByNodeId;
         JsonNode actionId = attributes == null ? null : attributes.get("actionId");
         if (isActionScopedRelation(relationType) && actionId != null && actionId.isTextual())
             uniquenessIdentity += ":actionId:" + actionId.asText();
@@ -814,8 +817,10 @@ public class NodeRelationService {
         key.put("sourceNodeTypeId", sourceNodeTypeId.toString());
         key.put("relationType", request.relationType());
         key.put("sourceNodeId", request.sourceNodeId().toString());
-        if (!"PER_SOURCE".equals(mode)) key.put("targetNodeId", request.targetNodeId().toString());
-        if ("PER_DECLARER".equals(mode)) key.put("declaredByNodeId", request.declaredByNodeId().toString());
+        if (!NodeCodes.UNIQUENESS_PER_SOURCE.equals(mode))
+            key.put("targetNodeId", request.targetNodeId().toString());
+        if (NodeCodes.UNIQUENESS_PER_DECLARER.equals(mode))
+            key.put("declaredByNodeId", request.declaredByNodeId().toString());
         JsonNode actionId = request.attributes() == null ? null : request.attributes().get("actionId");
         if (isActionScopedRelation(request.relationType()) && actionId != null && actionId.isTextual())
             key.put("actionId", actionId.asText());

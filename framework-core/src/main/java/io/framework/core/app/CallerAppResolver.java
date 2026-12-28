@@ -1,5 +1,6 @@
 package io.framework.core.app;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.app.CallerApp;
@@ -76,7 +77,7 @@ public class CallerAppResolver {
             if (value.isEmpty() || !APP_CODE.matcher(value).matches())
                 return null;
             return value;
-        } catch (Exception exception) {
+        } catch (JsonProcessingException exception) {
             return null;
         }
     }

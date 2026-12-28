@@ -12,6 +12,7 @@ import java.nio.file.Path;
  * 第三参缺省或为 {@code current} 时使用 {@code current} 指针。
  */
 public final class PluginReleaseRegistrySyncMain {
+    private static final String CURRENT_ALIAS = "current";
     private PluginReleaseRegistrySyncMain() {}
 
     public static void main(String[] args) throws Exception {
@@ -21,7 +22,8 @@ public final class PluginReleaseRegistrySyncMain {
         Path registry = Path.of(args[0]);
         Path target = Path.of(args[1]);
         String releaseId = null;
-        if (args.length == 3 && !args[2].isBlank() && !"current".equalsIgnoreCase(args[2].trim()))
+        if (args.length == 3 && !args[2].isBlank()
+            && !CURRENT_ALIAS.equalsIgnoreCase(args[2].trim()))
             releaseId = args[2].trim();
         PluginReleaseRegistry.syncToReleaseRoot(registry, target, releaseId);
         String resolved = releaseId == null

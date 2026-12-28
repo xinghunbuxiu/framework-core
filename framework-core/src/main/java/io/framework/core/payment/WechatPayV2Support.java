@@ -37,6 +37,15 @@ import javax.net.ssl.SSLContext;
  * 调用方传入已解析的 apiKey / 商户证书材料。
  */
 public final class WechatPayV2Support {
+    private static final String RESPONSE_SUCCESS = "SUCCESS";
+    private static final String STATE_USER_PAYING = "USERPAYING";
+    private static final String STATE_PROCESSING = "PROCESSING";
+    private static final String ERROR_SYSTEM = "SYSTEMERROR";
+    private static final String ERROR_ORDER_NOT_EXIST = "ORDERNOTEXIST";
+    private static final String ERROR_ORDER_CLOSED = "ORDERCLOSED";
+    private static final String ERROR_ORDER_PAID = "ORDERPAID";
+    private static final String ERROR_REFUND_NOT_EXIST = "REFUNDNOTEXIST";
+    private static final String PARAM_SIGN = "sign";
     public static final String UNIFIED_ORDER_URL = "https://api.mch.weixin.qq.com/pay/unifiedorder";
     public static final String MICROPAY_URL = "https://api.mch.weixin.qq.com/pay/micropay";
     public static final String ORDER_QUERY_URL = "https://api.mch.weixin.qq.com/pay/orderquery";
@@ -452,17 +461,17 @@ public final class WechatPayV2Support {
         order.put("auth_code", authCode.trim());
         order.put("sign", signMd5(order, apiKey));
         Map<String, String> response = postXml(micropayUrl, toXml(order));
-        if (!"SUCCESS".equalsIgnoreCase(response.getOrDefault("return_code", "")))
+        if (!RESPONSE_SUCCESS.equalsIgnoreCase(response.getOrDefault("return_code", "")))
             throw new IllegalStateException("微信付款码失败: "
                 + response.getOrDefault("return_msg", "return_code"));
-        if ("SUCCESS".equalsIgnoreCase(response.getOrDefault("result_code", ""))) {
+        if (RESPONSE_SUCCESS.equalsIgnoreCase(response.getOrDefault("result_code", ""))) {
             String tradeId = response.get("transaction_id");
             if (tradeId == null || tradeId.isBlank())
                 throw new IllegalStateException("微信付款码成功但未返回 transaction_id");
             return new MicropayResult(true, tradeId.trim(), null);
         }
         String errCode = response.getOrDefault("err_code", "");
-        if ("USERPAYING".equalsIgnoreCase(errCode) || "SYSTEMERROR".equalsIgnoreCase(errCode))
+        if (STATE_USER_PAYING.equalsIgnoreCase(errCode) || ERROR_SYSTEM.equalsIgnoreCase(errCode))
             return new MicropayResult(false, null, errCode);
         throw new IllegalStateException("微信付款码支付失败: "
             + response.getOrDefault("err_code_des", errCode.isBlank() ? "result_code" : errCode));
@@ -487,24 +496,24 @@ public final class WechatPayV2Support {
         query.put("out_trade_no", outTradeNo.trim());
         query.put("sign", signMd5(query, apiKey));
         Map<String, String> response = postXml(orderQueryUrl, toXml(query));
-        if (!"SUCCESS".equalsIgnoreCase(response.getOrDefault("return_code", "")))
+        if (!RESPONSE_SUCCESS.equalsIgnoreCase(response.getOrDefault("return_code", "")))
             throw new IllegalStateException("微信查单失败: "
                 + response.getOrDefault("return_msg", "return_code"));
-        if (!"SUCCESS".equalsIgnoreCase(response.getOrDefault("result_code", ""))) {
+        if (!RESPONSE_SUCCESS.equalsIgnoreCase(response.getOrDefault("result_code", ""))) {
             String errCode = response.getOrDefault("err_code", "");
-            if ("ORDERNOTEXIST".equalsIgnoreCase(errCode))
+            if (ERROR_ORDER_NOT_EXIST.equalsIgnoreCase(errCode))
                 return new OrderQueryResult(false, false, null, "ORDERNOTEXIST");
             throw new IllegalStateException("微信查单失败: "
                 + response.getOrDefault("err_code_des", errCode.isBlank() ? "result_code" : errCode));
         }
         String tradeState = response.getOrDefault("trade_state", "");
-        if ("SUCCESS".equalsIgnoreCase(tradeState)) {
+        if (RESPONSE_SUCCESS.equalsIgnoreCase(tradeState)) {
             String tradeId = response.get("transaction_id");
             if (tradeId == null || tradeId.isBlank())
                 throw new IllegalStateException("微信查单成功但未返回 transaction_id");
             return new OrderQueryResult(true, false, tradeId.trim(), "SUCCESS");
         }
-        if ("USERPAYING".equalsIgnoreCase(tradeState))
+        if (STATE_USER_PAYING.equalsIgnoreCase(tradeState))
             return new OrderQueryResult(false, true, null, "USERPAYING");
         return new OrderQueryResult(
             false, false, null,
@@ -528,15 +537,16 @@ public final class WechatPayV2Support {
         params.put("out_trade_no", outTradeNo.trim());
         params.put("sign", signMd5(params, apiKey));
         Map<String, String> response = postXml(closeOrderUrl, toXml(params));
-        if (!"SUCCESS".equalsIgnoreCase(response.getOrDefault("return_code", "")))
+        if (!RESPONSE_SUCCESS.equalsIgnoreCase(response.getOrDefault("return_code", "")))
             throw new IllegalStateException("微信关单失败: "
                 + response.getOrDefault("return_msg", "return_code"));
-        if ("SUCCESS".equalsIgnoreCase(response.getOrDefault("result_code", "")))
+        if (RESPONSE_SUCCESS.equalsIgnoreCase(response.getOrDefault("result_code", "")))
             return;
         String errCode = response.getOrDefault("err_code", "");
-        if ("ORDERCLOSED".equalsIgnoreCase(errCode) || "ORDERNOTEXIST".equalsIgnoreCase(errCode))
+        if (ERROR_ORDER_CLOSED.equalsIgnoreCase(errCode)
+            || ERROR_ORDER_NOT_EXIST.equalsIgnoreCase(errCode))
             return;
-        if ("ORDERPAID".equalsIgnoreCase(errCode))
+        if (ERROR_ORDER_PAID.equalsIgnoreCase(errCode))
             throw new IllegalStateException("微信订单已支付，请先 sync-channel");
         throw new IllegalStateException("微信关单失败: "
             + response.getOrDefault("err_code_des", errCode.isBlank() ? "result_code" : errCode));
@@ -571,15 +581,15 @@ public final class WechatPayV2Support {
     /** 测试注入用：跳过证书构建，直接用给定客户端 POST 撤销。 */
     void reverseWithClient(HttpClient client, TreeMap<String, String> signedParams) {
         Map<String, String> response = postXml(client, reverseUrl, toXml(signedParams));
-        if (!"SUCCESS".equalsIgnoreCase(response.getOrDefault("return_code", "")))
+        if (!RESPONSE_SUCCESS.equalsIgnoreCase(response.getOrDefault("return_code", "")))
             throw new IllegalStateException("微信撤销失败: "
                 + response.getOrDefault("return_msg", "return_code"));
-        if ("SUCCESS".equalsIgnoreCase(response.getOrDefault("result_code", "")))
+        if (RESPONSE_SUCCESS.equalsIgnoreCase(response.getOrDefault("result_code", "")))
             return;
         String errCode = response.getOrDefault("err_code", "");
-        if ("ORDERNOTEXIST".equalsIgnoreCase(errCode))
+        if (ERROR_ORDER_NOT_EXIST.equalsIgnoreCase(errCode))
             return;
-        if ("ORDERPAID".equalsIgnoreCase(errCode))
+        if (ERROR_ORDER_PAID.equalsIgnoreCase(errCode))
             throw new IllegalStateException("微信订单已支付，请先 sync-channel");
         throw new IllegalStateException("微信撤销失败: "
             + response.getOrDefault("err_code_des", errCode.isBlank() ? "result_code" : errCode));
@@ -677,24 +687,24 @@ public final class WechatPayV2Support {
         query.put("out_refund_no", outRefundNo.trim());
         query.put("sign", signMd5(query, apiKey));
         Map<String, String> response = postXml(refundQueryUrl, toXml(query));
-        if (!"SUCCESS".equalsIgnoreCase(response.getOrDefault("return_code", "")))
+        if (!RESPONSE_SUCCESS.equalsIgnoreCase(response.getOrDefault("return_code", "")))
             throw new IllegalStateException("微信退款查单失败: "
                 + response.getOrDefault("return_msg", "return_code"));
-        if (!"SUCCESS".equalsIgnoreCase(response.getOrDefault("result_code", ""))) {
+        if (!RESPONSE_SUCCESS.equalsIgnoreCase(response.getOrDefault("result_code", ""))) {
             String errCode = response.getOrDefault("err_code", "");
-            if ("REFUNDNOTEXIST".equalsIgnoreCase(errCode))
+            if (ERROR_REFUND_NOT_EXIST.equalsIgnoreCase(errCode))
                 return new RefundQueryResult(false, false, null, "REFUNDNOTEXIST");
             throw new IllegalStateException("微信退款查单失败: "
                 + response.getOrDefault("err_code_des", errCode.isBlank() ? "result_code" : errCode));
         }
         String refundState = response.getOrDefault("refund_status_0", "");
-        if ("SUCCESS".equalsIgnoreCase(refundState)) {
+        if (RESPONSE_SUCCESS.equalsIgnoreCase(refundState)) {
             String refundId = response.get("refund_id_0");
             if (refundId == null || refundId.isBlank())
                 refundId = outRefundNo.trim();
             return new RefundQueryResult(true, false, refundId.trim(), "SUCCESS");
         }
-        if ("PROCESSING".equalsIgnoreCase(refundState))
+        if (STATE_PROCESSING.equalsIgnoreCase(refundState))
             return new RefundQueryResult(false, true, null, "PROCESSING");
         return new RefundQueryResult(
             false, false, null,
@@ -764,8 +774,8 @@ public final class WechatPayV2Support {
         String expected = signMd5(forSign, apiKey);
         if (!expected.equalsIgnoreCase(sign.trim()))
             throw new IllegalArgumentException("WeChat notify signature mismatch");
-        if (!"SUCCESS".equalsIgnoreCase(params.getOrDefault("return_code", ""))
-            || !"SUCCESS".equalsIgnoreCase(params.getOrDefault("result_code", "")))
+        if (!RESPONSE_SUCCESS.equalsIgnoreCase(params.getOrDefault("return_code", ""))
+            || !RESPONSE_SUCCESS.equalsIgnoreCase(params.getOrDefault("result_code", "")))
             throw new IllegalArgumentException("WeChat notify not success");
         String orderId = params.get("out_trade_no");
         String tradeId = params.get("transaction_id");
@@ -791,7 +801,7 @@ public final class WechatPayV2Support {
     static String signMd5(TreeMap<String, String> params, String apiKey) {
         StringBuilder sb = new StringBuilder();
         for (Map.Entry<String, String> e : params.entrySet()) {
-            if (e.getValue() == null || e.getValue().isBlank() || "sign".equals(e.getKey()))
+            if (e.getValue() == null || e.getValue().isBlank() || PARAM_SIGN.equals(e.getKey()))
                 continue;
             sb.append(e.getKey()).append('=').append(e.getValue()).append('&');
         }
@@ -904,9 +914,9 @@ public final class WechatPayV2Support {
     }
 
     private static void requireWechatSuccess(Map<String, String> response, String message) {
-        if (!"SUCCESS".equalsIgnoreCase(response.getOrDefault("return_code", "")))
+        if (!RESPONSE_SUCCESS.equalsIgnoreCase(response.getOrDefault("return_code", "")))
             throw new IllegalStateException(message + ": " + response.getOrDefault("return_msg", "return_code"));
-        if (!"SUCCESS".equalsIgnoreCase(response.getOrDefault("result_code", "")))
+        if (!RESPONSE_SUCCESS.equalsIgnoreCase(response.getOrDefault("result_code", "")))
             throw new IllegalStateException(message + ": "
                 + response.getOrDefault("err_code_des", response.getOrDefault("err_code", "result_code")));
     }

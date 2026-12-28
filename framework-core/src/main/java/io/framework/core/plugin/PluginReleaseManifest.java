@@ -3,8 +3,10 @@ package io.framework.core.plugin;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
@@ -18,6 +20,7 @@ import java.util.Objects;
 public final class PluginReleaseManifest {
     public static final String FILE_NAME = "release-manifest.json";
     public static final int SCHEMA_VERSION = 1;
+    static final int MAX_FILE_BYTES = 4 * 1024 * 1024;
 
     private PluginReleaseManifest() {}
 
@@ -59,7 +62,7 @@ public final class PluginReleaseManifest {
             entries.add(new PluginEntry(
                 artifact.manifest().pluginId(),
                 artifact.manifest().pluginVersion(),
-                artifact.path().getFileName().toString(),
+                artifactFileName(artifact.path()),
                 artifact.sha256()));
         }
         return new Document(SCHEMA_VERSION, frameworkApiVersion, entries);
@@ -87,12 +90,23 @@ public final class PluginReleaseManifest {
     public static Document read(Path releaseRoot, ObjectMapper mapper) throws IOException {
         Objects.requireNonNull(mapper, "mapper");
         Path file = pathIn(Objects.requireNonNull(releaseRoot, "releaseRoot"));
-        if (!Files.isRegularFile(file))
-            throw new PluginScanException("Missing " + FILE_NAME + " under " + releaseRoot);
         try {
-            return mapper.readValue(file.toFile(), Document.class);
+            return mapper.readValue(readBytes(file), Document.class);
         } catch (IOException | RuntimeException ex) {
             throw new PluginScanException("Invalid " + FILE_NAME + ": " + ex.getMessage(), ex);
+        }
+    }
+
+    static byte[] readBytes(Path file) throws IOException {
+        if (Files.isSymbolicLink(file) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
+            throw new PluginScanException("Missing regular " + FILE_NAME + " at " + file);
+        if (Files.size(file) > MAX_FILE_BYTES)
+            throw new PluginScanException(FILE_NAME + " exceeds " + MAX_FILE_BYTES + " bytes");
+        try (InputStream input = Files.newInputStream(file)) {
+            byte[] bytes = input.readNBytes(MAX_FILE_BYTES + 1);
+            if (bytes.length > MAX_FILE_BYTES)
+                throw new PluginScanException(FILE_NAME + " exceeds " + MAX_FILE_BYTES + " bytes");
+            return bytes;
         }
     }
 
@@ -110,7 +124,7 @@ public final class PluginReleaseManifest {
         if (frameworkApiVersion == null || frameworkApiVersion.isBlank())
             throw new IllegalArgumentException("frameworkApiVersion is required");
         Path file = pathIn(Objects.requireNonNull(releaseRoot, "releaseRoot"));
-        if (!Files.isRegularFile(file))
+        if (Files.isSymbolicLink(file) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
             return;
         Document document;
         try {
@@ -129,7 +143,7 @@ public final class PluginReleaseManifest {
         for (int i = 0; i < scanned.size(); i++) {
             PluginArtifact artifact = scanned.get(i);
             PluginEntry entry = document.plugins().get(i);
-            String fileName = artifact.path().getFileName().toString();
+            String fileName = artifactFileName(artifact.path());
             if (!entry.pluginId().equals(artifact.manifest().pluginId())
                 || !entry.pluginVersion().equals(artifact.manifest().pluginVersion())
                 || !entry.artifactFileName().equals(fileName)
@@ -143,5 +157,12 @@ public final class PluginReleaseManifest {
                         + "/" + entry.artifactFileName() + "/" + entry.artifactSha256());
             }
         }
+    }
+
+    private static String artifactFileName(Path path) {
+        Path fileName = Objects.requireNonNull(path, "artifact path").getFileName();
+        if (fileName == null)
+            throw new PluginScanException("Plugin artifact path must identify a file");
+        return fileName.toString();
     }
 }

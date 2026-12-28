@@ -55,12 +55,13 @@ public final class SelectiveReleaseAssembler {
         clearPluginArtifacts(target);
         for (PluginArtifact artifact : plan.artifacts()) {
             Path sourceJar = artifact.path();
-            Path sourceSidecar = sourceJar.resolveSibling(sourceJar.getFileName() + ".sha256");
+            String sourceJarName = fileName(sourceJar);
+            Path sourceSidecar = sourceJar.resolveSibling(sourceJarName + ".sha256");
             if (!Files.isRegularFile(sourceJar) || !Files.isRegularFile(sourceSidecar))
                 throw new PluginScanException(
                     "Catalog artifact or sidecar missing for " + artifact.manifest().pluginId());
-            Path destJar = target.resolve(sourceJar.getFileName().toString());
-            Path destSidecar = target.resolve(sourceSidecar.getFileName().toString());
+            Path destJar = target.resolve(sourceJarName);
+            Path destSidecar = target.resolve(fileName(sourceSidecar));
             Files.copy(sourceJar, destJar, StandardCopyOption.REPLACE_EXISTING);
             Files.copy(sourceSidecar, destSidecar, StandardCopyOption.REPLACE_EXISTING);
         }
@@ -98,7 +99,7 @@ public final class SelectiveReleaseAssembler {
     private static void clearPluginArtifacts(Path target) throws IOException {
         try (var stream = Files.list(target)) {
             for (Path path : stream.toList()) {
-                String name = path.getFileName().toString();
+                String name = fileName(path);
                 if (name.endsWith(".jar") || name.endsWith(".jar.sha256")
                     || PluginReleaseManifest.FILE_NAME.equals(name)
                     || (PluginReleaseManifest.FILE_NAME + ".tmp").equals(name)
@@ -107,5 +108,12 @@ public final class SelectiveReleaseAssembler {
                     Files.deleteIfExists(path);
             }
         }
+    }
+
+    private static String fileName(Path path) {
+        Path fileName = Objects.requireNonNull(path, "path").getFileName();
+        if (fileName == null)
+            throw new PluginScanException("Plugin artifact path must identify a file");
+        return fileName.toString();
     }
 }

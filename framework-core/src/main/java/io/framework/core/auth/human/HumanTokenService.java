@@ -1,8 +1,10 @@
 package io.framework.core.auth.human;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import io.framework.api.security.AuthenticatedContext;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.core.auth.JwtConstants;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -11,7 +13,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -55,7 +59,9 @@ public class HumanTokenService {
     private TokenIssue issueAccess(HumanCredentialDtos.HumanPrincipal principal, UUID sessionId,
         String refreshToken) {
         long now = Instant.now().getEpochSecond();
-        var header = mapper.createObjectNode().put("alg", "HS256").put("typ", "JWT");
+        var header = mapper.createObjectNode()
+            .put("alg", JwtConstants.ALGORITHM_HS256)
+            .put("typ", JwtConstants.TYPE_JWT);
         var claims = mapper.createObjectNode()
             .put("iss", ISSUER)
             .put("sub", principal.humanIdentityNodeId().toString())
@@ -63,7 +69,7 @@ public class HumanTokenService {
             .put("sid", sessionId.toString())
             .put("cr", principal.credentialRevision())
             .put("hr", principal.identityRevision())
-            .put("token_use", "human_access")
+            .put("token_use", JwtConstants.TOKEN_USE_HUMAN_ACCESS)
             .put("iat", now)
             .put("exp", now + TTL_SECONDS)
             .put("jti", randomId());
@@ -73,19 +79,21 @@ public class HumanTokenService {
 
     public AuthenticatedContext validate(String bearerToken) {
         try {
+            if (bearerToken == null || bearerToken.isBlank())
+                throw unauthorized();
             String token = bearerToken.startsWith("Bearer ") ? bearerToken.substring(7) : bearerToken;
             String[] parts = token.split("\\.", -1);
             if (parts.length != 3) throw unauthorized();
             JsonNode header = mapper.readTree(decode(parts[0]));
-            if (!"HS256".equals(header.path("alg").asText())
-                || !"JWT".equals(header.path("typ").asText())) throw unauthorized();
+            if (!JwtConstants.ALGORITHM_HS256.equals(header.path("alg").asText())
+                || !JwtConstants.TYPE_JWT.equals(header.path("typ").asText())) throw unauthorized();
             byte[] expected = sign(parts[0] + "." + parts[1]).getBytes(StandardCharsets.US_ASCII);
             byte[] supplied = parts[2].getBytes(StandardCharsets.US_ASCII);
             if (!MessageDigest.isEqual(expected, supplied)) throw unauthorized();
             JsonNode c = mapper.readTree(decode(parts[1]));
             long now = Instant.now().getEpochSecond();
             if (!ISSUER.equals(c.path("iss").asText())
-                || !"human_access".equals(c.path("token_use").asText())
+                || !JwtConstants.TOKEN_USE_HUMAN_ACCESS.equals(c.path("token_use").asText())
                 || c.path("iat").asLong(0) > now + 30
                 || c.path("exp").asLong(0) <= now
                 || c.path("jti").asText().isBlank()) throw unauthorized();
@@ -102,7 +110,7 @@ public class HumanTokenService {
                     "sessionId", sessionId.toString(), "tokenId", c.path("jti").asText()));
         } catch (ResponseStatusException e) {
             throw e;
-        } catch (Exception e) {
+        } catch (IllegalArgumentException | IOException e) {
             throw unauthorized();
         }
     }
@@ -125,7 +133,7 @@ public class HumanTokenService {
 
     private String encode(JsonNode node) {
         try { return Base64.getUrlEncoder().withoutPadding().encodeToString(mapper.writeValueAsBytes(node)); }
-        catch (Exception e) { throw new IllegalStateException("Cannot encode HUMAN token", e); }
+        catch (JsonProcessingException e) { throw new IllegalStateException("Cannot encode HUMAN token", e); }
     }
     private byte[] decode(String value) { return Base64.getUrlDecoder().decode(value); }
     private String sign(String value) {
@@ -134,7 +142,7 @@ public class HumanTokenService {
             mac.init(new SecretKeySpec(signingKey, "HmacSHA256"));
             return Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(mac.doFinal(value.getBytes(StandardCharsets.US_ASCII)));
-        } catch (Exception e) { throw new IllegalStateException("Cannot sign HUMAN token", e); }
+        } catch (GeneralSecurityException e) { throw new IllegalStateException("Cannot sign HUMAN token", e); }
     }
     private String randomId() {
         byte[] bytes = new byte[18];

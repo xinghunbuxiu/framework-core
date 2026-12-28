@@ -343,14 +343,14 @@ public class AuthNodeRegistrar {
                 ReviewRequest request = read(input, ReviewRequest.class);
                 return mapper.valueToTree(authorization.review(
                     request.requestRelationId(),
-                    AppAuthorizationService.Decision.valueOf(request.decision()),
+                    AppAuthorizationService.Decision.require(request.decision()),
                     request.reason(), context));
             }),
             Map.entry(REVIEW_BATCH, (NodeHandler) (input, context) -> {
                 ReviewBatchRequest request = read(input, ReviewBatchRequest.class);
                 return mapper.valueToTree(authorization.reviewBatch(
                     request.requestRelationIds(),
-                    AppAuthorizationService.Decision.valueOf(request.decision()),
+                    AppAuthorizationService.Decision.require(request.decision()),
                     request.reason(), context));
             }),
             Map.entry(REVOKE, (NodeHandler) (input, context) -> {

@@ -29,5 +29,9 @@ public final class NodeRelationDtos {
         OffsetDateTime validFrom, OffsetDateTime validUntil, long revision,
         OffsetDateTime createdAt, OffsetDateTime updatedAt
     ) {}
-    public record PageView(List<RelationView> items, int page, int size, long total) {}
+    public record PageView(List<RelationView> items, int page, int size, long total) {
+        public PageView {
+            items = List.copyOf(items);
+        }
+    }
 }

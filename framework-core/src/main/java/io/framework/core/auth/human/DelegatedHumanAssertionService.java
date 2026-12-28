@@ -3,6 +3,7 @@ package io.framework.core.auth.human;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.auth.JwtConstants;
 import io.framework.core.auth.oauth.OAuthTokenService;
 import org.jooq.DSLContext;
 import org.springframework.beans.factory.annotation.Value;
@@ -88,11 +89,13 @@ public class DelegatedHumanAssertionService {
         long issuedAt = Instant.now().getEpochSecond();
         long expiresAt = issuedAt + TTL_SECONDS;
         String jti = UUID.randomUUID().toString();
-        var header = mapper.createObjectNode().put("alg", "HS256").put("typ", "JWT");
+        var header = mapper.createObjectNode()
+            .put("alg", JwtConstants.ALGORITHM_HS256)
+            .put("typ", JwtConstants.TYPE_JWT);
         var claims = mapper.createObjectNode()
             .put("iss", ISSUER)
             .put("aud", gateAudience)
-            .put("token_use", "delegated_human")
+            .put("token_use", JwtConstants.TOKEN_USE_DELEGATED_HUMAN)
             .put("sub", humanNodeId.toString())
             .put("sid", sessionId.toString())
             .put("cid", principal.credentialId().toString())
@@ -143,7 +146,7 @@ public class DelegatedHumanAssertionService {
         long now = Instant.now().getEpochSecond();
         if (!ISSUER.equals(claims.path("iss").asText())
             || !gateAudience.equals(claims.path("aud").asText())
-            || !"delegated_human".equals(claims.path("token_use").asText())
+            || !JwtConstants.TOKEN_USE_DELEGATED_HUMAN.equals(claims.path("token_use").asText())
             || claims.path("iat").asLong(0) > now + 5
             || claims.path("exp").asLong(0) <= now
             || claims.path("exp").asLong(0) - claims.path("iat").asLong(0) > TTL_SECONDS
@@ -204,8 +207,8 @@ public class DelegatedHumanAssertionService {
             String[] parts = assertion.split("\\.", -1);
             if (parts.length != 3) throw unauthorized();
             JsonNode header = mapper.readTree(decode(parts[0]));
-            if (!"HS256".equals(header.path("alg").asText())
-                || !"JWT".equals(header.path("typ").asText())) throw unauthorized();
+            if (!JwtConstants.ALGORITHM_HS256.equals(header.path("alg").asText())
+                || !JwtConstants.TYPE_JWT.equals(header.path("typ").asText())) throw unauthorized();
             byte[] expected = sign(parts[0] + "." + parts[1]).getBytes(StandardCharsets.US_ASCII);
             byte[] supplied = parts[2].getBytes(StandardCharsets.US_ASCII);
             if (!MessageDigest.isEqual(expected, supplied)) throw unauthorized();

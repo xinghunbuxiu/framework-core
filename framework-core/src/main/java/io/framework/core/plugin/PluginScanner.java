@@ -10,11 +10,13 @@ import io.framework.api.plugin.PluginManifest;
 import io.framework.api.node.NodeManifest;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -25,6 +27,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.jar.JarEntry;
@@ -37,6 +40,10 @@ public final class PluginScanner {
     public static final String AI_CONTRACT_ENTRY = "META-INF/framework/AI_CONTRACT.md";
     public static final String PROVIDER_ENTRY =
         "META-INF/services/io.framework.api.plugin.FrameworkPluginProvider";
+    static final int MAX_MANIFEST_BYTES = 256 * 1024;
+    static final int MAX_PACKAGED_DOC_BYTES = 256 * 1024;
+    static final int MAX_PROVIDER_DECLARATION_BYTES = 16 * 1024;
+    private static final int MAX_CHECKSUM_BYTES = 128;
 
     private final ObjectMapper mapper;
     private final JsonSchema manifestSchema;
@@ -51,15 +58,15 @@ public final class PluginScanner {
      * The returned list is ordered with dependencies before their dependents.
      */
     public PluginScanResult scan(Path pluginDirectory, String frameworkApiVersion) {
-        if (pluginDirectory == null || !Files.isDirectory(pluginDirectory))
+        if (pluginDirectory == null || Files.isSymbolicLink(pluginDirectory)
+            || !Files.isDirectory(pluginDirectory, LinkOption.NOFOLLOW_LINKS))
             throw new PluginScanException("Plugin directory does not exist or is not a directory");
 
         SemanticVersion currentApi = SemanticVersion.parse(frameworkApiVersion);
         List<Path> artifacts;
         try (Stream<Path> paths = Files.list(pluginDirectory)) {
-            artifacts = paths.filter(Files::isRegularFile)
-                .filter(path -> path.getFileName().toString().endsWith(".jar"))
-                .sorted(Comparator.comparing(path -> path.getFileName().toString()))
+            artifacts = paths.filter(PluginScanner::isJarArtifact)
+                .sorted(Comparator.comparing(PluginScanner::fileName))
                 .toList();
         } catch (IOException e) {
             throw new PluginScanException("Cannot enumerate plugin directory", e);
@@ -86,20 +93,20 @@ public final class PluginScanner {
 
         try (JarFile jar = new JarFile(path.toFile(), false)) {
             JarEntry manifestEntry = jar.getJarEntry(MANIFEST_ENTRY);
-            if (manifestEntry == null)
+            if (manifestEntry == null || manifestEntry.isDirectory())
                 throw new PluginScanException("Missing " + MANIFEST_ENTRY + " in " + path.getFileName());
 
             PluginManifest manifest;
-            try (InputStream input = jar.getInputStream(manifestEntry)) {
-                JsonNode json = mapper.readTree(input);
-                Set<ValidationMessage> errors = manifestSchema.validate(json);
-                if (!errors.isEmpty()) {
-                    String detail = errors.stream().map(ValidationMessage::getMessage)
-                        .sorted().limit(12).reduce((left, right) -> left + "; " + right).orElse("invalid manifest");
-                    throw new PluginScanException("Invalid plugin manifest in " + path.getFileName() + ": " + detail);
-                }
-                manifest = mapper.treeToValue(json, PluginManifest.class);
+            byte[] manifestBytes = readEntryBytes(
+                jar, manifestEntry, MAX_MANIFEST_BYTES, "plugin manifest", path);
+            JsonNode json = mapper.readTree(manifestBytes);
+            Set<ValidationMessage> errors = manifestSchema.validate(json);
+            if (!errors.isEmpty()) {
+                String detail = errors.stream().map(ValidationMessage::getMessage)
+                    .sorted().limit(12).reduce((left, right) -> left + "; " + right).orElse("invalid manifest");
+                throw new PluginScanException("Invalid plugin manifest in " + path.getFileName() + ": " + detail);
             }
+            manifest = mapper.treeToValue(json, PluginManifest.class);
 
             validateManifest(manifest, currentApi, path);
             requirePackagedDoc(jar, README_ENTRY, path);
@@ -117,7 +124,7 @@ public final class PluginScanner {
         if (manifest.schemaVersion() != 2)
             throw new PluginScanException("Unsupported plugin schemaVersion in " + path.getFileName());
 
-        SemanticVersion pluginVersion = SemanticVersion.parse(manifest.pluginVersion());
+        SemanticVersion.parse(manifest.pluginVersion());
         PluginManifest.ApiVersionRange range = manifest.frameworkApi();
         SemanticVersion minimum = SemanticVersion.parse(range.minimumInclusive());
         SemanticVersion maximum = SemanticVersion.parse(range.maximumExclusive());
@@ -158,27 +165,46 @@ public final class PluginScanner {
         }
     }
 
+    private static String fileName(Path path) {
+        Path fileName = path.getFileName();
+        if (fileName == null)
+            throw new PluginScanException("Plugin artifact path must identify a file");
+        return fileName.toString();
+    }
+
+    private static boolean isJarArtifact(Path path) {
+        if (!fileName(path).endsWith(".jar"))
+            return false;
+        if (Files.isSymbolicLink(path)
+            || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS))
+            throw new PluginScanException(
+                "Plugin artifact must be a regular non-symbolic file: " + fileName(path));
+        return true;
+    }
+
     private void requirePackagedDoc(JarFile jar, String entryName, Path path) throws IOException {
         JarEntry entry = jar.getJarEntry(entryName);
         if (entry == null || entry.isDirectory())
             throw new PluginScanException("Missing required packaged doc " + entryName
                 + " in " + path.getFileName());
-        try (InputStream input = jar.getInputStream(entry)) {
-            String text = new String(input.readAllBytes(), StandardCharsets.UTF_8).trim();
-            if (text.isEmpty())
-                throw new PluginScanException("Empty packaged doc " + entryName
-                    + " in " + path.getFileName());
-        }
+        String text = new String(readEntryBytes(
+            jar, entry, MAX_PACKAGED_DOC_BYTES, "packaged doc " + entryName, path),
+            StandardCharsets.UTF_8).trim();
+        if (text.isEmpty())
+            throw new PluginScanException("Empty packaged doc " + entryName
+                + " in " + path.getFileName());
     }
 
     private String readProviderClass(JarFile jar, Path path) throws IOException {
         JarEntry providerEntry = jar.getJarEntry(PROVIDER_ENTRY);
-        if (providerEntry == null)
+        if (providerEntry == null || providerEntry.isDirectory())
             throw new PluginScanException("Missing ServiceLoader provider declaration in " + path.getFileName());
 
         List<String> providers = new ArrayList<>();
         try (BufferedReader reader = new BufferedReader(
-            new InputStreamReader(jar.getInputStream(providerEntry), StandardCharsets.UTF_8))) {
+            new InputStreamReader(new ByteArrayInputStream(readEntryBytes(
+                jar, providerEntry, MAX_PROVIDER_DECLARATION_BYTES,
+                "ServiceLoader provider declaration", path)), StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 int comment = line.indexOf('#');
@@ -191,6 +217,21 @@ public final class PluginScanner {
             throw new PluginScanException("Exactly one valid FrameworkPluginProvider is required in " + path.getFileName());
         }
         return providers.get(0);
+    }
+
+    private byte[] readEntryBytes(JarFile jar, JarEntry entry, int maximumBytes,
+                                  String label, Path artifact) throws IOException {
+        long declaredSize = entry.getSize();
+        if (declaredSize > maximumBytes)
+            throw new PluginScanException(label + " exceeds " + maximumBytes
+                + " bytes in " + artifact.getFileName());
+        try (InputStream input = jar.getInputStream(entry)) {
+            byte[] bytes = input.readNBytes(maximumBytes + 1);
+            if (bytes.length > maximumBytes)
+                throw new PluginScanException(label + " exceeds " + maximumBytes
+                    + " bytes in " + artifact.getFileName());
+            return bytes;
+        }
     }
 
     private void validateGlobalContributions(List<PluginArtifact> plugins) {
@@ -245,12 +286,18 @@ public final class PluginScanner {
 
     private void verifySidecar(Path artifact, String actualHash) {
         Path sidecar = artifact.resolveSibling(artifact.getFileName() + ".sha256");
-        if (!Files.isRegularFile(sidecar))
+        if (Files.isSymbolicLink(sidecar) || !Files.isRegularFile(sidecar))
             throw new PluginScanException("Missing SHA-256 sidecar for " + artifact.getFileName());
         try {
-            String expected = Files.readString(sidecar, StandardCharsets.US_ASCII).trim();
+            if (Files.size(sidecar) > MAX_CHECKSUM_BYTES)
+                throw new PluginScanException("SHA-256 sidecar exceeds limit for " + artifact.getFileName());
+            String expected;
+            try (InputStream input = Files.newInputStream(sidecar)) {
+                expected = new String(input.readNBytes(MAX_CHECKSUM_BYTES + 1),
+                    StandardCharsets.US_ASCII).trim();
+            }
             if (!expected.matches("[0-9a-fA-F]{64}") || !MessageDigest.isEqual(
-                expected.toLowerCase().getBytes(StandardCharsets.US_ASCII),
+                expected.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.US_ASCII),
                 actualHash.getBytes(StandardCharsets.US_ASCII))) {
                 throw new PluginScanException("SHA-256 mismatch for " + artifact.getFileName());
             }

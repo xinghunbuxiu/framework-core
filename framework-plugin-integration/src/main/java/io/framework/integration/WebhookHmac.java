@@ -5,6 +5,7 @@ import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.Locale;
 
 /**
  * Inbound webhook HMAC-SHA256 校验（ADR-0108）。不回显密钥。
@@ -42,7 +43,7 @@ final class WebhookHmac {
         if (value.regionMatches(true, 0, "sha256=", 0, 7))
             value = value.substring(7).trim();
         try {
-            return HexFormat.of().parseHex(value.toLowerCase());
+            return HexFormat.of().parseHex(value.toLowerCase(Locale.ROOT));
         } catch (IllegalArgumentException exception) {
             throw new IllegalArgumentException("signature must be hex or sha256=<hex>", exception);
         }

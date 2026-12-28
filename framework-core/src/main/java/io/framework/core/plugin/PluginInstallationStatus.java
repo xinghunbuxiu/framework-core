@@ -18,8 +18,11 @@ public enum PluginInstallationStatus {
     UNINSTALLING,
     FAILED;
 
-    private static final Set<String> CODES =
-        Arrays.stream(values()).map(PluginInstallationStatus::code).collect(Collectors.toUnmodifiableSet());
+    private static final Map<String, PluginInstallationStatus> BY_CODE =
+        Arrays.stream(values()).collect(Collectors.toUnmodifiableMap(
+            PluginInstallationStatus::code, status -> status));
+
+    private static final Set<String> CODES = BY_CODE.keySet();
 
     private static final Map<PluginInstallationStatus, Set<PluginInstallationStatus>> TRANSITIONS =
         buildTransitions();
@@ -43,11 +46,10 @@ public enum PluginInstallationStatus {
     public static PluginInstallationStatus require(String raw) {
         if (raw == null || raw.isBlank())
             throw new IllegalArgumentException("Plugin installation status is required");
-        try {
-            return valueOf(raw);
-        } catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException("Unknown plugin installation status: " + raw, ex);
-        }
+        PluginInstallationStatus status = BY_CODE.get(raw);
+        if (status == null)
+            throw new IllegalArgumentException("Unknown plugin installation status: " + raw);
+        return status;
     }
 
     public boolean canTransitionTo(PluginInstallationStatus target) {
@@ -70,6 +72,9 @@ public enum PluginInstallationStatus {
         map.put(FAILED, EnumSet.of(UNINSTALLING));
         // First-party reinstall reuses the audit row: UNINSTALLING -> STAGED with a new artifact.
         map.put(UNINSTALLING, EnumSet.of(STAGED));
-        return Map.copyOf(map);
+        Map<PluginInstallationStatus, Set<PluginInstallationStatus>> immutable =
+            new EnumMap<>(PluginInstallationStatus.class);
+        map.forEach((status, targets) -> immutable.put(status, Set.copyOf(targets)));
+        return Map.copyOf(immutable);
     }
 }

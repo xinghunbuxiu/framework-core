@@ -24,6 +24,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -202,7 +203,7 @@ public class AppAuthorizationService {
         administratorGuard.requireHumanAdministrator(actorContext);
         return reviews.find(requestRelationId)
             .map(record -> new Review(record.requestRelationId(),
-                Decision.valueOf(record.decision()), record.reviewerHumanNodeId(),
+                Decision.require(record.decision()), record.reviewerHumanNodeId(),
                 record.reason(), record.grantRelationId(), record.reviewedAt()))
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                 "App action request has not been reviewed"));
@@ -269,15 +270,32 @@ public class AppAuthorizationService {
     }
 
     public enum Decision {
-        APPROVED,
-        REJECTED;
+        APPROVED("APPROVED"),
+        REJECTED("REJECTED");
+
+        private static final Map<String, Decision> BY_CODE =
+            java.util.Arrays.stream(values()).collect(java.util.stream.Collectors.toUnmodifiableMap(
+                Decision::code, decision -> decision));
+
+        private final String code;
+
+        Decision(String code) {
+            this.code = code;
+        }
 
         public String code() {
-            return name();
+            return code;
         }
 
         public boolean matches(String raw) {
             return code().equals(raw);
+        }
+
+        public static Decision require(String raw) {
+            Decision decision = raw == null ? null : BY_CODE.get(raw);
+            if (decision == null)
+                throw new IllegalArgumentException("Unknown App authorization decision: " + raw);
+            return decision;
         }
     }
 
@@ -288,5 +306,10 @@ public class AppAuthorizationService {
         String packId,
         List<String> actionIds,
         List<NodeRelationDtos.RelationView> requests
-    ) {}
+    ) {
+        public PackSubmitResult {
+            actionIds = List.copyOf(actionIds);
+            requests = List.copyOf(requests);
+        }
+    }
 }

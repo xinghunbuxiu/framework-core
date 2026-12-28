@@ -1,5 +1,6 @@
 package io.framework.core.secret;
 
+import io.framework.api.app.AppScope;
 import io.framework.api.secret.SecretMaterialAccess;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.auth.authorization.PlatformAdministratorGuard;
@@ -22,7 +23,7 @@ import static org.jooq.impl.DSL.trueCondition;
 
 /**
  * 密钥中心持久状态：句柄元数据 + 托管密文。
- * Gate DTO 永不包含明文；{@link #resolvePlaintext} 仅供进程内使用。
+ * Gate DTO 永不包含明文；明文解析接口仅供进程内使用。
  */
 @Service
 public class SecretCenterService implements SecretMaterialAccess {
@@ -160,19 +161,14 @@ public class SecretCenterService implements SecretMaterialAccess {
     @Transactional(readOnly = true)
     public void assertUsableByOwnerApp(String secretRef, String ownerAppCode) {
         String handle = SecretRefs.requireHandle(secretRef, "secretRef");
-        if (ownerAppCode == null || ownerAppCode.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ownerAppCode is required");
+        String owner = resolveOwner(ownerAppCode);
         // Missing / inactive / unbound / wrong-owner → identical NOT_FOUND (no probe oracle).
-        FwSecretRefRecord row = dsl.selectFrom(Tables.FW_SECRET_REF)
-            .where(Tables.FW_SECRET_REF.REF_ID.eq(handle))
-            .fetchOne();
-        if (row == null
-            || !SecretCodes.STATUS_ACTIVE.equals(row.getStatus())
-            || row.getOwnerAppCode() == null
-            || row.getOwnerAppCode().isBlank()
-            || !ownerAppCode.trim().equals(row.getOwnerAppCode())) {
+        boolean usable = dsl.fetchExists(Tables.FW_SECRET_REF,
+            Tables.FW_SECRET_REF.REF_ID.eq(handle)
+                .and(Tables.FW_SECRET_REF.OWNER_APP_CODE.eq(owner))
+                .and(Tables.FW_SECRET_REF.STATUS.eq(SecretCodes.STATUS_ACTIVE)));
+        if (!usable)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Secret ref not found");
-        }
     }
 
     @Override
@@ -183,10 +179,38 @@ public class SecretCenterService implements SecretMaterialAccess {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
+    public String resolvePlaintextForOwner(String secretRef, String ownerAppCode) {
+        String handle = SecretRefs.requireHandle(secretRef, "secretRef");
+        String owner = resolveOwner(ownerAppCode);
+        FwSecretRefRecord row = dsl.selectFrom(Tables.FW_SECRET_REF)
+            .where(Tables.FW_SECRET_REF.REF_ID.eq(handle)
+                .and(Tables.FW_SECRET_REF.OWNER_APP_CODE.eq(owner))
+                .and(Tables.FW_SECRET_REF.STATUS.eq(SecretCodes.STATUS_ACTIVE)))
+            .forUpdate()
+            .fetchOne();
+        if (row == null)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Secret ref not found");
+        return resolvePlaintext(row);
+    }
+
+    @Override
+    @Deprecated(forRemoval = false)
+    @Transactional
     public String resolvePlaintext(String secretRef) {
         String handle = SecretRefs.requireHandle(secretRef, "secretRef");
-        FwSecretRefRecord row = requireActiveRow(handle);
+        FwSecretRefRecord row = dsl.selectFrom(Tables.FW_SECRET_REF)
+            .where(Tables.FW_SECRET_REF.REF_ID.eq(handle)
+                .and(Tables.FW_SECRET_REF.OWNER_APP_CODE.isNull())
+                .and(Tables.FW_SECRET_REF.STATUS.eq(SecretCodes.STATUS_ACTIVE)))
+            .forUpdate()
+            .fetchOne();
+        if (row == null)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Secret ref not found");
+        return resolvePlaintext(row);
+    }
+
+    private String resolvePlaintext(FwSecretRefRecord row) {
         if (SecretCodes.PROVIDER_ENV.equals(row.getProvider())) {
             String envName = row.getProviderRef();
             if (envName == null || envName.isBlank())
@@ -198,11 +222,19 @@ public class SecretCenterService implements SecretMaterialAccess {
             return value;
         }
         FwSecretMaterialRecord material = dsl.selectFrom(Tables.FW_SECRET_MATERIAL)
-            .where(Tables.FW_SECRET_MATERIAL.REF_ID.eq(handle))
+            .where(Tables.FW_SECRET_MATERIAL.REF_ID.eq(row.getRefId()))
             .fetchOne();
         if (material == null)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Managed secret material is missing");
         return crypto.open(material.getCipherB64(), material.getNonceB64(), material.getKeyVersion());
+    }
+
+    private static String resolveOwner(String ownerAppCode) {
+        try {
+            return AppScope.resolveOwnerAppCode(ownerAppCode);
+        } catch (AppScope.AppScopeRequiredException | AppScope.AppScopeMismatchException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage(), exception);
+        }
     }
 
     /**
@@ -353,11 +385,19 @@ public class SecretCenterService implements SecretMaterialAccess {
         OffsetDateTime updatedAt
     ) {}
 
-    public record SecretRefPage(List<SecretRefView> items) {}
+    public record SecretRefPage(List<SecretRefView> items) {
+        public SecretRefPage {
+            items = List.copyOf(items);
+        }
+    }
 
     /** 不含密钥材料；仅暴露版本标签与待重加密计数。 */
     public record KeyRingStatus(String activeKeyVersion, List<String> knownKeyVersions,
-                                long materialsPendingReencrypt) {}
+                                long materialsPendingReencrypt) {
+        public KeyRingStatus {
+            knownKeyVersions = List.copyOf(knownKeyVersions);
+        }
+    }
 
     public record ReencryptResult(
         String activeKeyVersion,
@@ -366,5 +406,9 @@ public class SecretCenterService implements SecretMaterialAccess {
         int alreadyActive,
         int reencrypted,
         int failed
-    ) {}
+    ) {
+        public ReencryptResult {
+            knownKeyVersions = List.copyOf(knownKeyVersions);
+        }
+    }
 }

@@ -1,6 +1,5 @@
 package io.framework.core.integration;
 
-import io.framework.api.app.AppScope;
 import io.framework.api.integration.IntegrationConnectionAccess;
 import io.framework.core.jooq.Tables;
 import io.framework.core.jooq.tables.records.FwPluginIntegrationConnectionRecord;
@@ -18,10 +17,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
-import java.util.regex.Pattern;
 
+import static io.framework.core.integration.IntegrationConnectionRules.*;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
@@ -31,17 +29,6 @@ import static org.jooq.impl.DSL.currentOffsetDateTime;
  */
 @Service
 public class IntegrationConnectionService implements IntegrationConnectionAccess {
-    private static final Pattern CONNECTION_ID =
-        Pattern.compile("^[a-z][a-z0-9]*([.][a-z][a-z0-9_-]*)+$");
-    private static final Pattern CONNECTOR_ID =
-        Pattern.compile("^[a-z][a-z0-9]*([.][a-z][a-z0-9_-]*)*$");
-    private static final Pattern EVENT_ID =
-        Pattern.compile("^[A-Za-z0-9_.:-]{1,64}$");
-    private static final Pattern JOB_ID =
-        Pattern.compile("^[A-Za-z0-9_.:-]{1,64}$");
-    private static final Pattern RESOURCE_TYPE =
-        Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$");
-
     private static final Table<?> WEBHOOK = DSL.table(DSL.name("fw_plugin_integration_webhook_event"));
     private static final Field<String> WEBHOOK_EVENT_ID = DSL.field(DSL.name("event_id"), String.class);
     private static final Field<String> WEBHOOK_CONNECTION_ID =
@@ -929,141 +916,9 @@ public class IntegrationConnectionService implements IntegrationConnectionAccess
             .where(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.CONNECTION_ID.eq(connectionId)
                 .and(Tables.FW_PLUGIN_INTEGRATION_CONNECTION.OWNER_APP_CODE.eq(ownerAppCode)))
             .fetchOne(CONNECTION_CONFIG_JSON);
-        if (value == null || value.data() == null || value.data().isBlank())
+        if (value == null || value.data().isBlank())
             return "{}";
         return value.data();
     }
 
-    private static String normalizeConfigJson(String configJson) {
-        if (configJson == null || configJson.isBlank())
-            return "{}";
-        String json = configJson.trim();
-        if (!json.startsWith("{") || !json.endsWith("}"))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "configJson must be a JSON object");
-        if (json.length() > 8_192)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "configJson is too large");
-        return json;
-    }
-
-    private static String requireConnectionId(String connectionId) {
-        if (connectionId == null || connectionId.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectionId is required");
-        String id = connectionId.trim();
-        if (!CONNECTION_ID.matcher(id).matches())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectionId is invalid");
-        return id;
-    }
-
-    private static String requireConnectorId(String connectorId) {
-        if (connectorId == null || connectorId.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectorId is required");
-        String id = connectorId.trim().toLowerCase(Locale.ROOT);
-        if (!CONNECTOR_ID.matcher(id).matches())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "connectorId is invalid");
-        return id;
-    }
-
-    private static String requireDisplayName(String displayName) {
-        if (displayName == null || displayName.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "displayName is required");
-        String name = displayName.trim();
-        if (name.length() > 200)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "displayName is too long");
-        return name;
-    }
-
-    /** ADR-0167: AppScope 绑定时强制本 App；未绑定须显式 owner。 */
-    private static String requireOwnerAppCode(String ownerAppCode) {
-        try {
-            return AppScope.resolveOwnerAppCode(ownerAppCode);
-        } catch (AppScope.AppScopeRequiredException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
-        } catch (AppScope.AppScopeMismatchException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
-        }
-    }
-
-    private static String resolveOwnerFilter(String ownerAppCode) {
-        if (AppScope.isBound())
-            return requireOwnerAppCode(ownerAppCode);
-        if (ownerAppCode == null || ownerAppCode.isBlank())
-            return null;
-        return ownerAppCode.trim();
-    }
-
-    private static String requireEventId(String eventId) {
-        if (eventId == null || eventId.isBlank() || !EVENT_ID.matcher(eventId.trim()).matches())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "eventId is invalid");
-        return eventId.trim();
-    }
-
-    private static String requireJobId(String jobId) {
-        if (jobId == null || jobId.isBlank() || !JOB_ID.matcher(jobId.trim()).matches())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "jobId is invalid");
-        return jobId.trim();
-    }
-
-    private static String requireDirection(String direction) {
-        if (direction == null || direction.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "direction is required");
-        String value = direction.trim().toUpperCase(Locale.ROOT);
-        if (!IntegrationConnectionCodes.SYNC_DIRECTION_INBOUND.equals(value)
-            && !IntegrationConnectionCodes.SYNC_DIRECTION_OUTBOUND.equals(value))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "direction must be INBOUND or OUTBOUND");
-        return value;
-    }
-
-    private static String requireResourceType(String resourceType) {
-        if (resourceType == null || resourceType.isBlank()
-            || !RESOURCE_TYPE.matcher(resourceType.trim()).matches())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "resourceType is invalid");
-        return resourceType.trim();
-    }
-
-    private static String requireHttpMethod(String method) {
-        if (method == null || method.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "method is required");
-        String value = method.trim().toUpperCase(Locale.ROOT);
-        if (!IntegrationConnectionCodes.SYNC_HTTP_GET.equals(value)
-            && !IntegrationConnectionCodes.SYNC_HTTP_POST.equals(value)
-            && !IntegrationConnectionCodes.SYNC_HTTP_PUT.equals(value)
-            && !IntegrationConnectionCodes.SYNC_HTTP_PATCH.equals(value)
-            && !IntegrationConnectionCodes.SYNC_HTTP_DELETE.equals(value))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "method must be GET, POST, PUT, PATCH, or DELETE");
-        return value;
-    }
-
-    private static String requireHttpPath(String path) {
-        if (path == null || path.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "path is required");
-        String value = path.trim();
-        if (!value.startsWith("/"))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "path must start with /");
-        if (value.contains("://") || value.startsWith("//"))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "path must not include a scheme or authority");
-        if (value.length() > 512)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "path is too long");
-        for (String segment : value.split("/")) {
-            if ("..".equals(segment))
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "path must not contain .. segments");
-        }
-        return value;
-    }
-
-    private static String requireJsonObject(String value, String field) {
-        if (value == null || value.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " is required");
-        String json = value.trim();
-        if (!json.startsWith("{") || !json.endsWith("}"))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " must be a JSON object");
-        return json;
-    }
-
-    private static String requireResponseObject(String value) {
-        return requireJsonObject(value, "responseJson");
-    }
 }

@@ -1,8 +1,5 @@
 package io.framework.core.storage;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.framework.api.app.AppScope;
 import io.framework.api.integration.IntegrationConnectionAccess;
 import io.framework.api.storage.StorageObjectAccess;
 import io.framework.core.integration.FirstPartyConnectorContributionLifecycle;
@@ -19,19 +16,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.regex.Pattern;
 
+import static io.framework.core.storage.StorageObjectRules.*;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**
@@ -40,10 +31,6 @@ import static org.jooq.impl.DSL.currentOffsetDateTime;
  */
 @Service
 public class StorageObjectService implements StorageObjectAccess {
-    private static final Pattern ID =
-        Pattern.compile("^[a-z][a-z0-9]*([.][a-z0-9][a-z0-9_-]*)*$");
-    private static final ObjectMapper CONFIG_MAPPER = new ObjectMapper();
-
     private static final Table<?> PROVIDER = DSL.table(DSL.name("fw_plugin_storage_provider"));
     private static final Table<?> OBJECT = DSL.table(DSL.name("fw_plugin_storage_object"));
 
@@ -85,7 +72,7 @@ public class StorageObjectService implements StorageObjectAccess {
 
     private final DSLContext dsl;
     private final IntegrationConnectionService connections;
-    private final Path blobRoot;
+    private final LocalStorageBlobStore localBlobs;
 
     public StorageObjectService(
         DSLContext dsl,
@@ -94,7 +81,7 @@ public class StorageObjectService implements StorageObjectAccess {
     ) {
         this.dsl = dsl;
         this.connections = Objects.requireNonNull(connections, "connections");
-        this.blobRoot = Path.of(blobRoot).toAbsolutePath().normalize();
+        this.localBlobs = new LocalStorageBlobStore(blobRoot);
     }
 
     @Override
@@ -423,7 +410,7 @@ public class StorageObjectService implements StorageObjectAccess {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Object already exists");
 
         if (TYPE_LOCAL.equals(provider.providerType()))
-            writeLocalBlob(key, content);
+            localBlobs.write(key, content);
         else
             S3CompatibleBlobStore.put(provider, credentials, key, type, content);
 
@@ -665,7 +652,7 @@ public class StorageObjectService implements StorageObjectAccess {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "providerId not found or inactive")));
         String key = row.get(O_KEY);
         if (TYPE_LOCAL.equals(provider.providerType()))
-            return readLocalBlob(key);
+            return localBlobs.read(key);
         return S3CompatibleBlobStore.get(provider, credentials, key);
     }
 
@@ -795,49 +782,11 @@ public class StorageObjectService implements StorageObjectAccess {
             return;
         Provider provider = effectiveForIo(toProvider(providerRow));
         if (TYPE_LOCAL.equals(provider.providerType())) {
-            deleteLocalBlob(storageKey);
+            localBlobs.delete(storageKey);
             return;
         }
         if (TYPE_S3.equals(provider.providerType()) && credentials != null)
             S3CompatibleBlobStore.delete(provider, credentials, storageKey);
-    }
-
-    private void writeLocalBlob(String key, byte[] content) {
-        Path path = blobRoot.resolve(key).normalize();
-        if (!path.startsWith(blobRoot))
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Invalid storage key");
-        try {
-            Files.createDirectories(path.getParent());
-            if (!Files.exists(path))
-                Files.write(path, content);
-        } catch (IOException exception) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
-                "Failed to write object material", exception);
-        }
-    }
-
-    private byte[] readLocalBlob(String key) {
-        Path path = blobRoot.resolve(key).normalize();
-        if (!path.startsWith(blobRoot))
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Invalid storage key");
-        try {
-            return Files.readAllBytes(path);
-        } catch (IOException exception) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
-                "Failed to read object material", exception);
-        }
-    }
-
-    private void deleteLocalBlob(String key) {
-        Path path = blobRoot.resolve(key).normalize();
-        if (!path.startsWith(blobRoot))
-            return;
-        try {
-            Files.deleteIfExists(path);
-        } catch (IOException exception) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
-                "Failed to delete object material", exception);
-        }
     }
 
     /**
@@ -935,50 +884,6 @@ public class StorageObjectService implements StorageObjectAccess {
         return bound;
     }
 
-    private static void validateCredentialBinding(String providerType, String secret, String connection) {
-        if (TYPE_LOCAL.equals(providerType)) {
-            if (secret != null)
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "LOCAL provider must not set credentialSecretRef");
-            if (connection != null)
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "LOCAL provider must not set connectionId");
-            return;
-        }
-        if (!TYPE_S3.equals(providerType))
-            return;
-        if (secret != null && connection != null)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "S3 provider must not set both connectionId and credentialSecretRef");
-        if (secret == null && connection == null)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "S3 provider requires connectionId or credentialSecretRef");
-    }
-
-    private static String configText(String configJson, String field) {
-        if (configJson == null || configJson.isBlank())
-            return null;
-        try {
-            JsonNode root = CONFIG_MAPPER.readTree(configJson);
-            JsonNode node = root.get(field);
-            if (node == null || node.isNull())
-                return null;
-            String value = node.asText();
-            return value == null || value.isBlank() ? null : value.trim();
-        } catch (Exception exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                "connection configJson is invalid", exception);
-        }
-    }
-
-    private static String firstNonBlank(String primary, String fallback) {
-        if (primary != null && !primary.isBlank())
-            return primary.trim();
-        if (fallback != null && !fallback.isBlank())
-            return fallback.trim();
-        return null;
-    }
-
     private ObjectMeta toMeta(Record row) {
         return new ObjectMeta(
             row.get(O_ID),
@@ -994,82 +899,4 @@ public class StorageObjectService implements StorageObjectAccess {
             row.get(O_UPDATED));
     }
 
-    private static int normalizeExpire(int expireSeconds) {
-        if (expireSeconds <= 0)
-            return StorageCodes.DEFAULT_PRESIGN_SECONDS;
-        if (expireSeconds > StorageCodes.MAX_PRESIGN_SECONDS)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expireSeconds too large");
-        return expireSeconds;
-    }
-
-    private static String requireProviderType(String providerType) {
-        if (providerType == null || providerType.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "providerType is required");
-        String type = providerType.trim().toUpperCase(Locale.ROOT);
-        if (!TYPE_LOCAL.equals(type) && !TYPE_S3.equals(type))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "providerType is invalid");
-        return type;
-    }
-
-    private static String requireId(String value, String field) {
-        if (value == null || value.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " is required");
-        String id = value.trim();
-        if (!ID.matcher(id).matches())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " is invalid");
-        return id;
-    }
-
-    private static String requireDisplayName(String displayName) {
-        if (displayName == null || displayName.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "displayName is required");
-        String name = displayName.trim();
-        if (name.length() > 200)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "displayName is too long");
-        return name;
-    }
-
-    private static String requireContentType(String contentType) {
-        if (contentType == null || contentType.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "contentType is required");
-        String type = contentType.trim().toLowerCase(Locale.ROOT);
-        if (type.length() > 200)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "contentType is too long");
-        return type;
-    }
-
-    /** ADR-0167: AppScope 绑定时强制本 App；未绑定须显式 owner。 */
-    private static String requireOwnerAppCode(String ownerAppCode) {
-        try {
-            return AppScope.resolveOwnerAppCode(ownerAppCode);
-        } catch (AppScope.AppScopeRequiredException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
-        } catch (AppScope.AppScopeMismatchException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, exception.getMessage());
-        }
-    }
-
-    private static String resolveOwnerFilter(String ownerAppCode) {
-        if (AppScope.isBound())
-            return requireOwnerAppCode(ownerAppCode);
-        if (ownerAppCode == null || ownerAppCode.isBlank())
-            return null;
-        return ownerAppCode.trim();
-    }
-
-    private static String optionalText(String value, int max, String field) {
-        if (value == null || value.isBlank()) return null;
-        String text = value.trim();
-        if (text.length() > max)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " is too long");
-        return text;
-    }
-
-    private static String sha256(byte[] content) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(content));
-        } catch (Exception exception) {
-            throw new IllegalStateException("SHA-256 unavailable", exception);
-        }
-    }
 }

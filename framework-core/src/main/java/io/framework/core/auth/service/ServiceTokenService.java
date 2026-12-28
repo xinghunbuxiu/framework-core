@@ -2,6 +2,7 @@ package io.framework.core.auth.service;
 
 import io.framework.api.app.CallerApps;
 import io.framework.api.security.AuthenticatedContext;
+import io.framework.core.auth.JwtConstants;
 import io.framework.core.app.CallerAppResolver;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -61,7 +62,9 @@ public class ServiceTokenService {
         ServiceCredentialDtos.CredentialPrincipal p = credentials.authenticate(clientId, clientSecret);
         long now = Instant.now().getEpochSecond();
         String jti = randomId();
-        var header = mapper.createObjectNode().put("alg", "HS256").put("typ", "JWT");
+        var header = mapper.createObjectNode()
+            .put("alg", JwtConstants.ALGORITHM_HS256)
+            .put("typ", JwtConstants.TYPE_JWT);
         var claims = mapper.createObjectNode()
             .put("iss", ISSUER)
             .put("aud", gateAudience)
@@ -74,7 +77,7 @@ public class ServiceTokenService {
             .put("ar", p.appRevision())
             .put("ir", p.instanceRevision())
             .put("sr", p.identityRevision())
-            .put("token_use", "service_access")
+            .put("token_use", JwtConstants.TOKEN_USE_SERVICE_ACCESS)
             .put("iat", now)
             .put("exp", now + TTL_SECONDS)
             .put("jti", jti);
@@ -88,7 +91,8 @@ public class ServiceTokenService {
             String[] parts = token.split("\\.", -1);
             if (parts.length != 3) throw unauthorized();
             JsonNode header = mapper.readTree(decode(parts[0]));
-            if (!"HS256".equals(header.path("alg").asText()) || !"JWT".equals(header.path("typ").asText()))
+            if (!JwtConstants.ALGORITHM_HS256.equals(header.path("alg").asText())
+                || !JwtConstants.TYPE_JWT.equals(header.path("typ").asText()))
                 throw unauthorized();
             byte[] expected = sign((parts[0] + "." + parts[1])).getBytes(StandardCharsets.US_ASCII);
             byte[] supplied = parts[2].getBytes(StandardCharsets.US_ASCII);
@@ -98,7 +102,7 @@ public class ServiceTokenService {
             JsonNode aud = c.get("aud");
             if (aud == null || !aud.isTextual() || !gateAudience.equals(aud.asText())
                 || !ISSUER.equals(c.path("iss").asText())
-                || !"service_access".equals(c.path("token_use").asText())
+                || !JwtConstants.TOKEN_USE_SERVICE_ACCESS.equals(c.path("token_use").asText())
                 || c.path("iat").asLong(0) > now + 30
                 || c.path("exp").asLong(0) <= now
                 || c.path("jti").asText().isBlank()) throw unauthorized();

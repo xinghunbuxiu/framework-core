@@ -4,7 +4,10 @@ import io.framework.api.payment.PaymentAccountAccess;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * 收款账户业务规则（插件域）：渠道校验与按调用方传入的 scope 优先序 resolve。
@@ -18,10 +21,7 @@ public final class PaymentAccountRules {
     public static String requireChannel(String channel) {
         if (channel == null || channel.isBlank())
             throw new IllegalArgumentException("channel is required");
-        String value = channel.trim().toUpperCase(Locale.ROOT);
-        if (!"WECHAT".equals(value) && !"ALIPAY".equals(value))
-            throw new IllegalArgumentException("channel is invalid");
-        return value;
+        return PaymentChannel.from(channel).wireValue;
     }
 
     /**
@@ -66,6 +66,28 @@ public final class PaymentAccountRules {
 
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private enum PaymentChannel {
+        WECHAT("WECHAT"),
+        ALIPAY("ALIPAY");
+
+        private static final Map<String, PaymentChannel> BY_WIRE_VALUE =
+            java.util.Arrays.stream(values()).collect(Collectors.toUnmodifiableMap(
+                channel -> channel.wireValue, Function.identity()));
+
+        private final String wireValue;
+
+        PaymentChannel(String wireValue) {
+            this.wireValue = wireValue;
+        }
+
+        private static PaymentChannel from(String value) {
+            PaymentChannel channel = BY_WIRE_VALUE.get(value.trim().toUpperCase(Locale.ROOT));
+            if (channel == null)
+                throw new IllegalArgumentException("channel is invalid");
+            return channel;
+        }
     }
 
     public record ResolveOutcome(boolean configured, PaymentAccountAccess.Account account, String reasonCode) {}

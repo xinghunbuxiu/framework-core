@@ -1,5 +1,7 @@
 package io.framework.core.secret;
 
+import io.framework.api.app.AppScope;
+import io.framework.api.app.CallerApp;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.gate.GateRegistry;
@@ -10,6 +12,7 @@ import io.framework.core.node.NodeService;
 import io.framework.core.node.PlatformBootstrap;
 import io.framework.core.plugin.PluginServiceRegistry;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -60,6 +63,7 @@ class SecretCenterPostgresTest {
 
     @BeforeEach
     void setUp() {
+        AppScope.clear();
         bootstrap.initialize();
         var pendingAdmin = nodes.create(new NodeDtos.CreateRequest(
             PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID, PlatformBootstrap.PLATFORM_NODE_ID,
@@ -70,6 +74,11 @@ class SecretCenterPostgresTest {
         administratorContext = new AuthenticatedContext(null, null, admin.id(), Map.of());
         jdbc.update("DELETE FROM fw_secret_material");
         jdbc.update("DELETE FROM fw_secret_ref");
+    }
+
+    @AfterEach
+    void tearDown() {
+        AppScope.clear();
     }
 
     @Test
@@ -86,7 +95,8 @@ class SecretCenterPostgresTest {
         assertThat(withMaterial.hasMaterial()).isTrue();
         assertThat(withMaterial.providerRef()).isEqualTo(providerRef);
 
-        assertThat(secrets.resolvePlaintext(HANDLE)).isEqualTo("super-secret-token");
+        assertThat(secrets.resolvePlaintextForOwner(HANDLE, "demo.app"))
+            .isEqualTo("super-secret-token");
         secrets.assertUsableByOwnerApp(HANDLE, "demo.app");
         assertThatThrownBy(() -> secrets.assertUsableByOwnerApp(HANDLE, "other.app"))
             .isInstanceOf(ResponseStatusException.class)
@@ -95,6 +105,23 @@ class SecretCenterPostgresTest {
                 assertThat(status.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
                 assertThat(status.getReason()).isEqualTo("Secret ref not found");
             });
+        assertThatThrownBy(() -> secrets.resolvePlaintextForOwner(HANDLE, "other.app"))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND));
+        assertThatThrownBy(() -> secrets.resolvePlaintext(HANDLE))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND));
+
+        AppScope.enter(new CallerApp(UUID.randomUUID(), "demo.app"));
+        assertThat(secrets.resolvePlaintextForOwner(HANDLE, null))
+            .isEqualTo("super-secret-token");
+        assertThatThrownBy(() -> secrets.resolvePlaintextForOwner(HANDLE, "other.app"))
+            .isInstanceOf(ResponseStatusException.class)
+            .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST));
+        AppScope.clear();
         assertThatThrownBy(() -> secrets.assertUsableByOwnerApp("secret:missing", "demo.app"))
             .isInstanceOf(ResponseStatusException.class)
             .satisfies(ex -> {

@@ -42,6 +42,7 @@ public final class EventCenterPluginProvider implements FrameworkPluginProvider 
 
     public static final String SERVICE_OUTBOX = "framework.event.outbox";
     public static final String TYPE_FRAMEWORK_PING = "framework.ping";
+    private static final String STATUS_ACTIVE = "ACTIVE";
 
     private final ObjectMapper mapper = new ObjectMapper();
     private PluginContext pluginContext;
@@ -104,7 +105,7 @@ public final class EventCenterPluginProvider implements FrameworkPluginProvider 
             throw new IllegalArgumentException("eventTypeId is required");
         EventOutboxAccess.EventType type = outbox().findEventType(request.eventTypeId())
             .orElseThrow(() -> new IllegalArgumentException("Unknown eventTypeId"));
-        if (!"ACTIVE".equals(type.status()))
+        if (!STATUS_ACTIVE.equals(type.status()))
             throw new IllegalArgumentException("eventTypeId is not ACTIVE");
         String eventId = "evt_" + UUID.randomUUID();
         String payloadJson = request.payload() == null || request.payload().isNull()
@@ -160,7 +161,7 @@ public final class EventCenterPluginProvider implements FrameworkPluginProvider 
             throw new IllegalArgumentException("eventTypeId is required");
         EventOutboxAccess.EventType type = outbox().findEventType(request.eventTypeId())
             .orElseThrow(() -> new IllegalArgumentException("Unknown eventTypeId"));
-        if (!"ACTIVE".equals(type.status()))
+        if (!STATUS_ACTIVE.equals(type.status()))
             throw new IllegalArgumentException("eventTypeId is not ACTIVE");
         String subscriptionId = request.subscriptionId() == null || request.subscriptionId().isBlank()
             ? "sub_" + UUID.randomUUID()

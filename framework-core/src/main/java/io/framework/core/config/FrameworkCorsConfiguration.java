@@ -13,6 +13,8 @@ import java.util.Set;
 
 @Configuration
 public class FrameworkCorsConfiguration implements WebMvcConfigurer {
+    private static final String HTTP_SCHEME = "http";
+    private static final String ROOT_PATH = "/";
     private final List<String> allowedOrigins;
 
     public FrameworkCorsConfiguration(
@@ -69,9 +71,9 @@ public class FrameworkCorsConfiguration implements WebMvcConfigurer {
         if (parsed.getScheme() == null
             || !Set.of("http", "https").contains(parsed.getScheme())
             || parsed.getHost() == null
-            || ("http".equals(parsed.getScheme()) && !localOrigin)
+            || (HTTP_SCHEME.equals(parsed.getScheme()) && !localOrigin)
             || (parsed.getRawPath() != null && !parsed.getRawPath().isEmpty()
-                && !"/".equals(parsed.getRawPath()))
+                && !ROOT_PATH.equals(parsed.getRawPath()))
             || parsed.getQuery() != null
             || parsed.getFragment() != null
             || origin.contains("*")) {

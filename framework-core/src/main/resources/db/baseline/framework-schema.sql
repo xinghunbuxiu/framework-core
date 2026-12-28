@@ -142,6 +142,22 @@ CREATE TABLE public.fw_auth_human_credential_audit_event (
 
 
 --
+-- Name: fw_auth_human_login_captcha; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.fw_auth_human_login_captcha (
+    id uuid NOT NULL,
+    answer_hash character(64) NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    consumed_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT ck_fw_auth_human_login_captcha_answer_hash CHECK ((answer_hash ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT ck_fw_auth_human_login_captcha_attempts CHECK ((attempts >= 0))
+);
+
+
+--
 -- Name: fw_auth_human_refresh_token; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1671,6 +1687,14 @@ ALTER TABLE ONLY public.fw_auth_human_credential
 
 
 --
+-- Name: fw_auth_human_login_captcha fw_auth_human_login_captcha_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.fw_auth_human_login_captcha
+    ADD CONSTRAINT fw_auth_human_login_captcha_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: fw_auth_human_refresh_token_audit_event fw_auth_human_refresh_token_audit_event_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2472,6 +2496,13 @@ CREATE INDEX ix_fw_auth_human_credential_audit_human_time ON public.fw_auth_huma
 --
 
 CREATE INDEX ix_fw_auth_human_credential_identity_status ON public.fw_auth_human_credential USING btree (human_identity_node_id, status);
+
+
+--
+-- Name: ix_fw_auth_human_login_captcha_expiry; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX ix_fw_auth_human_login_captcha_expiry ON public.fw_auth_human_login_captcha USING btree (expires_at, consumed_at);
 
 
 --

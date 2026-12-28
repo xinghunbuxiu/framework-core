@@ -342,9 +342,9 @@ public class DeviceRegistryService implements DeviceAccess {
             .set(USE_CREATED_AT, now)
             .set(USE_UPDATED_AT, now);
         if (source != null)
-            insert.set(USE_SOURCE_NODE_ID, source).set(USE_TARGET_NODE_ID, target);
+            insert = insert.set(USE_SOURCE_NODE_ID, source).set(USE_TARGET_NODE_ID, target);
         else
-            insert.setNull(USE_SOURCE_NODE_ID).setNull(USE_TARGET_NODE_ID);
+            insert = insert.setNull(USE_SOURCE_NODE_ID).setNull(USE_TARGET_NODE_ID);
         insert.execute();
         ScopeBinding bound = bindingOf(scope, device, owner);
         return source == null ? bound : materializeRelation(scope, device, owner, bound.revision());
@@ -475,7 +475,7 @@ public class DeviceRegistryService implements DeviceAccess {
         if (existingRelationId != null) {
             try {
                 NodeRelationDtos.RelationView existing = nodeRelations.get(existingRelationId);
-                if ("ACTIVE".equals(existing.status())
+                if (DeviceCodes.STATUS_ACTIVE.equals(existing.status())
                     && sourceNodeUuid.equals(existing.sourceNodeId())
                     && targetNodeUuid.equals(existing.targetNodeId())
                     && DeviceCodes.RELATION_USES.equals(existing.relationType())) {
@@ -782,7 +782,7 @@ public class DeviceRegistryService implements DeviceAccess {
     private static String requireKind(String value) {
         if (value == null || value.isBlank())
             throw new IllegalArgumentException("deviceKind is required");
-        String kind = value.trim().toUpperCase();
+        String kind = value.trim().toUpperCase(java.util.Locale.ROOT);
         if (!DeviceCodes.KINDS.contains(kind))
             throw new IllegalArgumentException("deviceKind must be TERMINAL|PRINTER|SCANNER|GATEWAY|OTHER");
         return kind;
@@ -834,7 +834,7 @@ public class DeviceRegistryService implements DeviceAccess {
     }
 
     private static String requirePresence(String value) {
-        String presence = value.trim().toUpperCase();
+        String presence = value.trim().toUpperCase(java.util.Locale.ROOT);
         if (!DeviceCodes.PRESENCES.contains(presence))
             throw new IllegalArgumentException("presence must be UNKNOWN|ONLINE|OFFLINE");
         return presence;

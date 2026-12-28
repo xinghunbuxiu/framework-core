@@ -34,20 +34,20 @@ public class AppRegistryService {
         String appCode, String appName, String instanceName, String identityName, String description
     ) {
         String code = requireAppCode(appCode);
-        requireName(appName, "appName");
-        requireName(instanceName, "instanceName");
-        requireName(identityName, "identityName");
+        String resolvedAppName = requireName(appName, "appName");
+        String resolvedInstanceName = requireName(instanceName, "instanceName");
+        String resolvedIdentityName = requireName(identityName, "identityName");
         if (description != null && description.length() > 1000)
             throw new IllegalArgumentException("description must not exceed 1000 characters");
 
         UUID platformId = PlatformBootstrap.PLATFORM_NODE_ID;
         JsonNode appAttrs = mapper.createObjectNode().put("appCode", code);
         NodeDtos.NodeView app = createActiveNode(PlatformBootstrap.APP_TYPE_ID,
-            platformId, platformId, appName, description, appAttrs);
+            platformId, platformId, resolvedAppName, description, appAttrs);
         NodeDtos.NodeView instance = createActiveNode(PlatformBootstrap.APP_INSTANCE_TYPE_ID,
-            app.id(), app.id(), instanceName, "Runtime instance of " + appName, null);
+            app.id(), app.id(), resolvedInstanceName, "Runtime instance of " + resolvedAppName, null);
         NodeDtos.NodeView identity = createActiveNode(PlatformBootstrap.SERVICE_IDENTITY_TYPE_ID,
-            app.id(), app.id(), identityName, "Service identity for " + appName, null);
+            app.id(), app.id(), resolvedIdentityName, "Service identity for " + resolvedAppName, null);
 
         var empty = mapper.createObjectNode();
         NodeRelationDtos.RelationView appIdentity = relations.createSystem(new NodeRelationDtos.CreateRequest(
@@ -78,9 +78,13 @@ public class AppRegistryService {
         return nodes.activatePending(created.id(), created.revision());
     }
 
-    private void requireName(String value, String field) {
-        if (value == null || value.isBlank() || value.length() > 200)
+    private static String requireName(String value, String field) {
+        if (value == null || value.isBlank())
             throw new IllegalArgumentException(field + " must contain 1 to 200 characters");
+        String normalized = value.trim();
+        if (normalized.length() > 200)
+            throw new IllegalArgumentException(field + " must contain 1 to 200 characters");
+        return normalized;
     }
 
     private static String requireAppCode(String appCode) {
@@ -96,5 +100,9 @@ public class AppRegistryService {
         UUID appNodeId, UUID instanceNodeId, UUID identityNodeId,
         String appCode, String appName, String instanceName, String identityName,
         List<UUID> relationIds
-    ) {}
+    ) {
+        public RegistrationView {
+            relationIds = List.copyOf(relationIds);
+        }
+    }
 }

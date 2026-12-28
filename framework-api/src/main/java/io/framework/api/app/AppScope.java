@@ -2,6 +2,7 @@ package io.framework.api.app;
 
 import io.framework.api.security.AuthenticatedContext;
 
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -27,6 +28,21 @@ public final class AppScope {
 
     public static void enter(AuthenticatedContext context) {
         enter(CallerApps.require(context));
+    }
+
+    /**
+     * 打开隔离的请求作用域，关闭时恢复进入前的作用域。
+     *
+     * <p>鉴权上下文不含 {@link CallerApp} 时会主动解除当前线程绑定，防止复用线程继承其他请求的
+     * owner。调用方必须配合 try-with-resources 使用返回句柄，使嵌套 Gate 调用退出后恢复外层 owner。
+     */
+    public static Scope open(AuthenticatedContext context) {
+        Optional<CallerApp> caller = CallerApps.find(
+            Objects.requireNonNull(context, "context is required"));
+        CallerApp previous = CURRENT.get();
+        CURRENT.remove();
+        caller.ifPresent(CURRENT::set);
+        return new Scope(previous);
     }
 
     public static void clear() {
@@ -72,5 +88,25 @@ public final class AppScope {
 
     public static final class AppScopeMismatchException extends IllegalArgumentException {
         public AppScopeMismatchException(String message) { super(message); }
+    }
+
+    /** {@link #open(AuthenticatedContext)} 返回的可恢复请求作用域句柄。 */
+    public static final class Scope implements AutoCloseable {
+        private final CallerApp previous;
+        private boolean closed;
+
+        private Scope(CallerApp previous) {
+            this.previous = previous;
+        }
+
+        @Override
+        public void close() {
+            if (closed)
+                return;
+            CURRENT.remove();
+            if (previous != null)
+                CURRENT.set(previous);
+            closed = true;
+        }
     }
 }

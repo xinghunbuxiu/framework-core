@@ -83,13 +83,10 @@ public class GateDispatcher {
             AuthenticatedContext context = security.authenticateAndAuthorize(declaration, request);
             authenticated[0] = context;
             // ADR-0167: Core binds AppScope; Host stores isolate; plugins do not stamp owner.
-            AppScope.enterIfPresent(context);
-            try {
+            try (AppScope.Scope ignored = AppScope.open(context)) {
                 JsonNode output = registered.handler().handle(request.input(), context);
                 validate(declaration.outputSchema(), output, "output");
                 return output;
-            } finally {
-                AppScope.clear();
             }
         }
     }

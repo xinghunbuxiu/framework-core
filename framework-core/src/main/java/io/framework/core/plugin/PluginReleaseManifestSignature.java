@@ -26,6 +26,7 @@ import java.util.Objects;
 public final class PluginReleaseManifestSignature {
     public static final String FILE_NAME = "release-manifest.sig";
     private static final String ALGORITHM = "Ed25519";
+    private static final int MAX_SIGNATURE_FILE_BYTES = 1024;
 
     private PluginReleaseManifestSignature() {}
 
@@ -104,10 +105,7 @@ public final class PluginReleaseManifestSignature {
     public static void signAndWrite(Path releaseRoot, PrivateKey privateKey) throws IOException {
         Path manifest = PluginReleaseManifest.pathIn(
             Objects.requireNonNull(releaseRoot, "releaseRoot"));
-        if (!Files.isRegularFile(manifest))
-            throw new PluginScanException("Missing " + PluginReleaseManifest.FILE_NAME
-                + " under " + releaseRoot);
-        byte[] bytes = Files.readAllBytes(manifest);
+        byte[] bytes = PluginReleaseManifest.readBytes(manifest);
         write(releaseRoot, sign(bytes, privateKey));
     }
 
@@ -123,7 +121,7 @@ public final class PluginReleaseManifestSignature {
         Path root = Objects.requireNonNull(releaseRoot, "releaseRoot");
         List<PublicKey> keys = trustedPublicKeys == null ? List.of() : trustedPublicKeys;
         Path sigPath = pathIn(root);
-        boolean sigPresent = Files.isRegularFile(sigPath);
+        boolean sigPresent = !Files.isSymbolicLink(sigPath) && Files.isRegularFile(sigPath);
         if (!sigPresent) {
             if (requireSignature)
                 throw new PluginScanException(FILE_NAME + " is required");
@@ -133,14 +131,17 @@ public final class PluginReleaseManifestSignature {
             throw new PluginScanException(
                 FILE_NAME + " is present but no trusted Ed25519 public keys are configured");
         Path manifest = PluginReleaseManifest.pathIn(root);
-        if (!Files.isRegularFile(manifest))
-            throw new PluginScanException(
-                FILE_NAME + " present but missing " + PluginReleaseManifest.FILE_NAME);
         byte[] manifestBytes;
         byte[] signatureBytes;
         try {
-            manifestBytes = Files.readAllBytes(manifest);
-            String encoded = Files.readString(sigPath, StandardCharsets.US_ASCII).trim();
+            manifestBytes = PluginReleaseManifest.readBytes(manifest);
+            if (Files.size(sigPath) > MAX_SIGNATURE_FILE_BYTES)
+                throw new PluginScanException(FILE_NAME + " exceeds limit");
+            String encoded;
+            try (var input = Files.newInputStream(sigPath)) {
+                encoded = new String(input.readNBytes(MAX_SIGNATURE_FILE_BYTES + 1),
+                    StandardCharsets.US_ASCII).trim();
+            }
             if (encoded.isEmpty())
                 throw new PluginScanException(FILE_NAME + " is empty");
             signatureBytes = Base64.getDecoder().decode(encoded);

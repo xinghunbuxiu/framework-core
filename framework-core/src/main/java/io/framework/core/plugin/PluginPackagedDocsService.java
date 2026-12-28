@@ -10,6 +10,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
@@ -19,8 +20,9 @@ import java.util.jar.JarFile;
  */
 @Service
 public class PluginPackagedDocsService {
-    private static final int MAX_DOC_BYTES = 256 * 1024;
-
+    private static final Map<String, String> DOCUMENT_ENTRIES = Map.of(
+        "README.md", PluginScanner.README_ENTRY,
+        "AI_CONTRACT.md", PluginScanner.AI_CONTRACT_ENTRY);
     private final PluginInstallationService installations;
     private final ObjectProvider<PluginArtifactPipeline> pipelines;
 
@@ -58,11 +60,11 @@ public class PluginPackagedDocsService {
             JarEntry entry = jar.getJarEntry(entryName);
             if (entry == null || entry.isDirectory())
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Packaged doc not found");
-            if (entry.getSize() > MAX_DOC_BYTES)
+            if (entry.getSize() > PluginScanner.MAX_PACKAGED_DOC_BYTES)
                 throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Packaged doc exceeds limit");
             try (InputStream input = jar.getInputStream(entry)) {
-                byte[] bytes = input.readAllBytes();
-                if (bytes.length > MAX_DOC_BYTES)
+                byte[] bytes = input.readNBytes(PluginScanner.MAX_PACKAGED_DOC_BYTES + 1);
+                if (bytes.length > PluginScanner.MAX_PACKAGED_DOC_BYTES)
                     throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Packaged doc exceeds limit");
                 String content = new String(bytes, StandardCharsets.UTF_8);
                 return new DocContent(
@@ -91,12 +93,11 @@ public class PluginPackagedDocsService {
 
     private static String requireDocEntry(String docName) {
         String normalized = normalizeDocName(docName);
-        return switch (normalized) {
-            case "README.md" -> PluginScanner.README_ENTRY;
-            case "AI_CONTRACT.md" -> PluginScanner.AI_CONTRACT_ENTRY;
-            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+        String entry = DOCUMENT_ENTRIES.get(normalized);
+        if (entry == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                 "docName must be README.md or AI_CONTRACT.md");
-        };
+        return entry;
     }
 
     private static String normalizeDocName(String docName) {
@@ -110,7 +111,11 @@ public class PluginPackagedDocsService {
         String pluginVersion,
         String artifactSha256,
         List<String> docs
-    ) {}
+    ) {
+        public DocsIndex {
+            docs = List.copyOf(docs);
+        }
+    }
 
     public record DocContent(
         String pluginId,

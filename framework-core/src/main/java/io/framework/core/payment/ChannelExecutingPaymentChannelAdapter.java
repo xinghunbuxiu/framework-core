@@ -523,8 +523,8 @@ public class ChannelExecutingPaymentChannelAdapter implements PaymentChannelAdap
     private String resolveApiKey(PaymentAccountAccess.Account account) {
         if (account.apiSecretRef() == null || account.apiSecretRef().isBlank())
             throw new IllegalArgumentException("apiSecretRef is required for channel execution");
-        secrets.assertUsableByOwnerApp(account.apiSecretRef(), account.ownerAppCode());
-        String key = secrets.resolvePlaintext(account.apiSecretRef());
+        String key = secrets.resolvePlaintextForOwner(
+            account.apiSecretRef(), account.ownerAppCode());
         if (key == null || key.isBlank())
             throw new IllegalStateException("api secret material is empty");
         return key;
@@ -534,8 +534,8 @@ public class ChannelExecutingPaymentChannelAdapter implements PaymentChannelAdap
         if (account.certificateSecretRef() == null || account.certificateSecretRef().isBlank())
             throw new IllegalArgumentException(
                 "certificateSecretRef (Alipay public key) is required for ALIPAY notify");
-        secrets.assertUsableByOwnerApp(account.certificateSecretRef(), account.ownerAppCode());
-        String key = secrets.resolvePlaintext(account.certificateSecretRef());
+        String key = secrets.resolvePlaintextForOwner(
+            account.certificateSecretRef(), account.ownerAppCode());
         if (key == null || key.isBlank())
             throw new IllegalStateException("Alipay public key material is empty");
         return key;
@@ -545,8 +545,8 @@ public class ChannelExecutingPaymentChannelAdapter implements PaymentChannelAdap
         if (account.certificateSecretRef() == null || account.certificateSecretRef().isBlank())
             throw new IllegalArgumentException(
                 "certificateSecretRef (JSON certPem/keyPem) is required for WECHAT refund/cancel");
-        secrets.assertUsableByOwnerApp(account.certificateSecretRef(), account.ownerAppCode());
-        String material = secrets.resolvePlaintext(account.certificateSecretRef());
+        String material = secrets.resolvePlaintextForOwner(
+            account.certificateSecretRef(), account.ownerAppCode());
         if (material == null || material.isBlank())
             throw new IllegalStateException("WeChat merchant cert material is empty");
         return material;

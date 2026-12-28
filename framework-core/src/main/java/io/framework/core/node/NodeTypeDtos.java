@@ -41,5 +41,9 @@ public final class NodeTypeDtos {
         OffsetDateTime createdAt, OffsetDateTime updatedAt
     ) {}
 
-    public record PageView(java.util.List<NodeTypeView> items, int page, int size, long total) {}
+    public record PageView(java.util.List<NodeTypeView> items, int page, int size, long total) {
+        public PageView {
+            items = java.util.List.copyOf(items);
+        }
+    }
 }

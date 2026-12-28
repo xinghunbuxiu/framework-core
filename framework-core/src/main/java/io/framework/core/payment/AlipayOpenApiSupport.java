@@ -37,6 +37,18 @@ import java.util.TreeMap;
 public final class AlipayOpenApiSupport {
     public static final String GATEWAY_URL = "https://openapi.alipay.com/gateway.do";
     private static final String METHOD_TRADE_CREATE = "alipay.trade.create";
+    private static final String RESPONSE_CODE_SUCCESS = "10000";
+    private static final String RESPONSE_CODE_BUYER_CONFIRM = "10003";
+    private static final String SUB_CODE_TRADE_NOT_EXIST = "ACQ.TRADE_NOT_EXIST";
+    private static final String SUB_CODE_TRADE_STATUS_ERROR = "ACQ.TRADE_STATUS_ERROR";
+    private static final String SUB_CODE_TRADE_HAS_SUCCESS = "ACQ.TRADE_HAS_SUCCESS";
+    private static final String SUB_CODE_REFUND_NOT_EXIST = "ACQ.REFUND_NOT_EXIST";
+    private static final String TRADE_STATUS_SUCCESS = "TRADE_SUCCESS";
+    private static final String TRADE_STATUS_FINISHED = "TRADE_FINISHED";
+    private static final String TRADE_STATUS_WAIT_BUYER_PAY = "WAIT_BUYER_PAY";
+    private static final String REFUND_STATUS_SUCCESS = "REFUND_SUCCESS";
+    private static final String PARAM_SIGN = "sign";
+    private static final String PARAM_SIGN_TYPE = "sign_type";
     private static final DateTimeFormatter TIMESTAMP =
         DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -335,15 +347,15 @@ public final class AlipayOpenApiSupport {
             throw new IllegalStateException("支付宝付款码失败: empty response");
         String code = text(response, "code");
         String subCode = text(response, "sub_code");
-        if ((subCode == null || subCode.isBlank()) && ("10000".equals(code) || code == null || code.isBlank())) {
+        if (isSuccessfulResponse(code, subCode)) {
             String tradeNo = text(response, "trade_no");
             if (tradeNo == null || tradeNo.isBlank())
                 throw new IllegalStateException("支付宝付款码成功但未返回 trade_no");
             return new BarcodePayResult(true, tradeNo.trim(), null);
         }
         // 等待买家付款：官方常见 code=10003
-        if ("10003".equals(code))
-            return new BarcodePayResult(false, null, blankTo(subCode, "10003"));
+        if (RESPONSE_CODE_BUYER_CONFIRM.equals(code))
+            return new BarcodePayResult(false, null, blankTo(subCode, RESPONSE_CODE_BUYER_CONFIRM));
         String detail = blankTo(text(response, "sub_msg"), blankTo(text(response, "msg"), blankTo(subCode, code)));
         throw new IllegalStateException("支付宝付款码支付失败: " + detail);
     }
@@ -384,24 +396,25 @@ public final class AlipayOpenApiSupport {
             throw new IllegalStateException("支付宝查单失败: empty response");
         String code = text(response, "code");
         String subCode = text(response, "sub_code");
-        if ("ACQ.TRADE_NOT_EXIST".equalsIgnoreCase(blankTo(subCode, "")))
+        if (SUB_CODE_TRADE_NOT_EXIST.equalsIgnoreCase(blankTo(subCode, "")))
             return new TradeQueryResult(false, false, null, "TRADE_NOT_EXIST");
-        if (!((subCode == null || subCode.isBlank()) && ("10000".equals(code) || code == null || code.isBlank()))) {
+        if (!isSuccessfulResponse(code, subCode)) {
             String detail = blankTo(text(response, "sub_msg"), blankTo(text(response, "msg"), blankTo(subCode, code)));
             throw new IllegalStateException("支付宝查单失败: " + detail);
         }
         String tradeStatus = text(response, "trade_status");
-        if ("TRADE_SUCCESS".equalsIgnoreCase(tradeStatus) || "TRADE_FINISHED".equalsIgnoreCase(tradeStatus)) {
+        if (TRADE_STATUS_SUCCESS.equalsIgnoreCase(tradeStatus)
+            || TRADE_STATUS_FINISHED.equalsIgnoreCase(tradeStatus)) {
             String tradeNo = text(response, "trade_no");
             if (tradeNo == null || tradeNo.isBlank())
                 throw new IllegalStateException("支付宝查单成功但未返回 trade_no");
-            return new TradeQueryResult(true, false, tradeNo.trim(), tradeStatus.trim().toUpperCase());
+            return new TradeQueryResult(true, false, tradeNo.trim(), tradeStatus.trim().toUpperCase(Locale.ROOT));
         }
-        if ("WAIT_BUYER_PAY".equalsIgnoreCase(tradeStatus))
-            return new TradeQueryResult(false, true, null, "WAIT_BUYER_PAY");
+        if (TRADE_STATUS_WAIT_BUYER_PAY.equalsIgnoreCase(tradeStatus))
+            return new TradeQueryResult(false, true, null, TRADE_STATUS_WAIT_BUYER_PAY);
         return new TradeQueryResult(
             false, false, null,
-            tradeStatus == null || tradeStatus.isBlank() ? "UNKNOWN" : tradeStatus.trim().toUpperCase());
+            tradeStatus == null || tradeStatus.isBlank() ? "UNKNOWN" : tradeStatus.trim().toUpperCase(Locale.ROOT));
     }
 
     /**
@@ -439,12 +452,12 @@ public final class AlipayOpenApiSupport {
             throw new IllegalStateException("支付宝关单失败: empty response");
         String code = text(response, "code");
         String subCode = text(response, "sub_code");
-        if ((subCode == null || subCode.isBlank()) && ("10000".equals(code) || code == null || code.isBlank()))
+        if (isSuccessfulResponse(code, subCode))
             return;
-        if ("ACQ.TRADE_NOT_EXIST".equalsIgnoreCase(blankTo(subCode, ""))
-            || "ACQ.TRADE_STATUS_ERROR".equalsIgnoreCase(blankTo(subCode, "")))
+        if (SUB_CODE_TRADE_NOT_EXIST.equalsIgnoreCase(blankTo(subCode, ""))
+            || SUB_CODE_TRADE_STATUS_ERROR.equalsIgnoreCase(blankTo(subCode, "")))
             return;
-        if ("ACQ.TRADE_HAS_SUCCESS".equalsIgnoreCase(blankTo(subCode, "")))
+        if (SUB_CODE_TRADE_HAS_SUCCESS.equalsIgnoreCase(blankTo(subCode, "")))
             throw new IllegalStateException("支付宝订单已支付，请先 sync-channel");
         String detail = blankTo(text(response, "sub_msg"), blankTo(text(response, "msg"), blankTo(subCode, code)));
         throw new IllegalStateException("支付宝关单失败: " + detail);
@@ -485,11 +498,11 @@ public final class AlipayOpenApiSupport {
             throw new IllegalStateException("支付宝撤销失败: empty response");
         String code = text(response, "code");
         String subCode = text(response, "sub_code");
-        if ((subCode == null || subCode.isBlank()) && ("10000".equals(code) || code == null || code.isBlank()))
+        if (isSuccessfulResponse(code, subCode))
             return;
-        if ("ACQ.TRADE_NOT_EXIST".equalsIgnoreCase(blankTo(subCode, "")))
+        if (SUB_CODE_TRADE_NOT_EXIST.equalsIgnoreCase(blankTo(subCode, "")))
             return;
-        if ("ACQ.TRADE_HAS_SUCCESS".equalsIgnoreCase(blankTo(subCode, "")))
+        if (SUB_CODE_TRADE_HAS_SUCCESS.equalsIgnoreCase(blankTo(subCode, "")))
             throw new IllegalStateException("支付宝订单已支付，请先 sync-channel");
         String detail = blankTo(text(response, "sub_msg"), blankTo(text(response, "msg"), blankTo(subCode, code)));
         throw new IllegalStateException("支付宝撤销失败: " + detail);
@@ -536,23 +549,23 @@ public final class AlipayOpenApiSupport {
             throw new IllegalStateException("支付宝退款查单失败: empty response");
         String code = text(response, "code");
         String subCode = text(response, "sub_code");
-        if ("ACQ.TRADE_NOT_EXIST".equalsIgnoreCase(blankTo(subCode, ""))
-            || "ACQ.REFUND_NOT_EXIST".equalsIgnoreCase(blankTo(subCode, "")))
+        if (SUB_CODE_TRADE_NOT_EXIST.equalsIgnoreCase(blankTo(subCode, ""))
+            || SUB_CODE_REFUND_NOT_EXIST.equalsIgnoreCase(blankTo(subCode, "")))
             return new RefundQueryResult(false, false, null, "REFUND_NOT_EXIST");
-        if (!((subCode == null || subCode.isBlank()) && ("10000".equals(code) || code == null || code.isBlank()))) {
+        if (!isSuccessfulResponse(code, subCode)) {
             String detail = blankTo(text(response, "sub_msg"), blankTo(text(response, "msg"), blankTo(subCode, code)));
             throw new IllegalStateException("支付宝退款查单失败: " + detail);
         }
         String refundStatus = text(response, "refund_status");
-        if ("REFUND_SUCCESS".equalsIgnoreCase(refundStatus)) {
+        if (REFUND_STATUS_SUCCESS.equalsIgnoreCase(refundStatus)) {
             String tradeNo = text(response, "trade_no");
             if (tradeNo == null || tradeNo.isBlank())
                 tradeNo = outRequestNo.trim();
-            return new RefundQueryResult(true, false, tradeNo.trim(), "REFUND_SUCCESS");
+            return new RefundQueryResult(true, false, tradeNo.trim(), REFUND_STATUS_SUCCESS);
         }
         if (refundStatus == null || refundStatus.isBlank())
             return new RefundQueryResult(false, true, null, "PROCESSING");
-        return new RefundQueryResult(false, false, null, refundStatus.trim().toUpperCase());
+        return new RefundQueryResult(false, false, null, refundStatus.trim().toUpperCase(Locale.ROOT));
     }
 
     /**
@@ -664,7 +677,7 @@ public final class AlipayOpenApiSupport {
         if (!verifyRsa2(content, sign.trim(), alipayPublicKeyPem))
             throw new IllegalArgumentException("Alipay notify signature mismatch");
         String status = params.get("trade_status");
-        if (!"TRADE_SUCCESS".equals(status) && !"TRADE_FINISHED".equals(status))
+        if (!TRADE_STATUS_SUCCESS.equals(status) && !TRADE_STATUS_FINISHED.equals(status))
             throw new IllegalArgumentException("Alipay notify not paid: trade_status=" + status);
         String orderId = params.get("out_trade_no");
         String tradeId = params.get("trade_no");
@@ -684,7 +697,7 @@ public final class AlipayOpenApiSupport {
     static String signContent(Map<String, String> params) {
         StringBuilder sb = new StringBuilder();
         new TreeMap<>(params).forEach((key, value) -> {
-            if ("sign".equals(key) || "sign_type".equals(key) || value == null || value.isEmpty())
+            if (PARAM_SIGN.equals(key) || PARAM_SIGN_TYPE.equals(key) || value == null || value.isEmpty())
                 return;
             if (sb.length() > 0)
                 sb.append('&');
@@ -807,7 +820,7 @@ public final class AlipayOpenApiSupport {
             throw new IllegalStateException(message + ": " + detail);
         }
         String code = text(response, "code");
-        if (code != null && !code.isBlank() && !"10000".equals(code)) {
+        if (code != null && !code.isBlank() && !RESPONSE_CODE_SUCCESS.equals(code)) {
             String detail = blankTo(text(response, "sub_msg"), blankTo(text(response, "msg"), code));
             throw new IllegalStateException(message + ": " + detail);
         }
@@ -816,6 +829,11 @@ public final class AlipayOpenApiSupport {
     private static String text(JsonNode node, String field) {
         JsonNode value = node.get(field);
         return value == null || value.isNull() ? null : value.asText();
+    }
+
+    private static boolean isSuccessfulResponse(String code, String subCode) {
+        return (subCode == null || subCode.isBlank())
+            && (code == null || code.isBlank() || RESPONSE_CODE_SUCCESS.equals(code));
     }
 
     private static byte[] decodeKeyBytes(String material, String... pemLabels) {

@@ -10,6 +10,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.EnumSet;
 import java.util.HexFormat;
+import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -17,6 +18,7 @@ import java.util.stream.Stream;
 /** Copies plugin packages into a private staging directory. */
 public final class PluginArtifactStager {
     private static final long MAX_ARTIFACT_BYTES = 256L * 1024 * 1024;
+    private static final long MAX_CHECKSUM_BYTES = 128;
     private final Path stagingRoot;
 
     public PluginArtifactStager(Path stagingRoot) {
@@ -35,7 +37,10 @@ public final class PluginArtifactStager {
             stagedDirectory = Files.createDirectory(stagingRoot.resolve(UUID.randomUUID().toString()));
             restrictDirectory(stagedDirectory);
             try (Stream<Path> files = Files.list(sourceDirectory)) {
-                for (Path source : files.filter(path -> path.getFileName().toString().endsWith(".jar")).toList()) {
+                for (Path source : files.filter(path -> {
+                    Path fileName = path.getFileName();
+                    return fileName != null && fileName.toString().endsWith(".jar");
+                }).toList()) {
                     stageArtifact(source, stagedDirectory);
                 }
             }
@@ -51,28 +56,37 @@ public final class PluginArtifactStager {
     }
 
     private void stageArtifact(Path source, Path destinationDirectory) throws IOException {
+        Path sourceFileName = source.getFileName();
+        if (sourceFileName == null)
+            throw new PluginScanException("Plugin artifact path must identify a file");
         if (Files.isSymbolicLink(source) || !Files.isRegularFile(source, LinkOption.NOFOLLOW_LINKS))
-            throw new PluginScanException("Plugin artifact must be a regular non-symbolic file: " + source.getFileName());
+            throw new PluginScanException("Plugin artifact must be a regular non-symbolic file: " + sourceFileName);
         long size = Files.size(source);
         if (size <= 0 || size > MAX_ARTIFACT_BYTES)
-            throw new PluginScanException("Plugin artifact size is outside the permitted range: " + source.getFileName());
-        Path sidecar = source.resolveSibling(source.getFileName() + ".sha256");
+            throw new PluginScanException("Plugin artifact size is outside the permitted range: " + sourceFileName);
+        Path sidecar = source.resolveSibling(sourceFileName + ".sha256");
         if (Files.isSymbolicLink(sidecar) || !Files.isRegularFile(sidecar, LinkOption.NOFOLLOW_LINKS))
-            throw new PluginScanException("Missing regular SHA-256 sidecar for " + source.getFileName());
+            throw new PluginScanException("Missing regular SHA-256 sidecar for " + sourceFileName);
+        if (Files.size(sidecar) > MAX_CHECKSUM_BYTES)
+            throw new PluginScanException("SHA-256 sidecar exceeds limit for " + sourceFileName);
 
-        Path staged = destinationDirectory.resolve(source.getFileName().toString());
+        Path staged = destinationDirectory.resolve(sourceFileName.toString());
         Files.copy(source, staged, StandardCopyOption.COPY_ATTRIBUTES);
         String actual = sha256(staged);
-        String expected = Files.readString(sidecar).trim().toLowerCase();
+        String expected;
+        try (var input = Files.newInputStream(sidecar)) {
+            expected = new String(input.readNBytes((int) MAX_CHECKSUM_BYTES + 1),
+                java.nio.charset.StandardCharsets.US_ASCII).trim().toLowerCase(Locale.ROOT);
+        }
         if (!expected.matches("[0-9a-f]{64}") || !MessageDigest.isEqual(
             expected.getBytes(java.nio.charset.StandardCharsets.US_ASCII),
             actual.getBytes(java.nio.charset.StandardCharsets.US_ASCII)))
-            throw new PluginScanException("Source artifact checksum does not match staged bytes: " + source.getFileName());
+            throw new PluginScanException("Source artifact checksum does not match staged bytes: " + sourceFileName);
 
-        Files.writeString(destinationDirectory.resolve(source.getFileName() + ".sha256"), actual);
-        staged.toFile().setReadable(true, true);
-        staged.toFile().setWritable(false, false);
-        staged.toFile().setExecutable(false, false);
+        Path stagedSidecar = destinationDirectory.resolve(sourceFileName + ".sha256");
+        Files.writeString(stagedSidecar, actual);
+        restrictArtifact(staged);
+        restrictArtifact(stagedSidecar);
     }
 
     private String sha256(Path path) {
@@ -102,6 +116,17 @@ public final class PluginArtifactStager {
         }
     }
 
+    private void restrictArtifact(Path artifact) throws IOException {
+        try {
+            Files.setPosixFilePermissions(artifact, EnumSet.of(PosixFilePermission.OWNER_READ));
+        } catch (UnsupportedOperationException ignored) {
+            if (!artifact.toFile().setReadable(true, true)
+                || !artifact.toFile().setWritable(false, false)
+                || !artifact.toFile().setExecutable(false, false))
+                throw new IOException("Cannot make staged plugin artifact read-only: " + artifact.getFileName());
+        }
+    }
+
     private void cleanup(Path directory, RuntimeException failure) {
         if (directory == null) return;
         try { deleteTree(directory); } catch (IOException cleanupFailure) { failure.addSuppressed(cleanupFailure); }
@@ -111,7 +136,8 @@ public final class PluginArtifactStager {
         if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) return;
         try (Stream<Path> paths = Files.walk(directory)) {
             for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
-                path.toFile().setWritable(true, true);
+                if (!path.toFile().setWritable(true, true))
+                    throw new IOException("Cannot make staged path writable for deletion: " + path);
                 Files.deleteIfExists(path);
             }
         }

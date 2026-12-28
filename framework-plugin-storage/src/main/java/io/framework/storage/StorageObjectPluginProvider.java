@@ -303,8 +303,7 @@ public final class StorageObjectPluginProvider implements FrameworkPluginProvide
         String owner = provider.ownerAppCode();
         if (owner == null || owner.isBlank())
             throw new IllegalArgumentException("Provider ownerAppCode is required for S3 credentials");
-        secrets.assertUsableByOwnerApp(secretRef, owner);
-        return S3Credential.parse(secrets.resolvePlaintext(secretRef));
+        return S3Credential.parse(secrets.resolvePlaintextForOwner(secretRef, owner));
     }
 
     private void assertUsableS3Connection(String connectionId, String ownerAppCode) {

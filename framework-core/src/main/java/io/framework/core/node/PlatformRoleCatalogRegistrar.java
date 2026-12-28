@@ -14,6 +14,8 @@ import java.util.UUID;
 @Component
 public class PlatformRoleCatalogRegistrar {
     private static final String CATALOG_RESOURCE = "platform-role-catalog.json";
+    private static final String PLATFORM_ADMINISTRATOR_KEY = "platform-administrator";
+    private static final String PLATFORM_DEVELOPER_KEY = "platform-developer";
     private static final int SUPPORTED_SCHEMA_VERSION = 1;
 
     private final NodeService nodes;
@@ -47,7 +49,7 @@ public class PlatformRoleCatalogRegistrar {
             if (!keys.add(definition.key()) || !nodeIds.add(definition.nodeId()))
                 throw new IllegalStateException("Platform role catalog contains duplicate role identity");
         }
-        if (!keys.equals(Set.of("platform-administrator", "platform-developer")))
+        if (!keys.equals(Set.of(PLATFORM_ADMINISTRATOR_KEY, PLATFORM_DEVELOPER_KEY)))
             throw new IllegalStateException("Platform role catalog must declare Platform Administrator and Developer");
         for (var registered : catalog.findAll()) {
             if (!keys.contains(registered.roleKey()))
@@ -121,7 +123,7 @@ public class PlatformRoleCatalogRegistrar {
         }
         try {
             UUID nodeId = UUID.fromString(role.path("nodeId").asText());
-            if ("platform-administrator".equals(key)
+            if (PLATFORM_ADMINISTRATOR_KEY.equals(key)
                 && !PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID.equals(nodeId))
                 throw new IllegalStateException("Platform Administrator catalog identity differs from its reserved Node ID");
             return new Definition(key, nodeId, version, name, description);

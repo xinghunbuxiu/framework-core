@@ -48,4 +48,35 @@ class AppScopeTest {
         AppScope.enterIfPresent(withApp);
         assertEquals("demo.app", AppScope.requireOwnerAppCode());
     }
+
+    @Test
+    void openIsolatesMissingCallerAndRestoresPreviousScope() {
+        CallerApp previous = new CallerApp(
+            UUID.fromString("aaaaaaaa-aaaa-bbbb-cccc-dddddddddddd"), "outer.app");
+        AppScope.enter(previous);
+
+        try (AppScope.Scope ignored = AppScope.open(
+            new AuthenticatedContext(null, null, null, Map.of()))) {
+            assertFalse(AppScope.isBound());
+        }
+
+        assertEquals(previous, AppScope.current().orElseThrow());
+    }
+
+    @Test
+    void nestedOpenRestoresOuterCallerAndIsIdempotentOnClose() {
+        CallerApp outer = new CallerApp(
+            UUID.fromString("aaaaaaaa-aaaa-bbbb-cccc-dddddddddddd"), "outer.app");
+        AuthenticatedContext innerContext = new AuthenticatedContext(null, null, null, Map.of(
+            CallerApps.ATTR_APP_NODE_ID, "bbbbbbbb-bbbb-cccc-dddd-eeeeeeeeeeee",
+            CallerApps.ATTR_APP_CODE, "inner.app"));
+        AppScope.enter(outer);
+
+        AppScope.Scope scope = AppScope.open(innerContext);
+        assertEquals("inner.app", AppScope.requireOwnerAppCode());
+        scope.close();
+        scope.close();
+
+        assertEquals(outer, AppScope.current().orElseThrow());
+    }
 }

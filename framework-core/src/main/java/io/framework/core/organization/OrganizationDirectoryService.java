@@ -223,7 +223,7 @@ public class OrganizationDirectoryService implements OrganizationDirectoryAccess
         if (existingRelationId != null) {
             try {
                 NodeRelationDtos.RelationView existing = nodeRelations.get(existingRelationId);
-                if ("ACTIVE".equals(existing.status())
+                if (OrganizationCodes.STATUS_ACTIVE.equals(existing.status())
                     && sourceNodeId.equals(existing.sourceNodeId())
                     && targetNodeId.equals(existing.targetNodeId())
                     && OrganizationCodes.RELATION_CONTAINS.equals(existing.relationType())) {

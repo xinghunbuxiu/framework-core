@@ -48,7 +48,8 @@ class PaymentAccountPluginProviderTest {
                         @Override public void assertRegistered(String secretRef) {}
                         @Override public void assertUsableByOwnerApp(String secretRef, String ownerAppCode) {}
                         @Override public boolean hasMaterial(String secretRef) { return true; }
-                        @Override public String resolvePlaintext(String secretRef) { return "x"; }
+                        @Override public String resolvePlaintextForOwner(
+                            String secretRef, String ownerAppCode) { return "x"; }
                     };
                 throw new IllegalArgumentException(serviceId);
             }

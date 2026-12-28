@@ -13,7 +13,13 @@ public final class OAuthClientDtos {
         List<String> redirectUris,
         List<String> allowedScopes,
         List<String> allowedResources
-    ) {}
+    ) {
+        public CreateRequest {
+            redirectUris = immutableCopy(redirectUris);
+            allowedScopes = immutableCopy(allowedScopes);
+            allowedResources = immutableCopy(allowedResources);
+        }
+    }
 
     public record IssuedClient(
         UUID id,
@@ -29,7 +35,15 @@ public final class OAuthClientDtos {
         List<String> allowedResources,
         String status,
         long revision
-    ) {}
+    ) {
+        public IssuedClient {
+            redirectUris = immutableCopy(redirectUris);
+            grantTypes = immutableCopy(grantTypes);
+            responseTypes = immutableCopy(responseTypes);
+            allowedScopes = immutableCopy(allowedScopes);
+            allowedResources = immutableCopy(allowedResources);
+        }
+    }
 
     public record ClientView(
         UUID id,
@@ -47,5 +61,17 @@ public final class OAuthClientDtos {
         UUID createdByHumanNodeId,
         OffsetDateTime createdAt,
         OffsetDateTime updatedAt
-    ) {}
+    ) {
+        public ClientView {
+            redirectUris = immutableCopy(redirectUris);
+            grantTypes = immutableCopy(grantTypes);
+            responseTypes = immutableCopy(responseTypes);
+            allowedScopes = immutableCopy(allowedScopes);
+            allowedResources = immutableCopy(allowedResources);
+        }
+    }
+
+    private static <T> List<T> immutableCopy(List<T> values) {
+        return values == null ? null : List.copyOf(values);
+    }
 }

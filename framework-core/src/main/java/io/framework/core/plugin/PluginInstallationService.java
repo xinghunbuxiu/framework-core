@@ -96,11 +96,16 @@ public class PluginInstallationService {
         if (current.revision() != expectedRevision)
             throw new PluginInstallationConflictException("Plugin installation revision conflict");
         PluginInstallationStatus from = PluginInstallationStatus.require(current.status());
-        if (!PluginInstallationStatus.isKnown(targetStatus)
-            || !from.canTransitionTo(PluginInstallationStatus.valueOf(targetStatus)))
+        PluginInstallationStatus target;
+        try {
+            target = PluginInstallationStatus.require(targetStatus);
+        } catch (IllegalArgumentException exception) {
             throw new PluginInstallationConflictException(
                 "Illegal plugin installation transition: " + current.status() + " -> " + targetStatus);
-        PluginInstallationStatus target = PluginInstallationStatus.valueOf(targetStatus);
+        }
+        if (!from.canTransitionTo(target))
+            throw new PluginInstallationConflictException(
+                "Illegal plugin installation transition: " + current.status() + " -> " + targetStatus);
 
         UpdateSetMoreStep<?> update = dsl.update(Tables.FW_PLUGIN_INSTALLATION)
             .set(Tables.FW_PLUGIN_INSTALLATION.STATUS, target.code())

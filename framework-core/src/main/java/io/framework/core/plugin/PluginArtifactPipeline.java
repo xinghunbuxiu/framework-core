@@ -155,7 +155,8 @@ public final class PluginArtifactPipeline {
                 paths = stream.sorted(java.util.Comparator.reverseOrder()).toList();
             }
             for (Path path : paths) {
-                path.toFile().setWritable(true, true);
+                if (!path.toFile().setWritable(true, true))
+                    throw new IOException("Cannot make recovery path writable for deletion: " + path);
                 Files.deleteIfExists(path);
             }
         } catch (IOException cleanupFailure) {
@@ -208,7 +209,8 @@ public final class PluginArtifactPipeline {
                     paths = stream.sorted(java.util.Comparator.reverseOrder()).toList();
                 }
                 for (Path path : paths) {
-                    path.toFile().setWritable(true, true);
+                    if (!path.toFile().setWritable(true, true))
+                        throw new IOException("Cannot make recovery path writable for deletion: " + path);
                     Files.deleteIfExists(path);
                 }
             } catch (IOException cleanupFailure) {
@@ -272,7 +274,7 @@ public final class PluginArtifactPipeline {
             ensureOpen();
             requireScannedArtifact(artifact);
             Path stagedDirectory = staged.directory();
-            if (!artifact.path().toAbsolutePath().normalize().getParent().equals(stagedDirectory)) {
+            if (!stagedDirectory.equals(artifact.path().toAbsolutePath().normalize().getParent())) {
                 throw new PluginLoadException("Plugin artifact is outside its immutable staging directory");
             }
             PluginArtifactStager.StagedPluginSet.Lease lease = staged.retain();
