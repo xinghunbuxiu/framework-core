@@ -1,7 +1,11 @@
 package io.framework.core.auth.human;
 
+import io.framework.auth.internal.human.DelegatedHumanAssertionService;
+
+import io.framework.auth.internal.human.HumanSessionService;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.framework.core.auth.oauth.OAuthTokenService;
+import io.framework.auth.internal.oauth.OAuthTokenService;
 import io.framework.core.jooq.Tables;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
@@ -116,7 +120,7 @@ class DelegatedHumanAssertionPurgePostgresTest {
     private UUID insertRow(OffsetDateTime issuedAt, OffsetDateTime expiresAt, OffsetDateTime consumedAt) {
         UUID id = UUID.randomUUID();
         String hex = id.toString().replace("-", "");
-        var t = Tables.FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION;
+        var t = io.framework.auth.internal.jooq.Tables.FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION;
         dsl.insertInto(t)
             .columns(t.ID, t.JTI, t.ASSERTION_HASH, t.AUDIENCE_URI,
                 t.SERVICE_CLIENT_ID, t.SERVICE_NODE_ID, t.OAUTH_ACCESS_TOKEN_ID,
@@ -132,7 +136,7 @@ class DelegatedHumanAssertionPurgePostgresTest {
 
     private boolean exists(UUID id) {
         return dsl.fetchExists(dsl.selectOne()
-            .from(Tables.FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION)
-            .where(Tables.FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION.ID.eq(id)));
+            .from(io.framework.auth.internal.jooq.Tables.FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION)
+            .where(io.framework.auth.internal.jooq.Tables.FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION.ID.eq(id)));
     }
 }

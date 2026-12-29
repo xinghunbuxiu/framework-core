@@ -16,6 +16,7 @@
     <module>framework-schema-history</module>
     <module>framework-persistence</module>
     <module>framework-kernel</module>
+    <module>framework-plugin-auth</module>
     <module>framework-test-plugin</module>
     <module>framework-plugin-integration</module>
     <module>framework-plugin-organization</module>

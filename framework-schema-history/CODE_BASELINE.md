@@ -13,6 +13,8 @@ standards: ../docs/engineering/CODE_STANDARDS.md
 ## 职责与扩展入口
 
 新库平台迁移与冻结的历史升级链；通过 lineage 区分，保持旧库 checksum。
+db/platform-migration 是新库链，不含凭据、会话、OAuth 表；认证插件负责 fw_auth_*。
+既有 core/legacy 两条链保持原文件，追加 V131 发布 fw_identity_state 的只读/行锁投影。
 业务能力通过安装独立插件 JAR 扩展，不加入本模块源码或生产依赖。
 
 ## 依赖与边界

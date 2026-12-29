@@ -9,10 +9,11 @@ and [coding standards](docs/engineering/CODE_STANDARDS.md) before changing owner
 Every module has its own `CODE_BASELINE.md`; `node scripts/check-code-standards.mjs` enforces boundaries.
 
 - `framework-api`: generic platform API only; no domain plugin interfaces.
-- `framework-kernel`: Node, Gate, Auth, App registration, audit, Secret and generic plugin runtime.
+- `framework-kernel`: Node, Gate, authorization, App registration, audit, Secret and generic plugin runtime.
 - `framework-persistence`: generated platform table model only.
 - `framework-schema-history`: platform-only migrations for fresh databases and preserved legacy migration history.
 - `framework-core`: runnable platform assembly with no business plugin dependency.
+- `framework-plugin-auth`: required startup authentication JAR, owning credentials, sessions, tokens, OAuth, login methods and its schema. Select it with `LOADER_PATH`; Core never packages its implementation.
 - `framework-plugin-*`: one self-contained JAR per plugin, owning public API, implementation, configuration, persistence, workers and migrations.
 - `framework-acceptance-tests`: test-only composition and real plugin lifecycle/isolation tests.
 - `framework-mcp`: independent MCP protocol adapter using public Gate transport.
@@ -22,6 +23,10 @@ A new company plugin uses the generic installation pipeline. It requires no comp
 Core POM change or Core recompilation. See [plugin authoring](docs/PLUGIN_AUTHORING.md) and
 [the self-contained extension template](docs/templates/PLUGIN_EXTENSION.md).
 Independent plugin version/release pipelines remain a delivery target.
+
+For process deployments, ship `framework-plugin-auth.jar` in a separate `startup-plugins` directory and set
+`LOADER_PATH=/absolute/path/to/startup-plugins`. The container image and isolated package include that directory.
+Missing authentication refuses startup; it is not a normal hot-install business plugin. See ADR-0177.
 
 ## Protected Core administration
 

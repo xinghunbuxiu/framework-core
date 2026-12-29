@@ -3,7 +3,7 @@ package io.framework.core.secret;
 import io.framework.api.app.AppScope;
 import io.framework.api.secret.SecretMaterialAccess;
 import io.framework.api.security.AuthenticatedContext;
-import io.framework.core.auth.authorization.PlatformAdministratorGuard;
+import io.framework.core.authorization.PlatformAdministratorGuard;
 import io.framework.core.jooq.Tables;
 import io.framework.core.jooq.tables.records.FwSecretMaterialRecord;
 import io.framework.core.jooq.tables.records.FwSecretRefRecord;

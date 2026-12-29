@@ -1,9 +1,11 @@
 package io.framework.core.node;
 
+import io.framework.api.node.NodeStatus;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.framework.api.security.AuthenticatedContext;
-import io.framework.core.auth.authorization.PlatformAdministratorGuard;
+import io.framework.core.authorization.PlatformAdministratorGuard;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

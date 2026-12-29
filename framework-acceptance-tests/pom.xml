@@ -10,6 +10,7 @@
   <artifactId>framework-acceptance-tests</artifactId>
   <description>Cross-module acceptance harness; no production plugin dependency in Core.</description>
   <dependencies>
+    <dependency><groupId>io.framework</groupId><artifactId>framework-plugin-auth</artifactId><version>${project.version}</version><scope>test</scope></dependency>
     <dependency><groupId>io.framework</groupId><artifactId>framework-kernel</artifactId><version>${project.version}</version><scope>test</scope></dependency>
     <dependency><groupId>io.framework</groupId><artifactId>framework-schema-history</artifactId><version>${project.version}</version><scope>test</scope></dependency>
     <dependency><groupId>io.framework</groupId><artifactId>framework-plugin-ai</artifactId><version>${project.version}</version><scope>test</scope></dependency>

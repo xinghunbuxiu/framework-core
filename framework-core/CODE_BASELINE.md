@@ -12,7 +12,8 @@ standards: ../docs/engineering/CODE_STANDARDS.md
 
 ## 职责与扩展入口
 
-仅启动装配；没有业务插件依赖或 Bean。
+仅启动装配；没有业务插件或认证实现依赖。
+可信部署通过 LOADER_PATH 提供必需启动插件；缺少认证实现时启动失败。Core JAR 中不能夹带认证插件。
 业务能力通过安装独立插件 JAR 扩展，不加入本模块源码或生产依赖。
 
 ## 依赖与边界

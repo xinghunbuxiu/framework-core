@@ -1,10 +1,26 @@
 package io.framework.core.auth.oauth;
 
+import io.framework.auth.internal.oauth.OAuthCodes;
+
+import io.framework.auth.internal.oauth.OAuthClientService;
+
+import io.framework.auth.internal.oauth.OAuthDynamicClientRegistrationException;
+
+import io.framework.auth.internal.oauth.OAuthDynamicClientRegistrationProperties;
+
+import io.framework.auth.internal.oauth.OAuthDynamicClientRegistrationDtos;
+
+import io.framework.auth.internal.oauth.OAuthClientAuditRepository;
+
+import io.framework.auth.internal.oauth.OAuthDynamicRegistrationCodes;
+
+import io.framework.auth.internal.oauth.OAuthDynamicClientRegistrationService;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.framework.core.auth.authorization.PlatformAdministratorGuard;
+import io.framework.core.authorization.PlatformAdministratorGuard;
 import io.framework.core.node.PlatformBootstrap;
 import io.framework.core.plugin.LocalPostgresSupport;
-import io.framework.core.security.FrameworkEndpointPolicy;
+import io.framework.api.security.FrameworkEndpointPolicy;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
@@ -137,7 +153,7 @@ class OAuthDynamicClientRegistrationPostgresTest {
         assertThat(failure.get()).isNotNull();
         assertThat(failure.get().error())
             .isEqualTo(OAuthDynamicRegistrationCodes.ERROR_INVALID_REDIRECT_URI);
-        assertThat(dsl.fetchCount(io.framework.core.jooq.Tables.FW_AUTH_OAUTH_CLIENT)).isZero();
+        assertThat(dsl.fetchCount(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_CLIENT)).isZero();
         assertThat(dsl.fetchOne("""
             SELECT outcome, reason_code FROM fw_auth_oauth_dynamic_registration_attempt
             """))
@@ -163,7 +179,7 @@ class OAuthDynamicClientRegistrationPostgresTest {
 
         assertThat(failure.get()).isNotNull();
         assertThat(failure.get().status().value()).isEqualTo(429);
-        assertThat(dsl.fetchCount(io.framework.core.jooq.Tables.FW_AUTH_OAUTH_CLIENT)).isEqualTo(1);
+        assertThat(dsl.fetchCount(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_CLIENT)).isEqualTo(1);
     }
 
     private OAuthDynamicClientRegistrationService service(int maxAttempts) {

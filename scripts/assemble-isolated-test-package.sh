@@ -19,11 +19,12 @@ fi
 VERSION="$(mvn -f "$ROOT/pom.xml" -q -DforceStdout help:evaluate -Dexpression=project.version)"
 CORE_JAR="$ROOT/framework-core/target/framework-core-${VERSION}.jar"
 MCP_JAR="$ROOT/framework-mcp/target/framework-mcp-${VERSION}.jar"
+AUTH_JAR="$ROOT/framework-plugin-auth/target/framework-plugin-auth-${VERSION}.jar"
 
 echo "Building Core + MCP (skipTests)…"
-mvn -f "$ROOT/pom.xml" -pl framework-core,framework-mcp -am -DskipTests package -q
+mvn -f "$ROOT/pom.xml" -pl framework-core,framework-plugin-auth,framework-mcp -am -DskipTests package -q
 
-if [[ ! -f "$CORE_JAR" || ! -f "$MCP_JAR" ]]; then
+if [[ ! -f "$CORE_JAR" || ! -f "$MCP_JAR" || ! -f "$AUTH_JAR" ]]; then
   echo "Missing built JARs:" >&2
   echo "  $CORE_JAR" >&2
   echo "  $MCP_JAR" >&2
@@ -31,10 +32,11 @@ if [[ ! -f "$CORE_JAR" || ! -f "$MCP_JAR" ]]; then
 fi
 
 rm -rf "$OUT"
-mkdir -p "$OUT/jars" "$OUT/fixture-plugins" "$OUT/console" "$OUT/env" "$OUT/docs"
+mkdir -p "$OUT/jars/startup-plugins" "$OUT/fixture-plugins" "$OUT/console" "$OUT/env" "$OUT/docs"
 
 cp "$CORE_JAR" "$OUT/jars/"
 cp "$MCP_JAR" "$OUT/jars/"
+cp "$AUTH_JAR" "$OUT/jars/startup-plugins/framework-plugin-auth.jar"
 
 echo "Building test fixture plugin…"
 bash "$ROOT/scripts/build-test-plugin.sh" "$OUT/fixture-plugins"
@@ -57,6 +59,7 @@ assembled-at-utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 project-version=${VERSION}
 core-jar=$(basename "$CORE_JAR")
 mcp-jar=$(basename "$MCP_JAR")
+startup-plugin=framework-plugin-auth.jar
 source-commit=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)
 note=No secrets included. Operator provisions env and runs ACCEPTANCE_CHECKLIST.md.
 EOF

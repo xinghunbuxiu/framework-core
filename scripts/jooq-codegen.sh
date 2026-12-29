@@ -161,6 +161,12 @@ mvn -pl framework-persistence -q \
 
 echo "jOOQ codegen complete: framework-persistence/src/main/java/io/framework/core/jooq"
 
+echo "Regenerating the authentication plugin's own table model..."
+mvn -pl framework-plugin-auth -q -Pjooq-codegen \
+  -Djooq.codegen.jdbc.url="$JDBC_URL" \
+  -Djooq.codegen.jdbc.user="$PG_USER" \
+  -Djooq.codegen.jdbc.password="$PG_PASSWORD" generate-sources
+
 # Export one reproducible schema-only baseline from the same migrated database.
 # This is a snapshot artifact, not a replacement for migration history until
 # every deployed database has explicitly transitioned to the baseline.

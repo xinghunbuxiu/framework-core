@@ -4,7 +4,8 @@ import io.framework.api.node.NodeManifest;
 import io.framework.api.plugin.NodeContribution;
 import io.framework.api.plugin.PluginContext;
 import io.framework.api.plugin.PluginManifest;
-import io.framework.core.node.NodeStatus;
+import io.framework.api.plugin.StartupPluginDefinition;
+import io.framework.api.node.NodeStatus;
 import io.framework.core.gate.GateRegistry;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,6 +32,7 @@ public class PluginRuntimeCoordinator {
     private final PluginServiceAccessService serviceAccess;
     private final PluginServiceLifecycle exclusiveHostStores;
     private final PluginApplicationFactory applications;
+    private final java.util.Set<String> startupPluginIds;
     private final Map<String, RuntimeHandle> activeRuntimes = new ConcurrentHashMap<>();
     private final Map<String, RuntimeHandle> pendingCleanup = new ConcurrentHashMap<>();
 
@@ -42,7 +44,8 @@ public class PluginRuntimeCoordinator {
                                     PluginServiceLifecycle exclusiveHostStores,
                                     PluginApplicationFactory applications,
                                     @Value("${framework.plugin.runtime.failure-drain-timeout:PT30S}")
-                                    Duration failureDrainTimeout) {
+                                    Duration failureDrainTimeout,
+                                    List<StartupPluginDefinition> startupPlugins) {
         if (failureDrainTimeout == null || failureDrainTimeout.isNegative())
             throw new IllegalArgumentException("Plugin failure drain timeout must be non-negative");
         this.failureDrainTimeout = failureDrainTimeout;
@@ -53,6 +56,8 @@ public class PluginRuntimeCoordinator {
         this.serviceAccess = serviceAccess;
         this.exclusiveHostStores = exclusiveHostStores;
         this.applications = applications;
+        this.startupPluginIds = startupPlugins.stream().map(StartupPluginDefinition::pluginId)
+            .collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
     /**
@@ -69,6 +74,7 @@ public class PluginRuntimeCoordinator {
 
         var manifest = scannedArtifact.manifest();
         String pluginId = manifest.pluginId();
+        requireDynamicPlugin(pluginId);
         if (activeRuntimes.containsKey(pluginId) || pendingCleanup.containsKey(pluginId))
             throw new PluginInstallationService.PluginInstallationConflictException(
                 "Plugin already has an in-process runtime: " + pluginId);
@@ -148,6 +154,7 @@ public class PluginRuntimeCoordinator {
         String pluginId, PluginArtifactPipeline.StoredScannedPluginSet storedSet,
         PluginArtifact artifact, PluginContext context
     ) {
+        requireDynamicPlugin(pluginId);
         var installation = installations.findRequired(pluginId);
         if (!PluginInstallationStatus.ACTIVE.matches(installation.status()))
             throw new PluginInstallationService.PluginInstallationConflictException(
@@ -616,6 +623,7 @@ public class PluginRuntimeCoordinator {
     }
 
     private PluginInstallationService.Installation requireRevision(String pluginId, long expectedRevision) {
+        requireDynamicPlugin(pluginId);
         if (pluginId == null || pluginId.isBlank())
             throw new IllegalArgumentException("pluginId is required");
         if (expectedRevision < 1)
@@ -625,6 +633,12 @@ public class PluginRuntimeCoordinator {
             throw new PluginInstallationService.PluginInstallationConflictException(
                 "Plugin installation revision conflict");
         return current;
+    }
+
+    private void requireDynamicPlugin(String pluginId) {
+        if (pluginId != null && startupPluginIds.contains(pluginId))
+            throw new PluginInstallationService.PluginInstallationConflictException(
+                "Startup plugin identity is reserved for the process lifetime: " + pluginId);
     }
 
     private boolean awaitAllDrained(List<UUID> nodeIds) {

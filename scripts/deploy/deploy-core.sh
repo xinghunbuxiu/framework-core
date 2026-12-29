@@ -12,6 +12,7 @@ CONFIG_FILE="${FRAMEWORK_CORE_DEPLOY_CONFIG:-/etc/framework/core-deploy.conf}"
 source "$CONFIG_FILE"
 # shellcheck source=core-deploy-manager.sh
 source "$SCRIPT_DIR/core-deploy-manager.sh"
+source "$SCRIPT_DIR/startup-plugin-artifacts.sh"
 manager_require_config
 
 if [[ "$(id -u)" -ne 0 ]]; then
@@ -39,32 +40,45 @@ chmod 750 "$FRAMEWORK_CORE_BACKUP_DIR"
 backup_jar="$FRAMEWORK_CORE_BACKUP_DIR/framework-core-$timestamp.jar"
 # Backup the currently running artifact BEFORE mvn clean, especially when deploy JAR == build target.
 install -m 0640 "$current_jar" "$backup_jar"
+backup_startup_plugins "$current_jar" "$backup_jar"
 echo "Backed up current JAR to $backup_jar"
 
 git fetch origin main
 git pull --ff-only origin main
 TARGET_JAR="$ROOT/framework-core/target/framework-core-0.1.0-SNAPSHOT.jar"
+AUTH_JAR="$ROOT/framework-plugin-auth/target/framework-plugin-auth-0.1.0-SNAPSHOT.jar"
+startup_dir="$(startup_plugin_directory "$current_jar")"
 target_real="$(manager_canonicalize_jar_path "$TARGET_JAR")"
 current_real="$(manager_canonicalize_jar_path "$current_jar")"
 echo "Building Framework Core from $(git rev-parse HEAD)"
 # Skip tests on deploy hosts: CI already verified main; -pl framework-core -am
 # does not package sibling plugin modules required by HostInstallPostgresTest.
-if ! mvn -pl framework-core -am clean package -DskipTests; then
+if ! mvn -pl framework-core,framework-plugin-auth -am clean package -DskipTests; then
   echo "ERROR: Maven build failed." >&2
   if [[ "$target_real" == "$current_real" ]]; then
     echo "Restoring the running JAR removed by the clean build." >&2
     install -m 0640 "$backup_jar" "${current_jar}.restore"
     mv -f "${current_jar}.restore" "$current_jar"
+    restore_startup_plugins "$current_jar" "$backup_jar"
   fi
   exit 1
 fi
-if [[ ! -s "$TARGET_JAR" ]]; then
+if [[ ! -s "$TARGET_JAR" || ! -s "$AUTH_JAR" ]]; then
   echo "ERROR: expected build artifact missing: $TARGET_JAR" >&2
   if [[ "$target_real" == "$current_real" ]]; then
     echo "Restoring the running JAR because the build target is empty or missing." >&2
     install -m 0640 "$backup_jar" "${current_jar}.restore"
     mv -f "${current_jar}.restore" "$current_jar"
+    restore_startup_plugins "$current_jar" "$backup_jar"
   fi
+  exit 1
+fi
+
+if ! manager_stop; then
+  echo "ERROR: could not safely stop the current runtime; retaining previous startup plugins." >&2
+  install -m 0640 "$backup_jar" "${current_jar}.restore"
+  mv -f "${current_jar}.restore" "$current_jar"
+  restore_startup_plugins "$current_jar" "$backup_jar"
   exit 1
 fi
 
@@ -77,10 +91,14 @@ else
   echo "Deploy JAR path is the build target; using built artifact in place."
 fi
 
-if ! manager_stop; then
-  echo "ERROR: could not safely stop the current runtime. Restoring previous JAR." >&2
+mkdir -p "$startup_dir"
+if ! install -m 0640 "$AUTH_JAR" "$startup_dir/framework-plugin-auth.jar.new" \
+   || ! mv -f "$startup_dir/framework-plugin-auth.jar.new" "$startup_dir/framework-plugin-auth.jar"; then
+  echo "ERROR: startup plugin installation failed; restoring the previous artifact pair." >&2
   install -m 0640 "$backup_jar" "${current_jar}.restore"
   mv -f "${current_jar}.restore" "$current_jar"
+  restore_startup_plugins "$current_jar" "$backup_jar"
+  manager_start || true
   exit 1
 fi
 
@@ -89,6 +107,7 @@ if ! manager_start || ! manager_health_check >/dev/null; then
   manager_stop || true
   install -m 0640 "$backup_jar" "${current_jar}.restore"
   mv -f "${current_jar}.restore" "$current_jar"
+  restore_startup_plugins "$current_jar" "$backup_jar"
   if manager_start; then manager_health_check >/dev/null || true; fi
   manager_show_status
   exit 1

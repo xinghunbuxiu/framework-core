@@ -9,7 +9,40 @@ import org.jooq.Record;
 
 import java.util.UUID;
 
-import static io.framework.payment.internal.PaymentTables.*;
+import static io.framework.payment.internal.PaymentTables.ACCOUNT_ID_COL;
+import static io.framework.payment.internal.PaymentTables.AMOUNT_MINOR;
+import static io.framework.payment.internal.PaymentTables.API_SECRET_REF;
+import static io.framework.payment.internal.PaymentTables.BIZ_REF;
+import static io.framework.payment.internal.PaymentTables.CERTIFICATE_SECRET_REF;
+import static io.framework.payment.internal.PaymentTables.CHANNEL;
+import static io.framework.payment.internal.PaymentTables.CHANNEL_APP_ID;
+import static io.framework.payment.internal.PaymentTables.CHANNEL_REFUND_ID;
+import static io.framework.payment.internal.PaymentTables.CHANNEL_TRADE_ID;
+import static io.framework.payment.internal.PaymentTables.CREATED_AT;
+import static io.framework.payment.internal.PaymentTables.CURRENCY;
+import static io.framework.payment.internal.PaymentTables.DISPLAY_NAME;
+import static io.framework.payment.internal.PaymentTables.FRAMEWORK_NODE_ID;
+import static io.framework.payment.internal.PaymentTables.MERCHANT_NO;
+import static io.framework.payment.internal.PaymentTables.NOTIFY_URL;
+import static io.framework.payment.internal.PaymentTables.ORDER_ID;
+import static io.framework.payment.internal.PaymentTables.OWNER_APP_CODE;
+import static io.framework.payment.internal.PaymentTables.PAYLOAD_JSON;
+import static io.framework.payment.internal.PaymentTables.REASON;
+import static io.framework.payment.internal.PaymentTables.REFUND_ID;
+import static io.framework.payment.internal.PaymentTables.REVISION;
+import static io.framework.payment.internal.PaymentTables.STATUS;
+import static io.framework.payment.internal.PaymentTables.SUBJECT;
+import static io.framework.payment.internal.PaymentTables.UPDATED_AT;
+import static io.framework.payment.internal.PaymentTables.USE_ACCOUNT_ID;
+import static io.framework.payment.internal.PaymentTables.USE_CREATED_AT;
+import static io.framework.payment.internal.PaymentTables.USE_OWNER_APP_CODE;
+import static io.framework.payment.internal.PaymentTables.USE_RELATION_ID;
+import static io.framework.payment.internal.PaymentTables.USE_REVISION;
+import static io.framework.payment.internal.PaymentTables.USE_SCOPE_REF;
+import static io.framework.payment.internal.PaymentTables.USE_SOURCE_NODE_ID;
+import static io.framework.payment.internal.PaymentTables.USE_STATUS;
+import static io.framework.payment.internal.PaymentTables.USE_TARGET_NODE_ID;
+import static io.framework.payment.internal.PaymentTables.USE_UPDATED_AT;
 
 /** 将支付域数据库记录转换为稳定 API 视图。 */
 final class PaymentRecordMapper {

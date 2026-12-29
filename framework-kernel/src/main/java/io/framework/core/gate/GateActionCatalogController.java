@@ -1,7 +1,7 @@
 package io.framework.core.gate;
 
 import io.framework.api.node.NodeManifest;
-import io.framework.core.auth.service.ServiceTokenService;
+import io.framework.api.security.ServiceAuthentication;
 import io.framework.core.node.NodeAvailability;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.MediaType;
@@ -25,10 +25,10 @@ public class GateActionCatalogController {
 
     private final GateRegistry gate;
     private final NodeAvailability nodes;
-    private final ServiceTokenService serviceTokens;
+    private final ServiceAuthentication serviceTokens;
 
     public GateActionCatalogController(GateRegistry gate, NodeAvailability nodes,
-                                       ServiceTokenService serviceTokens) {
+                                       ServiceAuthentication serviceTokens) {
         this.gate = gate;
         this.nodes = nodes;
         this.serviceTokens = serviceTokens;

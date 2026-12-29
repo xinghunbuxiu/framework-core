@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.app.CallerApp;
 import io.framework.core.jooq.Tables;
-import io.framework.core.node.NodeStatus;
+import io.framework.api.node.NodeStatus;
 import io.framework.core.node.PlatformBootstrap;
 import org.jooq.DSLContext;
 import org.jooq.JSONB;
@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
  * 从 ACTIVE SYS/APP Node attributes.appCode 解析可信 CallerApp（ADR-0161）。
  */
 @Component
-public class CallerAppResolver {
+public class CallerAppResolver implements io.framework.api.app.CallerAppLookup {
     private static final Pattern APP_CODE =
         Pattern.compile("^[a-z][a-z0-9]*([.][a-z0-9][a-z0-9_-]*)*$");
 

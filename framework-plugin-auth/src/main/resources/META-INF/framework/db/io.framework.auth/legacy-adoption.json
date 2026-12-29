@@ -1,0 +1,26 @@
+{
+  "minimumCoreVersion": "129",
+  "tables": [
+    "fw_auth_client_credential",
+    "fw_auth_gate_delegated_human_assertion",
+    "fw_auth_human_credential",
+    "fw_auth_human_credential_audit_event",
+    "fw_auth_human_login_captcha",
+    "fw_auth_human_refresh_token",
+    "fw_auth_human_refresh_token_audit_event",
+    "fw_auth_human_session",
+    "fw_auth_human_session_audit_event",
+    "fw_auth_oauth_access_token",
+    "fw_auth_oauth_authorization_code",
+    "fw_auth_oauth_client",
+    "fw_auth_oauth_client_audit_event",
+    "fw_auth_oauth_code_exchange_audit_event",
+    "fw_auth_oauth_dynamic_registration_attempt",
+    "fw_auth_oauth_grant",
+    "fw_auth_oauth_grant_audit_event",
+    "fw_auth_oauth_pending_authorization",
+    "fw_auth_oauth_refresh_token",
+    "fw_auth_oauth_refresh_token_audit_event",
+    "fw_auth_service_credential_audit_event"
+  ]
+}

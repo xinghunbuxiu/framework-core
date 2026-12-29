@@ -20,7 +20,7 @@ import java.util.UUID;
  * being observed. Sensitive request data and exception messages are not accepted.</p>
  */
 @Component
-public class RuntimeEventRecorder {
+public class RuntimeEventRecorder implements io.framework.api.security.AuthenticationEvents {
     private static final String COMPONENT_GATE = "GATE";
     private static final String COMPONENT_AUTH = "AUTH";
     private static final Logger log = LoggerFactory.getLogger(RuntimeEventRecorder.class);
@@ -139,19 +139,4 @@ public class RuntimeEventRecorder {
         return value.length() <= maxLength ? value : value.substring(0, maxLength);
     }
 
-    public enum Outcome {
-        STARTED, SUCCEEDED, REJECTED, FAILED, OBSERVED;
-
-        public boolean matches(String raw) {
-            return name().equals(raw);
-        }
-
-        public static boolean isKnown(String raw) {
-            if (raw == null) return false;
-            for (Outcome outcome : values()) {
-                if (outcome.matches(raw)) return true;
-            }
-            return false;
-        }
-    }
 }

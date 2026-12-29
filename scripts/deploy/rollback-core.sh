@@ -8,6 +8,7 @@ CONFIG_FILE="${FRAMEWORK_CORE_DEPLOY_CONFIG:-/etc/framework/core-deploy.conf}"
 source "$CONFIG_FILE"
 # shellcheck source=core-deploy-manager.sh
 source "$SCRIPT_DIR/core-deploy-manager.sh"
+source "$SCRIPT_DIR/startup-plugin-artifacts.sh"
 manager_require_config
 
 [[ "$(id -u)" -eq 0 ]] || { echo "ERROR: run with sudo." >&2; exit 2; }
@@ -26,6 +27,7 @@ new_jar="${current_jar}.rollback"
 install -m 0640 "$backup_jar" "$new_jar"
 manager_stop
 mv -f "$new_jar" "$current_jar"
+restore_startup_plugins "$current_jar" "$backup_jar"
 if ! manager_start || ! manager_health_check >/dev/null; then
   echo "ERROR: rollback JAR installed but runtime health check failed." >&2
   manager_show_status

@@ -91,7 +91,7 @@ class SelfContainedPluginPostgresTest {
         }
         assertThat(root.getBeanDefinitionNames()).noneMatch(name ->
             name.equals("storageObjectService") || name.equals("integrationConnectionService"));
-        assertThat(jdbc.queryForObject("SELECT lineage FROM fw_core_schema_lineage", String.class)).isEqualTo("core");
+        assertThat(jdbc.queryForObject("SELECT lineage FROM fw_core_schema_lineage", String.class)).isEqualTo("platform");
 
         var pending = nodes.create(new NodeDtos.CreateRequest(PlatformBootstrap.HUMAN_IDENTITY_TYPE_ID,
             PlatformBootstrap.PLATFORM_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID, "Plugin test administrator", null));

@@ -1,6 +1,6 @@
 package io.framework.core.observability.web;
 
-import io.framework.core.observability.context.CorrelationContext;
+import io.framework.api.security.CorrelationContext;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

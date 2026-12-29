@@ -2,7 +2,7 @@ package io.framework.core.node;
 
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.api.security.FrameworkServiceCredentialFile;
-import io.framework.core.auth.service.ServiceCredentialService;
+import io.framework.api.security.AuthenticationProvisioning;
 import io.framework.core.jooq.Tables;
 import org.jooq.DSLContext;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,13 +31,13 @@ import java.util.UUID;
 public class FrameworkMcpBuiltInServiceProvisioner implements ApplicationRunner {
     private final DSLContext dsl;
     private final AppRegistryService apps;
-    private final ServiceCredentialService credentials;
+    private final AuthenticationProvisioning credentials;
     private final Path credentialFile;
 
     public FrameworkMcpBuiltInServiceProvisioner(
         DSLContext dsl,
         AppRegistryService apps,
-        ServiceCredentialService credentials,
+        AuthenticationProvisioning credentials,
         @Value("${framework.built-in-services.mcp.credential-file:}") String credentialFile
     ) {
         this.dsl = dsl;

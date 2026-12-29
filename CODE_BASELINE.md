@@ -8,12 +8,14 @@ status: active
 
 平台 API → 平台内核 → 启动装配。业务插件经独立 JAR 安装，不属于核心构建依赖。
 每个插件自己拥有 API、实现、持久化、后台任务和迁移，不要求另建接口库或宿主库。
-核心新库没有业务表；历史业务迁移仅保留为旧库升级归档。验收模块的插件依赖全部为 test scope。
+认证实现是独立的必需启动插件；核心只消费通用身份校验接口。
+核心新库没有认证表和业务表；历史业务迁移仅保留为旧库升级归档。验收模块的插件依赖全部为 test scope。
 AI 入口为 AGENTS.md；规范与机器规则在 docs/engineering。
 
 - [framework-api](framework-api/CODE_BASELINE.md)
 - [framework-schema-history](framework-schema-history/CODE_BASELINE.md)
 - [framework-persistence](framework-persistence/CODE_BASELINE.md)
+- [framework-plugin-auth](framework-plugin-auth/CODE_BASELINE.md)
 - [framework-kernel](framework-kernel/CODE_BASELINE.md)
 - [framework-test-plugin](framework-test-plugin/CODE_BASELINE.md)
 - [framework-plugin-integration](framework-plugin-integration/CODE_BASELINE.md)

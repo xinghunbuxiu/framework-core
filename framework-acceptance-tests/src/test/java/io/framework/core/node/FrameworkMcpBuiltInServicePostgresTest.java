@@ -1,12 +1,14 @@
 package io.framework.core.node;
 
+import io.framework.api.security.FrameworkBuiltInServices;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.app.CallerApps;
 import io.framework.api.security.FrameworkServiceCredentialFile;
 import io.framework.core.FrameworkCoreApplication;
-import io.framework.core.auth.human.HumanIdentityService;
-import io.framework.core.auth.service.ServiceCredentialService;
-import io.framework.core.auth.service.ServiceTokenService;
+import io.framework.auth.internal.human.HumanIdentityService;
+import io.framework.auth.internal.service.ServiceCredentialService;
+import io.framework.auth.internal.service.ServiceTokenService;
 import io.framework.core.jooq.Tables;
 import io.framework.core.plugin.LocalPostgresSupport;
 import org.jooq.DSLContext;
@@ -51,6 +53,7 @@ class FrameworkMcpBuiltInServicePostgresTest {
 
     @TempDir Path directory;
 
+    @Autowired io.framework.api.security.AuthenticationProvisioning authenticationProvisioning;
     @Autowired DSLContext dsl;
     @Autowired HumanIdentityService humans;
     @Autowired NodeRelationService relations;
@@ -79,7 +82,7 @@ class FrameworkMcpBuiltInServicePostgresTest {
 
         Path credentialFile = directory.resolve("framework-mcp-service.properties").toAbsolutePath();
         FrameworkMcpBuiltInServiceProvisioner provisioner = new FrameworkMcpBuiltInServiceProvisioner(
-            dsl, apps, credentials, credentialFile.toString());
+            dsl, apps, authenticationProvisioning, credentialFile.toString());
 
         provisioner.run(new DefaultApplicationArguments());
         provisioner.run(new DefaultApplicationArguments());
@@ -99,13 +102,13 @@ class FrameworkMcpBuiltInServicePostgresTest {
         var context = tokens.validate("Bearer " + serviceToken.accessToken());
         assertThat(CallerApps.require(context).appNodeId())
             .isEqualTo(FrameworkBuiltInServices.MCP_APP_NODE_ID);
-        assertThat(dsl.fetchCount(Tables.FW_AUTH_CLIENT_CREDENTIAL,
-            Tables.FW_AUTH_CLIENT_CREDENTIAL.INSTANCE_NODE_ID.eq(
+        assertThat(dsl.fetchCount(io.framework.auth.internal.jooq.Tables.FW_AUTH_CLIENT_CREDENTIAL,
+            io.framework.auth.internal.jooq.Tables.FW_AUTH_CLIENT_CREDENTIAL.INSTANCE_NODE_ID.eq(
                 FrameworkBuiltInServices.MCP_INSTANCE_NODE_ID))).isEqualTo(1);
-        assertThat(dsl.fetchCount(Tables.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT,
-            Tables.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT.ACTOR_NODE_ID.eq(
+        assertThat(dsl.fetchCount(io.framework.auth.internal.jooq.Tables.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT,
+            io.framework.auth.internal.jooq.Tables.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT.ACTOR_NODE_ID.eq(
                 administrator.humanIdentityNodeId())
-                .and(Tables.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT.REASON_CODE.eq(
+                .and(io.framework.auth.internal.jooq.Tables.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT.REASON_CODE.eq(
                     "BUILTIN_SERVICE_BOOTSTRAP")))).isEqualTo(1);
 
         Files.delete(credentialFile);

@@ -40,3 +40,13 @@
 跨类加载器公开 DTO 调用。数据库测试使用独立测试库；未执行的测试明确说明。
 
 参见 templates/PLUGIN_EXTENSION.md 和 adr/0176-self-contained-plugin-runtime.md。
+
+## 必需启动插件与登录扩展
+
+认证实现属于 framework-plugin-auth，部署通过 LOADER_PATH 单独装载；不向核心添加依赖。
+启动插件用 AutoConfiguration.imports、platform-plugin.json 和 StartupPluginDefinition 声明，迁移就绪后创建运行 Bean。
+元数据用 static @Bean 或独立定义提供；核心统一添加迁移就绪依赖，插件无需重复编写 BeanFactory 后处理器。
+普通 FrameworkPluginProvider 不适用于认证热卸载。系统动作通过 SystemNodeContribution 交给核心聚合，不能抢占已有 action。
+登录方式实现认证插件拥有的 HumanLoginMethod 接口，作为公司启动扩展提供 Bean；密码也走同一接口。
+通用登录入口为 POST /auth/human/login/{method}，验证码先提交消费，再验证证明并创建会话；保留原密码登录入口。
+新增邮箱/短信/SSO 不修改核心；验证码送达实现尚需相应业务提供方，不能把扩展接口的存在描述成这些登录方式已经上线。

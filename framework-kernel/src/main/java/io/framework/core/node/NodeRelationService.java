@@ -1,5 +1,7 @@
 package io.framework.core.node;
 
+import io.framework.api.node.NodeStatus;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import io.framework.api.security.AuthenticatedContext;
 import com.fasterxml.jackson.databind.ObjectMapper;

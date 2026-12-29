@@ -2,7 +2,7 @@ package io.framework.core.gate;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.framework.core.auth.service.ServiceTokenService;
+import io.framework.auth.internal.service.ServiceTokenService;
 import io.framework.core.gate.GateDispatcher;
 import io.framework.core.gate.InvocationRequest;
 import org.junit.jupiter.api.Test;
@@ -23,7 +23,7 @@ class ServiceCredentialGateInvokerTest {
         GateDispatcher dispatcher = mock(GateDispatcher.class);
         ServiceTokenService tokens = mock(ServiceTokenService.class);
         when(tokens.issue("delivery-client", "delivery-secret"))
-            .thenReturn(new ServiceTokenService.TokenIssue("jwt-token", "Bearer", 300));
+            .thenReturn(new io.framework.api.security.ServiceAuthentication.TokenIssue("jwt-token", "Bearer", 300));
         ServiceCredentialGateInvoker invoker = new ServiceCredentialGateInvoker(
             dispatcher, tokens, "delivery-client", "delivery-secret");
         ObjectNode input = new ObjectMapper().createObjectNode().put("channelId", "ch_1");

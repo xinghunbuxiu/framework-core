@@ -140,13 +140,25 @@
         "framework-plugin-scheduler",
         "framework-plugin-search",
         "framework-plugin-storage",
-        "framework-plugin-workflow"
+        "framework-plugin-workflow",
+        "framework-plugin-auth"
       ]
     },
     "framework-mcp": {
       "role": "adapter",
       "allowedInternalDependencies": [
         "framework-api"
+      ]
+    },
+    "framework-plugin-auth": {
+      "role": "startup-plugin",
+      "domain": "auth",
+      "allowedInternalDependencies": [
+        "framework-api"
+      ],
+      "tablePrefix": "fw_auth",
+      "publishedPlatformProjections": [
+        "fw_identity_state"
       ]
     }
   },
@@ -160,7 +172,6 @@
   ],
   "kernelAllowedPackages": [
     "app",
-    "auth",
     "config",
     "database",
     "gate",
@@ -169,7 +180,8 @@
     "plugin",
     "secret",
     "security",
-    "support"
+    "support",
+    "authorization"
   ],
   "prohibitedKernelBusinessDomains": [
     "ai",
@@ -183,6 +195,7 @@
     "scheduler",
     "search",
     "storage",
-    "workflow"
+    "workflow",
+    "auth"
   ]
 }

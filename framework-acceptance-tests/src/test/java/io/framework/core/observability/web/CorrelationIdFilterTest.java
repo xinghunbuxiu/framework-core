@@ -1,6 +1,6 @@
 package io.framework.core.observability.web;
 
-import io.framework.core.observability.context.CorrelationContext;
+import io.framework.api.security.CorrelationContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockFilterChain;

@@ -1,9 +1,27 @@
 package io.framework.core.auth.oauth;
 
+import io.framework.auth.internal.oauth.OAuthAuthorizationService;
+
+import io.framework.auth.internal.oauth.OAuthGrantAuditRepository;
+
+import io.framework.auth.internal.oauth.OAuthClientService;
+
+import io.framework.auth.internal.oauth.OAuthRefreshTokenAuditRepository;
+
+import io.framework.auth.internal.oauth.OAuthAuthorizationCodeExchangeCoordinator;
+
+import io.framework.auth.internal.oauth.OAuthTokenService;
+
+import io.framework.auth.internal.oauth.OAuthClientAuditRepository;
+
+import io.framework.auth.internal.oauth.OAuthAuthorizationCodeAuditRepository;
+
+import io.framework.auth.internal.oauth.OAuthClientDtos;
+
 import io.framework.core.jooq.Tables;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.security.AuthenticatedContext;
-import io.framework.core.auth.authorization.PlatformAdministratorGuard;
+import io.framework.core.authorization.PlatformAdministratorGuard;
 import io.framework.core.node.PlatformBootstrap;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;
@@ -207,7 +225,7 @@ class OAuthTokenServicePostgresTest {
         OAuthClientAuditRepository clientAudit = new OAuthClientAuditRepository(dsl);
         grantAudit = new OAuthGrantAuditRepository(dsl);
         clients = new OAuthClientService(dsl, mapper, administrators, clientAudit,
-            new io.framework.core.security.FrameworkEndpointPolicy(false));
+            new io.framework.api.security.FrameworkEndpointPolicy(false));
         PlatformTransactionManager transactionManager = new DataSourceTransactionManager(dataSource);
         transactions = new TransactionTemplate(transactionManager);
         tokens = new OAuthTokenService(dsl, clients, mapper, codeAudit, grantAudit,
@@ -227,12 +245,12 @@ class OAuthTokenServicePostgresTest {
         var issuedOAuth = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, code, REDIRECT, VERIFIER, null, RESOURCE), null);
         var source = tokens.introspect(issuedOAuth.accessToken(), RESOURCE);
-        var sessions = org.mockito.Mockito.mock(io.framework.core.auth.human.HumanSessionService.class);
+        var sessions = org.mockito.Mockito.mock(io.framework.auth.internal.human.HumanSessionService.class);
         org.mockito.Mockito.when(sessions.validate(SESSION_ID)).thenReturn(
-            new io.framework.core.auth.human.HumanCredentialDtos.HumanPrincipal(
+            new io.framework.api.auth.HumanPrincipal(
                 HUMAN_ID, CREDENTIAL_ID, 1L, 1L));
         String audience = "https://framework.example.test/gate";
-        var assertions = new io.framework.core.auth.human.DelegatedHumanAssertionService(
+        var assertions = new io.framework.auth.internal.human.DelegatedHumanAssertionService(
             dsl, sessions, tokens, new ObjectMapper(),
             "delegated-assertion-test-secret-at-least-32-bytes", audience);
         var service = new AuthenticatedContext("mcp-service",
@@ -277,13 +295,13 @@ class OAuthTokenServicePostgresTest {
         var issuedOAuth = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, code, REDIRECT, VERIFIER, null, RESOURCE), null);
         var source = tokens.introspect(issuedOAuth.accessToken(), RESOURCE);
-        var sessions = org.mockito.Mockito.mock(io.framework.core.auth.human.HumanSessionService.class);
+        var sessions = org.mockito.Mockito.mock(io.framework.auth.internal.human.HumanSessionService.class);
         org.mockito.Mockito.when(sessions.validate(SESSION_ID)).thenReturn(
-            new io.framework.core.auth.human.HumanCredentialDtos.HumanPrincipal(
+            new io.framework.api.auth.HumanPrincipal(
                 HUMAN_ID, CREDENTIAL_ID, 1L, 1L));
         String secret = "delegated-assertion-test-secret-at-least-32-bytes";
         String audience = "https://framework.example.test/gate";
-        var issuer = new io.framework.core.auth.human.DelegatedHumanAssertionService(
+        var issuer = new io.framework.auth.internal.human.DelegatedHumanAssertionService(
             dsl, sessions, tokens, new ObjectMapper(), secret, audience);
         var service = new AuthenticatedContext("mcp-service",
             PlatformBootstrap.PLATFORM_NODE_ID, null, Map.of());
@@ -296,12 +314,12 @@ class OAuthTokenServicePostgresTest {
         PlatformTransactionManager independentManager = new DataSourceTransactionManager(dataSource);
         var independentClients = new OAuthClientService(independentDsl, new ObjectMapper(), administrators,
             new OAuthClientAuditRepository(independentDsl),
-            new io.framework.core.security.FrameworkEndpointPolicy(false));
+            new io.framework.api.security.FrameworkEndpointPolicy(false));
         var independentTokens = new OAuthTokenService(independentDsl, independentClients,
             new ObjectMapper(), new OAuthAuthorizationCodeAuditRepository(independentDsl),
             new OAuthGrantAuditRepository(independentDsl),
             new OAuthRefreshTokenAuditRepository(independentDsl));
-        var consumer = new io.framework.core.auth.human.DelegatedHumanAssertionService(
+        var consumer = new io.framework.auth.internal.human.DelegatedHumanAssertionService(
             independentDsl, sessions, independentTokens, new ObjectMapper(), secret, audience);
         var outer = new TransactionTemplate(independentManager);
         var oneTimeConsume = new TransactionTemplate(independentManager);
@@ -326,13 +344,13 @@ class OAuthTokenServicePostgresTest {
         var issuedOAuth = codeExchanges.exchange(new OAuthTokenService.TokenRequest(
             "authorization_code", CLIENT_ID, code, REDIRECT, VERIFIER, null, RESOURCE), null);
         var source = tokens.introspect(issuedOAuth.accessToken(), RESOURCE);
-        var sessions = org.mockito.Mockito.mock(io.framework.core.auth.human.HumanSessionService.class);
+        var sessions = org.mockito.Mockito.mock(io.framework.auth.internal.human.HumanSessionService.class);
         org.mockito.Mockito.when(sessions.validate(SESSION_ID)).thenReturn(
-            new io.framework.core.auth.human.HumanCredentialDtos.HumanPrincipal(
+            new io.framework.api.auth.HumanPrincipal(
                 HUMAN_ID, CREDENTIAL_ID, 1L, 1L));
         String secret = "delegated-assertion-test-secret-at-least-32-bytes";
         String audience = "https://framework.example.test/gate";
-        var issuer = new io.framework.core.auth.human.DelegatedHumanAssertionService(
+        var issuer = new io.framework.auth.internal.human.DelegatedHumanAssertionService(
             dsl, sessions, tokens, new ObjectMapper(), secret, audience);
         var service = new AuthenticatedContext("mcp-service",
             PlatformBootstrap.PLATFORM_NODE_ID, null, Map.of());
@@ -345,12 +363,12 @@ class OAuthTokenServicePostgresTest {
         PlatformTransactionManager concurrentManager = new DataSourceTransactionManager(concurrentDataSource);
         var concurrentClients = new OAuthClientService(concurrentDsl, new ObjectMapper(), administrators,
             new OAuthClientAuditRepository(concurrentDsl),
-            new io.framework.core.security.FrameworkEndpointPolicy(false));
+            new io.framework.api.security.FrameworkEndpointPolicy(false));
         var concurrentTokens = new OAuthTokenService(concurrentDsl, concurrentClients,
             new ObjectMapper(), new OAuthAuthorizationCodeAuditRepository(concurrentDsl),
             new OAuthGrantAuditRepository(concurrentDsl),
             new OAuthRefreshTokenAuditRepository(concurrentDsl));
-        var concurrentAssertions = new io.framework.core.auth.human.DelegatedHumanAssertionService(
+        var concurrentAssertions = new io.framework.auth.internal.human.DelegatedHumanAssertionService(
             concurrentDsl, sessions, concurrentTokens, new ObjectMapper(), secret, audience);
         var concurrentTransactions = new TransactionTemplate(concurrentManager);
         var ready = new CountDownLatch(2);
@@ -411,9 +429,9 @@ class OAuthTokenServicePostgresTest {
             SELECT revoked_at FROM fw_auth_oauth_access_token WHERE id=?
             """, accessTokenId).get("revoked_at")).isNotNull();
         assertThat(dsl.fetchExists(dsl.selectOne()
-            .from(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
-            .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID.eq(grantId)
-                .and(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT.isNotNull())))).isTrue();
+            .from(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
+            .where(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID.eq(grantId)
+                .and(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT.isNotNull())))).isTrue();
         assertThat(tokens.introspect(issued.accessToken(), RESOURCE).active()).isFalse();
         assertThat(dsl.fetchOne("""
             SELECT COUNT(*) AS event_count FROM fw_auth_oauth_grant_audit_event
@@ -449,9 +467,9 @@ class OAuthTokenServicePostgresTest {
             SELECT revoked_at FROM fw_auth_oauth_refresh_token WHERE id=?
             """, refreshTokenId).get("revoked_at")).isNotNull();
         assertThat(dsl.fetchExists(dsl.selectOne()
-            .from(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
-            .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID.eq(grantId)
-                .and(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT.isNotNull())))).isTrue();
+            .from(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
+            .where(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID.eq(grantId)
+                .and(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT.isNotNull())))).isTrue();
         assertThat(dsl.fetchOne("""
             SELECT COUNT(*) AS event_count FROM fw_auth_oauth_grant_audit_event
             WHERE grant_id=? AND operation='REVOKE_CLIENT'
@@ -556,13 +574,13 @@ class OAuthTokenServicePostgresTest {
                 SELECT status FROM fw_auth_oauth_grant WHERE id=?
                 """, grantId).get("status", String.class)).isEqualTo("ACTIVE");
             assertThat(dsl.fetchExists(dsl.selectOne()
-                .from(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
-                .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID.eq(grantId)
-                    .and(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT.isNotNull())))).isFalse();
+                .from(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
+                .where(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID.eq(grantId)
+                    .and(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.REVOKED_AT.isNotNull())))).isFalse();
             assertThat(dsl.fetchExists(dsl.selectOne()
-                .from(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
-                .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID.eq(grantId)
-                    .and(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT.isNotNull())))).isFalse();
+                .from(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
+                .where(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID.eq(grantId)
+                    .and(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.REVOKED_AT.isNotNull())))).isFalse();
         } finally {
             connection.createStatement().execute(
                 "ALTER TABLE fw_auth_oauth_grant_audit_event DROP CONSTRAINT ck_test_reject_oauth_client_revoke");
@@ -612,17 +630,17 @@ class OAuthTokenServicePostgresTest {
                 CLIENT_ID, HUMAN_ID, SESSION_ID, HUMAN_ID).get("event_count", Integer.class)).isEqualTo(1);
         assertThat(tokens.introspect(first.accessToken(), RESOURCE).active()).isTrue();
         assertThat(tokens.introspect(first.accessToken(), "https://b.example/mcp").active()).isFalse();
-        assertThat(dsl.fetchExists(dsl.selectOne().from(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
-            .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.TOKEN_HASH.eq(hash(first.accessToken()))))).isTrue();
-        assertThat(dsl.fetchExists(dsl.selectOne().from(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
-            .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.TOKEN_HASH.eq(first.accessToken())))).isFalse();
+        assertThat(dsl.fetchExists(dsl.selectOne().from(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
+            .where(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.TOKEN_HASH.eq(hash(first.accessToken()))))).isTrue();
+        assertThat(dsl.fetchExists(dsl.selectOne().from(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
+            .where(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.TOKEN_HASH.eq(first.accessToken())))).isFalse();
 
         var second = tokens.refresh(new OAuthTokenService.TokenRequest(
             "refresh_token", CLIENT_ID, null, null, null, first.refreshToken(), RESOURCE), null);
         assertThat(second.accessToken()).isNotEqualTo(first.accessToken());
         assertThat(second.refreshToken()).isNotEqualTo(first.refreshToken());
-        assertThat(dsl.fetchExists(dsl.selectOne().from(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
-            .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.TOKEN_HASH.eq(hash(second.refreshToken()))))).isTrue();
+        assertThat(dsl.fetchExists(dsl.selectOne().from(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
+            .where(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.TOKEN_HASH.eq(hash(second.refreshToken()))))).isTrue();
         UUID secondRefreshTokenId = dsl.fetchOne("""
             SELECT id FROM fw_auth_oauth_refresh_token WHERE token_hash=?
             """, hash(second.refreshToken())).get("id", UUID.class);
@@ -732,10 +750,10 @@ class OAuthTokenServicePostgresTest {
             assertThat(dsl.fetchOne("""
                 SELECT consumed_at FROM fw_auth_oauth_authorization_code WHERE id=?
                 """, codeRecordId).get("consumed_at")).isNull();
-            assertThat(dsl.fetchCount(dsl.selectFrom(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
-                .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID.eq(grantId)))).isZero();
-            assertThat(dsl.fetchCount(dsl.selectFrom(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
-                .where(Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID.eq(grantId)))).isZero();
+            assertThat(dsl.fetchCount(dsl.selectFrom(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
+                .where(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.GRANT_ID.eq(grantId)))).isZero();
+            assertThat(dsl.fetchCount(dsl.selectFrom(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_REFRESH_TOKEN)
+                .where(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_REFRESH_TOKEN.GRANT_ID.eq(grantId)))).isZero();
         } finally {
             dsl.execute("ALTER TABLE fw_auth_oauth_code_exchange_audit_event DROP CONSTRAINT ck_test_reject_oauth_success_audit");
         }
@@ -1119,8 +1137,8 @@ class OAuthTokenServicePostgresTest {
             WHERE token_hash=?
             """, hash(expiryToken.accessToken()));
         assertThat(tokens.introspect(expiryToken.accessToken(), RESOURCE).active()).isFalse();
-        assertThat(dsl.fetchExists(dsl.selectOne().from(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
-            .where(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.TOKEN_HASH.eq(expiryToken.accessToken())))).isFalse();
+        assertThat(dsl.fetchExists(dsl.selectOne().from(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_ACCESS_TOKEN)
+            .where(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_ACCESS_TOKEN.TOKEN_HASH.eq(expiryToken.accessToken())))).isFalse();
     }
 
     @Test
@@ -1140,7 +1158,7 @@ class OAuthTokenServicePostgresTest {
             SELECT COUNT(*) AS event_count FROM fw_auth_oauth_code_exchange_audit_event
             WHERE client_id=? AND outcome='REJECTED' AND reason_code='GRANT_OR_SESSION_INACTIVE'
             """, CLIENT_ID).get("event_count", Integer.class)).isEqualTo(1);
-        assertThat(dsl.fetchCount(dsl.selectFrom(Tables.FW_AUTH_OAUTH_ACCESS_TOKEN))).isZero();
+        assertThat(dsl.fetchCount(dsl.selectFrom(io.framework.auth.internal.jooq.Tables.FW_AUTH_OAUTH_ACCESS_TOKEN))).isZero();
     }
 
     @Test

@@ -6,10 +6,13 @@ These instructions apply to this repository and every module below it.
    `docs/engineering/module-boundaries.json`, and each affected module's `CODE_BASELINE.md`.
 2. Treat rule IDs marked MUST as acceptance requirements. Do not weaken a rule, exclude
    a module from validation, add a fallback, or update a baseline merely to hide a failure.
-3. framework-api contains only generic platform API; kernel owns generic runtime and security; core only assembles startup.
+3. framework-api contains only generic platform API; kernel owns generic runtime, authorization and isolation; core only assembles startup.
+   Authentication implementations and login-method SPI belong to framework-plugin-auth, a required startup plugin loaded by deployment.
+   Missing authentication fails startup; never add authentication models, token implementations or provider IDs back to the kernel.
    Each plugin JAR owns its public API, implementation, persistence, workers, configuration and migrations.
    Never require a companion host/contract library or edit Core to introduce a business plugin.
-4. Plugins never import io.framework.core or another plugin implementation. Optional plugin dependencies package public API only.
+4. Plugins never import io.framework.core or another plugin implementation. Optional plugin dependencies exclude all transitives and package the exact public API subtree only.
+   Use explicit imports; fully qualified implementation names are subject to the same boundary checks.
    Declare PluginServiceExport/PluginLifecycle inside the installed plugin. Implement PluginWorker for background executors.
    Quiesce and drain Gate/workers before unregistering exports and releasing the loader; retain failed cleanup for retry.
 5. Use DTO/record fields, typed jOOQ fields, enums and owning-contract constants. Do not

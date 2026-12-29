@@ -1,7 +1,7 @@
 package io.framework.core.plugin;
 
 import io.framework.api.security.AuthenticatedContext;
-import io.framework.core.auth.authorization.PlatformAdministratorGuard;
+import io.framework.core.authorization.PlatformAdministratorGuard;
 import io.framework.core.jooq.Tables;
 import org.jooq.DSLContext;
 import org.springframework.stereotype.Service;

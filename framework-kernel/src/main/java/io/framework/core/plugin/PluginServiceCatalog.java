@@ -3,7 +3,12 @@ package io.framework.core.plugin;
 import io.framework.api.plugin.PluginLifecycle;
 import io.framework.api.plugin.PluginServiceExport;
 import org.springframework.stereotype.Component;
-import java.util.*;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /** Runtime declarations owned by the loaded plugin package; the kernel lists no business plugins. */
 @Component

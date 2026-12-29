@@ -4,7 +4,7 @@ import io.framework.core.FrameworkCoreApplication;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.api.node.NodeManifest;
 import io.framework.core.gate.GateRegistry;
-import io.framework.core.auth.authorization.FrameworkActionAuthorization;
+import io.framework.core.authorization.FrameworkActionAuthorization;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Testcontainers
 @SpringBootTest(classes = FrameworkCoreApplication.class)
-@Import({io.framework.core.auth.authorization.TestAppManifestResolverConfiguration.class,
+@Import({io.framework.core.authorization.TestAppManifestResolverConfiguration.class,
     NodeCrudPostgresTest.ClockTestConfiguration.class})
 class NodeCrudPostgresTest {
     private static final UUID PLATFORM_TYPE = UUID.fromString("00000000-0000-4000-8000-000000000001");
@@ -55,13 +55,15 @@ class NodeCrudPostgresTest {
         registry.add("framework.auth.gate-audience-uri", () -> "https://framework.example.test/gate");
     }
 
+    @Autowired io.framework.api.security.AuthenticationProvisioning authenticationProvisioning;
+    @Autowired SystemNodeRegistrar systemNodes;
     @Autowired NodeService service;
     @Autowired AppRegistryService appRegistryService;
-    @Autowired io.framework.core.auth.human.HumanIdentityService humanIdentityService;
+    @Autowired io.framework.auth.internal.human.HumanIdentityService humanIdentityService;
     @Autowired FrameworkActionAuthorization frameworkActionAuthorization;
     @Autowired NodeAttrService nodeAttrService;
     @Autowired NodeRelationService nodeRelationService;
-    @Autowired io.framework.core.auth.role.AuthRoleService authRoleService;
+    @Autowired io.framework.core.authorization.role.AuthRoleService authRoleService;
     @Autowired GateRegistry gateRegistry;
     @Autowired NodeRelationExpiryScheduler relationExpiryScheduler;
     @Autowired NodeTypeService nodeTypeService;
@@ -95,7 +97,7 @@ class NodeCrudPostgresTest {
         jdbc.update("DELETE FROM fw_node WHERE id <> ?", rootId);
         jdbc.update("DELETE FROM fw_node_type WHERE id <> ?", PLATFORM_TYPE);
         platformBootstrap.initialize();
-        AuthNodeRegistrar.administrativeActionIds().forEach(
+        systemNodes.administrativeActionIds().forEach(
             nodeRelationService::ensurePlatformAdministratorActionGrant);
         typeId = UUID.randomUUID();
         jdbc.update("""
@@ -192,7 +194,7 @@ class NodeCrudPostgresTest {
     void authGateActionsAreRegisteredAndExplicitlyGrantedToPlatformAdministrator() {
         for (String action : java.util.stream.Stream.concat(
             java.util.stream.Stream.of("auth.app-action-request.submit"),
-            AuthNodeRegistrar.administrativeActionIds().stream()).toList()) {
+            systemNodes.administrativeActionIds().stream()).toList()) {
             var entry = gateRegistry.find(action);
             assertThat(entry).isNotNull();
             assertThat(entry.nodeId()).isEqualTo(PlatformBootstrap.AUTH_NODE_ID);
@@ -203,7 +205,7 @@ class NodeCrudPostgresTest {
               AND declared_by_node_id=? AND status='ACTIVE'
             """, Integer.class, PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
             PlatformBootstrap.AUTH_NODE_ID, PlatformBootstrap.PLATFORM_NODE_ID);
-        assertThat(grants).isEqualTo(AuthNodeRegistrar.administrativeActionIds().size());
+        assertThat(grants).isEqualTo(systemNodes.administrativeActionIds().size());
     }
 
     @Test
@@ -243,7 +245,7 @@ class NodeCrudPostgresTest {
 
         InitialPlatformAdministratorProvisioner provisioner =
             new InitialPlatformAdministratorProvisioner(
-                dsl, clock, humanIdentityService, nodeRelationService, objectMapper,
+                dsl, clock, authenticationProvisioning, nodeRelationService, objectMapper,
                 "Initial Platform Administrator", identifier, password);
         new org.springframework.transaction.support.TransactionTemplate(transactionManager)
             .executeWithoutResult(status -> provisioner.provisionAfterPlatformBootstrap());

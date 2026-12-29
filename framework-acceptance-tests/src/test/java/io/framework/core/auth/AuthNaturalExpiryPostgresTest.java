@@ -1,8 +1,10 @@
 package io.framework.core.auth;
 
+import io.framework.auth.internal.AuthNaturalExpiryService;
+
 import io.framework.core.FrameworkCoreApplication;
-import io.framework.core.auth.human.HumanIdentityService;
-import io.framework.core.auth.human.HumanTokenService;
+import io.framework.auth.internal.human.HumanIdentityService;
+import io.framework.auth.internal.human.HumanTokenService;
 import io.framework.core.node.PlatformBootstrap;
 
 import static io.framework.core.node.PlatformBootstrap.PLATFORM_NODE_ID;

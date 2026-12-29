@@ -1,5 +1,7 @@
 package io.framework.core.node;
 
+import io.framework.api.node.NodeStatus;
+
 import io.framework.core.jooq.Tables;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -18,21 +20,20 @@ import static org.jooq.impl.DSL.val;
 @Component
 @Order(0)
 public class PlatformBootstrap implements ApplicationRunner {
-    public static final UUID PLATFORM_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000001");
-    public static final UUID PLATFORM_NODE_ID = UUID.fromString("00000000-0000-4000-8000-000000000002");
-    public static final UUID APP_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000003");
-    public static final UUID APP_INSTANCE_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000004");
-    public static final UUID SERVICE_IDENTITY_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000005");
-    public static final UUID HUMAN_IDENTITY_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000006");
-    public static final UUID AUTH_ROLE_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000007");
-    public static final UUID PLATFORM_ADMINISTRATOR_ROLE_ID =
-        UUID.fromString("00000000-0000-4000-8000-000000000008");
-    public static final UUID AUTH_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-000000000009");
-    public static final UUID AUTH_NODE_ID = UUID.fromString("00000000-0000-4000-8000-00000000000a");
-    public static final UUID PLUGIN_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-00000000000b");
-    public static final UUID PLUGIN_NODE_ID = UUID.fromString("00000000-0000-4000-8000-00000000000c");
-    public static final UUID SECRET_TYPE_ID = UUID.fromString("00000000-0000-4000-8000-00000000000d");
-    public static final UUID SECRET_NODE_ID = UUID.fromString("00000000-0000-4000-8000-00000000000e");
+    public static final UUID PLATFORM_TYPE_ID = io.framework.api.node.PlatformNodes.PLATFORM_TYPE_ID;
+    public static final UUID PLATFORM_NODE_ID = io.framework.api.node.PlatformNodes.PLATFORM_NODE_ID;
+    public static final UUID APP_TYPE_ID = io.framework.api.node.PlatformNodes.APP_TYPE_ID;
+    public static final UUID APP_INSTANCE_TYPE_ID = io.framework.api.node.PlatformNodes.APP_INSTANCE_TYPE_ID;
+    public static final UUID SERVICE_IDENTITY_TYPE_ID = io.framework.api.node.PlatformNodes.SERVICE_IDENTITY_TYPE_ID;
+    public static final UUID HUMAN_IDENTITY_TYPE_ID = io.framework.api.node.PlatformNodes.HUMAN_IDENTITY_TYPE_ID;
+    public static final UUID AUTH_ROLE_TYPE_ID = io.framework.api.node.PlatformNodes.AUTH_ROLE_TYPE_ID;
+    public static final UUID PLATFORM_ADMINISTRATOR_ROLE_ID = io.framework.api.node.PlatformNodes.PLATFORM_ADMINISTRATOR_ROLE_ID;
+    public static final UUID AUTH_TYPE_ID = io.framework.api.node.PlatformNodes.AUTH_TYPE_ID;
+    public static final UUID AUTH_NODE_ID = io.framework.api.node.PlatformNodes.AUTH_NODE_ID;
+    public static final UUID PLUGIN_TYPE_ID = io.framework.api.node.PlatformNodes.PLUGIN_TYPE_ID;
+    public static final UUID PLUGIN_NODE_ID = io.framework.api.node.PlatformNodes.PLUGIN_NODE_ID;
+    public static final UUID SECRET_TYPE_ID = io.framework.api.node.PlatformNodes.SECRET_TYPE_ID;
+    public static final UUID SECRET_NODE_ID = io.framework.api.node.PlatformNodes.SECRET_NODE_ID;
 
     private static final JSONB EMPTY_OBJECT_SCHEMA =
         JSONB.valueOf("{\"type\":\"object\",\"additionalProperties\":false}");

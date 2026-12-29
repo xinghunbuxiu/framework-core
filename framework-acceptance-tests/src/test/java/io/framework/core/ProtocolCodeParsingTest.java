@@ -1,6 +1,6 @@
 package io.framework.core;
 
-import io.framework.core.auth.authorization.AppAuthorizationService;
+import io.framework.core.authorization.AppAuthorizationService;
 import io.framework.core.plugin.PluginInstallationStatus;
 import org.junit.jupiter.api.Test;
 

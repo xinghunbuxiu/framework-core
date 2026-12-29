@@ -12,7 +12,8 @@ standards: ../docs/engineering/CODE_STANDARDS.md
 
 ## 职责与扩展入口
 
-仅平台通用 Node/Gate/AppScope/Secret/Plugin API。业务 API 由插件自己交付。
+仅平台通用 Node/Gate/AppScope/Secret/Plugin API，以及身份校验、事务内 App 主体校验、系统贡献和启动就绪端口。
+邮箱/短信等登录方式 SPI 与凭据 DTO 归认证插件，不进入本模块。
 业务能力通过安装独立插件 JAR 扩展，不加入本模块源码或生产依赖。
 
 ## 依赖与边界

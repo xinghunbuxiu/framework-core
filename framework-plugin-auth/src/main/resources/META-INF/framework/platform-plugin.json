@@ -1,0 +1,6 @@
+{
+  "pluginId": "io.framework.auth",
+  "activation": "REQUIRED_STARTUP",
+  "hotUninstall": false,
+  "capabilities": ["authentication.service", "authentication.human", "authentication.delegated-human"]
+}

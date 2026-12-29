@@ -13,32 +13,9 @@ spring:
 framework:
   cors:
     allowed-origins: ${FRAMEWORK_CORS_ALLOWED_ORIGINS:}
+  # Compatibility keys for Core administrator bootstrap and App authorization.
+  # Login/token/OAuth/CAPTCHA defaults are owned by the authentication startup plugin.
   auth:
-    service-token-signing-secret: ${FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET:}
-    issuer-uri: ${FRAMEWORK_AUTH_ISSUER_URI:}
-    # 仅隔离测试环境可显式开启；生产默认拒绝所有远程 HTTP 端点（ADR-0171）。
-    allow-private-http: ${FRAMEWORK_AUTH_ALLOW_PRIVATE_HTTP:false}
-    gate-audience-uri: ${FRAMEWORK_AUTH_GATE_AUDIENCE_URI:}
-    # ADR-0158: purge expired fw_auth_gate_delegated_human_assertion rows
-    delegated-assertion-retention: ${FRAMEWORK_AUTH_DELEGATED_ASSERTION_RETENTION:PT24H}
-    delegated-assertion-cleanup-interval: ${FRAMEWORK_AUTH_DELEGATED_ASSERTION_CLEANUP_INTERVAL:300000}
-    delegated-assertion-cleanup-batch-size: ${FRAMEWORK_AUTH_DELEGATED_ASSERTION_CLEANUP_BATCH_SIZE:500}
-    # CAPTCHA rows are short-lived operational state, not audit records.
-    login-captcha-retention: ${FRAMEWORK_AUTH_LOGIN_CAPTCHA_RETENTION:PT1H}
-    login-captcha-cleanup-interval: ${FRAMEWORK_AUTH_LOGIN_CAPTCHA_CLEANUP_INTERVAL:300000}
-    login-captcha-cleanup-batch-size: ${FRAMEWORK_AUTH_LOGIN_CAPTCHA_CLEANUP_BATCH_SIZE:500}
-    login-captcha-issue-window: ${FRAMEWORK_AUTH_LOGIN_CAPTCHA_ISSUE_WINDOW:PT1M}
-    login-captcha-max-issues-per-window: ${FRAMEWORK_AUTH_LOGIN_CAPTCHA_MAX_ISSUES_PER_WINDOW:3000}
-    browser:
-      allowed-origins: ${FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS:}
-      cookie-secure: ${FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE:true}
-    oauth:
-      resource-uri: ${FRAMEWORK_AUTH_OAUTH_RESOURCE_URI:}
-      # RFC 7591 endpoint is opt-in; test deployments use a bounded database-backed rate limit.
-      dynamic-registration:
-        enabled: ${FRAMEWORK_AUTH_OAUTH_DYNAMIC_REGISTRATION_ENABLED:false}
-        window: ${FRAMEWORK_AUTH_OAUTH_DYNAMIC_REGISTRATION_WINDOW:PT1M}
-        max-attempts-per-window: ${FRAMEWORK_AUTH_OAUTH_DYNAMIC_REGISTRATION_MAX_ATTEMPTS_PER_WINDOW:60}
     initial-administrator:
       enabled: ${FRAMEWORK_INITIAL_ADMINISTRATOR_ENABLED:false}
       display-name: ${FRAMEWORK_INITIAL_ADMINISTRATOR_DISPLAY_NAME:}

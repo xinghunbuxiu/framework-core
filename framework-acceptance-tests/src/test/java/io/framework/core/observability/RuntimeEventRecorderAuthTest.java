@@ -1,5 +1,7 @@
 package io.framework.core.observability;
 
+import io.framework.api.security.AuthenticationEvents;
+
 import static io.framework.core.jooq.Tables.FW_RUNTIME_EVENT;
 
 import org.jooq.DSLContext;
@@ -30,7 +32,7 @@ class RuntimeEventRecorderAuthTest {
             .execute()).thenReturn(1);
 
         recorder.recordAuthEvent(correlationId, "OAUTH", "OAUTH_CONSENT",
-            RuntimeEventRecorder.Outcome.SUCCEEDED, "CONSENT_APPROVED", humanId, null, null);
+            AuthenticationEvents.Outcome.SUCCEEDED, "CONSENT_APPROVED", humanId, null, null);
 
         verify(dsl).insertInto(FW_RUNTIME_EVENT);
     }
@@ -38,7 +40,7 @@ class RuntimeEventRecorderAuthTest {
     @Test
     void recordAuthEventPersistsWithoutCorrelationId() {
         recorder.recordAuthEvent(null, "AUTH", "HUMAN_LOGIN",
-            RuntimeEventRecorder.Outcome.REJECTED, "LOGIN_FAILED", null, null, 401);
+            AuthenticationEvents.Outcome.REJECTED, "LOGIN_FAILED", null, null, 401);
         verify(dsl).insertInto(FW_RUNTIME_EVENT);
     }
 }

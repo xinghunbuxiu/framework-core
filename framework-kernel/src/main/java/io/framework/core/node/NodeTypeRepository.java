@@ -1,5 +1,7 @@
 package io.framework.core.node;
 
+import io.framework.api.node.NodeStatus;
+
 import io.framework.core.jooq.Tables;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;

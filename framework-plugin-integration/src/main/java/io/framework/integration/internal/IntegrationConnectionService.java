@@ -17,7 +17,20 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 
-import static io.framework.integration.internal.IntegrationConnectionRules.*;
+import static io.framework.integration.internal.IntegrationConnectionRules.normalizeConfigJson;
+import static io.framework.integration.internal.IntegrationConnectionRules.requireConnectionId;
+import static io.framework.integration.internal.IntegrationConnectionRules.requireConnectorId;
+import static io.framework.integration.internal.IntegrationConnectionRules.requireDirection;
+import static io.framework.integration.internal.IntegrationConnectionRules.requireDisplayName;
+import static io.framework.integration.internal.IntegrationConnectionRules.requireEventId;
+import static io.framework.integration.internal.IntegrationConnectionRules.requireHttpMethod;
+import static io.framework.integration.internal.IntegrationConnectionRules.requireHttpPath;
+import static io.framework.integration.internal.IntegrationConnectionRules.requireJobId;
+import static io.framework.integration.internal.IntegrationConnectionRules.requireJsonObject;
+import static io.framework.integration.internal.IntegrationConnectionRules.requireOwnerAppCode;
+import static io.framework.integration.internal.IntegrationConnectionRules.requireResourceType;
+import static io.framework.integration.internal.IntegrationConnectionRules.requireResponseObject;
+import static io.framework.integration.internal.IntegrationConnectionRules.resolveOwnerFilter;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /**

@@ -3,8 +3,10 @@ FROM eclipse-temurin:17-jre
 WORKDIR /opt/framework
 
 COPY framework-core/target/framework-core-0.1.0-SNAPSHOT.jar /opt/framework/framework-core.jar
+COPY framework-plugin-auth/target/framework-plugin-auth-0.1.0-SNAPSHOT.jar /opt/framework/startup-plugins/framework-plugin-auth.jar
 
 ENV SERVER_PORT=8080
+ENV LOADER_PATH=/opt/framework/startup-plugins
 EXPOSE 8080
 
 ENTRYPOINT ["java", "-XX:+UseContainerSupport", "-XX:MaxRAMPercentage=75", "-jar", "/opt/framework/framework-core.jar"]

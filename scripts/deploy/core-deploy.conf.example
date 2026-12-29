@@ -7,6 +7,8 @@ FRAMEWORK_CORE_HEALTH_URL="http://127.0.0.1:8080/auth/human/login"
 FRAMEWORK_CORE_HEALTH_EXPECTED_CODES="400 401 405 422"
 FRAMEWORK_CORE_HEALTH_TIMEOUT_SECONDS="60"
 FRAMEWORK_CORE_BACKUP_DIR="/var/backups/framework-core"
+# Required startup plugins live beside Core by default; systemd must use this directory in LOADER_PATH too.
+# FRAMEWORK_CORE_STARTUP_PLUGIN_DIR="/opt/framework/startup-plugins"
 
 # systemd manager
 FRAMEWORK_CORE_SERVICE="framework-core.service"

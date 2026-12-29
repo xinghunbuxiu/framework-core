@@ -1,5 +1,7 @@
 package io.framework.core.auth.human;
 
+import io.framework.auth.internal.human.HumanLoginCaptchaService;
+
 import io.framework.core.FrameworkCoreApplication;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

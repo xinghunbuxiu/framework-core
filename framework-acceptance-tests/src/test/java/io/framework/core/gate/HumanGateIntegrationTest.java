@@ -5,9 +5,9 @@ import io.framework.api.node.NodeManifest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.core.FrameworkCoreApplication;
-import io.framework.core.auth.human.HumanIdentityService;
-import io.framework.core.auth.service.ServiceCredentialService;
-import io.framework.core.auth.authorization.FrameworkActionAuthorization;
+import io.framework.auth.internal.human.HumanIdentityService;
+import io.framework.auth.internal.service.ServiceCredentialService;
+import io.framework.core.authorization.FrameworkActionAuthorization;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.node.PlatformBootstrap;
 import io.framework.core.node.NodeDtos;
@@ -42,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @Testcontainers
 @SpringBootTest(classes = FrameworkCoreApplication.class)
-@Import(io.framework.core.auth.authorization.TestAppManifestResolverConfiguration.class)
+@Import(io.framework.core.authorization.TestAppManifestResolverConfiguration.class)
 @AutoConfigureMockMvc
 class HumanGateIntegrationTest {
     @Container
@@ -66,7 +66,7 @@ class HumanGateIntegrationTest {
     @Autowired ServiceCredentialService serviceCredentials;
     @Autowired NodeRelationService nodeRelations;
     @Autowired FrameworkActionAuthorization actionAuthorization;
-    @Autowired io.framework.core.auth.audit.AuthorizationDecisionAuditRepository audits;
+    @Autowired io.framework.core.authorization.audit.AuthorizationDecisionAuditRepository audits;
     @Autowired GateRegistry gateRegistry;
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper mapper;

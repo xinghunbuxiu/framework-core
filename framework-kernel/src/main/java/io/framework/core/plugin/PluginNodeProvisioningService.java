@@ -4,7 +4,7 @@ import io.framework.core.jooq.Tables;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.plugin.PluginManifest;
 import io.framework.core.node.NodeSchemaValidator;
-import io.framework.core.node.NodeStatus;
+import io.framework.api.node.NodeStatus;
 import io.framework.core.node.NodeTypeStatus;
 import io.framework.core.node.PlatformBootstrap;
 import org.jooq.DSLContext;

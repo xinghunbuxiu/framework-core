@@ -11,10 +11,21 @@ The normal production profile does not enable the test fixture. Do not set SPRIN
 From the repository root:
 
 ~~~bash
-mvn -pl framework-core -am package
+mvn -pl framework-core,framework-plugin-auth -am package
 ~~~
 
-Deploy framework-core/target/framework-core-0.1.0-SNAPSHOT.jar.
+Deploy framework-core/target/framework-core-0.1.0-SNAPSHOT.jar and place
+framework-plugin-auth/target/framework-plugin-auth-0.1.0-SNAPSHOT.jar in a dedicated,
+trusted startup-plugin directory. Authentication is a required startup plugin;
+Core fails startup without its implementation. It is not installed or removed through
+the ordinary hot-plugin lifecycle.
+
+Set `LOADER_PATH=/absolute/startup-plugins` for the Java process. With systemd, add
+`Environment=LOADER_PATH=/absolute/startup-plugins` to the service or define it in the
+service's protected `EnvironmentFile`; a service does not inherit the deployment
+script's shell environment. Keep this path equal to `FRAMEWORK_CORE_STARTUP_PLUGIN_DIR`
+when using the deployment scripts. Docker and the process deployment manager already
+configure the loader path. Only trusted deployment operators may write this directory.
 
 Required environment:
 
@@ -87,6 +98,10 @@ Do not enable this fixture on production.
 - If plugin runtime is enabled, back up the persistent plugin artifact-store directory together with the database; installation records reference immutable artifacts by digest.
 - Keep the SERVICE token signing secret and Gate audience URI unchanged across restarts of the same deployment. Separate deployments must use independent signing secrets and independent audience values.
 - Deploy one Core instance and one MCP adapter version at a time.
+- Deploy and roll back the Core JAR and its startup-plugin directory as a matching
+  snapshot. The deployment scripts keep a `.startup-plugins` directory beside each
+  Core backup; retain both artifacts together. Restoring an older self-contained Core
+  backup without that snapshot clears the startup-plugin directory.
 - After restart, verify Core startup/migrations, authenticated Gate Catalog access and MCP discovery/call in the test environment before switching traffic.
 - Restore database and artifact-store backups together if plugin installation state must be recovered.
 

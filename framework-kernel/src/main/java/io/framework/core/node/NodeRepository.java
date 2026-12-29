@@ -1,5 +1,7 @@
 package io.framework.core.node;
 
+import io.framework.api.node.NodeStatus;
+
 import io.framework.core.jooq.Tables;
 import org.jooq.Condition;
 import org.jooq.DSLContext;

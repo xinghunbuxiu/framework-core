@@ -1,7 +1,7 @@
 package io.framework.core.plugin;
 
 import io.framework.core.jooq.Tables;
-import io.framework.core.node.NodeStatus;
+import io.framework.api.node.NodeStatus;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.springframework.stereotype.Service;

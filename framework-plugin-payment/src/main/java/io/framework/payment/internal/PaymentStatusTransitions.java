@@ -12,7 +12,16 @@ import java.util.Optional;
 import static io.framework.payment.internal.PaymentAccountRules.requireOrderId;
 import static io.framework.payment.internal.PaymentAccountRules.requireOwnerAppCode;
 import static io.framework.payment.internal.PaymentAccountRules.requireRefundId;
-import static io.framework.payment.internal.PaymentTables.*;
+import static io.framework.payment.internal.PaymentTables.CHANNEL_REFUND_ID;
+import static io.framework.payment.internal.PaymentTables.CHANNEL_TRADE_ID;
+import static io.framework.payment.internal.PaymentTables.ORDER;
+import static io.framework.payment.internal.PaymentTables.ORDER_ID;
+import static io.framework.payment.internal.PaymentTables.OWNER_APP_CODE;
+import static io.framework.payment.internal.PaymentTables.REFUND;
+import static io.framework.payment.internal.PaymentTables.REFUND_ID;
+import static io.framework.payment.internal.PaymentTables.REVISION;
+import static io.framework.payment.internal.PaymentTables.STATUS;
+import static io.framework.payment.internal.PaymentTables.UPDATED_AT;
 import static org.jooq.impl.DSL.currentOffsetDateTime;
 
 /** 订单与退款状态机的乐观锁持久化边界。 */

@@ -4,7 +4,7 @@ schema_version: 1
 module: framework-acceptance-tests
 role: acceptance
 status: active
-allowed_internal_dependencies: ["framework-kernel", "framework-schema-history", "framework-plugin-ai", "framework-plugin-device", "framework-plugin-event", "framework-plugin-integration", "framework-plugin-messaging", "framework-plugin-organization", "framework-plugin-payment", "framework-plugin-reporting", "framework-plugin-scheduler", "framework-plugin-search", "framework-plugin-storage", "framework-plugin-workflow"]
+allowed_internal_dependencies: ["framework-kernel", "framework-schema-history", "framework-plugin-ai", "framework-plugin-device", "framework-plugin-event", "framework-plugin-integration", "framework-plugin-messaging", "framework-plugin-organization", "framework-plugin-payment", "framework-plugin-reporting", "framework-plugin-scheduler", "framework-plugin-search", "framework-plugin-storage", "framework-plugin-workflow", "framework-plugin-auth"]
 standards: ../docs/engineering/CODE_STANDARDS.md
 ---
 

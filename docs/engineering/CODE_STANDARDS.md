@@ -25,11 +25,13 @@ validation: node scripts/check-code-standards.mjs
 | ARCH-005 | PluginServiceExport 与 PluginLifecycle 在插件容器内声明；PluginWorker 管理后台任务排空。 | MUST |
 | ARCH-006 | 跨插件仅消费公开接口，不 import 实现、不跨表访问；可选依赖只打包公开 API。 | MUST |
 | ARCH-007 | 新插件不要求配套 host/contract 库，不改核心 POM、源码、扫描或表清单；经制品安装加载。 | MUST |
+| ARCH-009 | 必需启动插件用 AutoConfiguration 与 StartupPluginDefinition 声明；初始化在核心迁移后执行，不注册普通热安装 provider；核心不硬编码其 ID 或实现。 | MUST |
 | ARCH-008 | 新库核心只建平台表；插件迁移随安装执行，各自独立历史；旧库迁移保持 checksum 并显式接管。 | MUST |
 
-Auth 的 HUMAN/SERVICE 身份、凭据校验、Gate 授权与审计是平台安全根；外部登录适配和业务权限可扩展。
-Integration 的连接、同步、Webhook 属于 Integration 插件。公开 Java 包名保留兼容，源码不能回迁 base API。
-跨类加载器 DTO 按精确版本适配，不要求平台持有每个插件的接口库。公司插件是可信同进程代码，子容器不是恶意代码沙箱。
+认证插件负责 HUMAN/SERVICE 凭据、会话、Token、OAuth 和验证码；登录方式 SPI 与公开 DTO 同属认证 JAR。
+核心负责统一身份验证入口、Gate 授权、App 关系和审计。认证是必需启动插件，未提供实现即拒绝启动，不能普通热卸载。
+Integration 的连接、同步、Webhook 属于 Integration 插件。公开 Java 包名保留兼容，源码不能回迁 base API。认证只通过已发布的 fw_identity_state 投影读取并锁定 Node 状态，禁止写投影或导入核心表模型。
+跨类加载器 DTO 按精确版本适配，不要求平台持有每个插件的接口库。跨插件编译依赖须 optional、排除全部传递依赖，并且只打包精确的公开 API 子目录。公司插件是可信同进程代码，子容器不是恶意代码沙箱。
 
 ## 协议字段、字符串与类型
 
@@ -39,6 +41,7 @@ Integration 的连接、同步、Webhook 属于 Integration 插件。公开 Java
 | TYPE-002 | jOOQ 使用 `row.get(table.FIELD)`、命名的 `Field<T>` 或类型化 record；禁止按字符串列名读取结果。 | MUST |
 | TYPE-003 | JSON 业务入出参优先 DTO/record；动态 JSON 树仅用于 Schema、用户定义映射等真正动态的数据。 | MUST |
 | TYPE-004 | 重复的上下文键/属性键引用所属契约常量，例如 `CallerApps.ATTR_APP_CODE`、`AppAttributes.APP_CODE`。 | MUST |
+| TYPE-006 | 手写生产代码使用显式 import，不用通配符；Java 包与源码物理目录一致。 | MUST |
 | TYPE-005 | Schema 中的 `"namespace"`、SQL 迁移中列名和生成的 jOOQ 声明是协议定义，不机械替换为常量拼接。 | MUST |
 
 正确示例：`row.get(nodeType.NAMESPACE)`、`status == InstallationStatus.ACTIVE`、

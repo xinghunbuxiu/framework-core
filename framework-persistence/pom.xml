@@ -67,7 +67,7 @@
                     <name>org.jooq.codegen.DefaultGenerator</name>
                     <database>
                       <name>org.jooq.meta.postgres.PostgresDatabase</name>
-                      <includes>fw_(node.*|auth.*|app_.*|platform_.*|secret_.*|runtime_event|plugin_(installation|node_binding|publisher_key|service_grant))</includes>
+                      <includes>fw_(node.*|authz_.*|app_.*|platform_.*|secret_.*|runtime_event|plugin_(installation|node_binding|publisher_key|service_grant))</includes>
                       <excludes>flyway_.*</excludes>
                       <inputSchema>public</inputSchema>
                       <outputSchemaToDefault>true</outputSchemaToDefault>

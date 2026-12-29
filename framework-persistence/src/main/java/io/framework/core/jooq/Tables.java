@@ -5,27 +5,6 @@ package io.framework.core.jooq;
 
 
 import io.framework.core.jooq.tables.FwAppActionRequestReview;
-import io.framework.core.jooq.tables.FwAuthClientCredential;
-import io.framework.core.jooq.tables.FwAuthGateDelegatedHumanAssertion;
-import io.framework.core.jooq.tables.FwAuthHumanCredential;
-import io.framework.core.jooq.tables.FwAuthHumanCredentialAuditEvent;
-import io.framework.core.jooq.tables.FwAuthHumanLoginCaptcha;
-import io.framework.core.jooq.tables.FwAuthHumanRefreshToken;
-import io.framework.core.jooq.tables.FwAuthHumanRefreshTokenAuditEvent;
-import io.framework.core.jooq.tables.FwAuthHumanSession;
-import io.framework.core.jooq.tables.FwAuthHumanSessionAuditEvent;
-import io.framework.core.jooq.tables.FwAuthOauthAccessToken;
-import io.framework.core.jooq.tables.FwAuthOauthAuthorizationCode;
-import io.framework.core.jooq.tables.FwAuthOauthClient;
-import io.framework.core.jooq.tables.FwAuthOauthClientAuditEvent;
-import io.framework.core.jooq.tables.FwAuthOauthCodeExchangeAuditEvent;
-import io.framework.core.jooq.tables.FwAuthOauthDynamicRegistrationAttempt;
-import io.framework.core.jooq.tables.FwAuthOauthGrant;
-import io.framework.core.jooq.tables.FwAuthOauthGrantAuditEvent;
-import io.framework.core.jooq.tables.FwAuthOauthPendingAuthorization;
-import io.framework.core.jooq.tables.FwAuthOauthRefreshToken;
-import io.framework.core.jooq.tables.FwAuthOauthRefreshTokenAuditEvent;
-import io.framework.core.jooq.tables.FwAuthServiceCredentialAuditEvent;
 import io.framework.core.jooq.tables.FwAuthzDecisionEvent;
 import io.framework.core.jooq.tables.FwNode;
 import io.framework.core.jooq.tables.FwNodeAttr;
@@ -53,111 +32,6 @@ public class Tables {
      * The table <code>fw_app_action_request_review</code>.
      */
     public static final FwAppActionRequestReview FW_APP_ACTION_REQUEST_REVIEW = FwAppActionRequestReview.FW_APP_ACTION_REQUEST_REVIEW;
-
-    /**
-     * The table <code>fw_auth_client_credential</code>.
-     */
-    public static final FwAuthClientCredential FW_AUTH_CLIENT_CREDENTIAL = FwAuthClientCredential.FW_AUTH_CLIENT_CREDENTIAL;
-
-    /**
-     * The table <code>fw_auth_gate_delegated_human_assertion</code>.
-     */
-    public static final FwAuthGateDelegatedHumanAssertion FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION = FwAuthGateDelegatedHumanAssertion.FW_AUTH_GATE_DELEGATED_HUMAN_ASSERTION;
-
-    /**
-     * The table <code>fw_auth_human_credential</code>.
-     */
-    public static final FwAuthHumanCredential FW_AUTH_HUMAN_CREDENTIAL = FwAuthHumanCredential.FW_AUTH_HUMAN_CREDENTIAL;
-
-    /**
-     * The table <code>fw_auth_human_credential_audit_event</code>.
-     */
-    public static final FwAuthHumanCredentialAuditEvent FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT = FwAuthHumanCredentialAuditEvent.FW_AUTH_HUMAN_CREDENTIAL_AUDIT_EVENT;
-
-    /**
-     * The table <code>fw_auth_human_login_captcha</code>.
-     */
-    public static final FwAuthHumanLoginCaptcha FW_AUTH_HUMAN_LOGIN_CAPTCHA = FwAuthHumanLoginCaptcha.FW_AUTH_HUMAN_LOGIN_CAPTCHA;
-
-    /**
-     * The table <code>fw_auth_human_refresh_token</code>.
-     */
-    public static final FwAuthHumanRefreshToken FW_AUTH_HUMAN_REFRESH_TOKEN = FwAuthHumanRefreshToken.FW_AUTH_HUMAN_REFRESH_TOKEN;
-
-    /**
-     * The table <code>fw_auth_human_refresh_token_audit_event</code>.
-     */
-    public static final FwAuthHumanRefreshTokenAuditEvent FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT = FwAuthHumanRefreshTokenAuditEvent.FW_AUTH_HUMAN_REFRESH_TOKEN_AUDIT_EVENT;
-
-    /**
-     * The table <code>fw_auth_human_session</code>.
-     */
-    public static final FwAuthHumanSession FW_AUTH_HUMAN_SESSION = FwAuthHumanSession.FW_AUTH_HUMAN_SESSION;
-
-    /**
-     * The table <code>fw_auth_human_session_audit_event</code>.
-     */
-    public static final FwAuthHumanSessionAuditEvent FW_AUTH_HUMAN_SESSION_AUDIT_EVENT = FwAuthHumanSessionAuditEvent.FW_AUTH_HUMAN_SESSION_AUDIT_EVENT;
-
-    /**
-     * The table <code>fw_auth_oauth_access_token</code>.
-     */
-    public static final FwAuthOauthAccessToken FW_AUTH_OAUTH_ACCESS_TOKEN = FwAuthOauthAccessToken.FW_AUTH_OAUTH_ACCESS_TOKEN;
-
-    /**
-     * The table <code>fw_auth_oauth_authorization_code</code>.
-     */
-    public static final FwAuthOauthAuthorizationCode FW_AUTH_OAUTH_AUTHORIZATION_CODE = FwAuthOauthAuthorizationCode.FW_AUTH_OAUTH_AUTHORIZATION_CODE;
-
-    /**
-     * The table <code>fw_auth_oauth_client</code>.
-     */
-    public static final FwAuthOauthClient FW_AUTH_OAUTH_CLIENT = FwAuthOauthClient.FW_AUTH_OAUTH_CLIENT;
-
-    /**
-     * The table <code>fw_auth_oauth_client_audit_event</code>.
-     */
-    public static final FwAuthOauthClientAuditEvent FW_AUTH_OAUTH_CLIENT_AUDIT_EVENT = FwAuthOauthClientAuditEvent.FW_AUTH_OAUTH_CLIENT_AUDIT_EVENT;
-
-    /**
-     * The table <code>fw_auth_oauth_code_exchange_audit_event</code>.
-     */
-    public static final FwAuthOauthCodeExchangeAuditEvent FW_AUTH_OAUTH_CODE_EXCHANGE_AUDIT_EVENT = FwAuthOauthCodeExchangeAuditEvent.FW_AUTH_OAUTH_CODE_EXCHANGE_AUDIT_EVENT;
-
-    /**
-     * The table <code>fw_auth_oauth_dynamic_registration_attempt</code>.
-     */
-    public static final FwAuthOauthDynamicRegistrationAttempt FW_AUTH_OAUTH_DYNAMIC_REGISTRATION_ATTEMPT = FwAuthOauthDynamicRegistrationAttempt.FW_AUTH_OAUTH_DYNAMIC_REGISTRATION_ATTEMPT;
-
-    /**
-     * The table <code>fw_auth_oauth_grant</code>.
-     */
-    public static final FwAuthOauthGrant FW_AUTH_OAUTH_GRANT = FwAuthOauthGrant.FW_AUTH_OAUTH_GRANT;
-
-    /**
-     * The table <code>fw_auth_oauth_grant_audit_event</code>.
-     */
-    public static final FwAuthOauthGrantAuditEvent FW_AUTH_OAUTH_GRANT_AUDIT_EVENT = FwAuthOauthGrantAuditEvent.FW_AUTH_OAUTH_GRANT_AUDIT_EVENT;
-
-    /**
-     * The table <code>fw_auth_oauth_pending_authorization</code>.
-     */
-    public static final FwAuthOauthPendingAuthorization FW_AUTH_OAUTH_PENDING_AUTHORIZATION = FwAuthOauthPendingAuthorization.FW_AUTH_OAUTH_PENDING_AUTHORIZATION;
-
-    /**
-     * The table <code>fw_auth_oauth_refresh_token</code>.
-     */
-    public static final FwAuthOauthRefreshToken FW_AUTH_OAUTH_REFRESH_TOKEN = FwAuthOauthRefreshToken.FW_AUTH_OAUTH_REFRESH_TOKEN;
-
-    /**
-     * The table <code>fw_auth_oauth_refresh_token_audit_event</code>.
-     */
-    public static final FwAuthOauthRefreshTokenAuditEvent FW_AUTH_OAUTH_REFRESH_TOKEN_AUDIT_EVENT = FwAuthOauthRefreshTokenAuditEvent.FW_AUTH_OAUTH_REFRESH_TOKEN_AUDIT_EVENT;
-
-    /**
-     * The table <code>fw_auth_service_credential_audit_event</code>.
-     */
-    public static final FwAuthServiceCredentialAuditEvent FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT = FwAuthServiceCredentialAuditEvent.FW_AUTH_SERVICE_CREDENTIAL_AUDIT_EVENT;
 
     /**
      * The table <code>fw_authz_decision_event</code>.

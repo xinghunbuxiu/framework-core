@@ -1,6 +1,6 @@
 package io.framework.core.config;
 
-import io.framework.core.security.FrameworkEndpointPolicy;
+import io.framework.api.security.FrameworkEndpointPolicy;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;

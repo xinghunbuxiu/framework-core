@@ -26,7 +26,7 @@ Technology baseline:
 - Java 17 and Spring Boot 3.3.5;
 - Maven modules separate public API, generated schema, kernel, self-contained plugins and executable assembly;
 - `framework-api` is plain Java SPI/contracts with no Spring, persistence, or database dependency;
-- `framework-kernel` owns generic Node/Gate/Auth/App/Secret/plugin runtime;
+- `framework-kernel` owns generic Node/Gate/authorization/App/Secret/plugin runtime;
 - `framework-plugin-*` own domain API, implementation, configuration, workers and migrations in one installed JAR;
 - `framework-persistence` contains platform table models only;
 - `framework-schema-history` preserves legacy checksums and provides a platform-only fresh schema;
@@ -229,3 +229,12 @@ Target Node handler
     v
 Validate output schema and return result
 ```
+
+## Authentication ownership
+
+Authentication is a required startup plugin, delivered as one separate JAR through LOADER_PATH.
+Core depends only on generic identity-validation/provisioning interfaces and retains authorization/App isolation.
+Credentials, sessions, tokens, OAuth, CAPTCHA, login-method SPI and fw_auth_* models/migrations belong to the authentication JAR.
+The published fw_identity_state read/lock projection preserves current identity/revision checks; plugins cannot mutate it.
+The startup schema barrier runs after platform migrations. SystemNodeContribution combines declarations before atomic Gate publication.
+Absence of authentication fails startup. Password is the built-in login method; company email/SMS/SSO providers use the plugin-owned SPI.

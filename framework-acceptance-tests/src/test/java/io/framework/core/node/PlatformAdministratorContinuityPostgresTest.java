@@ -3,9 +3,9 @@ package io.framework.core.node;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.security.AuthenticatedContext;
 import io.framework.core.FrameworkCoreApplication;
-import io.framework.core.auth.human.HumanCredentialDtos;
-import io.framework.core.auth.human.HumanIdentityService;
-import io.framework.core.auth.role.AuthRoleService;
+import io.framework.auth.internal.human.HumanCredentialDtos;
+import io.framework.auth.internal.human.HumanIdentityService;
+import io.framework.core.authorization.role.AuthRoleService;
 import org.jooq.DSLContext;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,6 +49,7 @@ class PlatformAdministratorContinuityPostgresTest {
         registry.add("framework.auth.gate-audience-uri", () -> "https://framework.example.test/gate");
     }
 
+    @Autowired io.framework.api.security.AuthenticationProvisioning authenticationProvisioning;
     @Autowired PlatformBootstrap bootstrap;
     @Autowired HumanIdentityService humans;
     @Autowired AuthRoleRelationStore roleRelations;
@@ -217,7 +218,7 @@ class PlatformAdministratorContinuityPostgresTest {
     void failedInitialProvisioningRollsBackAndLeavesMarkerRetryable() {
         String identifier = "retry-admin-" + UUID.randomUUID() + "@example.test";
         var invalid = new InitialPlatformAdministratorProvisioner(
-            dsl, clock, humans, relationService, mapper,
+            dsl, clock, authenticationProvisioning, relationService, mapper,
             "Retry Administrator", identifier, "short");
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
 
@@ -234,7 +235,7 @@ class PlatformAdministratorContinuityPostgresTest {
             Integer.class, identifier)).isZero();
 
         var retry = new InitialPlatformAdministratorProvisioner(
-            dsl, clock, humans, relationService, mapper,
+            dsl, clock, authenticationProvisioning, relationService, mapper,
             "Retry Administrator", identifier, "a-strong-password-123");
         transaction.executeWithoutResult(status -> retry.provisionAfterPlatformBootstrap());
 
@@ -249,7 +250,7 @@ class PlatformAdministratorContinuityPostgresTest {
     @Test
     void initialAdministratorProvisioningIsPersistentlyOneShot() {
         var provisioner = new InitialPlatformAdministratorProvisioner(
-            dsl, clock, humans, relationService, mapper,
+            dsl, clock, authenticationProvisioning, relationService, mapper,
             "Initial Administrator", "initial-admin@example.test", "a-strong-password-123");
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
 
@@ -263,7 +264,7 @@ class PlatformAdministratorContinuityPostgresTest {
             Integer.class)).isEqualTo(1);
 
         var secondAttempt = new InitialPlatformAdministratorProvisioner(
-            dsl, clock, humans, relationService, mapper,
+            dsl, clock, authenticationProvisioning, relationService, mapper,
             "Replacement Administrator", "replacement-admin@example.test", "another-strong-password-123");
         assertThatThrownBy(() -> transaction.executeWithoutResult(status ->
             secondAttempt.provisionAfterPlatformBootstrap()))

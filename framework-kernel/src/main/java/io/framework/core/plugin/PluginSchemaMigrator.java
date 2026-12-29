@@ -89,7 +89,7 @@ public final class PluginSchemaMigrator {
             if (exists(connection, history)) return false;
             int present = 0;
             for (String table : adoption.tables()) {
-                if (table == null || !table.matches("fw_plugin_[a-z0-9_]+"))
+                if (table == null || !table.matches("fw_[a-z][a-z0-9_]+"))
                     throw new PluginLoadException("Invalid legacy adoption table");
                 if (exists(connection, table)) present++;
             }

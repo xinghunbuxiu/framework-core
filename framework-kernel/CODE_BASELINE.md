@@ -12,7 +12,9 @@ standards: ../docs/engineering/CODE_STANDARDS.md
 
 ## 职责与扩展入口
 
-Node、Gate、身份认证、授权审计、App 注册、Secret 和通用插件运行时。
+Node、Gate、授权审计、App 注册、Secret 和通用插件运行时。
+认证实现不属于内核；Gate 只依赖身份验证端口，必需端口缺失时拒绝启动。
+授权实现位于 core.authorization；系统 Gate 贡献由 SystemNodeRegistrar 聚合发布。
 业务能力通过安装独立插件 JAR 扩展，不加入本模块源码或生产依赖。
 
 ## 依赖与边界

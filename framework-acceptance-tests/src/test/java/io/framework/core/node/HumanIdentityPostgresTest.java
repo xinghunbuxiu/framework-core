@@ -1,8 +1,8 @@
 package io.framework.core.node;
 
 import io.framework.core.FrameworkCoreApplication;
-import io.framework.core.auth.human.HumanIdentityService;
-import io.framework.core.auth.human.HumanTokenService;
+import io.framework.auth.internal.human.HumanIdentityService;
+import io.framework.auth.internal.human.HumanTokenService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -482,7 +482,7 @@ class HumanIdentityPostgresTest {
             "session-replaced@example.com", "a-strong-password-123"));
 
         humanTokens.revokeRefreshSession(issued.refreshToken(),
-            io.framework.core.auth.human.HumanSessionAuditRepository.RevocationReason.SESSION_REPLACED);
+            io.framework.auth.internal.human.HumanSessionAuditRepository.RevocationReason.SESSION_REPLACED);
 
         assertThat(jdbc.queryForObject("""
             SELECT status FROM fw_auth_human_session WHERE id=?

@@ -256,6 +256,7 @@ manager_start() {
       fi
       (
         cd "$FRAMEWORK_CORE_WORKDIR"
+        export LOADER_PATH="${LOADER_PATH:-${FRAMEWORK_CORE_STARTUP_PLUGIN_DIR:-$(dirname "$FRAMEWORK_CORE_JAR")/startup-plugins}}"
         # Always start with the configured absolute JAR path so later adopts are stable.
         nohup java -jar "$FRAMEWORK_CORE_JAR" >> "$FRAMEWORK_CORE_LOG_FILE" 2>&1 </dev/null &
         echo "$!" > "${FRAMEWORK_CORE_PID_FILE}.tmp"

@@ -2,7 +2,7 @@ package io.framework.core.app;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.app.CallerApp;
-import io.framework.core.node.NodeStatus;
+import io.framework.api.node.NodeStatus;
 import io.framework.core.node.PlatformBootstrap;
 import org.jooq.DSLContext;
 import org.jooq.SQLDialect;

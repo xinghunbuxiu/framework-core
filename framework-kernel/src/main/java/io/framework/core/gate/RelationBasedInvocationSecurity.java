@@ -2,10 +2,10 @@ package io.framework.core.gate;
 
 import io.framework.api.node.NodeManifest;
 import io.framework.api.security.AuthenticatedContext;
-import io.framework.core.auth.human.HumanTokenService;
-import io.framework.core.auth.human.DelegatedHumanAssertionService;
-import io.framework.core.auth.authorization.FrameworkActionAuthorization;
-import io.framework.core.auth.service.ServiceTokenService;
+import io.framework.api.security.HumanAuthentication;
+import io.framework.api.security.DelegatedHumanAuthentication;
+import io.framework.core.authorization.FrameworkActionAuthorization;
+import io.framework.api.security.ServiceAuthentication;
 import io.framework.core.observability.RuntimeEventRecorder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -18,16 +18,16 @@ import java.util.concurrent.atomic.AtomicReference;
 
 @Component
 public class RelationBasedInvocationSecurity implements InvocationSecurity {
-    private final ServiceTokenService serviceTokens;
-    private final HumanTokenService humanTokens;
-    private final DelegatedHumanAssertionService delegatedAssertions;
+    private final ServiceAuthentication serviceTokens;
+    private final HumanAuthentication humanTokens;
+    private final DelegatedHumanAuthentication delegatedAssertions;
     private final AuthPolicyRegistry policies;
     private final FrameworkActionAuthorization actionAuthorization;
     private final RuntimeEventRecorder runtimeEvents;
 
     @Autowired
-    public RelationBasedInvocationSecurity(ServiceTokenService serviceTokens,
-        HumanTokenService humanTokens, DelegatedHumanAssertionService delegatedAssertions,
+    public RelationBasedInvocationSecurity(ServiceAuthentication serviceTokens,
+        HumanAuthentication humanTokens, DelegatedHumanAuthentication delegatedAssertions,
         AuthPolicyRegistry policies,
         FrameworkActionAuthorization actionAuthorization, RuntimeEventRecorder runtimeEvents) {
         this.serviceTokens = serviceTokens;

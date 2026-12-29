@@ -3,7 +3,7 @@ package io.framework.core.gate;
 import io.framework.api.gate.ServiceActionInvoker;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import io.framework.core.auth.service.ServiceTokenService;
+import io.framework.api.security.ServiceAuthentication;
 import io.framework.core.gate.GateDispatcher;
 import io.framework.core.gate.InvocationRequest;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,15 +18,15 @@ import java.util.UUID;
 @Component
 public class ServiceCredentialGateInvoker implements ServiceActionInvoker {
     private final GateDispatcher dispatcher;
-    private final ServiceTokenService serviceTokens;
+    private final ServiceAuthentication serviceTokens;
     private final String clientId;
     private final String clientSecret;
 
     public ServiceCredentialGateInvoker(
         GateDispatcher dispatcher,
-        ServiceTokenService serviceTokens,
-        @Value("${framework.gate.service-invoke.client-id:${framework.event.gate-invoke.client-id:}}") String clientId,
-        @Value("${framework.gate.service-invoke.client-secret:${framework.event.gate-invoke.client-secret:}}") String clientSecret
+        ServiceAuthentication serviceTokens,
+        @Value("${framework.gate.service-invoke.client-id:}") String clientId,
+        @Value("${framework.gate.service-invoke.client-secret:}") String clientSecret
     ) {
         this.dispatcher = dispatcher;
         this.serviceTokens = serviceTokens;
@@ -39,7 +39,7 @@ public class ServiceCredentialGateInvoker implements ServiceActionInvoker {
         if (clientId.isBlank() || clientSecret.isBlank())
             throw new IllegalStateException(
                 "framework.gate.service-invoke.client-id/secret not configured");
-        ServiceTokenService.TokenIssue issued = serviceTokens.issue(clientId, clientSecret);
+        io.framework.api.security.ServiceAuthentication.TokenIssue issued = serviceTokens.issue(clientId, clientSecret);
         dispatcher.dispatch(new InvocationRequest(
             actionId,
             input,

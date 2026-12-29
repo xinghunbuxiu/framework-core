@@ -596,6 +596,18 @@ CREATE TABLE public.fw_node (
 
 
 --
+-- Name: fw_identity_state; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.fw_identity_state AS
+ SELECT fw_node.id,
+    fw_node.type_id,
+    fw_node.status,
+    fw_node.revision
+   FROM public.fw_node;
+
+
+--
 -- Name: fw_node_attr; Type: TABLE; Schema: public; Owner: -
 --
 

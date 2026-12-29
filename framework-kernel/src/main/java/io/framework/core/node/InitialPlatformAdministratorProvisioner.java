@@ -1,8 +1,9 @@
 package io.framework.core.node;
 
+import io.framework.api.node.NodeStatus;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.framework.core.auth.human.HumanCredentialDtos;
-import io.framework.core.auth.human.HumanIdentityService;
+import io.framework.api.security.AuthenticationProvisioning;
 import io.framework.core.jooq.Tables;
 import org.jooq.DSLContext;
 import org.springframework.boot.ApplicationArguments;
@@ -26,7 +27,7 @@ import java.time.OffsetDateTime;
 public class InitialPlatformAdministratorProvisioner implements ApplicationRunner {
     private final DSLContext dsl;
     private final Clock clock;
-    private final HumanIdentityService identities;
+    private final AuthenticationProvisioning identities;
     private final NodeRelationService relations;
     private final ObjectMapper objectMapper;
     private final String displayName;
@@ -36,7 +37,7 @@ public class InitialPlatformAdministratorProvisioner implements ApplicationRunne
     public InitialPlatformAdministratorProvisioner(
         DSLContext dsl,
         Clock clock,
-        HumanIdentityService identities,
+        AuthenticationProvisioning identities,
         NodeRelationService relations,
         ObjectMapper objectMapper,
         @org.springframework.beans.factory.annotation.Value(
@@ -75,17 +76,16 @@ public class InitialPlatformAdministratorProvisioner implements ApplicationRunne
                 "Initial administrator provisioning has already completed; use the secured credential lifecycle");
 
         lockPlatformAdministratorRole();
-        HumanCredentialDtos.CreatedIdentity created =
-            identities.create(displayName, identifier, password);
+        java.util.UUID created = identities.createInitialHuman(displayName, identifier, password);
         relations.createPlatformManaged(new NodeRelationDtos.CreateRequest(
-            created.humanIdentityNodeId(), NodeCodes.AUTH_MEMBER_OF,
+            created, NodeCodes.AUTH_MEMBER_OF,
             PlatformBootstrap.PLATFORM_ADMINISTRATOR_ROLE_ID,
             PlatformBootstrap.PLATFORM_NODE_ID, null, null,
             objectMapper.createObjectNode()));
 
         int completed = dsl.update(Tables.FW_PLATFORM_BOOTSTRAP_STATE)
             .set(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS, PlatformBootstrapState.COMPLETED)
-            .set(Tables.FW_PLATFORM_BOOTSTRAP_STATE.HUMAN_NODE_ID, created.humanIdentityNodeId())
+            .set(Tables.FW_PLATFORM_BOOTSTRAP_STATE.HUMAN_NODE_ID, created)
             .set(Tables.FW_PLATFORM_BOOTSTRAP_STATE.COMPLETED_AT, OffsetDateTime.now(clock))
             .where(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATE_KEY.eq(PlatformBootstrapState.INITIAL_ADMINISTRATOR)
                 .and(Tables.FW_PLATFORM_BOOTSTRAP_STATE.STATUS.eq(PlatformBootstrapState.PENDING)))
