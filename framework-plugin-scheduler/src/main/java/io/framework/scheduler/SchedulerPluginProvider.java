@@ -18,6 +18,11 @@ import java.util.Objects;
  * 调度中心：持久任务定义（ADR-0036/0043/0076/0131/0167）；进程内 runner 在 Host。
  */
 public final class SchedulerPluginProvider implements FrameworkPluginProvider {
+    @Override
+    public java.util.Collection<Class<?>> runtimeConfiguration() {
+        return java.util.List.of(io.framework.scheduler.internal.SchedulerPluginRuntimeConfiguration.class);
+    }
+
     public static final String PLUGIN_ID = "io.framework.scheduler";
 
     public static final String JOB_CONTRIBUTION_KEY = "job";

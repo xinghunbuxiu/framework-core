@@ -22,6 +22,11 @@ import java.util.UUID;
  * 工作流：定义图 + 启动受理 + 人工任务续跑（ADR-0047/0053/0079/0133/0167）。
  */
 public final class WorkflowPluginProvider implements FrameworkPluginProvider {
+    @Override
+    public java.util.Collection<Class<?>> runtimeConfiguration() {
+        return java.util.List.of(io.framework.workflow.internal.WorkflowPluginRuntimeConfiguration.class);
+    }
+
     public static final String PLUGIN_ID = "io.framework.workflow";
 
     public static final String DEFINITION_CONTRIBUTION_KEY = "definition";

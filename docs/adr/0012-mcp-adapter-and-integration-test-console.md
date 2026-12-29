@@ -1,5 +1,7 @@
 # ADR-0012: MCP adapter and integration test console
 
+> OAuth resource protection and built-in identity are superseded by ADR-0015/0172; shared tool exposure and HUMAN delegation semantics are superseded by ADR-0173.
+
 - Status: Accepted
 - Date: 2026-12-12
 - Scope: Agent-facing protocol access and repeatable Framework integration verification

@@ -21,6 +21,11 @@ import java.util.UUID;
  * Gate Action 授权 ≠ DataScope；query.unitId 时须 resolveAllowed。
  */
 public final class SearchPluginProvider implements FrameworkPluginProvider {
+    @Override
+    public java.util.Collection<Class<?>> runtimeConfiguration() {
+        return java.util.List.of(io.framework.search.internal.SearchPluginRuntimeConfiguration.class);
+    }
+
     public static final String PLUGIN_ID = "io.framework.search";
 
     public static final String INDEX_CONTRIBUTION_KEY = "index";

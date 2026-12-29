@@ -90,11 +90,11 @@ public class McpServerConfiguration {
         io.framework.mcp.security.FrameworkServiceTokenProvider serviceTokens,
         ServerHttpHeaderValidator headerValidator,
         com.fasterxml.jackson.databind.ObjectMapper mapper,
-        @org.springframework.beans.factory.annotation.Value("${framework.mcp.resource-uri}") String resourceUri
+        McpProperties properties
     ) {
         FilterRegistrationBean<McpServiceTokenFilter> registration =
             new FilterRegistrationBean<>(new McpServiceTokenFilter(
-                gate, serviceTokens, headerValidator, mapper, resourceUri));
+                gate, serviceTokens, headerValidator, mapper, properties.resourceUri()));
         registration.setName("frameworkMcpServiceTokenFilter");
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
         registration.setUrlPatterns(List.of("/mcp"));

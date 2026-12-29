@@ -49,10 +49,12 @@ class FrameworkMcpProtocolIntegrationTest {
         var outputSchema = mapper.readTree("""
             {"type":"object","properties":{"ok":{"type":"boolean"}},"required":["ok"],"additionalProperties":false}
             """);
-        var action = new ActionCatalog.ActionDescriptor("demo.echo", "demo", "APP.demo", inputSchema, outputSchema, true, true);
-        var humanOnly = new ActionCatalog.ActionDescriptor("demo.human-only", "demo", "APP.demo", inputSchema, outputSchema, false, true);
+        var action = new ActionCatalog.ActionDescriptor("demo.human-only", "demo", "APP.demo", inputSchema, outputSchema, false, true);
+        var serviceOnly = new ActionCatalog.ActionDescriptor("demo.service-only", "demo", "APP.demo", inputSchema, outputSchema, true, false);
+        var dualPrincipal = new ActionCatalog.ActionDescriptor("demo.dual", "demo", "APP.demo", inputSchema, outputSchema, true, true);
         when(serviceTokens.authorization()).thenReturn("Bearer service-token");
-        when(gate.catalog("Bearer service-token")).thenReturn(new ActionCatalog(2, List.of(action, humanOnly), List.of()));
+        when(gate.catalog("Bearer service-token")).thenReturn(
+            new ActionCatalog(2, List.of(action, serviceOnly, dualPrincipal), List.of()));
         when(gate.introspect("oauth-token", "https://mcp.example.test/mcp", "Bearer service-token"))
             .thenReturn(new OAuthTokenIntrospection(true, "client-a", "human-a", "session-a",
                 "https://mcp.example.test/mcp", "mcp:tools", 1_900_000_000L));
@@ -75,10 +77,11 @@ class FrameworkMcpProtocolIntegrationTest {
         var discovery = client.discover();
         assertThat(discovery).isNotNull();
         List<Tool> tools = client.listTools().list().tools();
-        assertThat(tools).extracting(Tool::name).containsExactly("demo.echo");
-        assertThat(tools).extracting(Tool::name).doesNotContain("demo.human-only");
+        assertThat(tools).extracting(Tool::name).containsExactly("demo.human-only");
+        assertThat(tools).extracting(Tool::name)
+            .doesNotContain("demo.service-only", "demo.dual");
 
-        CallToolResult result = client.tool("demo.echo")
+        CallToolResult result = client.tool("demo.human-only")
             .arguments(Map.of("value", "hello"))
             .call();
         assertThat(result.structuredContent()).isInstanceOf(Map.class);
@@ -95,14 +98,16 @@ class FrameworkMcpProtocolIntegrationTest {
         var schema = mapper.readTree("""
             {"type":"object","additionalProperties":false}
             """);
-        var action = new ActionCatalog.ActionDescriptor("demo.denied", "demo", "APP.demo", schema, schema, true, false);
+        var action = new ActionCatalog.ActionDescriptor("demo.denied", "demo", "APP.demo", schema, schema, false, true);
         when(serviceTokens.authorization()).thenReturn("Bearer service-token");
         when(gate.catalog("Bearer service-token")).thenReturn(new ActionCatalog(2, List.of(action), List.of()));
         when(gate.introspect("oauth-token", "https://mcp.example.test/mcp", "Bearer service-token"))
             .thenReturn(new OAuthTokenIntrospection(true, "client-a", "human-a", "session-a",
                 "https://mcp.example.test/mcp", "mcp:tools", 1_900_000_000L));
+        when(gate.delegateHuman("oauth-token", "https://mcp.example.test/mcp", "Bearer service-token"))
+            .thenReturn("Bearer human-token");
         when(gate.invoke(eq(action), any(JsonNode.class), eq("Bearer service-token"),
-            isNull(), anyString())).thenThrow(new org.springframework.web.client.HttpClientErrorException(
+            eq("Bearer human-token"), anyString())).thenThrow(new org.springframework.web.client.HttpClientErrorException(
                 org.springframework.http.HttpStatus.FORBIDDEN));
 
         McpSyncClient client = client();
@@ -113,8 +118,8 @@ class FrameworkMcpProtocolIntegrationTest {
         assertThat(result.isError()).isTrue();
         assertThat(result.content()).isNotEmpty();
         verify(gate).invoke(eq(action), any(JsonNode.class), eq("Bearer service-token"),
-            isNull(), anyString());
-        verify(gate, never()).delegateHuman(anyString(), anyString(), anyString());
+            eq("Bearer human-token"), anyString());
+        verify(gate).delegateHuman("oauth-token", "https://mcp.example.test/mcp", "Bearer service-token");
     }
 
     @Test
@@ -122,7 +127,7 @@ class FrameworkMcpProtocolIntegrationTest {
         var schema = mapper.readTree("""
             {"type":"object","additionalProperties":false}
             """);
-        var action = new ActionCatalog.ActionDescriptor("demo.human", "demo", "APP.demo", schema, schema, true, true);
+        var action = new ActionCatalog.ActionDescriptor("demo.human", "demo", "APP.demo", schema, schema, false, true);
         when(serviceTokens.authorization()).thenReturn("Bearer service-token");
         when(gate.catalog("Bearer service-token")).thenReturn(new ActionCatalog(2, List.of(action), List.of()));
         when(gate.introspect("oauth-token", "https://mcp.example.test/mcp", "Bearer service-token"))
@@ -146,7 +151,7 @@ class FrameworkMcpProtocolIntegrationTest {
             {"type":"object","properties":{"requiredValue":{"type":"string"}},
              "required":["requiredValue"],"additionalProperties":false}
             """);
-        var action = new ActionCatalog.ActionDescriptor("demo.validated", "demo", "APP.demo", schema, schema, true, false);
+        var action = new ActionCatalog.ActionDescriptor("demo.validated", "demo", "APP.demo", schema, schema, false, true);
         when(serviceTokens.authorization()).thenReturn("Bearer service-token");
         when(gate.catalog("Bearer service-token")).thenReturn(new ActionCatalog(2, List.of(action), List.of()));
         when(gate.introspect("oauth-token", "https://mcp.example.test/mcp", "Bearer service-token"))

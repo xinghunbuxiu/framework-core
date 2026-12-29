@@ -56,12 +56,12 @@ done
 
 API_VERSION="$(mvn -f "$ROOT/pom.xml" -q -DforceStdout help:evaluate -Dexpression=project.version)"
 # Compile only: Boot fat JAR nests classes under BOOT-INF; use target/classes for the CLI.
-mvn -f "$ROOT/pom.xml" -pl framework-core -am -DskipTests compile -q
+mvn -f "$ROOT/pom.xml" -pl framework-core -am -DskipTests install -q
 mvn -f "$ROOT/framework-core/pom.xml" -q \
   org.apache.maven.plugins:maven-dependency-plugin:3.6.1:build-classpath \
   -Dmdep.outputFile="$CP_FILE"
 
-CORE_CLASSES="$ROOT/framework-core/target/classes"
+CORE_CLASSES="$ROOT/framework-kernel/target/classes"
 API_JAR="$ROOT/framework-api/target/framework-api-${API_VERSION}.jar"
 if [[ ! -d "$CORE_CLASSES" || ! -f "$API_JAR" ]]; then
   echo "Missing Core classes or API jar after compile" >&2

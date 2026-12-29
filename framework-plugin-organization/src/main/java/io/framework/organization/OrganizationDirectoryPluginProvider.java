@@ -18,6 +18,11 @@ import java.util.UUID;
  * 组织目录：单元 / 成员 / DataScope / Node 绑定 / 父边物化（ADR-0032/0044/0045/0074/0150）。
  */
 public final class OrganizationDirectoryPluginProvider implements FrameworkPluginProvider {
+    @Override
+    public java.util.Collection<Class<?>> runtimeConfiguration() {
+        return java.util.List.of(io.framework.organization.internal.OrganizationPluginRuntimeConfiguration.class);
+    }
+
     public static final String PLUGIN_ID = "io.framework.organization";
 
     public static final String DIRECTORY_CONTRIBUTION_KEY = "directory";

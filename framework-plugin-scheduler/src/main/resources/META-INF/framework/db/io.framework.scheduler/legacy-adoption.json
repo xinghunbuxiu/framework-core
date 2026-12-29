@@ -1,0 +1,7 @@
+{
+  "minimumCoreVersion": "129",
+  "tables": [
+    "fw_plugin_scheduler_job",
+    "fw_plugin_scheduler_run"
+  ]
+}

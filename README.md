@@ -4,12 +4,24 @@ Clean implementation of the Framework Core platform. No legacy application code 
 
 ## Maven modules
 
-- `framework-api`: stable Java SPI and contracts consumed by Core and plugins. It contains no Spring, persistence, or database implementation.
-- `framework-core`: runnable platform application containing Node, Gate, Auth, PostgreSQL persistence, and runtime infrastructure.
-- `framework-mcp`: independently deployable stateless MCP Streamable HTTP adapter. It calls Framework only through Gate.
-- `framework-test-plugin`: opt-in harmless diagnostic plugin artifact; it depends only on `framework-api` and is installed only in an isolated test profile.
+Read [the repository baseline](CODE_BASELINE.md), [AI instructions](AGENTS.md),
+and [coding standards](docs/engineering/CODE_STANDARDS.md) before changing ownership or dependencies.
+Every module has its own `CODE_BASELINE.md`; `node scripts/check-code-standards.mjs` enforces boundaries.
 
-Plugins must depend on `framework-api`, never on `framework-core` implementation packages. Independent plugin version/release pipelines are a delivery target and are not yet complete.
+- `framework-api`: generic platform API only; no domain plugin interfaces.
+- `framework-kernel`: Node, Gate, Auth, App registration, audit, Secret and generic plugin runtime.
+- `framework-persistence`: generated platform table model only.
+- `framework-schema-history`: platform-only migrations for fresh databases and preserved legacy migration history.
+- `framework-core`: runnable platform assembly with no business plugin dependency.
+- `framework-plugin-*`: one self-contained JAR per plugin, owning public API, implementation, configuration, persistence, workers and migrations.
+- `framework-acceptance-tests`: test-only composition and real plugin lifecycle/isolation tests.
+- `framework-mcp`: independent MCP protocol adapter using public Gate transport.
+- `framework-test-plugin`: stateless plugin fixture.
+
+A new company plugin uses the generic installation pipeline. It requires no companion host/contract library,
+Core POM change or Core recompilation. See [plugin authoring](docs/PLUGIN_AUTHORING.md) and
+[the self-contained extension template](docs/templates/PLUGIN_EXTENSION.md).
+Independent plugin version/release pipelines remain a delivery target.
 
 ## Protected Core administration
 
@@ -29,19 +41,24 @@ Configure these values before enabling the OAuth flow:
 
 - `FRAMEWORK_AUTH_ISSUER_URI`: externally reachable canonical OAuth issuer URI.
 - `FRAMEWORK_AUTH_OAUTH_RESOURCE_URI`: exact protected-resource URI advertised to and enforced for OAuth tokens (for example, the deployed MCP resource URI).
+- `FRAMEWORK_AUTH_OAUTH_DYNAMIC_REGISTRATION_ENABLED`: defaults to `false`; enable only where Agent Host public-client DCR has been approved.
+- `FRAMEWORK_AUTH_OAUTH_DYNAMIC_REGISTRATION_WINDOW` / `FRAMEWORK_AUTH_OAUTH_DYNAMIC_REGISTRATION_MAX_ATTEMPTS_PER_WINDOW`: database-backed global DCR rate limit.
 - `FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS`: comma-separated exact browser origins allowed to submit HUMAN login, refresh, logout, and consent decisions.
 - `FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE`: keep `true` for HTTPS deployments.
-- `FRAMEWORK_AUTH_OAUTH_INTROSPECTION_ALLOWED_SERVICE_CLIENT_IDS`: explicit SERVICE client IDs trusted to call OAuth introspection and delegated-HUMAN exchange.
+- `FRAMEWORK_BUILTIN_MCP_ENABLED`: enables the stable built-in MCP platform-service identity after initial administrator bootstrap.
+- `FRAMEWORK_BUILTIN_MCP_CREDENTIAL_FILE`: owner-only credential file created by Core and mounted read-only by MCP.
 - `FRAMEWORK_AUTH_GATE_AUDIENCE_URI`: required exact Gate audience URI for this deployment (for example, `https://framework.example.com/gate`). Core fails startup when it is missing or blank. The same value binds SERVICE access tokens and delegated HUMAN assertions. Each independent Core deployment must configure its own audience and its own `FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET`; do not share either value across deployments.
 
 The browser origin allowlist is separate from general API CORS. Do not use wildcard origins. Do not expose SERVICE client secrets to OAuth clients or browser code. Public OAuth must not be considered production-ready until the trusted delegated-HUMAN assertion is validated at Gate and the deployed browser/MCP flow has been exercised end to end. See ADR-0015 and ADR-0017.
 
 ## MCP adapter
 
-The separate framework-mcp module exposes active EXTERNAL Gate actions as MCP tools. It uses MCP Java SDK 2.2.1 and stateless Streamable HTTP at POST /mcp. Every MCP request requires a valid SERVICE token. For actions requiring both SERVICE and HUMAN authentication, the adapter obtains a distinct, 30-second, Gate-audience-bound `delegated_human` assertion and sends it only through `X-Delegated-Human-Authorization`; Gate atomically consumes it once. Direct HUMAN Gate calls retain `X-Human-Authorization`. HUMAN-only actions cannot use delegated assertions. The adapter never calls action handlers directly and does not duplicate authorization.
+The separate framework-mcp module exposes active HUMAN-only EXTERNAL Gate actions as MCP tools. It uses MCP Java SDK 2.2.1 and stateless Streamable HTTP at POST /mcp. Every Agent request requires its own OAuth bearer token; the adapter separately reads its built-in SERVICE credential from the deployment secret file. The adapter obtains a distinct, 30-second, Gate-audience-bound `delegated_human` assertion and sends it through `X-Delegated-Human-Authorization`; Gate atomically consumes it once. The built-in SERVICE identity authenticates the delegation channel and is not the action principal. SERVICE actions are excluded until a concrete target App SERVICE context exists. Direct HUMAN Gate calls retain `X-Human-Authorization`. The adapter never calls action handlers directly and does not duplicate authorization.
 
 Required environment:
 - FRAMEWORK_CORE_BASE_URL
+- FRAMEWORK_MCP_RESOURCE_URI
+- FRAMEWORK_MCP_SERVICE_CREDENTIAL_FILE
 - FRAMEWORK_MCP_ALLOWED_ORIGINS
 - FRAMEWORK_MCP_ALLOWED_HOSTS
 

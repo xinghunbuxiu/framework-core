@@ -22,6 +22,11 @@ import java.util.UUID;
  * Gate Action 授权 ≠ DataScope；params.unitId 时须 resolveAllowed。
  */
 public final class ReportingPluginProvider implements FrameworkPluginProvider {
+    @Override
+    public java.util.Collection<Class<?>> runtimeConfiguration() {
+        return java.util.List.of(io.framework.reporting.internal.ReportingPluginRuntimeConfiguration.class);
+    }
+
     public static final String PLUGIN_ID = "io.framework.reporting";
 
     public static final String REPORT_CONTRIBUTION_KEY = "report";

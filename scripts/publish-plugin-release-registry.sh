@@ -26,12 +26,12 @@ API_VERSION="$(mvn -f "$ROOT/pom.xml" -q -DforceStdout help:evaluate -Dexpressio
 CP_FILE="$(mktemp "${TMPDIR:-/tmp}/framework-core-cp.XXXXXX")"
 trap 'rm -f "$CP_FILE"' EXIT
 
-mvn -f "$ROOT/pom.xml" -pl framework-core -am -DskipTests compile -q
+mvn -f "$ROOT/pom.xml" -pl framework-core -am -DskipTests install -q
 mvn -f "$ROOT/framework-core/pom.xml" -q \
   org.apache.maven.plugins:maven-dependency-plugin:3.6.1:build-classpath \
   -Dmdep.outputFile="$CP_FILE"
 
-CORE_CLASSES="$ROOT/framework-core/target/classes"
+CORE_CLASSES="$ROOT/framework-kernel/target/classes"
 API_JAR="$ROOT/framework-api/target/framework-api-${API_VERSION}.jar"
 if [[ ! -f "$CORE_CLASSES/io/framework/core/plugin/PluginReleaseRegistryPublishMain.class" ]]; then
   echo "PluginReleaseRegistryPublishMain was not compiled" >&2

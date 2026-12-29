@@ -12,6 +12,11 @@
   <description>Stateless MCP Streamable HTTP adapter for Framework Gate</description>
   <dependencies>
     <dependency>
+      <groupId>io.framework</groupId>
+      <artifactId>framework-api</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-web</artifactId>
     </dependency>

@@ -88,7 +88,8 @@ class McpServiceTokenFilterTest {
         filter(validator()).doFilter(request, response, chain);
 
         assertThat(response.getStatus()).isEqualTo(401);
-        assertThat(response.getHeader("WWW-Authenticate")).contains("oauth-protected-resource");
+        assertThat(response.getHeader("WWW-Authenticate"))
+            .contains("https://mcp.example.test/.well-known/oauth-protected-resource/mcp");
         assertThat(chain.getRequest()).isNull();
         verifyNoInteractions(gate, serviceTokens);
     }

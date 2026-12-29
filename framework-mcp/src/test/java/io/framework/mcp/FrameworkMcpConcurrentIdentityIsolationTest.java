@@ -54,7 +54,8 @@ class FrameworkMcpConcurrentIdentityIsolationTest {
             {"type":"object","properties":{"ok":{"type":"boolean"}},
              "required":["ok"],"additionalProperties":false}
             """);
-        var action = new ActionCatalog.ActionDescriptor("demo.identity", "demo", "APP.demo", inputSchema, outputSchema, true, true);
+        // Shared MCP delegates HUMAN-only actions; App-bound SERVICE actions stay outside its catalog.
+        var action = new ActionCatalog.ActionDescriptor("demo.identity", "demo", "APP.demo", inputSchema, outputSchema, false, true);
         when(serviceTokens.authorization()).thenReturn(SERVICE);
         when(gate.catalog(SERVICE)).thenReturn(new ActionCatalog(2, List.of(action), List.of()));
         when(gate.introspect(anyString(), eq(RESOURCE), eq(SERVICE))).thenAnswer(invocation -> {

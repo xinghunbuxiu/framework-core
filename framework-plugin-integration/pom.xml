@@ -8,19 +8,35 @@
     <relativePath>../pom.xml</relativePath>
   </parent>
   <artifactId>framework-plugin-integration</artifactId>
-  <name>Framework Integration Center Plugin</name>
-  <description>First-party Integration Center plugin; contributes Host Nodes at install time</description>
+  <description>Self-contained integration plugin: API, runtime, persistence and provider in one JAR.</description>
   <dependencies>
-    <dependency>
-      <groupId>io.framework</groupId>
-      <artifactId>framework-api</artifactId>
-      <version>${project.version}</version>
-      <scope>provided</scope>
-    </dependency>
-    <dependency>
-      <groupId>org.junit.jupiter</groupId>
-      <artifactId>junit-jupiter</artifactId>
-      <scope>test</scope>
-    </dependency>
+    <dependency><groupId>io.framework</groupId><artifactId>framework-api</artifactId><version>${project.version}</version><scope>provided</scope></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId><scope>provided</scope></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jooq</artifactId><scope>provided</scope></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.slf4j</groupId><artifactId>slf4j-api</artifactId><scope>provided</scope></dependency>
   </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId><artifactId>maven-shade-plugin</artifactId><version>3.6.0</version>
+        <executions><execution><phase>package</phase><goals><goal>shade</goal></goals>
+          <configuration>
+            <createDependencyReducedPom>false</createDependencyReducedPom>
+            <artifactSet><excludes>
+              <exclude>io.framework:framework-api</exclude>
+              <exclude>org.springframework:*</exclude><exclude>org.springframework.boot:*</exclude>
+              <exclude>com.fasterxml.jackson.core:*</exclude><exclude>com.fasterxml.jackson.datatype:*</exclude>
+              <exclude>org.slf4j:*</exclude><exclude>org.jooq:*</exclude>
+            </excludes></artifactSet>
+            <filters>
+              <filter><artifact>*:*</artifact><excludes>
+                <exclude>META-INF/*.SF</exclude><exclude>META-INF/*.RSA</exclude><exclude>META-INF/*.DSA</exclude>
+              </excludes></filter>
+            </filters>
+          </configuration>
+        </execution></executions>
+      </plugin>
+    </plugins>
+  </build>
 </project>

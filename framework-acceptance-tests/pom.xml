@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>io.framework</groupId>
+    <artifactId>framework-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <relativePath>../pom.xml</relativePath>
+  </parent>
+  <artifactId>framework-acceptance-tests</artifactId>
+  <description>Cross-module acceptance harness; no production plugin dependency in Core.</description>
+  <dependencies>
+    <dependency><groupId>io.framework</groupId><artifactId>framework-kernel</artifactId><version>${project.version}</version><scope>test</scope></dependency>
+    <dependency><groupId>io.framework</groupId><artifactId>framework-schema-history</artifactId><version>${project.version}</version><scope>test</scope></dependency>
+    <dependency><groupId>io.framework</groupId><artifactId>framework-plugin-ai</artifactId><version>${project.version}</version><scope>test</scope></dependency>
+    <dependency><groupId>io.framework</groupId><artifactId>framework-plugin-device</artifactId><version>${project.version}</version><scope>test</scope></dependency>
+    <dependency><groupId>io.framework</groupId><artifactId>framework-plugin-event</artifactId><version>${project.version}</version><scope>test</scope></dependency>
+    <dependency><groupId>io.framework</groupId><artifactId>framework-plugin-integration</artifactId><version>${project.version}</version><scope>test</scope></dependency>
+    <dependency><groupId>io.framework</groupId><artifactId>framework-plugin-messaging</artifactId><version>${project.version}</version><scope>test</scope></dependency>
+    <dependency><groupId>io.framework</groupId><artifactId>framework-plugin-organization</artifactId><version>${project.version}</version><scope>test</scope></dependency>
+    <dependency><groupId>io.framework</groupId><artifactId>framework-plugin-payment</artifactId><version>${project.version}</version><scope>test</scope></dependency>
+    <dependency><groupId>io.framework</groupId><artifactId>framework-plugin-reporting</artifactId><version>${project.version}</version><scope>test</scope></dependency>
+    <dependency><groupId>io.framework</groupId><artifactId>framework-plugin-scheduler</artifactId><version>${project.version}</version><scope>test</scope></dependency>
+    <dependency><groupId>io.framework</groupId><artifactId>framework-plugin-search</artifactId><version>${project.version}</version><scope>test</scope></dependency>
+    <dependency><groupId>io.framework</groupId><artifactId>framework-plugin-storage</artifactId><version>${project.version}</version><scope>test</scope></dependency>
+    <dependency><groupId>io.framework</groupId><artifactId>framework-plugin-workflow</artifactId><version>${project.version}</version><scope>test</scope></dependency>
+    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.testcontainers</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>org.testcontainers</groupId><artifactId>postgresql</artifactId><scope>test</scope></dependency>
+  </dependencies>
+</project>

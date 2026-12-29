@@ -1,5 +1,7 @@
 # ADR-0013: Core v1 supported topology and deferred capabilities
 
+> MCP OAuth discovery and delegation statements in this historical topology decision are superseded by ADR-0015, ADR-0172 and ADR-0173.
+
 - Status: Accepted
 - Date: 2026-12-12
 - Scope: Core v1 deployment and closeout boundary

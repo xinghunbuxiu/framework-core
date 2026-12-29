@@ -1,11 +1,13 @@
 package io.framework.mcp.security;
 
+import io.framework.api.security.FrameworkServiceCredentialFile;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.time.Instant;
+import java.nio.file.Path;
 import java.util.Map;
 
 /**
@@ -22,14 +24,15 @@ public class FrameworkServiceTokenProvider {
     public FrameworkServiceTokenProvider(
         RestClient.Builder builder,
         io.framework.mcp.config.McpProperties properties,
-        @Value("${framework.mcp.service.client-id:}") String clientId,
-        @Value("${framework.mcp.service.client-secret:}") String clientSecret
+        @Value("${framework.mcp.service.credential-file:}") String credentialFile
     ) {
-        if (clientId == null || clientId.isBlank() || clientSecret == null || clientSecret.isBlank())
-            throw new IllegalStateException("Framework MCP SERVICE client credentials are required");
+        if (credentialFile == null || credentialFile.isBlank())
+            throw new IllegalStateException("Framework MCP SERVICE credential file is required");
+        FrameworkServiceCredentialFile.Credential credential =
+            FrameworkServiceCredentialFile.read(Path.of(credentialFile.trim()));
         this.client = builder.baseUrl(properties.frameworkBaseUrl()).build();
-        this.clientId = clientId;
-        this.clientSecret = clientSecret;
+        this.clientId = credential.clientId();
+        this.clientSecret = credential.clientSecret();
     }
 
     public String authorization() {

@@ -12,6 +12,20 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: framework
+          POSTGRES_PASSWORD: framework
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U framework -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - name: Sync main before schema generation
@@ -26,6 +40,8 @@ jobs:
           cache: maven
       - name: Validate developer tools
         run: |
+          node scripts/check-code-standards.mjs
+          node --test scripts/check-code-standards.test.mjs
           node --check framework-test-console/app.js
           sh -n scripts/build-test-plugin.sh
           sh -n scripts/jooq-codegen.sh
@@ -42,8 +58,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add framework-core/src/main/java/io/framework/core/jooq/
-          git add framework-core/src/main/resources/db/baseline/framework-schema.sql
+          git add framework-persistence/src/main/java/io/framework/core/jooq/
+          git add framework-schema-history/src/main/resources/db/baseline/framework-schema.sql
           if git diff --cached --quiet; then
             echo "Generated schema sources are already current."
           else
@@ -68,8 +84,8 @@ jobs:
         with:
           name: framework-schema-codegen-${{ github.sha }}
           path: |
-            framework-core/src/main/java/io/framework/core/jooq/
-            framework-core/src/main/resources/db/baseline/framework-schema.sql
+            framework-persistence/src/main/java/io/framework/core/jooq/
+            framework-schema-history/src/main/resources/db/baseline/framework-schema.sql
           if-no-files-found: error
       - name: Build test fixture artifact and checksum
         run: |

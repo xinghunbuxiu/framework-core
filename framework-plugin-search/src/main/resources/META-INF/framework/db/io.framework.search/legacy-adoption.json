@@ -1,0 +1,8 @@
+{
+  "minimumCoreVersion": "129",
+  "tables": [
+    "fw_plugin_search_document",
+    "fw_plugin_search_index",
+    "fw_plugin_search_query"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "minimumCoreVersion": "129",
+  "tables": [
+    "fw_plugin_event_delivery",
+    "fw_plugin_event_outbox",
+    "fw_plugin_event_subscription",
+    "fw_plugin_event_type"
+  ]
+}

@@ -81,10 +81,10 @@ Status meanings: DONE = implementation, acceptance tests and CI verified; PARTIA
 
 | ID | Work item | Status | Acceptance |
 |---|---|---|---|
-| MCP-01 | Implement independent `framework-mcp` Streamable HTTP adapter | DONE | MCP `2026-07-28` stateless Streamable HTTP; optional `server/discover`, `tools/list`, `tools/call`; no initialize handshake/session; validate protocol/routing headers; SERVICE and optional HUMAN credentials forwarded independently; all calls invoke `/gate/invoke`; no duplicate authorization; do not claim OAuth 2.1 discovery without a real AS flow |
-| MCP-02 | Add MCP protocol and security acceptance tests | DONE | SDK-client tests cover server/discover, tools/list, tools/call, Gate denial mapped to MCP tool error, invalid input rejected before Gate dispatch, correlation and independent principals; filter tests reject invalid Host and SERVICE token |
+| MCP-01 | Implement independent `framework-mcp` Streamable HTTP adapter | DONE (live OAuth pending) | MCP `2026-07-28` stateless Streamable HTTP; optional `server/discover`, `tools/list`, `tools/call`; per-request OAuth resource validation; HUMAN-only Gate tools through one-time delegation; shared SERVICE/dual-principal actions excluded by ADR-0173; all calls invoke `/gate/invoke` |
+| MCP-02 | Add MCP protocol and security acceptance tests | DONE (local) | SDK-client tests cover HUMAN-only discovery/call, SERVICE/dual exclusion, Gate denial, invalid input, correlation and bound transport SERVICE; live Agent Host OAuth acceptance is still required |
 | TEST-01 | Build static `framework-test-console` for Cloudflare Pages | PARTIAL | Production Pages deployment is successful at `https://framework-test-console.pages.dev`; HUMAN login and SERVICE credential/token workflows are implemented; catalog packs + submit-pack UI (ADR-0112); pending list + review-batch UI (ADR-0113); live browser smoke against the user's isolated Core/MCP deployment remains |
-| TEST-02 | Add a harmless test Node/plugin and environment setup guide | PARTIAL | Separate framework-test-plugin builds against framework-api only; the explicit framework-test-fixture profile creates its NodeType and installs the echo action; default production profile does not register it. Startup installation and REST/MCP echo remain to be verified in the user's isolated test deployment |
+| TEST-02 | Add a harmless test Node/plugin and environment setup guide | PARTIAL | Separate framework-test-plugin builds against framework-api only; the explicit framework-test-fixture profile creates its NodeType and SERVICE echo action; default production profile does not register it. Startup installation and REST Gate echo remain to be verified; shared MCP deliberately does not expose the SERVICE action |
 
 ### P3 — Post-v1 scale-out and release automation (not a v1 deployment blocker)
 
@@ -121,7 +121,7 @@ Framework must not depend on `ai_business` or another specific App repository. T
 
 ## 7. MCP and test-console boundary
 
-ADR-0012 is accepted. MCP is a transport adapter, not a Node, Plugin, business feature or authorization authority. MCP tools advertise only active EXTERNAL Gate actions; discovery does not grant access. Every tool call passes through the existing Gate pipeline. The static test console is independently hosted and never required by production Core runtime. The user explicitly authorized and the assistant deployed the console to Cloudflare Pages at `https://framework-test-console.pages.dev`; this does not authorize production Core/MCP deployment.
+ADR-0012 remains the transport baseline and ADR-0173 narrows the shared adapter to HUMAN-only active EXTERNAL Gate actions. MCP is not a Node, Plugin, business feature or authorization authority; discovery does not grant access and every tool call passes through Gate. SERVICE and dual-principal actions require a concrete target App context. The static test console is independently hosted and never required by production Core runtime.
 
 ## 8. Continuity and delivery protocol
 
@@ -158,7 +158,7 @@ This section supersedes earlier verification counts and checkpoint dates in this
 - RFC 7009 OAuth token revocation is implemented and covered.
 - V49 adds transactional OAuth Refresh Token issuance/rotation audit.
 - V50 adds one-time Gate-bound delegated HUMAN assertions.
-- MCP sends the dedicated `X-Delegated-Human-Authorization` header only for actions requiring both SERVICE and HUMAN; HUMAN-only actions are excluded from MCP tool discovery.
+- MCP exposes HUMAN-only actions and sends the dedicated `X-Delegated-Human-Authorization` header with its bound transport SERVICE credential. The transport identity is not an action principal. Shared MCP excludes SERVICE-only and dual-principal actions (ADR-0173).
 - Gate enforces exact audience, service binding, current OAuth/HUMAN state, one-time consumption, session-first locking, and no fallback to ordinary HUMAN token validation.
 - Platform-owned Gate actions (PLATFORM/AUTH/PLUGIN/SECRET targets) can only be granted to the reserved Platform Administrator role, independent of action-name prefix.
 - Sequential replay, concurrent replay, direct HUMAN regression, wrong claims, and outer business rollback tests pass.

@@ -22,6 +22,11 @@ import java.util.UUID;
  * + 回调完成（ADR-0038/0051/0057/0064/0065/0086/0165）。
  */
 public final class PaymentAccountPluginProvider implements FrameworkPluginProvider {
+    @Override
+    public java.util.Collection<Class<?>> runtimeConfiguration() {
+        return java.util.List.of(io.framework.payment.internal.PaymentPluginRuntimeConfiguration.class);
+    }
+
     public static final String PLUGIN_ID = "io.framework.payment";
 
     public static final String ACCOUNT_CONTRIBUTION_KEY = "account";

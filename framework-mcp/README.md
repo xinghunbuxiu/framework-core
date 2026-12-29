@@ -7,10 +7,11 @@ Independent stateless MCP Streamable HTTP resource server for Framework Core.
 - MCP endpoint: `/mcp` (Streamable HTTP protocol methods are protected; only CORS preflight `OPTIONS` bypasses bearer validation).
 - Protocol: stateless Streamable HTTP; no MCP session ID.
 - Agent requests carry an OAuth 2.1 Bearer access token, not a Framework SERVICE credential.
-- The adapter obtains its own short-lived SERVICE token using server-side credentials. The SERVICE secret is never sent to the agent.
+- The adapter obtains its own short-lived SERVICE token from the built-in Framework MCP credential file. Core creates this owner-only file during deployment initialization; the SERVICE secret is never sent to the agent.
 - Every incoming OAuth token is introspected by Core against the exact configured protected-resource URI. Inactive, revoked, expired, wrong-issuer-installation, or wrong-resource tokens are rejected.
 - The token must include the `mcp:tools` scope.
-- Only when a HUMAN-required tool is actually invoked, the adapter exchanges the validated OAuth grant for a short-lived HUMAN assertion bound to the original HUMAN session. Tool discovery and SERVICE-only actions do not create delegated HUMAN assertions. It never forwards the agent's OAuth token as a HUMAN bearer. The delegated assertion is a distinct `delegated_human` token, bound to the configured Gate audience and the authenticated SERVICE identity, persisted for one-time consumption, and sent only as `X-Delegated-Human-Authorization`. It is used only for actions that require both SERVICE and HUMAN authentication.
+- The adapter exposes HUMAN-only Gate actions. SERVICE-only and SERVICE+HUMAN actions require a concrete target App SERVICE context and are not exposed by the shared built-in MCP identity.
+- When a tool is invoked, the adapter exchanges the validated OAuth grant for a short-lived HUMAN assertion bound to the original HUMAN session. It never forwards the agent's OAuth token as a HUMAN bearer. The distinct `delegated_human` assertion is bound to the configured Gate audience and authenticated MCP transport SERVICE, persisted for one-time consumption, and sent only as `X-Delegated-Human-Authorization`. The transport SERVICE validates the delegation channel and is not promoted to the action principal.
 - Gate remains the final capability authorization authority. OAuth consent does not bypass service permissions, HUMAN roles, app permissions, or action authorization.
 - Tool catalogs are loaded for the current server request; OAuth identity and resource context are request-scoped. A client host must separately retain the originating MCP connection when routing same-named tools across multiple servers.
 - Origin and Host are validated before Core is called. Responses are no-store.
@@ -20,19 +21,21 @@ Independent stateless MCP Streamable HTTP resource server for Framework Core.
 
 - `FRAMEWORK_CORE_BASE_URL`: absolute Core base URL.
 - `FRAMEWORK_MCP_RESOURCE_URI`: canonical public resource URI, e.g. `https://mcp.example.com/mcp`. It must exactly match Core's OAuth resource configuration and the OAuth client registration.
-- `FRAMEWORK_MCP_SERVICE_CLIENT_ID`: server-side Framework SERVICE client ID.
-- `FRAMEWORK_MCP_SERVICE_CLIENT_SECRET`: server-side Framework SERVICE secret. Keep it in the deployment secret store; never provide it to an MCP user or agent.
+- `FRAMEWORK_MCP_SERVICE_CREDENTIAL_FILE`: absolute path to the owner-only credential file created by Core. Mount the same deployment secret directory read-only in the MCP container.
 - `FRAMEWORK_MCP_ALLOWED_ORIGINS`: comma-separated exact browser origins; wildcard origins are rejected.
 - `FRAMEWORK_MCP_ALLOWED_HOSTS`: comma-separated exact public Host values, optionally using an explicit wildcard port such as `mcp.example.com:*`.
+- `FRAMEWORK_MCP_ALLOW_PRIVATE_HTTP`: defaults to `false`; only isolated test deployments may set `true`, and HTTP remains limited to loopback or RFC1918 IPv4 literals.
 
 ## Required Core environment
 
 - `FRAMEWORK_AUTH_ISSUER_URI`: canonical public Auth issuer URI, e.g. `https://auth.example.com`.
 - `FRAMEWORK_AUTH_OAUTH_RESOURCE_URI`: exact same URI as `FRAMEWORK_MCP_RESOURCE_URI`.
-- `FRAMEWORK_AUTH_OAUTH_INTROSPECTION_ALLOWED_SERVICE_CLIENT_IDS`: comma-separated SERVICE client IDs allowed to introspect OAuth tokens and obtain delegated HUMAN assertions. Include the MCP SERVICE client ID only.
+- `FRAMEWORK_BUILTIN_MCP_ENABLED`: enables one-time built-in MCP identity provisioning after the initial Platform Administrator exists.
+- `FRAMEWORK_BUILTIN_MCP_CREDENTIAL_FILE`: Core-side absolute path to the shared owner-only credential file.
 - `FRAMEWORK_AUTH_GATE_AUDIENCE_URI`: required exact Gate audience URI for the Core deployment (for example, `https://framework.example.com/gate`). Core fails startup when it is missing or blank. The same value is embedded in SERVICE access tokens and one-time delegated HUMAN assertions. Each independent Core deployment must use a unique audience plus an independent `FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET`.
 - `FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS`: exact browser origin(s) allowed to submit HUMAN login and consent forms.
 - `FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE`: keep `true` in production.
+- `FRAMEWORK_AUTH_ALLOW_PRIVATE_HTTP`: defaults to `false`; set `true` only for an isolated RFC1918 test deployment.
 - `FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET`: existing Core token-signing secret; at least 32 bytes.
 
 Core exposes:
@@ -51,7 +54,7 @@ mvn -pl framework-mcp -am package
 java -jar framework-mcp/target/framework-mcp-0.1.0-SNAPSHOT.jar
 ~~~
 
-Deploy the adapter separately from Core. Do not publish it until both Core and MCP environment variables, service permissions, TLS termination, public Host allowlist, and OAuth client registration are configured.
+Deploy the adapter separately from Core. Production requires TLS. An isolated VPN test deployment may explicitly enable the two private-HTTP switches described above; this does not make HTTP suitable for production.
 
 ## Verification
 

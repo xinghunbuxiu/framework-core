@@ -24,9 +24,11 @@ Required environment:
 - SERVER_PORT: optional; defaults to 8080.
 - FRAMEWORK_CORS_ALLOWED_ORIGINS: comma-separated exact browser origins when a browser client is used. Do not use wildcard origins. Core always also allows the issuer origin from FRAMEWORK_AUTH_ISSUER_URI so Core-hosted login/consent forms are not rejected.
 - FRAMEWORK_AUTH_ISSUER_URI and FRAMEWORK_AUTH_OAUTH_RESOURCE_URI: canonical OAuth issuer and exact protected-resource URI when OAuth/MCP is enabled.
-- FRAMEWORK_AUTH_OAUTH_INTROSPECTION_ALLOWED_SERVICE_CLIENT_IDS: explicit trusted SERVICE client IDs allowed to introspect OAuth tokens and request delegated HUMAN assertions.
+- FRAMEWORK_BUILTIN_MCP_ENABLED: set true when this deployment includes the built-in Framework MCP adapter.
+- FRAMEWORK_BUILTIN_MCP_CREDENTIAL_FILE: absolute Core-side path in the deployment secret volume. Core creates the owner-only file after initial administrator bootstrap.
 - FRAMEWORK_AUTH_GATE_AUDIENCE_URI: required exact Gate audience URI for this deployment. Core uses the same value to sign and validate SERVICE access tokens and delegated HUMAN assertions. Missing or blank configuration fails startup. Each independent Core deployment must use its own stable audience; do not share audiences, infer from Host headers, or use wildcards.
 - FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS and FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE: configure exact browser origins and keep secure cookies enabled for HTTPS.
+- FRAMEWORK_AUTH_ALLOW_PRIVATE_HTTP: defaults to false. Only an isolated test deployment may set true; HTTP remains restricted to loopback or RFC1918 IPv4 literals.
 
 Flyway applies the repository migrations at startup. Back up the database before upgrades. The application must fail startup if required database or signing configuration is invalid.
 
@@ -48,9 +50,11 @@ Set:
 - FRAMEWORK_CORE_BASE_URL: the deployed Core base URL.
 - FRAMEWORK_MCP_ALLOWED_ORIGINS: exact browser console origin(s).
 - FRAMEWORK_MCP_ALLOWED_HOSTS: exact public MCP hostname(s), including an explicit port wildcard only when required.
-- FRAMEWORK_MCP_RESOURCE_URI, FRAMEWORK_MCP_SERVICE_CLIENT_ID, and FRAMEWORK_MCP_SERVICE_CLIENT_SECRET: configure the exact OAuth resource and server-side SERVICE identity credentials in the secret store.
+- FRAMEWORK_MCP_RESOURCE_URI: exact OAuth resource URI for this MCP endpoint.
+- FRAMEWORK_MCP_SERVICE_CREDENTIAL_FILE: absolute MCP-side path to the same credential file, mounted read-only.
+- FRAMEWORK_MCP_ALLOW_PRIVATE_HTTP: defaults to false and follows the same isolated-test restriction as Core.
 
-Expose /mcp only behind TLS. The MCP adapter must be able to reach Core over the configured private or trusted network path. It requires a Framework SERVICE bearer token and does not implement OAuth 2.1 discovery.
+Expose /mcp behind TLS in production. A VPN-isolated test environment may explicitly enable private HTTP on both Core and MCP. The MCP adapter must be able to reach Core over the configured private or trusted network path. Agent requests use OAuth Authorization Code + PKCE and `mcp:tools`; the adapter's owner-only SERVICE credential is server-side and authenticates introspection and HUMAN delegation only.
 
 ## 4. Deploy the static integration console
 
@@ -72,7 +76,7 @@ Follow [../FRAMEWORK_TEST_ENVIRONMENT.md](../FRAMEWORK_TEST_ENVIRONMENT.md). Bui
 Use the console to verify:
 1. Gate Catalog lists framework.test.echo.
 2. REST POST /gate/invoke returns the expected echo.
-3. MCP server/discover, tools/list and tools/call expose and invoke the same action.
+3. MCP server/discover, tools/list and tools/call expose and invoke a HUMAN-only management action such as `core.app.list`; SERVICE echo remains outside the shared MCP catalog.
 4. Invalid input is rejected and correlation IDs match the audit evidence.
 
 Do not enable this fixture on production.

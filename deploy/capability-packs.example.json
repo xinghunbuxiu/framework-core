@@ -1,0 +1,7 @@
+[
+  {"id":"pack.baseline","capabilities":["organization"]},
+  {"id":"pack.dining","capabilities":["organization","payment","device","event","secret"]},
+  {"id":"pack.kms","capabilities":["organization","device","event"]},
+  {"id":"pack.hcis","capabilities":["organization","integration","storage","event","scheduler"]},
+  {"id":"pack.care","capabilities":["organization","workflow","messaging","storage","scheduler"]}
+]

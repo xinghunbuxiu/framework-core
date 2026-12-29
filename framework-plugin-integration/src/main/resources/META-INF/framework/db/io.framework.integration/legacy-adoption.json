@@ -1,0 +1,10 @@
+{
+  "minimumCoreVersion": "129",
+  "tables": [
+    "fw_plugin_integration_connection",
+    "fw_plugin_integration_sync_job",
+    "fw_plugin_integration_sync_mapping",
+    "fw_plugin_integration_sync_resource",
+    "fw_plugin_integration_webhook_event"
+  ]
+}

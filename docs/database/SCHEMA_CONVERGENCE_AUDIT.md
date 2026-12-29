@@ -101,7 +101,7 @@
 
 目标是仓库保留一份 Schema-only 基线快照，开发环境不再积累多份手工数据库副本。
 
-- `scripts/jooq-codegen.sh` 在临时数据库应用当前迁移后，导出 `framework-core/src/main/resources/db/baseline/framework-schema.sql`。
+- `scripts/jooq-codegen.sh` 在临时数据库应用当前迁移后，导出 `framework-schema-history/src/main/resources/db/baseline/framework-schema.sql`。
 - 基线不包含业务数据和 `flyway_schema_history`。
 - 基线是当前 Schema 的快照，不是自动替换现有 Flyway 迁移链的许可证。
 - 当前 V1–V37 已构成已部署环境可能使用的迁移历史。未完成部署环境切换前，不删除这些迁移文件。

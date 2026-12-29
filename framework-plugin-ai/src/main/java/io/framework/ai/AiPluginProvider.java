@@ -19,6 +19,11 @@ import java.util.UUID;
  * AI：模型目录 + 调用受理/取消（ADR-0050/0056/0082/0136/0155/0167）。
  */
 public final class AiPluginProvider implements FrameworkPluginProvider {
+    @Override
+    public java.util.Collection<Class<?>> runtimeConfiguration() {
+        return java.util.List.of(io.framework.ai.internal.AiPluginRuntimeConfiguration.class);
+    }
+
     public static final String PLUGIN_ID = "io.framework.ai";
 
     public static final String MODEL_CONTRIBUTION_KEY = "model";

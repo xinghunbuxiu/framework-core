@@ -1,5 +1,7 @@
 # ADR-0015: Framework Auth OAuth 2.1 Authorization Server and Client Credentials
 
+> ADR-0173 supersedes the earlier dual-principal assumption for the shared MCP catalog: it now exposes HUMAN-only actions, while the bound SERVICE authenticates the delegation transport only.
+
 - Status: Accepted for implementation
 - Date: 2026-12-13
 - Scope: Framework Auth, external OAuth clients, Framework MCP resource protection

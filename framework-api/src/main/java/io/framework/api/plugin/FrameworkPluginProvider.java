@@ -7,6 +7,8 @@ import java.util.Collection;
  */
 public interface FrameworkPluginProvider {
     String pluginId();
+    /** Plugin-owned runtime configuration classes, packaged in the same plugin JAR. */
+    default Collection<Class<?>> runtimeConfiguration() { return java.util.List.of(); }
     Collection<NodeContribution> contribute(PluginContext context);
     default void start(PluginContext context) {}
     default void stop() {}

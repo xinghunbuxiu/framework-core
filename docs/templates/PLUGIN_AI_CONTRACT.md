@@ -6,15 +6,15 @@
 
 ## 架构
 
-- `framework-api`: SPI
-- `framework-core`: Host store/runners（如有）
-- 本模块: provider + 打包文档
+- framework-api：平台通用 SPI；核心不包含本插件接口或业务实现。
+- 本插件 JAR：API、DTO、provider、私有实现、配置、持久化、后台任务与迁移。
+- 新插件不要求配套 host/contract 库；先读本模块 CODE_BASELINE.md。
 
 ## 领域与安全规则
 
 ## 禁止模式
 
-- 其他插件 JAR 依赖
+- import 核心或其他插件实现；可选跨插件依赖只打包公开 API。
 - 未附带 README.md / AI_CONTRACT.md 即发布
 - 无 ADR + 测试即变更 Gate 面
 

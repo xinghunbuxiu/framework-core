@@ -26,6 +26,11 @@ import static io.framework.integration.IntegrationCenterDtos.*;
  * Gate DTO 由 record 映射生成，禁止手写 JSON 字段名字面量。
  */
 public final class IntegrationCenterPluginProvider implements FrameworkPluginProvider {
+    @Override
+    public java.util.Collection<Class<?>> runtimeConfiguration() {
+        return java.util.List.of(io.framework.integration.internal.IntegrationPluginRuntimeConfiguration.class);
+    }
+
     public static final String PLUGIN_ID = "io.framework.integration";
 
     public static final String CONNECTOR_CONTRIBUTION_KEY = "connector";

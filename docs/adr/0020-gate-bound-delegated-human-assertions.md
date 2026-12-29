@@ -1,5 +1,7 @@
 # ADR-0020: Gate-bound delegated HUMAN assertions
 
+> 部分约束已由 ADR-0173 废止：委托现在可用于 HUMAN-only 动作，传输 SERVICE 不成为动作 principal。
+
 - Status: Implemented; CI #1350 passed
 - Date: 2026-12-15
 - Scope: Framework Core Auth, Gate invocation, and Framework MCP adapter

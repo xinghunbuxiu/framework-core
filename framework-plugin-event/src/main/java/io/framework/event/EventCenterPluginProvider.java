@@ -22,6 +22,11 @@ import java.util.UUID;
  * 事件中心：类型目录、持久 outbox、订阅与投递账本（ADR-0035/0042/0083）。
  */
 public final class EventCenterPluginProvider implements FrameworkPluginProvider {
+    @Override
+    public java.util.Collection<Class<?>> runtimeConfiguration() {
+        return java.util.List.of(io.framework.event.internal.EventPluginRuntimeConfiguration.class);
+    }
+
     public static final String PLUGIN_ID = "io.framework.event";
 
     public static final String CATALOG_CONTRIBUTION_KEY = "catalog";

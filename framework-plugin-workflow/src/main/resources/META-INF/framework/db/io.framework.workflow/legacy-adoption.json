@@ -1,0 +1,9 @@
+{
+  "minimumCoreVersion": "129",
+  "tables": [
+    "fw_plugin_workflow_definition",
+    "fw_plugin_workflow_instance",
+    "fw_plugin_workflow_step",
+    "fw_plugin_workflow_task"
+  ]
+}

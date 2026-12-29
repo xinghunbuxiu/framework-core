@@ -64,7 +64,11 @@ public class GateClient {
             .uri("/gate/invoke")
             .contentType(MediaType.APPLICATION_JSON)
             .header("X-Correlation-ID", correlationId);
-        if (action.requiresService() && serviceAuthorization != null)
+        // HUMAN-only MCP calls still send the built-in SERVICE credential because the
+        // delegated assertion is bound to that transport identity. Gate does not treat it
+        // as the action's SERVICE principal unless the Manifest requires SERVICE.
+        if ((action.requiresService() || delegatedHumanAuthorization != null)
+            && serviceAuthorization != null)
             request.header("Authorization", serviceAuthorization);
         if (action.requiresHuman() && delegatedHumanAuthorization != null)
             request.header("X-Delegated-Human-Authorization", delegatedHumanAuthorization);

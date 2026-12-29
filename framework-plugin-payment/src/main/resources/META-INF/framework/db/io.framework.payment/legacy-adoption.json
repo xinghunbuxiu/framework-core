@@ -1,0 +1,9 @@
+{
+  "minimumCoreVersion": "129",
+  "tables": [
+    "fw_plugin_payment_account",
+    "fw_plugin_payment_account_use",
+    "fw_plugin_payment_order",
+    "fw_plugin_payment_refund"
+  ]
+}

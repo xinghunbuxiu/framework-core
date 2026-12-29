@@ -22,6 +22,8 @@ class GateClientTest {
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         GateClient gate = new GateClient(builder, new io.framework.mcp.config.McpProperties(
             "https://framework.example.test",
+            "https://mcp.example.test/mcp",
+            false,
             new io.framework.mcp.config.McpProperties.Security(
                 java.util.List.of("https://console.example.test"), java.util.List.of("mcp.example.test"))));
 
@@ -52,16 +54,18 @@ class GateClientTest {
     }
 
     @Test
-    void forwardsOnlyThePrincipalsRequiredByTheDeclaredAction() throws Exception {
+    void forwardsTransportServiceWithDelegatedHumanForHumanOnlyAction() throws Exception {
         RestClient.Builder builder = RestClient.builder();
         MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
         GateClient gate = new GateClient(builder, new io.framework.mcp.config.McpProperties(
             "https://framework.example.test",
+            "https://mcp.example.test/mcp",
+            false,
             new io.framework.mcp.config.McpProperties.Security(
                 java.util.List.of("https://console.example.test"), java.util.List.of("mcp.example.test"))));
         String correlationId = UUID.randomUUID().toString();
         var action = new ActionCatalog.ActionDescriptor("demo.echo", "demo", "APP.demo", mapper.readTree("{\"type\":\"object\"}"),
-            mapper.readTree("{\"type\":\"object\"}"), true, true);
+            mapper.readTree("{\"type\":\"object\"}"), false, true);
 
         server.expect(requestTo("https://framework.example.test/gate/invoke"))
             .andExpect(method(org.springframework.http.HttpMethod.POST))

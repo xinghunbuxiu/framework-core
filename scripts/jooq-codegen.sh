@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # Regenerate committed jOOQ sources from Flyway migrations.
 # Prefers local PostgreSQL; falls back to Docker when JOOQ_CODEGEN_USE_DOCKER=1.
-# Writes into framework-core/src/main/java/io/framework/core/jooq/
+# Writes into framework-persistence/src/main/java/io/framework/core/jooq/
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
@@ -143,28 +143,28 @@ echo "Ensuring reactor artifacts are installed..."
 mvn -pl framework-api -am -q install -DskipTests
 
 echo "Running Flyway migrate..."
-mvn -pl framework-core -q \
+mvn -pl framework-persistence -q \
   flyway:migrate \
   -Dflyway.url="$JDBC_URL" \
   -Dflyway.user="$PG_USER" \
   -Dflyway.password="$PG_PASSWORD" \
-  -Dflyway.locations=filesystem:${ROOT}/framework-core/src/main/resources/db/migration
+  -Dflyway.locations=filesystem:${ROOT}/framework-schema-history/src/main/resources/db/migration
 
 echo "Running jOOQ codegen..."
-rm -rf framework-core/src/main/java/io/framework/core/jooq
-mvn -pl framework-core -q \
+rm -rf framework-persistence/src/main/java/io/framework/core/jooq
+mvn -pl framework-persistence -q \
   -Pjooq-codegen \
   -Djooq.codegen.jdbc.url="$JDBC_URL" \
   -Djooq.codegen.jdbc.user="$PG_USER" \
   -Djooq.codegen.jdbc.password="$PG_PASSWORD" \
   generate-sources
 
-echo "jOOQ codegen complete: framework-core/src/main/java/io/framework/core/jooq"
+echo "jOOQ codegen complete: framework-persistence/src/main/java/io/framework/core/jooq"
 
 # Export one reproducible schema-only baseline from the same migrated database.
 # This is a snapshot artifact, not a replacement for migration history until
 # every deployed database has explicitly transitioned to the baseline.
-BASELINE_FILE=${JOOQ_CODEGEN_BASELINE_FILE:-framework-core/src/main/resources/db/baseline/framework-schema.sql}
+BASELINE_FILE=${JOOQ_CODEGEN_BASELINE_FILE:-framework-schema-history/src/main/resources/db/baseline/framework-schema.sql}
 mkdir -p "$(dirname "$BASELINE_FILE")"
 DUMP_FILE="${BASELINE_FILE}.dump"
 if [ "${JOOQ_CODEGEN_USE_DOCKER:-0}" = "1" ]; then

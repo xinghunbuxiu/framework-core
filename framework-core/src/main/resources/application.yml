@@ -16,6 +16,8 @@ framework:
   auth:
     service-token-signing-secret: ${FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET:}
     issuer-uri: ${FRAMEWORK_AUTH_ISSUER_URI:}
+    # 仅隔离测试环境可显式开启；生产默认拒绝所有远程 HTTP 端点（ADR-0171）。
+    allow-private-http: ${FRAMEWORK_AUTH_ALLOW_PRIVATE_HTTP:false}
     gate-audience-uri: ${FRAMEWORK_AUTH_GATE_AUDIENCE_URI:}
     # ADR-0158: purge expired fw_auth_gate_delegated_human_assertion rows
     delegated-assertion-retention: ${FRAMEWORK_AUTH_DELEGATED_ASSERTION_RETENTION:PT24H}
@@ -32,8 +34,11 @@ framework:
       cookie-secure: ${FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE:true}
     oauth:
       resource-uri: ${FRAMEWORK_AUTH_OAUTH_RESOURCE_URI:}
-      introspection:
-        allowed-service-client-ids: ${FRAMEWORK_AUTH_OAUTH_INTROSPECTION_ALLOWED_SERVICE_CLIENT_IDS:}
+      # RFC 7591 endpoint is opt-in; test deployments use a bounded database-backed rate limit.
+      dynamic-registration:
+        enabled: ${FRAMEWORK_AUTH_OAUTH_DYNAMIC_REGISTRATION_ENABLED:false}
+        window: ${FRAMEWORK_AUTH_OAUTH_DYNAMIC_REGISTRATION_WINDOW:PT1M}
+        max-attempts-per-window: ${FRAMEWORK_AUTH_OAUTH_DYNAMIC_REGISTRATION_MAX_ATTEMPTS_PER_WINDOW:60}
     initial-administrator:
       enabled: ${FRAMEWORK_INITIAL_ADMINISTRATOR_ENABLED:false}
       display-name: ${FRAMEWORK_INITIAL_ADMINISTRATOR_DISPLAY_NAME:}
@@ -42,6 +47,10 @@ framework:
     app-manifest-sandbox:
       enabled: ${FRAMEWORK_AUTH_APP_MANIFEST_SANDBOX_ENABLED:false}
       manifest-file: ${FRAMEWORK_AUTH_APP_MANIFEST_SANDBOX_MANIFEST_FILE:}
+  built-in-services:
+    mcp:
+      enabled: ${FRAMEWORK_BUILTIN_MCP_ENABLED:false}
+      credential-file: ${FRAMEWORK_BUILTIN_MCP_CREDENTIAL_FILE:}
   plugin:
     enabled: ${FRAMEWORK_PLUGIN_ENABLED:false}
   secret-material:

@@ -38,6 +38,10 @@ services:
       FRAMEWORK_AUTH_GATE_AUDIENCE_URI: ${FRAMEWORK_AUTH_GATE_AUDIENCE_URI:?set FRAMEWORK_AUTH_GATE_AUDIENCE_URI}
       FRAMEWORK_AUTH_ISSUER_URI: ${FRAMEWORK_AUTH_ISSUER_URI:-}
       FRAMEWORK_AUTH_OAUTH_RESOURCE_URI: ${FRAMEWORK_AUTH_OAUTH_RESOURCE_URI:-}
+      FRAMEWORK_AUTH_OAUTH_DYNAMIC_REGISTRATION_ENABLED: ${FRAMEWORK_AUTH_OAUTH_DYNAMIC_REGISTRATION_ENABLED:-false}
+      FRAMEWORK_AUTH_OAUTH_DYNAMIC_REGISTRATION_WINDOW: ${FRAMEWORK_AUTH_OAUTH_DYNAMIC_REGISTRATION_WINDOW:-PT1M}
+      FRAMEWORK_AUTH_OAUTH_DYNAMIC_REGISTRATION_MAX_ATTEMPTS_PER_WINDOW: ${FRAMEWORK_AUTH_OAUTH_DYNAMIC_REGISTRATION_MAX_ATTEMPTS_PER_WINDOW:-60}
+      FRAMEWORK_AUTH_ALLOW_PRIVATE_HTTP: ${FRAMEWORK_AUTH_ALLOW_PRIVATE_HTTP:-false}
       FRAMEWORK_CORS_ALLOWED_ORIGINS: ${FRAMEWORK_CORS_ALLOWED_ORIGINS:-}
       FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS: ${FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS:-}
       FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE: ${FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE:-false}
@@ -53,8 +57,12 @@ services:
       # Optional after the one-shot bootstrap has been disabled.
       FRAMEWORK_INITIAL_ADMINISTRATOR_IDENTIFIER: ${FRAMEWORK_INITIAL_ADMINISTRATOR_IDENTIFIER:-}
       FRAMEWORK_INITIAL_ADMINISTRATOR_PASSWORD: ${FRAMEWORK_INITIAL_ADMINISTRATOR_PASSWORD:-}
+      FRAMEWORK_BUILTIN_MCP_ENABLED: ${FRAMEWORK_BUILTIN_MCP_ENABLED:-true}
+      FRAMEWORK_BUILTIN_MCP_CREDENTIAL_FILE: /run/framework/secrets/framework-mcp-service.properties
       FRAMEWORK_PLUGIN_ENABLED: "false"
       TZ: Asia/Shanghai
+    volumes:
+      - ${FRAMEWORK_SECRETS_DIR:-/data/applications/framework-core-preprod/secrets}:/run/framework/secrets
     ports:
       - "${FRAMEWORK_CORE_BIND:-192.168.32.151:18088}:8080"
     healthcheck:
@@ -70,7 +78,7 @@ services:
       - jtyd-platform
 
   mcp:
-    profiles: ["tls-mcp"]
+    profiles: ["mcp"]
     build:
       context: ..
       dockerfile: deploy/Dockerfile.mcp
@@ -82,15 +90,17 @@ services:
         condition: service_healthy
     environment:
       SERVER_PORT: "8080"
-      # The MCP profile is disabled by default. These non-secret placeholders
-      # keep Compose interpolation valid without enabling an insecure adapter.
-      FRAMEWORK_CORE_BASE_URL: ${FRAMEWORK_CORE_BASE_URL:-disabled}
-      FRAMEWORK_MCP_RESOURCE_URI: ${FRAMEWORK_MCP_RESOURCE_URI:-disabled}
-      FRAMEWORK_MCP_SERVICE_CLIENT_ID: ${FRAMEWORK_MCP_SERVICE_CLIENT_ID:-disabled}
-      FRAMEWORK_MCP_SERVICE_CLIENT_SECRET: ${FRAMEWORK_MCP_SERVICE_CLIENT_SECRET:-disabled}
-      FRAMEWORK_MCP_ALLOWED_ORIGINS: ${FRAMEWORK_MCP_ALLOWED_ORIGINS:-disabled}
-      FRAMEWORK_MCP_ALLOWED_HOSTS: ${FRAMEWORK_MCP_ALLOWED_HOSTS:-disabled}
+      # Compose 会在选择 profile 前解析整份文件；这里允许 Core 独立部署，
+      # 真正启动 MCP 时仍由 McpProperties 对所有必填项做失败即停校验。
+      FRAMEWORK_CORE_BASE_URL: ${FRAMEWORK_CORE_BASE_URL:-}
+      FRAMEWORK_MCP_RESOURCE_URI: ${FRAMEWORK_MCP_RESOURCE_URI:-}
+      FRAMEWORK_MCP_SERVICE_CREDENTIAL_FILE: /run/framework/secrets/framework-mcp-service.properties
+      FRAMEWORK_MCP_ALLOWED_ORIGINS: ${FRAMEWORK_MCP_ALLOWED_ORIGINS:-}
+      FRAMEWORK_MCP_ALLOWED_HOSTS: ${FRAMEWORK_MCP_ALLOWED_HOSTS:-}
+      FRAMEWORK_MCP_ALLOW_PRIVATE_HTTP: ${FRAMEWORK_MCP_ALLOW_PRIVATE_HTTP:-false}
       TZ: Asia/Shanghai
+    volumes:
+      - ${FRAMEWORK_SECRETS_DIR:-/data/applications/framework-core-preprod/secrets}:/run/framework/secrets:ro
     ports:
       - "${FRAMEWORK_MCP_BIND:-192.168.32.151:18089}:8080"
     networks: [framework-core, jtyd-platform]

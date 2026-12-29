@@ -24,9 +24,13 @@ Future capabilities such as organization/store management, billing, messaging, f
 
 Technology baseline:
 - Java 17 and Spring Boot 3.3.5;
-- Maven modules `framework-api` and `framework-core`;
+- Maven modules separate public API, generated schema, kernel, self-contained plugins and executable assembly;
 - `framework-api` is plain Java SPI/contracts with no Spring, persistence, or database dependency;
-- `framework-core` is the runnable platform application and owns Spring integration, PostgreSQL persistence, Flyway migrations, and jOOQ;
+- `framework-kernel` owns generic Node/Gate/Auth/App/Secret/plugin runtime;
+- `framework-plugin-*` own domain API, implementation, configuration, workers and migrations in one installed JAR;
+- `framework-persistence` contains platform table models only;
+- `framework-schema-history` preserves legacy checksums and provides a platform-only fresh schema;
+- `framework-core` is the runnable platform assembly; `framework-acceptance-tests` owns test-only plugin composition;
 - `framework-mcp` is a separately deployable protocol adapter;
 - `framework-test-plugin` is an opt-in diagnostic plugin artifact depending only on `framework-api`;
 - `framework-test-console` is a static developer tool, not part of the production runtime;
@@ -123,6 +127,8 @@ Core exposes `GET /gate/catalog` (schemaVersion 2), which requires a validated S
 
 Core Node/NodeType/Node-attribute administration is exposed only as 17 HUMAN-authenticated, exact-action-authorized Gate actions on `SYS/PLATFORM`, with an additional Platform Administrator guard in every handler. The former direct `/api/core/nodes`, `/api/core/node-types`, and `/api/core/nodes/{id}/attributes` controllers are removed; there is no parallel unauthenticated management API.
 
+The built-in `framework-mcp` identity is a transport and HUMAN-delegation identity, not a business App. Its shared MCP catalog exposes only HUMAN-only actions. SERVICE-only and dual-principal actions require a concrete target App SERVICE context and must never execute as `framework.mcp` (ADR-0173).
+
 ## 7. Audit and security evidence
 
 Two distinct evidence domains exist:
@@ -136,6 +142,18 @@ The current implementation does not imply a general event bus, WORM archive, ret
 ## 8. Plugin boundary and runtime
 
 A Plugin is a versioned internal delivery unit that may contribute multiple Nodes. Plugins depend on `framework-api`, never on `framework-core` implementation packages.
+
+Each plugin is self-contained. Its installed JAR declares runtime configuration, service exports and lifecycle
+hooks through platform SPI. The kernel creates a child container, runs the JAR's bounded SQL migrations with
+an independent history, and publishes services and Gate entries only on activation. Disable quiesces and drains
+requests and workers before releasing exports and the classloader; failed cleanup is retained for retry.
+Business API is owned by its plugin; version-matched DTOs can cross classloaders without a companion contract JAR.
+Fresh Core creates only platform tables. Legacy databases continue their unchanged migration chain before
+plugin schema adoption. Company plugins are trusted in-process code, not an adversarial sandbox.
+Capability pack recipes belong to deployment resources under META-INF/framework/capability-packs.json.
+
+The enforceable baseline is [CODE_BASELINE.md](../CODE_BASELINE.md), per-module baselines,
+[AI coding standards](engineering/CODE_STANDARDS.md), and the checked dependency policy.
 
 A plugin package declares:
 - versioned `META-INF/framework/plugin.json`;
@@ -158,7 +176,7 @@ Plugins must be trusted first-party artifacts in v1. The SHA-256 sidecar verifie
 
 MCP is a separate protocol adapter, not a Node, Plugin, business feature, or authorization authority.
 
-The independently deployable `framework-mcp` adapter implements the stateless MCP Streamable HTTP protocol version `2026-07-28`. It has no protocol handshake or session ID; it supports optional `server/discover`, `tools/list`, and `tools/call`, validates per-request protocol metadata and required routing headers, and returns deterministic, cache-hinted tool lists. It maps tools to active EXTERNAL Gate actions, forwards SERVICE credentials and optional separate HUMAN credentials, then invokes only the existing Gate endpoint. It never calls handlers, repositories, or plugin providers directly. Tool discovery does not grant permission; Gate authorizes every call. V1 Framework bearer authentication is not claimed to be MCP OAuth 2.1 authorization discovery; standards-based OAuth metadata/issuer/audience/scopes require a separately implemented and tested Auth integration.
+The independently deployable `framework-mcp` adapter implements the stateless MCP Streamable HTTP protocol version `2026-07-28`. It has no protocol handshake or session ID; it supports optional `server/discover`, `tools/list`, and `tools/call`, validates per-request protocol metadata and required routing headers, and returns deterministic tool lists. It maps HUMAN-only active EXTERNAL Gate actions to tools and invokes only the existing Gate endpoint with a one-time delegated HUMAN assertion. It never calls handlers, repositories, or plugin providers directly. Tool discovery does not grant permission; Gate authorizes every call. The adapter's stable `PLATFORM_SERVICE` identity and owner-only credential-file bootstrap are defined by ADR-0172; this internal identity authenticates delegation transport only, is excluded from Studio's business App list, and receives no implicit action grants. SERVICE and dual-principal actions stay outside this shared catalog until a concrete target App context is designed (ADR-0173).
 
 The static framework-test-console is a separate developer tool, not part of production Core runtime. It can be hosted on Cloudflare Pages and tests REST and MCP connectivity, authentication, action discovery, invocation, negative authorization, correlation and audit visibility. Browser credentials remain in memory only, and the page requires an explicit test-environment confirmation before making requests. Framework CORS uses an explicit origin allowlist. The harmless framework.test.echo plugin is installed only in the opt-in test-fixture profile.
 

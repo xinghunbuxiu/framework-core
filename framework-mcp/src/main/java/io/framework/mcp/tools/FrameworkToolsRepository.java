@@ -59,11 +59,8 @@ public class FrameworkToolsRepository implements McpSyncToolRepository {
             String correlationId = value(transport, "correlationId");
             JsonNode input = mapper.valueToTree(request.arguments() == null ? Map.of() : request.arguments());
             try {
-                if (action.requiresHuman() && !action.requiresService())
-                    return toolError("Delegated HUMAN access requires a Gate action that requires both SERVICE and HUMAN authentication");
-                String delegatedHumanAuthorization = action.requiresHuman()
-                    ? gate.delegateHuman(oauthAccessToken, value(transport, "resourceUri"), serviceAuthorization)
-                    : null;
+                String delegatedHumanAuthorization = gate.delegateHuman(
+                    oauthAccessToken, value(transport, "resourceUri"), serviceAuthorization);
                 JsonNode output = gate.invoke(action, input, serviceAuthorization, delegatedHumanAuthorization, correlationId);
                 CallToolResult.Builder result = CallToolResult.builder();
                 if (output != null && output.isObject())
@@ -80,7 +77,9 @@ public class FrameworkToolsRepository implements McpSyncToolRepository {
     }
 
     private boolean supported(ActionCatalog.ActionDescriptor action) {
-        return !action.requiresHuman() || action.requiresService();
+        // The built-in MCP identity authenticates the transport and HUMAN delegation only.
+        // SERVICE actions belong to a concrete business App and must never run as framework.mcp.
+        return action.requiresHuman() && !action.requiresService();
     }
 
     private Tool definition(ActionCatalog.ActionDescriptor action) {

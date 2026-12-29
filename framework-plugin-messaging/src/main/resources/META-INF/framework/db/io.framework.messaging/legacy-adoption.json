@@ -1,0 +1,9 @@
+{
+  "minimumCoreVersion": "129",
+  "tables": [
+    "fw_plugin_messaging_channel",
+    "fw_plugin_messaging_inbox",
+    "fw_plugin_messaging_message",
+    "fw_plugin_messaging_receipt"
+  ]
+}

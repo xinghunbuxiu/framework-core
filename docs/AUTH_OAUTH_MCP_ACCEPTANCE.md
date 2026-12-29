@@ -54,12 +54,16 @@ This branch adds Flyway migrations V40–V45 for lifecycle audit records. Deploy
 
 - `FRAMEWORK_AUTH_ISSUER_URI`
 - `FRAMEWORK_AUTH_OAUTH_RESOURCE_URI`
+- `FRAMEWORK_AUTH_OAUTH_DYNAMIC_REGISTRATION_ENABLED`
+- `FRAMEWORK_AUTH_OAUTH_DYNAMIC_REGISTRATION_WINDOW`
+- `FRAMEWORK_AUTH_OAUTH_DYNAMIC_REGISTRATION_MAX_ATTEMPTS_PER_WINDOW`
 - `FRAMEWORK_AUTH_BROWSER_ALLOWED_ORIGINS`
 - `FRAMEWORK_AUTH_BROWSER_COOKIE_SECURE`
-- `FRAMEWORK_AUTH_OAUTH_INTROSPECTION_ALLOWED_SERVICE_CLIENT_IDS`
+- `FRAMEWORK_BUILTIN_MCP_ENABLED`
+- `FRAMEWORK_BUILTIN_MCP_CREDENTIAL_FILE`
 - `FRAMEWORK_SERVICE_TOKEN_SIGNING_SECRET`
 - `FRAMEWORK_MCP_RESOURCE_URI` (must exactly match OAuth resource)
-- `FRAMEWORK_MCP_SERVICE_CLIENT_ID` / `FRAMEWORK_MCP_SERVICE_CLIENT_SECRET`
+- `FRAMEWORK_MCP_SERVICE_CREDENTIAL_FILE`
 - `FRAMEWORK_MCP_ALLOWED_ORIGINS` / `FRAMEWORK_MCP_ALLOWED_HOSTS`
 
 ### Suggested verify after deploy
@@ -97,10 +101,10 @@ This section supersedes earlier baseline/HEAD, test counts, and statements that 
 
 - V50 adds the persisted one-time assertion record.
 - Core issues a distinct `delegated_human` JWT bound to the configured Gate audience, authenticated SERVICE identity, HUMAN identity/Session/credential revisions, OAuth Access Token, Grant, Client, and exact resource.
-- Gate uses `X-Delegated-Human-Authorization`; direct HUMAN access continues through `X-Human-Authorization`. The headers are mutually exclusive; delegation requires both SERVICE and HUMAN action requirements.
+- Gate uses `X-Delegated-Human-Authorization`; direct HUMAN access continues through `X-Human-Authorization`. The headers are mutually exclusive. Under ADR-0173, delegation may invoke a HUMAN-only action while the bound MCP SERVICE authenticates only the transport channel and is not promoted to an action principal.
 - Gate revalidates the source OAuth authorization and HUMAN session state, then atomically consumes the assertion once. Session-first locking matches OAuth refresh/revocation. `REQUIRES_NEW` commits consumption before business dispatch.
 - `/oauth/introspect` and `/oauth/delegate-human` are no-store.
-- CI #1350 includes negative claim tests, direct-HUMAN regression, Gate dual-principal tests, sequential/concurrent replay tests, and outer-business-transaction rollback coverage. CI #1355 additionally verifies platform-owned action grant restrictions and MCP exclusion of HUMAN-only actions.
+- Historical CI #1350/#1355 covers negative claims, direct-HUMAN regression, replay and platform-owned grant restrictions. ADR-0173 changes MCP discovery to include HUMAN-only actions and exclude shared SERVICE/dual-principal actions; current branch tests cover the new boundary, while live OAuth acceptance remains pending.
 - `FRAMEWORK_AUTH_GATE_AUDIENCE_URI` is required at Core startup. It binds SERVICE access tokens and delegated HUMAN assertions to one deployment. Missing or blank configuration prevents startup.
 
 ### Platform Administrator continuity — merged to main
@@ -126,7 +130,7 @@ This section supersedes earlier baseline/HEAD, test counts, and statements that 
 3. General audit retention/export/WORM is not implemented and is not implied by append-only application repositories.
 4. MCP client/host connection identity and token-cache partitioning remain an Agent Host responsibility (ADR-0017); first-party client acceptance is still required.
 5. The production App Manifest resolver adapter remains external to Framework.
-6. Live browser/MCP smoke, fixture startup, Gate echo, and MCP echo have not been performed against an isolated deployed Core/MCP environment.
+6. Codex `AUTO` registration selected RFC 7591 DCR and exposed the missing `/register` endpoint. ADR-0174 and V129 now implement constrained Public Client registration locally; metadata, database audit and rate-limit tests pass. Test-environment deployment, real OAuth completion, tool discovery and a HUMAN-only management invocation remain required before closure.
 
 ### Deployment status
 

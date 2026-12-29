@@ -1,0 +1,8 @@
+{
+  "minimumCoreVersion": "129",
+  "tables": [
+    "fw_plugin_device",
+    "fw_plugin_device_command",
+    "fw_plugin_device_use"
+  ]
+}

@@ -8,26 +8,20 @@
     <relativePath>../pom.xml</relativePath>
   </parent>
   <artifactId>framework-core</artifactId>
+  <description>Runnable assembly and acceptance tests; contains no business implementation.</description>
   <dependencies>
-    <dependency><groupId>io.framework</groupId><artifactId>framework-api</artifactId><version>${project.version}</version></dependency>
-    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
-    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-validation</artifactId></dependency>
-    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-jooq</artifactId></dependency>
-    <dependency><groupId>com.networknt</groupId><artifactId>json-schema-validator</artifactId><version>1.5.6</version></dependency>
-    <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-core</artifactId></dependency>
-    <dependency><groupId>org.flywaydb</groupId><artifactId>flyway-database-postgresql</artifactId></dependency>
-    <dependency><groupId>org.postgresql</groupId><artifactId>postgresql</artifactId><scope>runtime</scope></dependency>
-    <!-- Kafka API client; Redpanda is a compatible broker (ADR-0040). Optional at runtime via mode=noop. -->
-    <dependency><groupId>org.apache.kafka</groupId><artifactId>kafka-clients</artifactId></dependency>
-    <!-- S3-compatible blob I/O for storage providers (RustFS/MinIO); credentials supplied by plugin (ADR-0041). -->
-    <dependency><groupId>software.amazon.awssdk</groupId><artifactId>s3</artifactId><version>2.29.45</version></dependency>
-    <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
-    <dependency><groupId>org.testcontainers</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
-    <dependency><groupId>org.testcontainers</groupId><artifactId>postgresql</artifactId><scope>test</scope></dependency>
+    <dependency><groupId>io.framework</groupId><artifactId>framework-schema-history</artifactId><version>${project.version}</version></dependency>
+    <dependency><groupId>io.framework</groupId><artifactId>framework-kernel</artifactId><version>${project.version}</version></dependency>
   </dependencies>
   <build>
     <plugins>
-      <plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <configuration>
+          <layout>ZIP</layout>
+        </configuration>
+      </plugin>
       <plugin>
         <groupId>org.flywaydb</groupId>
         <artifactId>flyway-maven-plugin</artifactId>
@@ -46,82 +40,4 @@
       </plugin>
     </plugins>
   </build>
-  <profiles>
-    <!--
-      Manual regeneration only: ./scripts/jooq-codegen.sh
-      Generated sources are committed under src/main/java/io/framework/core/jooq
-      so default builds and CI never require a live database for codegen.
-    -->
-    <profile>
-      <id>jooq-codegen</id>
-      <properties>
-        <jooq.codegen.jdbc.url>jdbc:postgresql://localhost:5432/framework_jooq</jooq.codegen.jdbc.url>
-        <jooq.codegen.jdbc.user>framework</jooq.codegen.jdbc.user>
-        <jooq.codegen.jdbc.password>framework</jooq.codegen.jdbc.password>
-      </properties>
-      <build>
-        <plugins>
-          <plugin>
-            <groupId>org.jooq</groupId>
-            <artifactId>jooq-codegen-maven</artifactId>
-            <version>${jooq.version}</version>
-            <executions>
-              <execution>
-                <id>generate-jooq</id>
-                <phase>generate-sources</phase>
-                <goals>
-                  <goal>generate</goal>
-                </goals>
-                <configuration>
-                  <jdbc>
-                    <driver>org.postgresql.Driver</driver>
-                    <url>${jooq.codegen.jdbc.url}</url>
-                    <user>${jooq.codegen.jdbc.user}</user>
-                    <password>${jooq.codegen.jdbc.password}</password>
-                  </jdbc>
-                  <generator>
-                    <name>org.jooq.codegen.DefaultGenerator</name>
-                    <database>
-                      <name>org.jooq.meta.postgres.PostgresDatabase</name>
-                      <includes>fw_.*</includes>
-                      <excludes>flyway_.*</excludes>
-                      <inputSchema>public</inputSchema>
-                      <outputSchemaToDefault>true</outputSchemaToDefault>
-                      <forcedTypes>
-                        <forcedType>
-                          <name>JSONB</name>
-                          <includeTypes>jsonb</includeTypes>
-                        </forcedType>
-                      </forcedTypes>
-                    </database>
-                    <generate>
-                      <records>true</records>
-                      <pojos>false</pojos>
-                      <daos>false</daos>
-                      <interfaces>false</interfaces>
-                      <fluentSetters>true</fluentSetters>
-                      <javaTimeTypes>true</javaTimeTypes>
-                      <springAnnotations>false</springAnnotations>
-                    </generate>
-                    <target>
-                      <packageName>io.framework.core.jooq</packageName>
-                      <directory>src/main/java</directory>
-                      <clean>true</clean>
-                    </target>
-                  </generator>
-                </configuration>
-              </execution>
-            </executions>
-            <dependencies>
-              <dependency>
-                <groupId>org.postgresql</groupId>
-                <artifactId>postgresql</artifactId>
-                <version>${postgresql.version}</version>
-              </dependency>
-            </dependencies>
-          </plugin>
-        </plugins>
-      </build>
-    </profile>
-  </profiles>
 </project>

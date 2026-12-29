@@ -22,6 +22,11 @@ import java.util.UUID;
  * 设备中心：登记 + USES + resolve + 心跳 + 指令受理 + 关系物化（ADR-0101…0105）。
  */
 public final class DevicePluginProvider implements FrameworkPluginProvider {
+    @Override
+    public java.util.Collection<Class<?>> runtimeConfiguration() {
+        return java.util.List.of(io.framework.device.internal.DevicePluginRuntimeConfiguration.class);
+    }
+
     public static final String PLUGIN_ID = "io.framework.device";
 
     public static final String DEVICE_CONTRIBUTION_KEY = "device";

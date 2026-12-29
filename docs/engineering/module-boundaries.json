@@ -1,0 +1,188 @@
+{
+  "schemaVersion": 1,
+  "baselineFile": "CODE_BASELINE.md",
+  "modules": {
+    "framework-api": {
+      "role": "contracts",
+      "allowedInternalDependencies": []
+    },
+    "framework-schema-history": {
+      "role": "schema-history",
+      "allowedInternalDependencies": []
+    },
+    "framework-persistence": {
+      "role": "generated-schema",
+      "allowedInternalDependencies": []
+    },
+    "framework-kernel": {
+      "role": "kernel",
+      "allowedInternalDependencies": [
+        "framework-api",
+        "framework-persistence"
+      ]
+    },
+    "framework-test-plugin": {
+      "role": "provider",
+      "allowedInternalDependencies": [
+        "framework-api"
+      ]
+    },
+    "framework-plugin-integration": {
+      "role": "plugin",
+      "allowedInternalDependencies": [
+        "framework-api"
+      ],
+      "domain": "integration"
+    },
+    "framework-plugin-organization": {
+      "role": "plugin",
+      "allowedInternalDependencies": [
+        "framework-api"
+      ],
+      "domain": "organization"
+    },
+    "framework-plugin-payment": {
+      "role": "plugin",
+      "allowedInternalDependencies": [
+        "framework-api"
+      ],
+      "domain": "payment"
+    },
+    "framework-plugin-storage": {
+      "role": "plugin",
+      "allowedInternalDependencies": [
+        "framework-api",
+        "framework-plugin-integration"
+      ],
+      "domain": "storage"
+    },
+    "framework-plugin-event": {
+      "role": "plugin",
+      "allowedInternalDependencies": [
+        "framework-api"
+      ],
+      "domain": "event"
+    },
+    "framework-plugin-scheduler": {
+      "role": "plugin",
+      "allowedInternalDependencies": [
+        "framework-api",
+        "framework-plugin-event"
+      ],
+      "domain": "scheduler"
+    },
+    "framework-plugin-messaging": {
+      "role": "plugin",
+      "allowedInternalDependencies": [
+        "framework-api"
+      ],
+      "domain": "messaging"
+    },
+    "framework-plugin-workflow": {
+      "role": "plugin",
+      "allowedInternalDependencies": [
+        "framework-api",
+        "framework-plugin-messaging"
+      ],
+      "domain": "workflow"
+    },
+    "framework-plugin-search": {
+      "role": "plugin",
+      "allowedInternalDependencies": [
+        "framework-api",
+        "framework-plugin-organization"
+      ],
+      "domain": "search"
+    },
+    "framework-plugin-reporting": {
+      "role": "plugin",
+      "allowedInternalDependencies": [
+        "framework-api",
+        "framework-plugin-organization",
+        "framework-plugin-storage"
+      ],
+      "domain": "reporting"
+    },
+    "framework-plugin-ai": {
+      "role": "plugin",
+      "allowedInternalDependencies": [
+        "framework-api"
+      ],
+      "domain": "ai"
+    },
+    "framework-plugin-device": {
+      "role": "plugin",
+      "allowedInternalDependencies": [
+        "framework-api"
+      ],
+      "domain": "device"
+    },
+    "framework-core": {
+      "role": "assembly",
+      "allowedInternalDependencies": [
+        "framework-schema-history",
+        "framework-kernel"
+      ]
+    },
+    "framework-acceptance-tests": {
+      "role": "acceptance",
+      "allowedInternalDependencies": [
+        "framework-kernel",
+        "framework-schema-history",
+        "framework-plugin-ai",
+        "framework-plugin-device",
+        "framework-plugin-event",
+        "framework-plugin-integration",
+        "framework-plugin-messaging",
+        "framework-plugin-organization",
+        "framework-plugin-payment",
+        "framework-plugin-reporting",
+        "framework-plugin-scheduler",
+        "framework-plugin-search",
+        "framework-plugin-storage",
+        "framework-plugin-workflow"
+      ]
+    },
+    "framework-mcp": {
+      "role": "adapter",
+      "allowedInternalDependencies": [
+        "framework-api"
+      ]
+    }
+  },
+  "platformApiAllowedPackages": [
+    "app",
+    "gate",
+    "node",
+    "plugin",
+    "secret",
+    "security"
+  ],
+  "kernelAllowedPackages": [
+    "app",
+    "auth",
+    "config",
+    "database",
+    "gate",
+    "node",
+    "observability",
+    "plugin",
+    "secret",
+    "security",
+    "support"
+  ],
+  "prohibitedKernelBusinessDomains": [
+    "ai",
+    "device",
+    "event",
+    "integration",
+    "messaging",
+    "organization",
+    "payment",
+    "reporting",
+    "scheduler",
+    "search",
+    "storage",
+    "workflow"
+  ]
+}

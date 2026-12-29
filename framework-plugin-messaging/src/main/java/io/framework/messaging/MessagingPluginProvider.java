@@ -23,6 +23,11 @@ import java.util.UUID;
  * <p>租户由 Core {@code AppScope} + Host 存强制；本插件不解析 CallerApp / owner。
  */
 public final class MessagingPluginProvider implements FrameworkPluginProvider {
+    @Override
+    public java.util.Collection<Class<?>> runtimeConfiguration() {
+        return java.util.List.of(io.framework.messaging.internal.MessagingPluginRuntimeConfiguration.class);
+    }
+
     public static final String PLUGIN_ID = "io.framework.messaging";
 
     public static final String CHANNEL_CONTRIBUTION_KEY = "channel";

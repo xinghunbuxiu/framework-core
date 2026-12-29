@@ -1,0 +1,7 @@
+{
+  "minimumCoreVersion": "129",
+  "tables": [
+    "fw_plugin_ai_invocation",
+    "fw_plugin_ai_model"
+  ]
+}

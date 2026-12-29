@@ -19,8 +19,9 @@ Gate/Auth 引擎、Secret 明文产品 API、组织目录、支付/消息等领�
 
 ## 架构
 
-- `framework-api`：`DeviceAccess` SPI
-- `framework-core`：`DeviceRegistryService` + Flyway `fw_plugin_device*`
+- framework-api 仅平台通用 SPI；业务接口、实现、配置、执行器和迁移同属本插件 JAR。
+- 新插件不修改 api/kernel/core，不要求配套 host/contract 库；变更先读本模块 CODE_BASELINE.md。
+- 本插件内部包：DeviceRegistryService 与自有 Flyway 迁移。
 - 本模块：`FrameworkPluginProvider` + 打包文档
 
 ## 领域与安全

@@ -1,0 +1,87 @@
+---
+document_type: ai_code_standard
+schema_version: 1
+status: active
+scope: repository
+machine_rules: docs/engineering/module-boundaries.json
+validation: node scripts/check-code-standards.mjs
+---
+
+# Framework 代码规范：AI 与人工共同执行
+
+本规范约束新增与修改代码。MUST 表示必须满足；验收以代码、行为测试及构建结果为准。
+根 `AGENTS.md` 是 AI 入口；模块 `CODE_BASELINE.md` 定义职责和扩展位置；JSON 规则文件与检查脚本
+负责检查可机械验证的依赖和源码边界。规范不是“所有字符串都禁止”，而是禁止散落的业务协议判断、
+无类型字段读取和未经声明的依赖。错误信息、日志文案、Schema 字段声明可以使用字面量。
+
+## 架构与依赖
+
+| ID | 要求 | 级别 |
+| --- | --- | --- |
+| ARCH-001 | framework-api 仅平台通用 API；插件公开 API 和 DTO 与实现一起放在所属插件 JAR。 | MUST |
+| ARCH-002 | framework-kernel/core 不依赖业务插件、不持有业务表模型、不维护业务插件 ID 分支。 | MUST |
+| ARCH-003 | core 只启动装配；插件 API、实现、配置、执行器和迁移由一个插件 JAR 交付。 | MUST |
+| ARCH-004 | 插件禁止 import io.framework.core；私有实现可使用 Spring/jOOQ，通过平台公开端口协作。 | MUST |
+| ARCH-005 | PluginServiceExport 与 PluginLifecycle 在插件容器内声明；PluginWorker 管理后台任务排空。 | MUST |
+| ARCH-006 | 跨插件仅消费公开接口，不 import 实现、不跨表访问；可选依赖只打包公开 API。 | MUST |
+| ARCH-007 | 新插件不要求配套 host/contract 库，不改核心 POM、源码、扫描或表清单；经制品安装加载。 | MUST |
+| ARCH-008 | 新库核心只建平台表；插件迁移随安装执行，各自独立历史；旧库迁移保持 checksum 并显式接管。 | MUST |
+
+Auth 的 HUMAN/SERVICE 身份、凭据校验、Gate 授权与审计是平台安全根；外部登录适配和业务权限可扩展。
+Integration 的连接、同步、Webhook 属于 Integration 插件。公开 Java 包名保留兼容，源码不能回迁 base API。
+跨类加载器 DTO 按精确版本适配，不要求平台持有每个插件的接口库。公司插件是可信同进程代码，子容器不是恶意代码沙箱。
+
+## 协议字段、字符串与类型
+
+| ID | 要求 | 级别 |
+| --- | --- | --- |
+| TYPE-001 | 固定状态、操作、provider 类型用 enum 或所属契约的常量；使用已定义类型，不重复定义同义码。 | MUST |
+| TYPE-002 | jOOQ 使用 `row.get(table.FIELD)`、命名的 `Field<T>` 或类型化 record；禁止按字符串列名读取结果。 | MUST |
+| TYPE-003 | JSON 业务入出参优先 DTO/record；动态 JSON 树仅用于 Schema、用户定义映射等真正动态的数据。 | MUST |
+| TYPE-004 | 重复的上下文键/属性键引用所属契约常量，例如 `CallerApps.ATTR_APP_CODE`、`AppAttributes.APP_CODE`。 | MUST |
+| TYPE-005 | Schema 中的 `"namespace"`、SQL 迁移中列名和生成的 jOOQ 声明是协议定义，不机械替换为常量拼接。 | MUST |
+
+正确示例：`row.get(nodeType.NAMESPACE)`、`status == InstallationStatus.ACTIVE`、
+`PluginServiceExport<>(owner, Access.SERVICE_ID, Access.CONTRACT_VERSION, Access.class, implementation)`。
+错误示例：`row.get("namespace", String.class)`、`"ACTIVE".equals(status)`、
+`if (pluginId.equals("company.payment"))` 出现在通用内核生命周期中。
+
+## 数据隔离、安全与事务
+
+| ID | 要求 | 级别 |
+| --- | --- | --- |
+| SEC-001 | Gate 建立并可靠恢复 AppScope；请求里的 owner/tenant/appCode 只能用于一致性检查，不能充当身份。 | MUST |
+| SEC-002 | App 私有数据的 SQL 条件和跨表关联均包含 owner；先过滤再分页；相同业务 ID 可在不同 App 中存在。 | MUST |
+| SEC-003 | 后台任务显式携带 owner，写回用同一 owner + ID + revision/status 条件；不得全局按 ID 猜测 App。 | MUST |
+| SEC-004 | Secret 通过 `resolvePlaintextForOwner` 原子解析，不能拆成“校验再无 owner 读取”；明文不能返回 Gate。 | MUST |
+| SEC-005 | 插件服务需同时满足 Manifest 声明、精确版本、持久授权、服务归属和运行时注册；不得隐式授予权限。 | MUST |
+| SEC-006 | ACTIVE App 的 appCode 是稳定租户键；普通属性接口不能改码或清空。 | MUST |
+| TX-001 | 状态机、行锁顺序、revision 条件和失败补偿必须明确；外部网络调用不能藏进长期持锁事务。 | MUST |
+| TX-002 | 激活失败回滚已注册服务与已进入的 hook；清理失败必须能重试，不能遗留可访问的半激活服务。 | MUST |
+| TX-003 | 插件停用须排空 Gate、后台任务和已接纳的导出服务调用；已经取得的服务引用也不能在撤销后发起新调用。 | MUST |
+| IO-001 | 插件制品、元数据和解压条目均有实际读取上限；拒绝符号链接；读完后校验上限不等于有界读取。 | MUST |
+
+缺失、禁用、错主等对象不可用情况按业务契约统一返回，避免存在性探测。平台级共享数据必须在模块基线
+明确列出，不能因补 owner 麻烦而自行称作共享。日志不输出密码、token、密钥正文或完整认证请求。
+
+## 可维护性和注释
+
+单类/方法按职责拆分，不能仅通过移文件、添加工具类或减少行数宣称解耦。新类应有单一变化原因；
+不新增复制的状态解析、JSON 映射和配置常量。集合返回值防御性复制；公共 SPI 说明错误语义、归属和
+线程/事务边界。复杂校验与补偿逻辑解释“为什么必须如此”，不逐句复述代码。
+
+跨模块契约变更必须同步更新受影响的基线、调用方和正反例测试。对外契约兼容规则、错误码变化和
+数据迁移需写入模块基线；不能以 `catch (Exception) { return success; }` 消除真实失败。
+
+## 修改与验收工作流
+
+1. 阅读根规范、机器规则和目标模块基线，确认修改属于该模块。
+2. 定位所有生产调用与对应测试；保护现有未提交工作。
+3. 在正确所有者模块实现变更；新增模块必须加入根 POM、机器规则和自己的基线。
+4. 为权限/归属/状态迁移增加正例、拒绝例和必要的并发/补偿测试。普通格式修改不写镜像实现的测试。
+5. 执行 `node scripts/check-code-standards.mjs`、相关行为测试、`mvn -pl <module> -am verify` 和差异校验。
+6. 数据库测试使用独立测试库或 Testcontainers；缺少环境时说明未执行的用例，不能写成“全部通过”。
+7. 交付说明应包含实际行为、验证证据、兼容影响。发布/推送遵循用户当前授权；不把别人的在途修改混入。
+
+禁止通过提高扫描阈值、广泛排除文件、删除失败测试或只改文档来通过验收。机器检查不能证明 SQL 隔离、
+授权及竞态正确；这些仍由行为测试和审查验证。CI 的 Maven `verify` 包含该规范检查和 SpotBugs。

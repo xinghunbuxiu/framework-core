@@ -19,8 +19,9 @@ Gate/Auth 引擎、Secret 明文产品 API、其他插件领域、App 业务流�
 
 ## 架构
 
-- `framework-api`：仅公开 SPI
-- `framework-core`：精简 Host 存储 + 按需 runners
+- framework-api 仅平台通用 SPI；业务接口、实现、配置、执行器和迁移同属本插件 JAR。
+- 新插件不修改 api/kernel/core，不要求配套 host/contract 库；变更先读本模块 CODE_BASELINE.md。
+- 本插件内部包：类型化持久化与后台任务；随本 JAR 安装和停用。
 - 本模块：`FrameworkPluginProvider` + 打包文档
 
 ## 领域与安全

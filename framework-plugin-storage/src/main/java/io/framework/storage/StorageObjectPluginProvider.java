@@ -23,6 +23,11 @@ import java.util.Objects;
  * <p>租户由 Core {@link AppScope} + Host 存强制；本插件不解析 CallerApp。
  */
 public final class StorageObjectPluginProvider implements FrameworkPluginProvider {
+    @Override
+    public java.util.Collection<Class<?>> runtimeConfiguration() {
+        return java.util.List.of(io.framework.storage.internal.StoragePluginRuntimeConfiguration.class);
+    }
+
     public static final String PLUGIN_ID = "io.framework.storage";
 
     public static final String OBJECT_CONTRIBUTION_KEY = "object";

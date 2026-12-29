@@ -20,7 +20,7 @@ Framework 研发只维护一份可复现的数据库 Schema 基线，不长期�
 4. 导出 Schema-only SQL 到：
 
 ```
-framework-core/src/main/resources/db/baseline/framework-schema.sql
+framework-schema-history/src/main/resources/db/baseline/framework-schema.sql
 ```
 
 基线不包含业务数据，也不包含 `flyway_schema_history`。

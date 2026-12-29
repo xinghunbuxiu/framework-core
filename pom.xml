@@ -13,6 +13,9 @@
   <packaging>pom</packaging>
   <modules>
     <module>framework-api</module>
+    <module>framework-schema-history</module>
+    <module>framework-persistence</module>
+    <module>framework-kernel</module>
     <module>framework-test-plugin</module>
     <module>framework-plugin-integration</module>
     <module>framework-plugin-organization</module>
@@ -27,6 +30,7 @@
     <module>framework-plugin-ai</module>
     <module>framework-plugin-device</module>
     <module>framework-core</module>
+    <module>framework-acceptance-tests</module>
     <module>framework-mcp</module>
   </modules>
   <properties>
@@ -54,6 +58,23 @@
   </dependencyManagement>
   <build>
     <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.5.0</version>
+        <inherited>false</inherited>
+        <executions>
+          <execution>
+            <id>code-standards</id>
+            <phase>validate</phase>
+            <goals><goal>exec</goal></goals>
+            <configuration>
+              <executable>node</executable>
+              <arguments><argument>${project.basedir}/scripts/check-code-standards.mjs</argument></arguments>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <plugin>
         <groupId>com.github.spotbugs</groupId>
         <artifactId>spotbugs-maven-plugin</artifactId>

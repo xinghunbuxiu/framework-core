@@ -1,0 +1,8 @@
+{
+  "minimumCoreVersion": "129",
+  "tables": [
+    "fw_plugin_organization_data_scope",
+    "fw_plugin_organization_member",
+    "fw_plugin_organization_unit"
+  ]
+}
