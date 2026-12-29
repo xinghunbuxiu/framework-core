@@ -30,6 +30,10 @@ These instructions apply to this repository and every module below it.
    Update the affected module baseline when its public responsibilities actually change.
 9. Run the relevant behavior tests and `scripts/check-code-standards.mjs`, then Maven
    `verify` for affected modules with `-am`. Report actual results and blocked checks.
+10. Java formatting and AST rules are enforced by Spotless and Checkstyle in validate.
+    Use `mvn spotless:apply`; do not exempt handwritten classes, raise complexity limits,
+    or count generated jOOQ sources as handwritten style work. Public SPI comments explain
+    ownership and failure/concurrency semantics, not just the method name.
 
 ## graphify
 

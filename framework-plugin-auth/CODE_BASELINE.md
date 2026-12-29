@@ -16,4 +16,9 @@ standards: ../docs/engineering/CODE_STANDARDS.md
 Node 状态通过平台发布的 fw_identity_state 只读/加锁投影验证，保留凭据+身份 revision 的事务边界；禁止写该投影。
 新库核心不建认证表；本插件使用独立迁移历史；历史库完成 V129 且所有表均存在时才接管 V1。
 历史迁移不得改写。公开扩展 SPI 与实现同 JAR；新邮箱、短信、SSO 登录方式不改核心。
+OAuthTokenService 编排兑换、刷新及撤销；OAuthTokenIssuer 签发令牌，
+OAuthTokenIntrospectionService 验证当前令牌与身份快照，OAuthGrantLifecycleService
+维护授权和刷新族生命周期，OAuthTokenEvents 连接可选运行事件端口。
+拆分不改变授权锁顺序、刷新重放判断或审计与状态共同提交的事务要求。
+手写源码和测试必须通过父 POM 的 Spotless；生产源码还须通过 Checkstyle 命名、接口注释和复杂度规则。
 验证：插件单测、缺少认证拒绝启动、账号/会话/令牌撤销、OAuth、验证码并发/重放和完整平台验收。

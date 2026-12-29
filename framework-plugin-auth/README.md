@@ -14,6 +14,10 @@ Gate 授权、角色、App 注册及隔离属于 Kernel，不由本插件接管�
 配置与迁移位于 `src/main/resources/META-INF/framework/`，表归属为 `fw_auth_*`。
 身份状态只通过平台发布的 `fw_identity_state` 投影读取/加锁，禁止写 Node 表或导入其模型。
 
+OAuthTokenService 负责兑换/刷新/撤销入口；IntrospectionService 负责令牌、授权、会话快照验证，
+TokenIssuer 负责事务内签发，GrantLifecycleService 负责授权过期/撤销与审计。
+拆分必须保留原锁顺序、单次授权码消费和刷新重放撤销语义，拒绝审计仍在兑换事务回滚后单独记录。
+
 ## 构建与使用
 
 仓库根目录运行 `mvn -pl framework-plugin-auth -am verify`。

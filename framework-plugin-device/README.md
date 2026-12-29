@@ -15,6 +15,9 @@ Provider 和 internal 位于 `io.framework.device`。
 
 ## 构建与使用
 
+DeviceRegistryService 提供目录、绑定、心跳和公共事务入口；DeviceCommandStore
+负责命令受理、派发及完成账本，状态写回保留 owner 和 revision。
+
 仓库根目录运行 `mvn -pl framework-plugin-device -am verify`；
 `sh scripts/build-device-plugin.sh` 生成安装 JAR 与 sidecar。
 按随包说明准备 NodeType，经通用安装和服务授权启用。

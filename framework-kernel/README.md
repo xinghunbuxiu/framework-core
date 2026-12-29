@@ -27,6 +27,9 @@
 认证插件回答“你是谁”；authorization 回答“你能否操作指定目标和动作”。
 平台授权与 App 隔离是 Gate 必须执行的边界，不随登录方式插件卸载。
 业务资源内的数据范围仍由所属插件根据可信 AppScope 校验。
+关系变更的事务入口、规则与不变量锁、查询、审计分别由 NodeRelationService、
+NodeRelationRules、NodeRelationQueries 和 NodeRelationAuditService 负责。
+PluginRuntimeCleanup 在运行时协调器持有的同一锁下处理排空和失败重试。
 现有 `auth.*` Gate 动作前缀不能用于判断 Java 实现归属；以实际职责为准。
 
 ## 关系规则
@@ -40,7 +43,9 @@
 
 仓库根目录执行 `mvn -pl framework-kernel -am verify`。
 关系校验、授权和真实插件安装测试位于 framework-acceptance-tests；组合验证使用
-`mvn -pl framework-core,framework-acceptance-tests -am clean verify`，完整数据库套件需要 Docker。
+`mvn -pl framework-core,framework-acceptance-tests -am clean verify`。
+PostgreSQL 默认使用 Docker，也可用 `-Dframework.test.local-postgres=true` 显式选择独立本机测试库；
+MinIO 用例仍需 Docker，不能把环境跳过计为通过。
 
 ## 文档
 

@@ -13,44 +13,50 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.util.StringUtils;
 
 /**
- * Opt-in App Manifest sandbox for isolated developer deployments (ADR-0110).
- * Production must use a trusted registry-backed {@link AppManifestResolver}.
+ * Opt-in App Manifest sandbox for isolated developer deployments (ADR-0110). Production must use a
+ * trusted registry-backed {@link AppManifestResolver}.
  *
- * <p>Enabled only by {@code framework.auth.app-manifest-sandbox.enabled=true}.
- * No legacy alias (ADR-0111).
+ * <p>Enabled only by {@code framework.auth.app-manifest-sandbox.enabled=true}. No legacy alias
+ * (ADR-0111).
  */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnProperty(prefix = "framework.auth.app-manifest-sandbox", name = "enabled", havingValue = "true")
+@ConditionalOnProperty(
+        prefix = "framework.auth.app-manifest-sandbox",
+        name = "enabled",
+        havingValue = "true")
 @EnableConfigurationProperties(AppManifestSandboxProperties.class)
 public class DevSandboxAppManifestResolverConfiguration {
-    private static final Logger log = LoggerFactory.getLogger(DevSandboxAppManifestResolverConfiguration.class);
+
+    private static final Logger LOGGER =
+            LoggerFactory.getLogger(DevSandboxAppManifestResolverConfiguration.class);
 
     @Bean
     @ConditionalOnMissingBean(AppManifestResolver.class)
     AppManifestResolver devSandboxAppManifestResolver(
-        GateRegistry gate,
-        AppManifestSandboxProperties properties
-    ) throws Exception {
+            GateRegistry gate, AppManifestSandboxProperties properties) throws Exception {
         String file = properties.getManifestFile();
         if (StringUtils.hasText(file)) {
-            log.warn("App Manifest SANDBOX file mode active (file={}). NOT FOR PRODUCTION.", file);
+            LOGGER.warn(
+                    "App Manifest SANDBOX file mode active (file={}). NOT FOR PRODUCTION.", file);
             return DevSandboxAppManifestResolver.fromManifestFile(gate, file);
         }
-        log.warn("App Manifest SANDBOX open mode active (all EXTERNAL actions for any App Node). "
-            + "NOT FOR PRODUCTION. Set framework.auth.app-manifest-sandbox.enabled=false in prod.");
+        LOGGER.warn(
+                "App Manifest SANDBOX open mode active (all EXTERNAL actions for any App Node). "
+                        + "NOT FOR PRODUCTION. Set framework.auth.app-manifest-sandbox.enabled=false in prod.");
         return DevSandboxAppManifestResolver.open(gate);
     }
 
     @Bean
     ApplicationRunner appManifestSandboxStartupWarning(AppManifestSandboxProperties properties) {
-        return args -> log.warn(
-            "**********************************************************************\n"
-                + "* App Manifest SANDBOX resolver is ENABLED (ADR-0110).                 *\n"
-                + "* Use only on isolated/dev Core. Disable before production.            *\n"
-                + "* manifest-file={} *\n"
-                + "**********************************************************************",
-            StringUtils.hasText(properties.getManifestFile())
-                ? properties.getManifestFile()
-                : "(open mode)");
+        return args ->
+                LOGGER.warn(
+                        "**********************************************************************\n"
+                                + "* App Manifest SANDBOX resolver is ENABLED (ADR-0110).                 *\n"
+                                + "* Use only on isolated/dev Core. Disable before production.            *\n"
+                                + "* manifest-file={} *\n"
+                                + "**********************************************************************",
+                        StringUtils.hasText(properties.getManifestFile())
+                                ? properties.getManifestFile()
+                                : "(open mode)");
     }
 }

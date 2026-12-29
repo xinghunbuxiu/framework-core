@@ -8,6 +8,9 @@ Read [the repository baseline](CODE_BASELINE.md), [AI instructions](AGENTS.md),
 and [coding standards](docs/engineering/CODE_STANDARDS.md) before changing ownership or dependencies.
 Every module has a root `README.md` and `CODE_BASELINE.md`;
 `node scripts/check-code-standards.mjs` checks documentation entries and module boundaries.
+`mvn validate` also checks the fixed Java format, naming, public-interface documentation and
+AST complexity rules. Use `mvn spotless:apply` to format handwritten Java; generated jOOQ
+sources remain owned by their generators. Security and transaction behavior still require tests.
 
 - `framework-api`: generic platform API only; no domain plugin interfaces.
 - `framework-kernel`: Node, Gate, authorization, App registration, audit, Secret and generic plugin runtime.
@@ -169,4 +172,8 @@ Run unit and PostgreSQL integration tests from the repository root:
 mvn verify
 ```
 
-The integration tests require Docker.
+PostgreSQL integration tests use Docker by default. To run the same database scenarios against
+a dedicated local PostgreSQL test server, use `mvn clean verify -Dframework.test.local-postgres=true`.
+The test account must be allowed to create databases; connection settings and isolation rules are
+documented in [the acceptance harness](framework-acceptance-tests/README.md).
+The MinIO suite still requires Docker and is reported as skipped when Docker is unavailable.

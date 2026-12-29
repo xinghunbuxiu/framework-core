@@ -21,26 +21,28 @@ Node、Gate、授权审计、App 注册、Secret 和通用插件运行时。
 
 ## 依赖与边界
 
-内部依赖：framework-api, framework-persistence。
-插件禁止 import io.framework.core 或其他插件实现；自己的实现允许使用 Spring/jOOQ。
-可选插件编译依赖只打包对方公开 API，不夹带其 provider、实现、配置、迁移或元数据。
-新插件不要求配套 host/contract 库，也不修改核心 POM 或 Bean 扫描。
+内部依赖：framework-api、framework-persistence。只实现平台通用行为，通过公开端口调用认证；不引用业务插件实现或 API。
+安装插件不修改内核 POM、扫描范围或业务类型清单。
 
 ## 数据与生命周期不变量
 
-私有数据查询、分页、关联、更新、删除和后台写回均保留可信 AppScope 的 owner。
-Secret 明文按 owner 原子解析。共享数据必须明确声明，不能擅自取消 owner。
-插件是公司可信同进程代码，子容器不是恶意代码沙箱。导出声明不等于授权：外部消费需 Manifest、精确版本和持久授权。
-后台执行器实现 PluginWorker；停止接纳并排空 Gate/后台工作后才注销导出和卸载。失败清理保留句柄可重试。
-首次管理员引导的 ApplicationRunner.run 入口必须由事务代理覆盖；身份、凭据、管理员关系和完成标记整体提交或回滚。
+Gate 绑定并恢复可信 AppScope，授权、Node 状态与 App 关系由平台强制校验。
+服务引用获取及每次调用接纳都检查当前插件授权；撤销不影响其他消费者，已接纳调用可完成。
+NodeRelationService 保留关系变更的事务入口；NodeRelationRules 拥有规则与不变量锁，
+NodeRelationQueries 拥有查询与端点状态检查，NodeRelationAuditService 拥有审计和过期证据。
+PluginRuntimeCoordinator 在同一个协调锁下调用 PluginRuntimeCleanup，二者共享运行句柄；
+清理器不能另起生命周期或丢弃失败句柄。
+插件生成代理类必须由目标实现的类加载器拥有；不能回退复用父容器中的同名代理。
+停用排空 Gate、导出服务和 PluginWorker，清理失败保留句柄重试。
+首次管理员 ApplicationRunner.run 由事务代理覆盖，身份、凭据、关系和完成标记整体提交或回滚。
 
-## 兼容与迁移
+## 契约与迁移
 
-保留既有 action/serviceId/版本及数据语义；接口变化同步精确版本与调用方测试。
-历史 Flyway 不改写。插件 V1 是 V129 的结构快照，不含用户数据；旧库完整升级且所有声明表存在时才接管为 V1，部分结构拒绝。
-新迁移归所属插件；卸载保留业务数据。平台新库/历史库迁移链通过 fw_core_schema_lineage 区分；后续平台迁移在两条链保持一致。
+平台表迁移由 framework-schema-history 提供，选择 legacy、core、platform 三条线路之一；新增平台结构变化需覆盖对应线路。
+历史 SQL 不改写；认证与业务插件迁移不进入平台新库线路。关系规则只有一个现行 Schema 入口。
 
 ## 验证
 
-mvn -pl framework-kernel -am verify；组合行为在 framework-acceptance-tests。
-运行规范门禁及 git diff --check；未执行的数据库和并发测试不能宣称通过。
+`mvn -pl framework-kernel -am verify`；跨模块验收显式包含 framework-core 和 framework-acceptance-tests。
+`mvn validate` 检查统一 Java 格式、命名与复杂度；`mvn spotless:apply` 修正手写源码排版。
+运行规范门禁及 git diff --check；记录未执行的数据库/并发测试，不能把跳过计为通过。

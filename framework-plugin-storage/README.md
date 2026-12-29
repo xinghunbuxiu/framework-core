@@ -17,6 +17,9 @@ Provider 和 internal 位于 `io.framework.storage`。
 
 ## 构建与使用
 
+StorageObjectService 负责对象内容与公开事务入口；StorageProviderStore
+负责 Provider 配置、默认选择和同 owner 的集成连接解析。
+
 仓库根目录运行 `mvn -pl framework-plugin-storage -am verify`；
 `sh scripts/build-storage-plugin.sh` 生成安装 JAR 与 sidecar。
 通过制品安装和服务授权启用；S3 连接与 Secret 配置见随包说明。

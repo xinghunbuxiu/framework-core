@@ -1,22 +1,20 @@
 package io.framework.core.plugin;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.node.PlatformBootstrap;
+import io.framework.testing.PostgresTestDatabase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
-@Testcontainers
 @SpringBootTest(classes = FrameworkCoreApplication.class)
 class PluginInstallationPostgresTest {
     private static final String PLUGIN_ID = "org.example.lifecycle";
@@ -24,19 +22,20 @@ class PluginInstallationPostgresTest {
     private static final String SHA256 = "a".repeat(64);
     private static final String ARTIFACT_KEY = SHA256 + ".jar";
 
-    @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-        .withDatabaseName("framework_plugin_installation")
-        .withUsername("framework").withPassword("framework");
+    @RegisterExtension
+    static final PostgresTestDatabase POSTGRES =
+            new PostgresTestDatabase("framework_plugin_installation");
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
-        registry.add("framework.auth.service-token-signing-secret",
-            () -> "test-only-signing-secret-at-least-32-bytes-long");
-        registry.add("framework.auth.gate-audience-uri", () -> "https://framework.example.test/gate");
+        registry.add(
+                "framework.auth.service-token-signing-secret",
+                () -> "test-only-signing-secret-at-least-32-bytes-long");
+        registry.add(
+                "framework.auth.gate-audience-uri", () -> "https://framework.example.test/gate");
     }
 
     @Autowired PluginInstallationService installations;
@@ -72,7 +71,7 @@ class PluginInstallationPostgresTest {
         var active = installations.transition(PLUGIN_ID, "ACTIVE", started.revision());
 
         assertThatThrownBy(() -> installations.transition(PLUGIN_ID, "DISABLED", active.revision()))
-            .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class);
+                .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class);
 
         var disabling = installations.transition(PLUGIN_ID, "DISABLING", active.revision());
         var disabled = installations.transition(PLUGIN_ID, "DISABLED", disabling.revision());
@@ -84,8 +83,8 @@ class PluginInstallationPostgresTest {
         var staged = installations.registerStaged(PLUGIN_ID, VERSION, SHA256, ARTIFACT_KEY);
 
         assertThatThrownBy(() -> installations.transition(PLUGIN_ID, "ACTIVE", staged.revision()))
-            .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class)
-            .hasMessageContaining("Illegal plugin installation transition");
+                .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class)
+                .hasMessageContaining("Illegal plugin installation transition");
 
         var unchanged = installations.findRequired(PLUGIN_ID);
         assertThat(unchanged.status()).isEqualTo("STAGED");
@@ -98,8 +97,8 @@ class PluginInstallationPostgresTest {
         installations.transition(PLUGIN_ID, "PROVISIONED", staged.revision());
 
         assertThatThrownBy(() -> installations.transition(PLUGIN_ID, "FAILED", staged.revision()))
-            .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class)
-            .hasMessageContaining("revision conflict");
+                .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class)
+                .hasMessageContaining("revision conflict");
 
         assertThat(installations.findRequired(PLUGIN_ID).status()).isEqualTo("PROVISIONED");
     }
@@ -109,39 +108,45 @@ class PluginInstallationPostgresTest {
         var staged = installations.registerStaged(PLUGIN_ID, VERSION, SHA256, ARTIFACT_KEY);
 
         assertThatThrownBy(() -> installations.fail(PLUGIN_ID, "bad code", staged.revision()))
-            .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(IllegalArgumentException.class);
 
         var failed = installations.fail(PLUGIN_ID, "PROVIDER_START_FAILED", staged.revision());
         assertThat(failed.status()).isEqualTo("FAILED");
         assertThat(failed.failureCode()).isEqualTo("PROVIDER_START_FAILED");
 
         assertThatThrownBy(() -> installations.transition(PLUGIN_ID, "ACTIVE", failed.revision()))
-            .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class);
+                .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class);
     }
 
     @Test
     void registrationRejectsNonContentAddressedArtifacts() {
-        assertThatThrownBy(() -> installations.registerStaged(
-            PLUGIN_ID, VERSION, SHA256, "plugin.jar"))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("match the installation SHA-256");
+        assertThatThrownBy(
+                        () ->
+                                installations.registerStaged(
+                                        PLUGIN_ID, VERSION, SHA256, "plugin.jar"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("match the installation SHA-256");
     }
 
     @Test
     void artifactKeyMustUseTheExactInstallationDigest() {
-        assertThatThrownBy(() -> installations.registerStaged(
-            PLUGIN_ID, VERSION, SHA256, "b".repeat(64) + ".jar"))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("match the installation SHA-256");
+        assertThatThrownBy(
+                        () ->
+                                installations.registerStaged(
+                                        PLUGIN_ID, VERSION, SHA256, "b".repeat(64) + ".jar"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("match the installation SHA-256");
     }
 
     @Test
     void duplicatePluginRegistrationIsRejected() {
         installations.registerStaged(PLUGIN_ID, VERSION, SHA256, ARTIFACT_KEY);
 
-        assertThatThrownBy(() -> installations.registerStaged(
-            PLUGIN_ID, VERSION, SHA256, ARTIFACT_KEY))
-            .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class);
+        assertThatThrownBy(
+                        () ->
+                                installations.registerStaged(
+                                        PLUGIN_ID, VERSION, SHA256, ARTIFACT_KEY))
+                .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class);
     }
 
     @Test
@@ -159,9 +164,11 @@ class PluginInstallationPostgresTest {
         assertThat(restaged.failureCode()).isNull();
         assertThat(restaged.installedAt()).isNull();
 
-        assertThatThrownBy(() -> installations.restageFromUninstalling(
-            PLUGIN_ID, VERSION, SHA256, ARTIFACT_KEY))
-            .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class)
-            .hasMessageContaining("Only UNINSTALLING");
+        assertThatThrownBy(
+                        () ->
+                                installations.restageFromUninstalling(
+                                        PLUGIN_ID, VERSION, SHA256, ARTIFACT_KEY))
+                .isInstanceOf(PluginInstallationService.PluginInstallationConflictException.class)
+                .hasMessageContaining("Only UNINSTALLING");
     }
 }

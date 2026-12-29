@@ -13,7 +13,14 @@
 自有表为 `fw_plugin_integration_*`；迁移位于 `META-INF/framework/db/io.framework.integration/`。
 连接、Webhook、同步和后台写回均保留 App 属主。外呼检查 URL、重定向及读取上限，日志不能泄露凭据。
 
+IntegrationConnectionService 是公开门面；ConnectionStore、WebhookService、SyncJobService、
+SyncTemplateService 分别拥有连接目录、Webhook 账本、同步状态和模板映射。
+Webhook 与入站同步的 fan-out 仍在一个事务内完成，不允许部分接纳。
+
 ## 构建与使用
+
+IntegrationSyncHandlers 负责同步目录动作和出站执行；连接、Webhook、任务和模板的
+持久化由各自内部服务负责，Webhook 与入站任务受理仍共同提交。
 
 仓库根目录运行 `mvn -pl framework-plugin-integration -am verify`；
 `sh scripts/build-integration-plugin.sh` 产出 JAR 与校验 sidecar。

@@ -1,11 +1,9 @@
 package io.framework.core.node;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.framework.testing.PostgresTestDatabase;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -13,17 +11,13 @@ import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
-@Testcontainers
 class AuthRoleLegacyMigrationPostgresTest {
-    @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-        .withDatabaseName("legacy_auth")
-        .withUsername("framework")
-        .withPassword("framework");
+    @RegisterExtension
+    static final PostgresTestDatabase POSTGRES = new PostgresTestDatabase("legacy_auth");
 
     private String migrationV13;
     private String migrationV23;
@@ -31,7 +25,8 @@ class AuthRoleLegacyMigrationPostgresTest {
 
     @BeforeEach
     void setUp() throws Exception {
-        try (Connection connection = connection(); var statement = connection.createStatement()) {
+        try (Connection connection = connection();
+                var statement = connection.createStatement()) {
             statement.execute("DROP TABLE IF EXISTS fw_node_relation_audit_event");
             statement.execute("DROP TABLE IF EXISTS fw_auth_legacy_authorization_migration");
             statement.execute("DROP TABLE IF EXISTS fw_auth_role_permission");
@@ -39,19 +34,22 @@ class AuthRoleLegacyMigrationPostgresTest {
             statement.execute("DROP TABLE IF EXISTS fw_node_relation");
             statement.execute("DROP TABLE IF EXISTS fw_node");
             statement.execute("DROP TABLE IF EXISTS fw_node_type");
-            statement.execute("""
+            statement.execute(
+                    """
                 CREATE TABLE fw_node_type (
                     id UUID PRIMARY KEY, namespace VARCHAR(80) NOT NULL,
                     code VARCHAR(80) NOT NULL, status VARCHAR(16) NOT NULL,
                     relation_rules JSONB NOT NULL DEFAULT '{}'::jsonb
                 )
                 """);
-            statement.execute("""
+            statement.execute(
+                    """
                 CREATE TABLE fw_node (
                     id UUID PRIMARY KEY, type_id UUID NOT NULL, status VARCHAR(16) NOT NULL
                 )
                 """);
-            statement.execute("""
+            statement.execute(
+                    """
                 CREATE TABLE fw_node_relation (
                     id UUID PRIMARY KEY, source_node_id UUID NOT NULL,
                     source_node_type_id UUID NOT NULL, relation_type VARCHAR(120) NOT NULL,
@@ -63,12 +61,14 @@ class AuthRoleLegacyMigrationPostgresTest {
                     updated_at TIMESTAMPTZ NOT NULL
                 )
                 """);
-            statement.execute("""
+            statement.execute(
+                    """
                 CREATE UNIQUE INDEX uq_fw_node_relation_live_key
                 ON fw_node_relation(uniqueness_key)
                 WHERE status IN ('ACTIVE','SUSPENDED')
                 """);
-            statement.execute("""
+            statement.execute(
+                    """
                 CREATE TABLE fw_node_relation_audit_event (
                     id UUID PRIMARY KEY, relation_id UUID REFERENCES fw_node_relation(id),
                     actor_kind VARCHAR(16) NOT NULL, actor_node_id UUID NOT NULL REFERENCES fw_node(id),
@@ -80,12 +80,14 @@ class AuthRoleLegacyMigrationPostgresTest {
         }
         migrationV13 = readMigration("db/migration/V13__human_role_authorization.sql");
         migrationV23 = readMigration("db/migration/V23__stage_legacy_auth_role_records.sql");
-        migrationV24 = readMigration("db/migration/V24__convert_legacy_role_memberships_to_relations.sql");
+        migrationV24 =
+                readMigration("db/migration/V24__convert_legacy_role_memberships_to_relations.sql");
         execute(migrationV13);
     }
 
     @Test
-    void stagesMembershipAndPermissionWithOriginalIdentifiersAndCompletePayloads() throws Exception {
+    void stagesMembershipAndPermissionWithOriginalIdentifiersAndCompletePayloads()
+            throws Exception {
         UUID human = UUID.randomUUID();
         UUID role = UUID.randomUUID();
         UUID grantor = UUID.randomUUID();
@@ -95,7 +97,9 @@ class AuthRoleLegacyMigrationPostgresTest {
         OffsetDateTime validUntil = OffsetDateTime.parse("2027-01-01T00:00:00Z");
 
         try (Connection connection = connection()) {
-            try (var statement = connection.prepareStatement("""
+            try (var statement =
+                    connection.prepareStatement(
+                            """
                 INSERT INTO fw_auth_role_membership
                   (id,human_identity_node_id,role_node_id,status,revision,valid_from,valid_until,
                    granted_by_human_identity_node_id)
@@ -109,7 +113,9 @@ class AuthRoleLegacyMigrationPostgresTest {
                 statement.setObject(6, grantor);
                 assertThat(statement.executeUpdate()).isEqualTo(1);
             }
-            try (var statement = connection.prepareStatement("""
+            try (var statement =
+                    connection.prepareStatement(
+                            """
                 INSERT INTO fw_auth_role_permission
                   (id,role_node_id,action,status,revision,valid_from,valid_until,
                    granted_by_human_identity_node_id)
@@ -128,7 +134,9 @@ class AuthRoleLegacyMigrationPostgresTest {
         execute(migrationV23);
 
         try (Connection connection = connection();
-             var statement = connection.prepareStatement("""
+                var statement =
+                        connection.prepareStatement(
+                                """
                  SELECT record_type,legacy_record,migration_status,converted_relation_id,
                         legacy_record->>'revision' AS legacy_revision,
                         legacy_record->>'granted_by_human_identity_node_id' AS legacy_grantor,
@@ -162,8 +170,11 @@ class AuthRoleLegacyMigrationPostgresTest {
             }
         }
 
-        try (Connection connection = connection(); var statement = connection.createStatement();
-             var result = statement.executeQuery("""
+        try (Connection connection = connection();
+                var statement = connection.createStatement();
+                var result =
+                        statement.executeQuery(
+                                """
                  SELECT
                    (SELECT count(*) FROM fw_auth_role_membership) +
                    (SELECT count(*) FROM fw_auth_role_permission)
@@ -193,17 +204,46 @@ class AuthRoleLegacyMigrationPostgresTest {
         OffsetDateTime past = now.minusDays(2);
         OffsetDateTime future = now.plusDays(10);
 
-        insertPlatformNodes(humanType, roleType, platform,
-            new UUID[]{humanActive, humanRevoked, humanExpired, grantor},
-            new UUID[]{roleActive, roleRevoked, roleExpired});
-        insertMembership(activeMembership, humanActive, roleActive, grantor,
-            "ACTIVE", 5, past, future, null);
-        insertMembership(revokedMembership, humanRevoked, roleRevoked, grantor,
-            "REVOKED", 8, past, null, past);
-        insertMembership(expiredMembership, humanExpired, roleExpired, grantor,
-            "ACTIVE", 12, past, past.plusHours(1), null);
+        insertPlatformNodes(
+                humanType,
+                roleType,
+                platform,
+                new UUID[] {humanActive, humanRevoked, humanExpired, grantor},
+                new UUID[] {roleActive, roleRevoked, roleExpired});
+        insertMembership(
+                activeMembership,
+                humanActive,
+                roleActive,
+                grantor,
+                "ACTIVE",
+                5,
+                past,
+                future,
+                null);
+        insertMembership(
+                revokedMembership,
+                humanRevoked,
+                roleRevoked,
+                grantor,
+                "REVOKED",
+                8,
+                past,
+                null,
+                past);
+        insertMembership(
+                expiredMembership,
+                humanExpired,
+                roleExpired,
+                grantor,
+                "ACTIVE",
+                12,
+                past,
+                past.plusHours(1),
+                null);
         try (Connection connection = connection();
-             var statement = connection.prepareStatement("""
+                var statement =
+                        connection.prepareStatement(
+                                """
                  INSERT INTO fw_auth_role_permission
                    (id,role_node_id,action,status,revision,valid_from,valid_until,
                     granted_by_human_identity_node_id)
@@ -223,10 +263,19 @@ class AuthRoleLegacyMigrationPostgresTest {
 
         assertRelation(activeMembership, humanActive, roleActive, humanType, "ACTIVE", 5, future);
         assertRelation(revokedMembership, humanRevoked, roleRevoked, humanType, "REVOKED", 8, null);
-        assertRelation(expiredMembership, humanExpired, roleExpired, humanType, "EXPIRED", 12, past.plusHours(1));
+        assertRelation(
+                expiredMembership,
+                humanExpired,
+                roleExpired,
+                humanType,
+                "EXPIRED",
+                12,
+                past.plusHours(1));
 
         try (Connection connection = connection();
-             var statement = connection.prepareStatement("""
+                var statement =
+                        connection.prepareStatement(
+                                """
                  SELECT
                    (SELECT count(*) FROM fw_node_relation_audit_event
                     WHERE operation='CREATE' AND actor_kind='HUMAN'
@@ -245,12 +294,12 @@ class AuthRoleLegacyMigrationPostgresTest {
                  """)) {
             statement.setObject(1, grantor);
             try (var result = statement.executeQuery()) {
-            assertThat(result.next()).isTrue();
-            assertThat(result.getInt(1)).isEqualTo(3);
-            assertThat(result.getInt(2)).isEqualTo(3);
-            assertThat(result.getInt(3)).isEqualTo(1);
-            assertThat(result.getInt(4)).isEqualTo(1);
-            assertThat(result.getInt(5)).isEqualTo(1);
+                assertThat(result.next()).isTrue();
+                assertThat(result.getInt(1)).isEqualTo(3);
+                assertThat(result.getInt(2)).isEqualTo(3);
+                assertThat(result.getInt(3)).isEqualTo(1);
+                assertThat(result.getInt(4)).isEqualTo(1);
+                assertThat(result.getInt(5)).isEqualTo(1);
             }
         }
     }
@@ -265,15 +314,18 @@ class AuthRoleLegacyMigrationPostgresTest {
         UUID missingGrantor = UUID.randomUUID();
         UUID membership = UUID.randomUUID();
         OffsetDateTime now = OffsetDateTime.now().withNano(0);
-        insertPlatformNodes(humanType, roleType, platform, new UUID[]{human}, new UUID[]{role});
-        insertMembership(membership, human, role, missingGrantor,
-            "ACTIVE", 1, now.minusDays(1), null, null);
+        insertPlatformNodes(humanType, roleType, platform, new UUID[] {human}, new UUID[] {role});
+        insertMembership(
+                membership, human, role, missingGrantor, "ACTIVE", 1, now.minusDays(1), null, null);
         execute(migrationV23);
 
         assertThatThrownBy(() -> execute(migrationV24)).isInstanceOf(SQLException.class);
 
-        try (Connection connection = connection(); var statement = connection.createStatement();
-             var result = statement.executeQuery("""
+        try (Connection connection = connection();
+                var statement = connection.createStatement();
+                var result =
+                        statement.executeQuery(
+                                """
                  SELECT
                    (SELECT count(*) FROM fw_node_relation),
                    (SELECT count(*) FROM fw_node_relation_audit_event),
@@ -287,10 +339,13 @@ class AuthRoleLegacyMigrationPostgresTest {
         }
     }
 
-    private void insertPlatformNodes(UUID humanType, UUID roleType, UUID platform,
-                                     UUID[] humans, UUID[] roles) throws SQLException {
+    private void insertPlatformNodes(
+            UUID humanType, UUID roleType, UUID platform, UUID[] humans, UUID[] roles)
+            throws SQLException {
         try (Connection connection = connection()) {
-            try (var statement = connection.prepareStatement("""
+            try (var statement =
+                    connection.prepareStatement(
+                            """
                 INSERT INTO fw_node_type (id,namespace,code,status)
                 VALUES (?,'SYS','HUMAN_IDENTITY','ACTIVE'),(?,'SYS','AUTH_ROLE','ACTIVE'),
                        ('00000000-0000-4000-8000-000000000001','SYS','PLATFORM','ACTIVE')
@@ -299,7 +354,9 @@ class AuthRoleLegacyMigrationPostgresTest {
                 statement.setObject(2, roleType);
                 statement.executeUpdate();
             }
-            try (var statement = connection.prepareStatement("""
+            try (var statement =
+                    connection.prepareStatement(
+                            """
                 UPDATE fw_node_type
                 SET relation_rules='{
                     "schemaVersion":2,
@@ -318,7 +375,9 @@ class AuthRoleLegacyMigrationPostgresTest {
                 statement.setObject(1, humanType);
                 statement.executeUpdate();
             }
-            try (var statement = connection.prepareStatement("""
+            try (var statement =
+                    connection.prepareStatement(
+                            """
                 INSERT INTO fw_node (id,type_id,status) VALUES (?,?,'ACTIVE')
                 """)) {
                 statement.setObject(1, platform);
@@ -339,11 +398,21 @@ class AuthRoleLegacyMigrationPostgresTest {
         }
     }
 
-    private void insertMembership(UUID id, UUID human, UUID role, UUID grantor,
-                                  String status, long revision, OffsetDateTime validFrom,
-                                  OffsetDateTime validUntil, OffsetDateTime revokedAt) throws SQLException {
+    private void insertMembership(
+            UUID id,
+            UUID human,
+            UUID role,
+            UUID grantor,
+            String status,
+            long revision,
+            OffsetDateTime validFrom,
+            OffsetDateTime validUntil,
+            OffsetDateTime revokedAt)
+            throws SQLException {
         try (Connection connection = connection();
-             var statement = connection.prepareStatement("""
+                var statement =
+                        connection.prepareStatement(
+                                """
                  INSERT INTO fw_auth_role_membership
                    (id,human_identity_node_id,role_node_id,status,revision,valid_from,valid_until,
                     granted_by_human_identity_node_id,revoked_at)
@@ -362,10 +431,19 @@ class AuthRoleLegacyMigrationPostgresTest {
         }
     }
 
-    private void assertRelation(UUID id, UUID human, UUID role, UUID humanType,
-                                String status, long revision, OffsetDateTime validUntil) throws SQLException {
+    private void assertRelation(
+            UUID id,
+            UUID human,
+            UUID role,
+            UUID humanType,
+            String status,
+            long revision,
+            OffsetDateTime validUntil)
+            throws SQLException {
         try (Connection connection = connection();
-             var statement = connection.prepareStatement("""
+                var statement =
+                        connection.prepareStatement(
+                                """
                  SELECT id,source_node_id,source_node_type_id,relation_type,target_node_id,
                         declared_by_node_id,status,revision,valid_until,attributes,uniqueness_key
                  FROM fw_node_relation WHERE id=?
@@ -375,17 +453,19 @@ class AuthRoleLegacyMigrationPostgresTest {
                 assertThat(result.next()).isTrue();
                 assertThat(result.getObject("id", UUID.class)).isEqualTo(id);
                 assertThat(result.getObject("source_node_id", UUID.class)).isEqualTo(human);
-                assertThat(result.getObject("source_node_type_id", UUID.class)).isEqualTo(humanType);
+                assertThat(result.getObject("source_node_type_id", UUID.class))
+                        .isEqualTo(humanType);
                 assertThat(result.getString("relation_type")).isEqualTo("AUTH.MEMBER_OF");
                 assertThat(result.getObject("target_node_id", UUID.class)).isEqualTo(role);
                 assertThat(result.getObject("declared_by_node_id", UUID.class))
-                    .isEqualTo(UUID.fromString("00000000-0000-4000-8000-000000000002"));
+                        .isEqualTo(UUID.fromString("00000000-0000-4000-8000-000000000002"));
                 assertThat(result.getString("status")).isEqualTo(status);
                 assertThat(result.getLong("revision")).isEqualTo(revision);
-                assertThat(result.getObject("valid_until", OffsetDateTime.class)).isEqualTo(validUntil);
+                assertThat(result.getObject("valid_until", OffsetDateTime.class))
+                        .isEqualTo(validUntil);
                 assertThat(result.getString("attributes")).isEqualTo("{}");
-                assertThat(result.getString("uniqueness_key")).contains(
-                    "\"mode\": \"GLOBAL\"", "\"relationType\": \"AUTH.MEMBER_OF\"");
+                assertThat(result.getString("uniqueness_key"))
+                        .contains("\"mode\": \"GLOBAL\"", "\"relationType\": \"AUTH.MEMBER_OF\"");
             }
         }
     }
@@ -400,7 +480,8 @@ class AuthRoleLegacyMigrationPostgresTest {
         UUID grantor = UUID.randomUUID();
         UUID membership = UUID.randomUUID();
         OffsetDateTime validFrom = OffsetDateTime.now(ZoneOffset.UTC).minusDays(1).withNano(0);
-        insertPlatformNodes(humanType, roleType, platform, new UUID[]{human, grantor}, new UUID[]{role});
+        insertPlatformNodes(
+                humanType, roleType, platform, new UUID[] {human, grantor}, new UUID[] {role});
         execute(migrationV23);
         insertMembership(membership, human, role, grantor, "ACTIVE", 2, validFrom, null, null);
 
@@ -408,7 +489,9 @@ class AuthRoleLegacyMigrationPostgresTest {
 
         assertRelation(membership, human, role, humanType, "ACTIVE", 2, null);
         try (Connection connection = connection();
-             var statement = connection.prepareStatement("""
+                var statement =
+                        connection.prepareStatement(
+                                """
                  SELECT migration_status FROM fw_auth_legacy_authorization_migration
                  WHERE record_type='ROLE_MEMBERSHIP' AND legacy_id=?
                  """)) {
@@ -430,11 +513,14 @@ class AuthRoleLegacyMigrationPostgresTest {
         UUID grantor = UUID.randomUUID();
         UUID membership = UUID.randomUUID();
         OffsetDateTime validFrom = OffsetDateTime.now().minusDays(1).withNano(0);
-        insertPlatformNodes(humanType, roleType, platform, new UUID[]{human, grantor}, new UUID[]{role});
+        insertPlatformNodes(
+                humanType, roleType, platform, new UUID[] {human, grantor}, new UUID[] {role});
         insertMembership(membership, human, role, grantor, "ACTIVE", 2, validFrom, null, null);
         execute(migrationV23);
         try (Connection connection = connection();
-             var statement = connection.prepareStatement("""
+                var statement =
+                        connection.prepareStatement(
+                                """
                  UPDATE fw_auth_role_membership
                  SET revision=revision+1,updated_at=CURRENT_TIMESTAMP
                  WHERE id=?
@@ -445,8 +531,9 @@ class AuthRoleLegacyMigrationPostgresTest {
 
         assertThatThrownBy(() -> execute(migrationV24)).isInstanceOf(SQLException.class);
 
-        try (Connection connection = connection(); var statement = connection.createStatement();
-             var result = statement.executeQuery("SELECT count(*) FROM fw_node_relation")) {
+        try (Connection connection = connection();
+                var statement = connection.createStatement();
+                var result = statement.executeQuery("SELECT count(*) FROM fw_node_relation")) {
             assertThat(result.next()).isTrue();
             assertThat(result.getInt(1)).isZero();
         }
@@ -458,8 +545,9 @@ class AuthRoleLegacyMigrationPostgresTest {
 
         execute(migrationV24);
 
-        try (Connection connection = connection(); var statement = connection.createStatement();
-             var result = statement.executeQuery("SELECT count(*) FROM fw_node_relation")) {
+        try (Connection connection = connection();
+                var statement = connection.createStatement();
+                var result = statement.executeQuery("SELECT count(*) FROM fw_node_relation")) {
             assertThat(result.next()).isTrue();
             assertThat(result.getInt(1)).isZero();
         }
@@ -470,7 +558,9 @@ class AuthRoleLegacyMigrationPostgresTest {
         execute(migrationV23);
         UUID id = UUID.randomUUID();
         try (Connection connection = connection();
-             var statement = connection.prepareStatement("""
+                var statement =
+                        connection.prepareStatement(
+                                """
                  INSERT INTO fw_auth_legacy_authorization_migration
                    (record_type,legacy_id,legacy_record,migration_status,captured_at,updated_at)
                  VALUES ('ROLE_PERMISSION',?,'{}'::jsonb,'CONVERTED',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
@@ -481,7 +571,8 @@ class AuthRoleLegacyMigrationPostgresTest {
     }
 
     private String readMigration(String resource) throws Exception {
-        try (var input = new org.springframework.core.io.ClassPathResource(resource).getInputStream()) {
+        try (var input =
+                new org.springframework.core.io.ClassPathResource(resource).getInputStream()) {
             return new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
@@ -498,6 +589,6 @@ class AuthRoleLegacyMigrationPostgresTest {
 
     private Connection connection() throws SQLException {
         return DriverManager.getConnection(
-            POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
     }
 }

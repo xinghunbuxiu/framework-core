@@ -1,36 +1,32 @@
 package io.framework.core.node;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.framework.testing.PostgresTestDatabase;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
-@Testcontainers
 class NodeRelationDeclarerPolicyMigrationPostgresTest {
-    @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-        .withDatabaseName("relation_policy_v2")
-        .withUsername("framework")
-        .withPassword("framework");
+    @RegisterExtension
+    static final PostgresTestDatabase POSTGRES = new PostgresTestDatabase("relation_policy_v2");
 
     private String migration;
 
     @BeforeEach
     void setUp() throws Exception {
-        try (Connection connection = connection(); var statement = connection.createStatement()) {
+        try (Connection connection = connection();
+                var statement = connection.createStatement()) {
             statement.execute("DROP TABLE IF EXISTS fw_node_relation");
             statement.execute("DROP TABLE IF EXISTS fw_node_type");
-            statement.execute("""
+            statement.execute(
+                    """
                 CREATE TABLE fw_node_type (
                     id UUID PRIMARY KEY,
                     relation_rules JSONB NOT NULL,
@@ -38,7 +34,8 @@ class NodeRelationDeclarerPolicyMigrationPostgresTest {
                     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
                 )
                 """);
-            statement.execute("""
+            statement.execute(
+                    """
                 CREATE TABLE fw_node_relation (
                     id UUID PRIMARY KEY,
                     source_node_type_id UUID NOT NULL,
@@ -48,8 +45,10 @@ class NodeRelationDeclarerPolicyMigrationPostgresTest {
                 )
                 """);
         }
-        try (var input = new org.springframework.core.io.ClassPathResource(
-            "db/migration/V20__declare_relation_mutation_policy.sql").getInputStream()) {
+        try (var input =
+                new org.springframework.core.io.ClassPathResource(
+                                "db/migration/V20__declare_relation_mutation_policy.sql")
+                        .getInputStream()) {
             migration = new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
@@ -57,7 +56,9 @@ class NodeRelationDeclarerPolicyMigrationPostgresTest {
     @Test
     void migratesLegacyRulesToPlatformOnlyAndPreservesExistingMetadata() throws Exception {
         UUID typeId = UUID.randomUUID();
-        insert(typeId, """
+        insert(
+                typeId,
+                """
             {"schemaVersion":1,"outgoing":[
               {"type":"MEMBER_OF","targetTypes":["SYS/AUTH_ROLE"],
                "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL",
@@ -69,24 +70,28 @@ class NodeRelationDeclarerPolicyMigrationPostgresTest {
         executeMigration();
 
         assertThat(readRules(typeId))
-            .contains("\"schemaVersion\": 2")
-            .contains("\"declarerPolicy\": \"PLATFORM_ONLY\"")
-            .contains("\"type\": \"MEMBER_OF\"")
-            .contains("\"attributesSchema\"");
+                .contains("\"schemaVersion\": 2")
+                .contains("\"declarerPolicy\": \"PLATFORM_ONLY\"")
+                .contains("\"type\": \"MEMBER_OF\"")
+                .contains("\"attributesSchema\"");
         assertThat(readRevision(typeId)).isEqualTo(2);
     }
 
     @Test
     void rejectsLiveLegacyRelationWithNonPlatformDeclarer() throws Exception {
         UUID typeId = UUID.randomUUID();
-        insert(typeId, """
+        insert(
+                typeId,
+                """
             {"schemaVersion":1,"outgoing":[
               {"type":"OWNS","targetTypes":[],"cardinality":"MANY_TO_MANY",
                "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}
             ]}
             """);
         try (Connection connection = connection();
-             var statement = connection.prepareStatement("""
+                var statement =
+                        connection.prepareStatement(
+                                """
                  INSERT INTO fw_node_relation(id,source_node_type_id,declared_by_node_id,status)
                  VALUES (?,?,?,'ACTIVE')
                  """)) {
@@ -97,8 +102,8 @@ class NodeRelationDeclarerPolicyMigrationPostgresTest {
         }
 
         assertThatThrownBy(this::executeMigration)
-            .isInstanceOf(SQLException.class)
-            .hasMessageContaining("live legacy relations are not platform-declared");
+                .isInstanceOf(SQLException.class)
+                .hasMessageContaining("live legacy relations are not platform-declared");
         assertThat(readRules(typeId)).contains("\"schemaVersion\": 1");
     }
 
@@ -117,15 +122,17 @@ class NodeRelationDeclarerPolicyMigrationPostgresTest {
     }
 
     private void reset() throws SQLException {
-        try (Connection connection = connection(); var statement = connection.createStatement()) {
+        try (Connection connection = connection();
+                var statement = connection.createStatement()) {
             statement.execute("TRUNCATE fw_node_type");
         }
     }
 
     private void insert(UUID id, String rules) throws SQLException {
         try (Connection connection = connection();
-             var statement = connection.prepareStatement(
-                 "INSERT INTO fw_node_type(id,relation_rules) VALUES (?,?::jsonb)")) {
+                var statement =
+                        connection.prepareStatement(
+                                "INSERT INTO fw_node_type(id,relation_rules) VALUES (?,?::jsonb)")) {
             statement.setObject(1, id);
             statement.setString(2, rules);
             statement.executeUpdate();
@@ -134,8 +141,9 @@ class NodeRelationDeclarerPolicyMigrationPostgresTest {
 
     private String readRules(UUID id) throws SQLException {
         try (Connection connection = connection();
-             var statement = connection.prepareStatement(
-                 "SELECT relation_rules::text FROM fw_node_type WHERE id=?")) {
+                var statement =
+                        connection.prepareStatement(
+                                "SELECT relation_rules::text FROM fw_node_type WHERE id=?")) {
             statement.setObject(1, id);
             try (var result = statement.executeQuery()) {
                 result.next();
@@ -146,8 +154,9 @@ class NodeRelationDeclarerPolicyMigrationPostgresTest {
 
     private long readRevision(UUID id) throws SQLException {
         try (Connection connection = connection();
-             var statement = connection.prepareStatement(
-                 "SELECT revision FROM fw_node_type WHERE id=?")) {
+                var statement =
+                        connection.prepareStatement(
+                                "SELECT revision FROM fw_node_type WHERE id=?")) {
             statement.setObject(1, id);
             try (var result = statement.executeQuery()) {
                 result.next();
@@ -158,7 +167,7 @@ class NodeRelationDeclarerPolicyMigrationPostgresTest {
 
     private Connection connection() throws SQLException {
         return DriverManager.getConnection(
-            POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
     }
 
     private void executeMigration() throws SQLException {

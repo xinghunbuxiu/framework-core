@@ -1,44 +1,42 @@
 package io.framework.core.node;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.framework.testing.PostgresTestDatabase;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
-@Testcontainers
 class NodeRelationSourceTypeMigrationPostgresTest {
-    @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-        .withDatabaseName("relation_source_type_migration")
-        .withUsername("framework")
-        .withPassword("framework");
+    @RegisterExtension
+    static final PostgresTestDatabase POSTGRES =
+            new PostgresTestDatabase("relation_source_type_migration");
 
     private String migration;
 
     @BeforeEach
     void setUp() throws Exception {
-        try (Connection connection = connection(); var statement = connection.createStatement()) {
+        try (Connection connection = connection();
+                var statement = connection.createStatement()) {
             statement.execute("DROP TABLE IF EXISTS fw_node_relation");
             statement.execute("DROP TABLE IF EXISTS fw_node");
             statement.execute("DROP TABLE IF EXISTS fw_node_type");
             statement.execute("CREATE TABLE fw_node_type (id UUID PRIMARY KEY)");
-            statement.execute("""
+            statement.execute(
+                    """
                 CREATE TABLE fw_node (
                     id UUID PRIMARY KEY,
                     type_id UUID NOT NULL REFERENCES fw_node_type(id)
                 )
                 """);
-            statement.execute("""
+            statement.execute(
+                    """
                 CREATE TABLE fw_node_relation (
                     id UUID PRIMARY KEY,
                     source_node_id UUID NOT NULL,
@@ -48,8 +46,10 @@ class NodeRelationSourceTypeMigrationPostgresTest {
                 )
                 """);
         }
-        try (var input = new org.springframework.core.io.ClassPathResource(
-            "db/migration/V15__snapshot_relation_source_node_type.sql").getInputStream()) {
+        try (var input =
+                new org.springframework.core.io.ClassPathResource(
+                                "db/migration/V15__snapshot_relation_source_node_type.sql")
+                        .getInputStream()) {
             migration = new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
@@ -66,7 +66,7 @@ class NodeRelationSourceTypeMigrationPostgresTest {
 
         assertThat(readSourceType(relationId)).isEqualTo(typeId);
         assertThatThrownBy(() -> updateSourceType(relationId, UUID.randomUUID()))
-            .isInstanceOf(SQLException.class);
+                .isInstanceOf(SQLException.class);
     }
 
     @Test
@@ -80,13 +80,15 @@ class NodeRelationSourceTypeMigrationPostgresTest {
 
     private Connection connection() throws SQLException {
         return DriverManager.getConnection(
-            POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
     }
 
     private void insertSource(UUID typeId, UUID sourceId) throws SQLException {
         try (Connection connection = connection()) {
             try (var type = connection.prepareStatement("INSERT INTO fw_node_type(id) VALUES (?)");
-                 var node = connection.prepareStatement("INSERT INTO fw_node(id,type_id) VALUES (?,?)")) {
+                    var node =
+                            connection.prepareStatement(
+                                    "INSERT INTO fw_node(id,type_id) VALUES (?,?)")) {
                 type.setObject(1, typeId);
                 type.executeUpdate();
                 node.setObject(1, sourceId);
@@ -98,7 +100,9 @@ class NodeRelationSourceTypeMigrationPostgresTest {
 
     private void insertRelation(UUID relationId, UUID sourceId) throws SQLException {
         try (Connection connection = connection();
-             var statement = connection.prepareStatement("""
+                var statement =
+                        connection.prepareStatement(
+                                """
                  INSERT INTO fw_node_relation(id,source_node_id,relation_type,target_node_id,status)
                  VALUES (?,?,'RELATES',?,'ACTIVE')
                  """)) {
@@ -123,8 +127,9 @@ class NodeRelationSourceTypeMigrationPostgresTest {
 
     private UUID readSourceType(UUID relationId) throws SQLException {
         try (Connection connection = connection();
-             var statement = connection.prepareStatement(
-                 "SELECT source_node_type_id FROM fw_node_relation WHERE id=?")) {
+                var statement =
+                        connection.prepareStatement(
+                                "SELECT source_node_type_id FROM fw_node_relation WHERE id=?")) {
             statement.setObject(1, relationId);
             try (var result = statement.executeQuery()) {
                 result.next();
@@ -135,8 +140,9 @@ class NodeRelationSourceTypeMigrationPostgresTest {
 
     private void updateSourceType(UUID relationId, UUID invalidTypeId) throws SQLException {
         try (Connection connection = connection();
-             var statement = connection.prepareStatement(
-                 "UPDATE fw_node_relation SET source_node_type_id=? WHERE id=?")) {
+                var statement =
+                        connection.prepareStatement(
+                                "UPDATE fw_node_relation SET source_node_type_id=? WHERE id=?")) {
             statement.setObject(1, invalidTypeId);
             statement.setObject(2, relationId);
             statement.executeUpdate();
@@ -145,11 +151,13 @@ class NodeRelationSourceTypeMigrationPostgresTest {
 
     private boolean columnExists() throws SQLException {
         try (Connection connection = connection();
-             var statement = connection.prepareStatement("""
+                var statement =
+                        connection.prepareStatement(
+                                """
                  SELECT 1 FROM information_schema.columns
                  WHERE table_name='fw_node_relation' AND column_name='source_node_type_id'
                  """);
-             var result = statement.executeQuery()) {
+                var result = statement.executeQuery()) {
             return result.next();
         }
     }

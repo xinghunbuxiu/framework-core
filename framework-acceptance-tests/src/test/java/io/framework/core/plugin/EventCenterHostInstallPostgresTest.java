@@ -152,6 +152,18 @@ class EventCenterHostInstallPostgresTest {
         assertThat(gate.find("event.subscription.create")).isNotNull();
         assertThat(gate.find("event.subscription.update")).isNotNull();
 
+        var registered =
+                gate.find("event.type.register")
+                        .handler()
+                        .handle(
+                                JsonNodeFactory.instance
+                                        .objectNode()
+                                        .put("eventTypeId", "framework.ping")
+                                        .put("displayName", "Host smoke event")
+                                        .put("schemaVersion", 1),
+                                auth());
+        assertThat(registered.path("status").asText()).isEqualTo("ACTIVE");
+
         var subscribed =
                 gate.find("event.subscription.create")
                         .handler()

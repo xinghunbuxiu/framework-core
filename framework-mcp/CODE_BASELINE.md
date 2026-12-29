@@ -17,25 +17,19 @@ standards: ../docs/engineering/CODE_STANDARDS.md
 
 ## 依赖与边界
 
-内部依赖：framework-api。
-插件禁止 import io.framework.core 或其他插件实现；自己的实现允许使用 Spring/jOOQ。
-可选插件编译依赖只打包对方公开 API，不夹带其 provider、实现、配置、迁移或元数据。
-新插件不要求配套 host/contract 库，也不修改核心 POM 或 Bean 扫描。
+只依赖 framework-api；通过公开 Gate/OAuth HTTP 端点工作，不导入内核或插件私有实现。
 
 ## 数据与生命周期不变量
 
-私有数据查询、分页、关联、更新、删除和后台写回均保留可信 AppScope 的 owner。
-Secret 明文按 owner 原子解析。共享数据必须明确声明，不能擅自取消 owner。
-插件是公司可信同进程代码，子容器不是恶意代码沙箱。导出声明不等于授权：外部消费需 Manifest、精确版本和持久授权。
-后台执行器实现 PluginWorker；停止接纳并排空 Gate/后台工作后才注销导出和卸载。失败清理保留句柄可重试。
+无业务数据库或迁移。HUMAN OAuth、委托断言与适配器自己的 SERVICE 身份严格分离。
+检查精确资源、Origin/Host 与凭据文件权限，Gate 决定最终动作授权。
 
-## 兼容与迁移
+## 契约与迁移
 
-保留既有 action/serviceId/版本及数据语义；接口变化同步精确版本与调用方测试。
-历史 Flyway 不改写。插件 V1 是 V129 的结构快照，不含用户数据；旧库完整升级且所有声明表存在时才接管为 V1，部分结构拒绝。
-新迁移归所属插件；卸载保留业务数据。平台新库/历史库迁移链通过 fw_core_schema_lineage 区分；后续平台迁移在两条链保持一致。
+HTTP 契约变化同步服务端与 SDK 行为测试；不复制平台角色或 App 授权逻辑，不新增旧协议降级。
 
 ## 验证
 
-mvn -pl framework-mcp -am verify；组合行为在 framework-acceptance-tests。
-运行规范门禁及 git diff --check；未执行的数据库和并发测试不能宣称通过。
+`mvn -pl framework-mcp -am verify`；跨模块验收显式包含 framework-core 和 framework-acceptance-tests。
+`mvn validate` 检查统一 Java 格式、命名与复杂度；`mvn spotless:apply` 修正手写源码排版。
+运行规范门禁及 git diff --check；记录未执行的数据库/并发测试，不能把跳过计为通过。

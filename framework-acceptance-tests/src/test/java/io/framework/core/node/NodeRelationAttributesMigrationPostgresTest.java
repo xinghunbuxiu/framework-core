@@ -1,35 +1,32 @@
 package io.framework.core.node;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.framework.testing.PostgresTestDatabase;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.RegisterExtension;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
-@Testcontainers
 class NodeRelationAttributesMigrationPostgresTest {
-    @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
-        .withDatabaseName("relation_attributes_migration")
-        .withUsername("framework")
-        .withPassword("framework");
+    @RegisterExtension
+    static final PostgresTestDatabase POSTGRES =
+            new PostgresTestDatabase("relation_attributes_migration");
 
     private String migration;
 
     @BeforeEach
     void setUp() throws Exception {
-        try (Connection connection = connection(); var statement = connection.createStatement()) {
+        try (Connection connection = connection();
+                var statement = connection.createStatement()) {
             statement.execute("DROP TABLE IF EXISTS fw_node_relation");
-            statement.execute("""
+            statement.execute(
+                    """
                 CREATE TABLE fw_node_relation (
                     id UUID PRIMARY KEY,
                     source_node_id UUID NOT NULL,
@@ -38,8 +35,10 @@ class NodeRelationAttributesMigrationPostgresTest {
                 )
                 """);
         }
-        try (var input = new org.springframework.core.io.ClassPathResource(
-            "db/migration/V16__add_node_relation_attributes.sql").getInputStream()) {
+        try (var input =
+                new org.springframework.core.io.ClassPathResource(
+                                "db/migration/V16__add_node_relation_attributes.sql")
+                        .getInputStream()) {
             migration = new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
@@ -61,18 +60,20 @@ class NodeRelationAttributesMigrationPostgresTest {
         executeMigration();
 
         assertThatThrownBy(() -> insertWithAttributes(UUID.randomUUID(), "[]"))
-            .isInstanceOf(SQLException.class);
+                .isInstanceOf(SQLException.class);
         insertWithAttributes(UUID.randomUUID(), "{\"actionId\":\"document.read\"}");
     }
 
     private Connection connection() throws SQLException {
         return DriverManager.getConnection(
-            POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
     }
 
     private void insertLegacyRelation(UUID id) throws SQLException {
         try (Connection connection = connection();
-             var statement = connection.prepareStatement("""
+                var statement =
+                        connection.prepareStatement(
+                                """
                  INSERT INTO fw_node_relation(id,source_node_id,source_node_type_id,relation_type)
                  VALUES (?,?,?,'REQUESTS_ACTION')
                  """)) {
@@ -95,8 +96,9 @@ class NodeRelationAttributesMigrationPostgresTest {
 
     private String readAttributes(UUID id) throws SQLException {
         try (Connection connection = connection();
-             var statement = connection.prepareStatement(
-                 "SELECT attributes::text FROM fw_node_relation WHERE id=?")) {
+                var statement =
+                        connection.prepareStatement(
+                                "SELECT attributes::text FROM fw_node_relation WHERE id=?")) {
             statement.setObject(1, id);
             try (var result = statement.executeQuery()) {
                 result.next();
@@ -107,11 +109,13 @@ class NodeRelationAttributesMigrationPostgresTest {
 
     private String columnDefault() throws SQLException {
         try (Connection connection = connection();
-             var statement = connection.prepareStatement("""
+                var statement =
+                        connection.prepareStatement(
+                                """
                  SELECT column_default FROM information_schema.columns
                  WHERE table_name='fw_node_relation' AND column_name='attributes'
                  """);
-             var result = statement.executeQuery()) {
+                var result = statement.executeQuery()) {
             result.next();
             return result.getString(1);
         }
@@ -119,7 +123,9 @@ class NodeRelationAttributesMigrationPostgresTest {
 
     private void insertWithoutAttributes() throws SQLException {
         try (Connection connection = connection();
-             var statement = connection.prepareStatement("""
+                var statement =
+                        connection.prepareStatement(
+                                """
                  INSERT INTO fw_node_relation(id,source_node_id,source_node_type_id,relation_type)
                  VALUES (?,?,?,'REQUESTS_ACTION')
                  """)) {
@@ -132,7 +138,9 @@ class NodeRelationAttributesMigrationPostgresTest {
 
     private void insertWithAttributes(UUID id, String attributes) throws SQLException {
         try (Connection connection = connection();
-             var statement = connection.prepareStatement("""
+                var statement =
+                        connection.prepareStatement(
+                                """
                  INSERT INTO fw_node_relation(id,source_node_id,source_node_type_id,relation_type,attributes)
                  VALUES (?,?,?,'REQUESTS_ACTION',?::jsonb)
                  """)) {

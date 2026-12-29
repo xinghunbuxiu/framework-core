@@ -29,4 +29,24 @@
     <dependency><groupId>org.testcontainers</groupId><artifactId>junit-jupiter</artifactId><scope>test</scope></dependency>
     <dependency><groupId>org.testcontainers</groupId><artifactId>postgresql</artifactId><scope>test</scope></dependency>
   </dependencies>
+  <profiles>
+    <profile>
+      <id>local-postgres-tests</id>
+      <activation><property><name>framework.test.local-postgres</name><value>true</value></property></activation>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <configuration>
+              <systemPropertyVariables>
+                <!-- Bound idle test-context pools on one server without reducing pool concurrency. -->
+                <spring.test.context.cache.maxSize>4</spring.test.context.cache.maxSize>
+              </systemPropertyVariables>
+            </configuration>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>
