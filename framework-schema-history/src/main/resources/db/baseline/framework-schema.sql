@@ -600,10 +600,10 @@ CREATE TABLE public.fw_node (
 --
 
 CREATE VIEW public.fw_identity_state AS
- SELECT fw_node.id,
-    fw_node.type_id,
-    fw_node.status,
-    fw_node.revision
+ SELECT id,
+    type_id,
+    status,
+    revision
    FROM public.fw_node;
 
 
