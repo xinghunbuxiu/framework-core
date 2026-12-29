@@ -17,8 +17,7 @@ public final class StorageConnectorContributionLifecycle implements PluginLifecy
 
     @Override
     public void registerForOwner(String pluginId) {
-        if (!OWNER.equals(pluginId))
-            return;
+        if (!OWNER.equals(pluginId)) return;
         IntegrationConnectorCatalogAccess catalog = catalog();
         if (catalog != null)
             catalog.register(OWNER, "s3.compatible", "S3 Compatible Object Storage");
@@ -26,15 +25,16 @@ public final class StorageConnectorContributionLifecycle implements PluginLifecy
 
     @Override
     public void unregisterForOwner(String pluginId) {
-        if (!OWNER.equals(pluginId))
-            return;
+        if (!OWNER.equals(pluginId)) return;
         IntegrationConnectorCatalogAccess catalog = catalog();
-        if (catalog != null)
-            catalog.unregisterByPlugin(OWNER);
+        if (catalog != null) catalog.unregisterByPlugin(OWNER);
     }
 
     private IntegrationConnectorCatalogAccess catalog() {
-        return services.resolve("framework.integration.connector-catalog", "1.0.0",
-            IntegrationConnectorCatalogAccess.class).orElse(null);
+        return services.resolve(
+                        "framework.integration.connector-catalog",
+                        "1.0.0",
+                        IntegrationConnectorCatalogAccess.class)
+                .orElse(null);
     }
 }

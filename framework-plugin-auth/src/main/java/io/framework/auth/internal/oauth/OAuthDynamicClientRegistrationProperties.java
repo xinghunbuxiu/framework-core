@@ -1,8 +1,7 @@
 package io.framework.auth.internal.oauth;
 
-import org.springframework.boot.context.properties.ConfigurationProperties;
-
 import java.time.Duration;
+import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /** Explicit opt-in policy for the unauthenticated RFC 7591 registration endpoint. */
 @ConfigurationProperties(prefix = "framework.auth.oauth.dynamic-registration")
@@ -24,8 +23,12 @@ public class OAuthDynamicClientRegistrationProperties {
     }
 
     public void setWindow(Duration window) {
-        if (window == null || window.isZero() || window.isNegative() || window.compareTo(Duration.ofHours(1)) > 0)
-            throw new IllegalArgumentException("OAuth dynamic registration window must be between 1ns and 1h");
+        if (window == null
+                || window.isZero()
+                || window.isNegative()
+                || window.compareTo(Duration.ofHours(1)) > 0)
+            throw new IllegalArgumentException(
+                    "OAuth dynamic registration window must be between 1ns and 1h");
         this.window = window;
     }
 
@@ -35,7 +38,8 @@ public class OAuthDynamicClientRegistrationProperties {
 
     public void setMaxAttemptsPerWindow(int maxAttemptsPerWindow) {
         if (maxAttemptsPerWindow < 1 || maxAttemptsPerWindow > 10_000)
-            throw new IllegalArgumentException("OAuth dynamic registration max attempts must be 1..10000");
+            throw new IllegalArgumentException(
+                    "OAuth dynamic registration max attempts must be 1..10000");
         this.maxAttemptsPerWindow = maxAttemptsPerWindow;
     }
 }

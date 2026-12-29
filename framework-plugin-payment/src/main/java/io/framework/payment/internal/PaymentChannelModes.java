@@ -3,12 +3,11 @@ package io.framework.payment.internal;
 import java.util.Locale;
 import java.util.Set;
 
-/**
- * 支付渠道完成/执行模式（ADR-0072/0086/0087/0088/0089）。
- */
+/** 支付渠道完成/执行模式（ADR-0072/0086/0087/0088/0089）。 */
 public final class PaymentChannelModes {
     public static final String LOCAL = "local";
     public static final String NOTIFY = "notify";
+
     /** Framework 执行预下单与回调验签。 */
     public static final String CHANNEL = "channel";
 
@@ -17,12 +16,11 @@ public final class PaymentChannelModes {
     private PaymentChannelModes() {}
 
     public static String require(String mode) {
-        if (mode == null || mode.isBlank())
-            return LOCAL;
+        if (mode == null || mode.isBlank()) return LOCAL;
         String value = mode.trim().toLowerCase(Locale.ROOT);
         if (!MODES.contains(value))
             throw new IllegalArgumentException(
-                "framework.payment.channel.mode must be local|notify|channel; got=" + mode);
+                    "framework.payment.channel.mode must be local|notify|channel; got=" + mode);
         return value;
     }
 

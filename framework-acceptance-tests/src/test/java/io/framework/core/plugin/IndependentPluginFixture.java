@@ -1,19 +1,23 @@
 package io.framework.core.plugin;
 
-import javax.tools.ToolProvider;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
+import javax.tools.ToolProvider;
 
-/** Compiled outside the reactor: no Core source, POM entry, host library or business API library. */
+/**
+ * Compiled outside the reactor: no Core source, POM entry, host library or business API library.
+ */
 final class IndependentPluginFixture {
     private IndependentPluginFixture() {}
 
     static Path build(Path directory) throws Exception {
         Path source = directory.resolve("OrdersPlugin.java");
         Path classes = Files.createDirectory(directory.resolve("company-classes"));
-        Files.writeString(source, """
+        Files.writeString(
+                source,
+                """
             package company.orders;
             import io.framework.api.plugin.*;
             import org.springframework.context.annotation.*;
@@ -51,20 +55,44 @@ final class IndependentPluginFixture {
                 }
             }
             """);
-        String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
-        int result = ToolProvider.getSystemJavaCompiler().run(null, null, null, "--release", "17",
-            "-classpath", classpath, "-d", classes.toString(), source.toString());
-        if (result != 0) throw new IllegalStateException("Independent plugin fixture compilation failed");
+        String classpath =
+                System.getProperty(
+                        "surefire.test.class.path", System.getProperty("java.class.path"));
+        int result =
+                ToolProvider.getSystemJavaCompiler()
+                        .run(
+                                null,
+                                null,
+                                null,
+                                "--release",
+                                "17",
+                                "-classpath",
+                                classpath,
+                                "-d",
+                                classes.toString(),
+                                source.toString());
+        if (result != 0)
+            throw new IllegalStateException("Independent plugin fixture compilation failed");
         Path jarPath = directory.resolve("company-orders.jar");
-        try (var jar = new JarOutputStream(Files.newOutputStream(jarPath)); var paths = Files.walk(classes)) {
+        try (var jar = new JarOutputStream(Files.newOutputStream(jarPath));
+                var paths = Files.walk(classes)) {
             for (Path file : paths.filter(Files::isRegularFile).toList()) {
                 add(jar, classes.relativize(file).toString(), Files.readAllBytes(file));
             }
-            add(jar, "META-INF/services/io.framework.api.plugin.FrameworkPluginProvider", "company.orders.OrdersPlugin");
+            add(
+                    jar,
+                    "META-INF/services/io.framework.api.plugin.FrameworkPluginProvider",
+                    "company.orders.OrdersPlugin");
             add(jar, "META-INF/framework/README.md", "# 公司订单插件\n完整独立插件安装验收。\n");
             add(jar, "META-INF/framework/AI_CONTRACT.md", "# 边界\n仅处理本插件订单，无核心业务依赖。\n");
-            add(jar, "META-INF/framework/db/company.orders/V1__orders.sql", "CREATE TABLE fw_plugin_orders_record (id UUID PRIMARY KEY);");
-            add(jar, "META-INF/framework/plugin.json", """
+            add(
+                    jar,
+                    "META-INF/framework/db/company.orders/V1__orders.sql",
+                    "CREATE TABLE fw_plugin_orders_record (id UUID PRIMARY KEY);");
+            add(
+                    jar,
+                    "META-INF/framework/plugin.json",
+                    """
                 {"schemaVersion":2,"pluginId":"company.orders","pluginVersion":"0.1.0-SNAPSHOT",
                  "frameworkApi":{"minimumInclusive":"0.1.0-SNAPSHOT","maximumExclusive":"1.0.0"},
                  "dependencies":[],"requiredServices":[{"serviceId":"company.orders.store","contractVersion":"1.0.0"}],
@@ -80,6 +108,7 @@ final class IndependentPluginFixture {
     private static void add(JarOutputStream jar, String name, String text) throws Exception {
         add(jar, name, text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
+
     private static void add(JarOutputStream jar, String name, byte[] bytes) throws Exception {
         jar.putNextEntry(new JarEntry(name));
         jar.write(bytes);

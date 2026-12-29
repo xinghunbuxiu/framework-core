@@ -12,8 +12,13 @@ public class PaymentAccountAccessConfiguration {
     public static final String CONTRACT_VERSION = PaymentAccountAccess.CONTRACT_VERSION;
 
     @Bean
-    PluginServiceExport<PaymentAccountAccess> paymentHostService(PaymentAccountService implementation) {
-        return new PluginServiceExport<>("io.framework.payment", SERVICE_ID, CONTRACT_VERSION,
-            PaymentAccountAccess.class, implementation);
+    PluginServiceExport<PaymentAccountAccess> paymentHostService(
+            PaymentAccountService implementation) {
+        return new PluginServiceExport<>(
+                "io.framework.payment",
+                SERVICE_ID,
+                CONTRACT_VERSION,
+                PaymentAccountAccess.class,
+                implementation);
     }
 }

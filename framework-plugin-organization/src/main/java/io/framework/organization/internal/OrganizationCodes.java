@@ -1,10 +1,9 @@
 package io.framework.organization.internal;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
-
 import java.util.Locale;
 import java.util.Set;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 /** 组织目录 Host store 协议编码（层级规则在组织插件内）。 */
 public final class OrganizationCodes {
@@ -23,16 +22,16 @@ public final class OrganizationCodes {
     /** Core {@code fw_node_relation} type for org parent materialization (ADR-0074). */
     public static final String RELATION_CONTAINS = "CONTAINS";
 
-    public static final Set<String> KINDS = Set.of(
-        KIND_MERCHANT,
-        KIND_ORGANIZATION,
-        KIND_STORE,
-        KIND_CENTRAL_WAREHOUSE,
-        KIND_CENTRAL_KITCHEN
-    );
+    public static final Set<String> KINDS =
+            Set.of(
+                    KIND_MERCHANT,
+                    KIND_ORGANIZATION,
+                    KIND_STORE,
+                    KIND_CENTRAL_WAREHOUSE,
+                    KIND_CENTRAL_KITCHEN);
 
     public static final Set<String> SCOPE_KINDS =
-        Set.of(SCOPE_SELF_UNIT, SCOPE_UNIT_SUBTREE, SCOPE_UNIT_LIST);
+            Set.of(SCOPE_SELF_UNIT, SCOPE_UNIT_SUBTREE, SCOPE_UNIT_LIST);
 
     private OrganizationCodes() {}
 

@@ -1,7 +1,6 @@
 package io.framework.api.app;
 
 import io.framework.api.security.AuthenticatedContext;
-
 import java.util.Objects;
 import java.util.Optional;
 
@@ -16,8 +15,7 @@ public final class AppScope {
     private AppScope() {}
 
     public static void enter(CallerApp caller) {
-        if (caller == null)
-            throw new IllegalArgumentException("caller is required");
+        if (caller == null) throw new IllegalArgumentException("caller is required");
         CURRENT.set(caller);
     }
 
@@ -33,12 +31,12 @@ public final class AppScope {
     /**
      * 打开隔离的请求作用域，关闭时恢复进入前的作用域。
      *
-     * <p>鉴权上下文不含 {@link CallerApp} 时会主动解除当前线程绑定，防止复用线程继承其他请求的
-     * owner。调用方必须配合 try-with-resources 使用返回句柄，使嵌套 Gate 调用退出后恢复外层 owner。
+     * <p>鉴权上下文不含 {@link CallerApp} 时会主动解除当前线程绑定，防止复用线程继承其他请求的 owner。调用方必须配合 try-with-resources
+     * 使用返回句柄，使嵌套 Gate 调用退出后恢复外层 owner。
      */
     public static Scope open(AuthenticatedContext context) {
-        Optional<CallerApp> caller = CallerApps.find(
-            Objects.requireNonNull(context, "context is required"));
+        Optional<CallerApp> caller =
+                CallerApps.find(Objects.requireNonNull(context, "context is required"));
         CallerApp previous = CURRENT.get();
         CURRENT.remove();
         caller.ifPresent(CURRENT::set);
@@ -64,30 +62,33 @@ public final class AppScope {
         return caller.ownerAppCode();
     }
 
-    /**
-     * Host 存解析 owner：绑定期间强制 AppScope；未绑定则要求显式 owner（runner/内部）。
-     */
+    /** Host 存解析 owner：绑定期间强制 AppScope；未绑定则要求显式 owner（runner/内部）。 */
     public static String resolveOwnerAppCode(String explicitOwnerAppCode) {
         CallerApp scoped = CURRENT.get();
         if (scoped != null) {
-            if (explicitOwnerAppCode != null && !explicitOwnerAppCode.isBlank()
-                && !scoped.ownerAppCode().equals(explicitOwnerAppCode.trim()))
+            if (explicitOwnerAppCode != null
+                    && !explicitOwnerAppCode.isBlank()
+                    && !scoped.ownerAppCode().equals(explicitOwnerAppCode.trim()))
                 throw new AppScopeMismatchException(
-                    "Explicit ownerAppCode does not match bound AppScope");
+                        "Explicit ownerAppCode does not match bound AppScope");
             return scoped.ownerAppCode();
         }
         if (explicitOwnerAppCode == null || explicitOwnerAppCode.isBlank())
             throw new AppScopeRequiredException(
-                "ownerAppCode is required when AppScope is not bound");
+                    "ownerAppCode is required when AppScope is not bound");
         return explicitOwnerAppCode.trim();
     }
 
     public static final class AppScopeRequiredException extends IllegalStateException {
-        public AppScopeRequiredException(String message) { super(message); }
+        public AppScopeRequiredException(String message) {
+            super(message);
+        }
     }
 
     public static final class AppScopeMismatchException extends IllegalArgumentException {
-        public AppScopeMismatchException(String message) { super(message); }
+        public AppScopeMismatchException(String message) {
+            super(message);
+        }
     }
 
     /** {@link #open(AuthenticatedContext)} 返回的可恢复请求作用域句柄。 */
@@ -101,11 +102,9 @@ public final class AppScope {
 
         @Override
         public void close() {
-            if (closed)
-                return;
+            if (closed) return;
             CURRENT.remove();
-            if (previous != null)
-                CURRENT.set(previous);
+            if (previous != null) CURRENT.set(previous);
             closed = true;
         }
     }

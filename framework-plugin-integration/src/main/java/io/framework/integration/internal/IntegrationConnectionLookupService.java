@@ -2,14 +2,11 @@ package io.framework.integration.internal;
 
 import io.framework.api.integration.IntegrationConnectionAccess;
 import io.framework.api.integration.IntegrationConnectionLookup;
-import org.springframework.stereotype.Service;
-
 import java.util.Objects;
 import java.util.Optional;
+import org.springframework.stereotype.Service;
 
-/**
- * 只读 Connection 查询实现（ADR-0160）；委托持久 Connection store。
- */
+/** 只读 Connection 查询实现（ADR-0160）；委托持久 Connection store。 */
 @Service
 public class IntegrationConnectionLookupService implements IntegrationConnectionLookup {
     private final IntegrationConnectionService connections;
@@ -30,12 +27,12 @@ public class IntegrationConnectionLookupService implements IntegrationConnection
 
     private ConnectionSnapshot toSnapshot(IntegrationConnectionAccess.Connection connection) {
         return new ConnectionSnapshot(
-            connection.connectionId(),
-            connection.connectorId(),
-            connection.displayName(),
-            connection.secretRef(),
-            connection.ownerAppCode(),
-            connection.configJson(),
-            connection.status());
+                connection.connectionId(),
+                connection.connectorId(),
+                connection.displayName(),
+                connection.secretRef(),
+                connection.ownerAppCode(),
+                connection.configJson(),
+                connection.status());
     }
 }

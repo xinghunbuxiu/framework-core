@@ -1,24 +1,22 @@
 package io.framework.api.security;
 
-
 import java.net.URI;
 import java.util.Set;
 
 /**
- * 统一约束 Framework 对外安全端点。生产默认只接受 HTTPS；测试环境只有显式开启后，
- * 才接受 loopback 或 RFC1918 IPv4 字面地址上的 HTTP，避免各入口形成不同的放宽规则。
+ * 统一约束 Framework 对外安全端点。生产默认只接受 HTTPS；测试环境只有显式开启后， 才接受 loopback 或 RFC1918 IPv4 字面地址上的
+ * HTTP，避免各入口形成不同的放宽规则。
  */
 public final class FrameworkEndpointPolicy {
-    private static final Set<String> LOOPBACK_HOSTS = Set.of("localhost", "127.0.0.1", "::1", "[::1]");
+    private static final Set<String> LOOPBACK_HOSTS =
+            Set.of("localhost", "127.0.0.1", "::1", "[::1]");
     private static final String HTTP_SCHEME = "http";
     private static final String HTTPS_SCHEME = "https";
     private static final String ROOT_PATH = "/";
 
     private final boolean allowPrivateHttp;
 
-    public FrameworkEndpointPolicy(
-        boolean allowPrivateHttp
-    ) {
+    public FrameworkEndpointPolicy(boolean allowPrivateHttp) {
         this.allowPrivateHttp = allowPrivateHttp;
     }
 
@@ -49,8 +47,10 @@ public final class FrameworkEndpointPolicy {
         URI uri = parseAbsoluteUri(value, "Framework CORS origin");
         String path = uri.getRawPath();
         if (!isTransportAllowed(uri)
-            || (path != null && !path.isEmpty() && !ROOT_PATH.equals(path))
-            || uri.getQuery() != null || uri.getFragment() != null || value.contains("*")) {
+                || (path != null && !path.isEmpty() && !ROOT_PATH.equals(path))
+                || uri.getQuery() != null
+                || uri.getFragment() != null
+                || value.contains("*")) {
             throw invalid("Framework CORS origin");
         }
     }
@@ -84,17 +84,20 @@ public final class FrameworkEndpointPolicy {
             if (octets[index] > 255) return false;
         }
         return octets[0] == 10
-            || (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31)
-            || (octets[0] == 192 && octets[1] == 168);
+                || (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31)
+                || (octets[0] == 192 && octets[1] == 168);
     }
 
     private IllegalArgumentException invalid(String label) {
-        return new IllegalArgumentException(label
-            + " must use HTTPS; HTTP is limited to loopback or explicitly enabled RFC1918 test addresses");
+        return new IllegalArgumentException(
+                label
+                        + " must use HTTPS; HTTP is limited to loopback or explicitly enabled RFC1918 test addresses");
     }
 
     private IllegalArgumentException invalid(String label, Exception cause) {
-        return new IllegalArgumentException(label
-            + " must use HTTPS; HTTP is limited to loopback or explicitly enabled RFC1918 test addresses", cause);
+        return new IllegalArgumentException(
+                label
+                        + " must use HTTPS; HTTP is limited to loopback or explicitly enabled RFC1918 test addresses",
+                cause);
     }
 }

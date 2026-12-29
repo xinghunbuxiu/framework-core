@@ -15,78 +15,73 @@ public interface WorkflowDefinitionAccess {
     String SERVICE_ID = "framework.workflow.definition";
     String CONTRACT_VERSION = "1.0.0";
 
-
     String DEFAULT_GRAPH_JSON =
-        "{\"nodes\":[{\"id\":\"start\",\"type\":\"START\"},{\"id\":\"end\",\"type\":\"END\"}],"
-            + "\"edges\":[{\"from\":\"start\",\"to\":\"end\"}]}";
+            "{\"nodes\":[{\"id\":\"start\",\"type\":\"START\"},{\"id\":\"end\",\"type\":\"END\"}],"
+                    + "\"edges\":[{\"from\":\"start\",\"to\":\"end\"}]}";
 
     record Definition(
-        String definitionId,
-        String displayName,
-        String ownerAppCode,
-        String status,
-        String graphJson,
-        int graphVersion,
-        long revision,
-        OffsetDateTime createdAt,
-        OffsetDateTime updatedAt
-    ) {}
+            String definitionId,
+            String displayName,
+            String ownerAppCode,
+            String status,
+            String graphJson,
+            int graphVersion,
+            long revision,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {}
 
     record Instance(
-        String instanceId,
-        String definitionId,
-        String ownerAppCode,
-        String businessKey,
-        String inputJson,
-        String status,
-        String currentNodeId,
-        String contextJson,
-        String graphJson,
-        Integer graphVersion,
-        OffsetDateTime lockedUntil,
-        long revision,
-        OffsetDateTime createdAt,
-        OffsetDateTime updatedAt
-    ) {}
+            String instanceId,
+            String definitionId,
+            String ownerAppCode,
+            String businessKey,
+            String inputJson,
+            String status,
+            String currentNodeId,
+            String contextJson,
+            String graphJson,
+            Integer graphVersion,
+            OffsetDateTime lockedUntil,
+            long revision,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {}
 
     record Step(
-        String stepId,
-        String instanceId,
-        String ownerAppCode,
-        String nodeId,
-        String nodeType,
-        String status,
-        String detailJson,
-        OffsetDateTime createdAt
-    ) {}
+            String stepId,
+            String instanceId,
+            String ownerAppCode,
+            String nodeId,
+            String nodeType,
+            String status,
+            String detailJson,
+            OffsetDateTime createdAt) {}
 
     record Task(
-        String taskId,
-        String instanceId,
-        String ownerAppCode,
-        String nodeId,
-        String status,
-        String assigneeRef,
-        String outputJson,
-        OffsetDateTime createdAt,
-        OffsetDateTime completedAt
-    ) {}
+            String taskId,
+            String instanceId,
+            String ownerAppCode,
+            String nodeId,
+            String status,
+            String assigneeRef,
+            String outputJson,
+            OffsetDateTime createdAt,
+            OffsetDateTime completedAt) {}
 
-    Definition create(String definitionId, String displayName, String graphJson, String ownerAppCode);
+    Definition create(
+            String definitionId, String displayName, String graphJson, String ownerAppCode);
 
     Definition update(
-        String definitionId,
-        String displayName,
-        String graphJson,
-        long expectedRevision,
-        String ownerAppCode
-    );
+            String definitionId,
+            String displayName,
+            String graphJson,
+            long expectedRevision,
+            String ownerAppCode);
 
     Definition disable(String definitionId, long expectedRevision, String ownerAppCode);
 
     /**
-     * Host-internal enumeration of all ACTIVE definitions（含跨 APP）。
-     * Gate 必须用 {@link #listActive(String)}。
+     * Host-internal enumeration of all ACTIVE definitions（含跨 APP）。 Gate 必须用 {@link
+     * #listActive(String)}。
      */
     List<Definition> listActive();
 
@@ -98,87 +93,81 @@ public interface WorkflowDefinitionAccess {
     Optional<Definition> findActive(String definitionId, String ownerAppCode);
 
     Instance appendAccepted(
-        String instanceId,
-        String definitionId,
-        String ownerAppCode,
-        String businessKey,
-        String inputJson
-    );
+            String instanceId,
+            String definitionId,
+            String ownerAppCode,
+            String businessKey,
+            String inputJson);
 
     Optional<Instance> findInstance(String instanceId, String ownerAppCode);
 
     List<Instance> listAccepted(int limit);
 
     Optional<Instance> claimRunning(
-        String instanceId,
-        String ownerAppCode,
-        long expectedRevision,
-        OffsetDateTime now,
-        int leaseSeconds
-    );
+            String instanceId,
+            String ownerAppCode,
+            long expectedRevision,
+            OffsetDateTime now,
+            int leaseSeconds);
 
-    Instance markWaiting(String instanceId, String ownerAppCode, long expectedRevision, String currentNodeId, String contextJson);
+    Instance markWaiting(
+            String instanceId,
+            String ownerAppCode,
+            long expectedRevision,
+            String currentNodeId,
+            String contextJson);
 
-    Instance markCompleted(String instanceId, String ownerAppCode, long expectedRevision, String contextJson);
+    Instance markCompleted(
+            String instanceId, String ownerAppCode, long expectedRevision, String contextJson);
 
-    Instance markFailed(String instanceId, String ownerAppCode, long expectedRevision, String detail);
+    Instance markFailed(
+            String instanceId, String ownerAppCode, long expectedRevision, String detail);
 
     Instance resumeRunning(
-        String instanceId,
-        String ownerAppCode,
-        long expectedRevision,
-        String currentNodeId,
-        String contextJson
-    );
+            String instanceId,
+            String ownerAppCode,
+            long expectedRevision,
+            String currentNodeId,
+            String contextJson);
 
     Instance advanceNode(
-        String instanceId,
-        String ownerAppCode,
-        long expectedRevision,
-        String currentNodeId,
-        String contextJson
-    );
+            String instanceId,
+            String ownerAppCode,
+            long expectedRevision,
+            String currentNodeId,
+            String contextJson);
 
     Step appendStep(
-        String stepId,
-        String instanceId,
-        String ownerAppCode,
-        String nodeId,
-        String nodeType,
-        String status,
-        String detailJson
-    );
+            String stepId,
+            String instanceId,
+            String ownerAppCode,
+            String nodeId,
+            String nodeType,
+            String status,
+            String detailJson);
 
     List<Step> listSteps(String instanceId, String ownerAppCode, int limit);
 
     Task appendTask(
-        String taskId,
-        String instanceId,
-        String ownerAppCode,
-        String nodeId,
-        String assigneeRef
-    );
+            String taskId,
+            String instanceId,
+            String ownerAppCode,
+            String nodeId,
+            String assigneeRef);
 
     Task completeTask(String taskId, String ownerAppCode, String outputJson);
 
-    /**
-     * 完成人工任务并继续走图直至下一 WAITING/COMPLETED/FAILED。
-     */
+    /** 完成人工任务并继续走图直至下一 WAITING/COMPLETED/FAILED。 */
     Instance completeTaskAndContinue(String taskId, String ownerAppCode, String outputJson);
 
-    /**
-     * OPEN → REJECTED；实例标 FAILED（ADR-0148）。
-     */
+    /** OPEN → REJECTED；实例标 FAILED（ADR-0148）。 */
     Instance rejectTaskAndFail(String taskId, String ownerAppCode, String reasonJson);
 
-    /**
-     * ACCEPTED/RUNNING/WAITING → CANCELLED；打开中的任务标 REJECTED。
-     */
-    Instance cancelInstance(String instanceId, String ownerAppCode, long expectedRevision, String reasonJson);
+    /** ACCEPTED/RUNNING/WAITING → CANCELLED；打开中的任务标 REJECTED。 */
+    Instance cancelInstance(
+            String instanceId, String ownerAppCode, long expectedRevision, String reasonJson);
 
-    /**
-     * 超时扫描：OPEN 且 createdAt &lt; cutoff 的任务（跨 APP，runner 用）。
-     */
+    /** 超时扫描：OPEN 且 createdAt &lt; cutoff 的任务（跨 APP，runner 用）。 */
     List<Task> listOpenTasksCreatedBefore(OffsetDateTime cutoff, int limit);
 
     Optional<Task> findTask(String taskId, String ownerAppCode);

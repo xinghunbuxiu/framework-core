@@ -8,9 +8,18 @@ import org.springframework.stereotype.Component;
 @Component
 public final class PasswordLoginMethod implements HumanLoginMethod {
     private final HumanIdentityService identities;
-    public PasswordLoginMethod(HumanIdentityService identities) { this.identities = identities; }
-    @Override public String methodId() { return PASSWORD; }
-    @Override public HumanPrincipal authenticate(Attempt attempt) {
+
+    public PasswordLoginMethod(HumanIdentityService identities) {
+        this.identities = identities;
+    }
+
+    @Override
+    public String methodId() {
+        return PASSWORD;
+    }
+
+    @Override
+    public HumanPrincipal authenticate(Attempt attempt) {
         return identities.authenticatePassword(attempt.identifier(), attempt.proof());
     }
 }

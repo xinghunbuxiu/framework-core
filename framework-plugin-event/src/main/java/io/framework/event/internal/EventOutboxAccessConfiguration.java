@@ -13,7 +13,11 @@ public class EventOutboxAccessConfiguration {
 
     @Bean
     PluginServiceExport<EventOutboxAccess> eventHostService(EventOutboxService implementation) {
-        return new PluginServiceExport<>("io.framework.event", SERVICE_ID, CONTRACT_VERSION,
-            EventOutboxAccess.class, implementation);
+        return new PluginServiceExport<>(
+                "io.framework.event",
+                SERVICE_ID,
+                CONTRACT_VERSION,
+                EventOutboxAccess.class,
+                implementation);
     }
 }

@@ -15,28 +15,24 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
-/**
- * http.rest 外呼执行器。超时与重定向策略固定，禁止跟随跳转；
- * 出站前校验 DNS/IP；响应体流式硬限制。
- */
+/** http.rest 外呼执行器。超时与重定向策略固定，禁止跟随跳转； 出站前校验 DNS/IP；响应体流式硬限制。 */
 final class HttpRestInvoker {
     static final int MAX_BODY_CHARS = 65_536;
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
-    private static final Set<String> METHODS =
-        Set.of("GET", "POST", "PUT", "PATCH", "DELETE");
-    private static final Set<String> FORBIDDEN_REQUEST_HEADERS = Set.of(
-        "authorization", "host", "content-length", "connection", "transfer-encoding"
-    );
+    private static final Set<String> METHODS = Set.of("GET", "POST", "PUT", "PATCH", "DELETE");
+    private static final Set<String> FORBIDDEN_REQUEST_HEADERS =
+            Set.of("authorization", "host", "content-length", "connection", "transfer-encoding");
 
     private final HttpClient client;
     private final OutboundUrlGuard outboundGuard;
 
     HttpRestInvoker() {
-        this(HttpClient.newBuilder()
-            .connectTimeout(TIMEOUT)
-            .followRedirects(HttpClient.Redirect.NEVER)
-            .build(),
-            new OutboundUrlGuard());
+        this(
+                HttpClient.newBuilder()
+                        .connectTimeout(TIMEOUT)
+                        .followRedirects(HttpClient.Redirect.NEVER)
+                        .build(),
+                new OutboundUrlGuard());
     }
 
     HttpRestInvoker(HttpClient client) {
@@ -51,16 +47,21 @@ final class HttpRestInvoker {
     /** 本地 HttpServer 集成测试：允许 loopback，生产路径不得使用。 */
     static HttpRestInvoker forLocalLoopbackTests() {
         return new HttpRestInvoker(
-            HttpClient.newBuilder()
-                .connectTimeout(TIMEOUT)
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .build(),
-            OutboundUrlGuard.allowingLoopbackForTests());
+                HttpClient.newBuilder()
+                        .connectTimeout(TIMEOUT)
+                        .followRedirects(HttpClient.Redirect.NEVER)
+                        .build(),
+                OutboundUrlGuard.allowingLoopbackForTests());
     }
 
-    Result invoke(HttpRestCredential credential, String method, String path,
-                  Map<String, String> query, Map<String, String> headers,
-                  String body, String contentType) {
+    Result invoke(
+            HttpRestCredential credential,
+            String method,
+            String path,
+            Map<String, String> query,
+            Map<String, String> headers,
+            String body,
+            String contentType) {
         String normalizedMethod = requireMethod(method);
         URI target = credential.resolve(path, query);
         outboundGuard.assertSafe(target);
@@ -84,36 +85,44 @@ final class HttpRestInvoker {
             publisher = HttpRequest.BodyPublishers.noBody();
         } else {
             if (body.length() > MAX_BODY_CHARS)
-                throw new IllegalArgumentException("Request body exceeds " + MAX_BODY_CHARS + " characters");
+                throw new IllegalArgumentException(
+                        "Request body exceeds " + MAX_BODY_CHARS + " characters");
             publisher = HttpRequest.BodyPublishers.ofString(body);
-            String type = contentType == null || contentType.isBlank()
-                ? "application/json; charset=utf-8"
-                : contentType;
+            String type =
+                    contentType == null || contentType.isBlank()
+                            ? "application/json; charset=utf-8"
+                            : contentType;
             builder.header("Content-Type", type);
         }
         builder.method(normalizedMethod, publisher);
 
         long started = System.nanoTime();
         try {
-            HttpResponse<InputStream> response = client.send(builder.build(),
-                HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> response =
+                    client.send(builder.build(), HttpResponse.BodyHandlers.ofInputStream());
             LimitedBody limited = readLimitedBody(response.body());
             long elapsed = (System.nanoTime() - started) / 1_000_000L;
             String responseType = response.headers().firstValue("content-type").orElse(null);
-            return new Result(response.statusCode(), responseType, limited.text(), limited.truncated(), elapsed);
+            return new Result(
+                    response.statusCode(),
+                    responseType,
+                    limited.text(),
+                    limited.truncated(),
+                    elapsed);
         } catch (IOException exception) {
             OutboundFailure.Kind kind = OutboundFailure.fromThrowable(exception);
-            throw new IllegalStateException(OutboundFailure.message(kind, exception.getMessage()), exception);
+            throw new IllegalStateException(
+                    OutboundFailure.message(kind, exception.getMessage()), exception);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(
-                OutboundFailure.message(OutboundFailure.Kind.INTERRUPTED, "interrupted"), exception);
+                    OutboundFailure.message(OutboundFailure.Kind.INTERRUPTED, "interrupted"),
+                    exception);
         }
     }
 
     static LimitedBody readLimitedBody(InputStream stream) throws IOException {
-        if (stream == null)
-            return new LimitedBody("", false);
+        if (stream == null) return new LimitedBody("", false);
         StringBuilder text = new StringBuilder();
         boolean truncated = false;
         try (Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
@@ -161,5 +170,10 @@ final class HttpRestInvoker {
 
     record LimitedBody(String text, boolean truncated) {}
 
-    record Result(int statusCode, String contentType, String body, boolean truncated, long elapsedMillis) {}
+    record Result(
+            int statusCode,
+            String contentType,
+            String body,
+            boolean truncated,
+            long elapsedMillis) {}
 }

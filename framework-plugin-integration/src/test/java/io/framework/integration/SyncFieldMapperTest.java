@@ -1,14 +1,14 @@
 package io.framework.integration;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.framework.api.integration.SyncFieldMapper;
 import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SyncFieldMapperTest {
     private final ObjectMapper mapper = new ObjectMapper();
@@ -16,8 +16,16 @@ class SyncFieldMapperTest {
     @Test
     void copiesAndConsts() throws Exception {
         ArrayNode rules = mapper.createArrayNode();
-        rules.add(mapper.createObjectNode().put("op", "copy").put("from", "order.id").put("to", "externalId"));
-        rules.add(mapper.createObjectNode().put("op", "const").put("to", "source").put("value", "fw"));
+        rules.add(
+                mapper.createObjectNode()
+                        .put("op", "copy")
+                        .put("from", "order.id")
+                        .put("to", "externalId"));
+        rules.add(
+                mapper.createObjectNode()
+                        .put("op", "const")
+                        .put("to", "source")
+                        .put("value", "fw"));
         ObjectNode out = SyncFieldMapper.apply("{\"order\":{\"id\":\"9\"}}", rules);
         assertEquals("9", out.path("externalId").asText());
         assertEquals("fw", out.path("source").asText());
@@ -26,9 +34,11 @@ class SyncFieldMapperTest {
     @Test
     void failsClosedOnMissingCopyPath() throws Exception {
         ArrayNode rules = mapper.createArrayNode();
-        rules.add(mapper.createObjectNode().put("op", "copy").put("from", "missing").put("to", "x"));
-        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-            () -> SyncFieldMapper.apply("{}", rules));
+        rules.add(
+                mapper.createObjectNode().put("op", "copy").put("from", "missing").put("to", "x"));
+        IllegalArgumentException error =
+                assertThrows(
+                        IllegalArgumentException.class, () -> SyncFieldMapper.apply("{}", rules));
         assertTrue(error.getMessage().contains("missing"));
     }
 
@@ -38,15 +48,15 @@ class SyncFieldMapperTest {
         spec.putArray("request");
         spec.putArray("response");
         SyncFieldMapper.validateSpec(spec);
-        assertThrows(IllegalArgumentException.class, () -> SyncFieldMapper.validateSpec(mapper.createObjectNode()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> SyncFieldMapper.validateSpec(mapper.createObjectNode()));
     }
 
     @Test
     void coalesceUsesTheFirstPresentNonNullSource() {
         ArrayNode rules = mapper.createArrayNode();
-        ObjectNode rule = mapper.createObjectNode()
-            .put("op", "coalesce")
-            .put("to", "result");
+        ObjectNode rule = mapper.createObjectNode().put("op", "coalesce").put("to", "result");
         rule.putArray("from").add("missing").add("fallback");
         rules.add(rule);
 
@@ -62,8 +72,9 @@ class SyncFieldMapperTest {
         spec.putArray("response");
         request.add(mapper.createObjectNode().put("op", "COPY").put("from", "a").put("to", "b"));
 
-        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
-            () -> SyncFieldMapper.validateSpec(spec));
+        IllegalArgumentException error =
+                assertThrows(
+                        IllegalArgumentException.class, () -> SyncFieldMapper.validateSpec(spec));
 
         assertTrue(error.getMessage().contains("unknown mapping op: COPY"));
     }
@@ -76,8 +87,10 @@ class SyncFieldMapperTest {
         spec.putArray("request").add(mapper.createObjectNode().put("op", "copy").put("to", "b"));
         assertThrows(IllegalArgumentException.class, () -> SyncFieldMapper.validateSpec(spec));
 
-        spec.set("request", mapper.createArrayNode().add(
-            mapper.createObjectNode().put("op", "const").put("to", "b")));
+        spec.set(
+                "request",
+                mapper.createArrayNode()
+                        .add(mapper.createObjectNode().put("op", "const").put("to", "b")));
         assertThrows(IllegalArgumentException.class, () -> SyncFieldMapper.validateSpec(spec));
 
         ObjectNode coalesce = mapper.createObjectNode().put("op", "coalesce");

@@ -1,37 +1,32 @@
 package io.framework.core.gate;
 
-import io.framework.api.node.NodeHandler;
-import io.framework.api.node.NodeManifest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SpecVersion;
-import org.springframework.stereotype.Component;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
+import io.framework.api.node.NodeHandler;
+import io.framework.api.node.NodeManifest;
 import io.framework.core.node.NodeArchivedEvent;
-
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.time.Duration;
 import java.util.regex.Pattern;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 @Component
 public class GateRegistry {
     private static final String MANIFEST_VERSION = "1";
     private static final Pattern ACTION_PATTERN =
-        Pattern.compile("[a-z][a-z0-9]*(\\.[a-z][a-z0-9_-]*)+");
+            Pattern.compile("[a-z][a-z0-9]*(\\.[a-z][a-z0-9_-]*)+");
 
     public record RegisteredEntry(
-        UUID nodeId,
-        String nodeType,
-        NodeManifest.Entry declaration,
-        NodeHandler handler
-    ) {}
+            UUID nodeId, String nodeType, NodeManifest.Entry declaration, NodeHandler handler) {}
 
     private final JsonSchemaFactory schemas =
-        JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012);
+            JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012);
     private final GateRuntimeRegistry runtime;
 
     public GateRegistry(GateRuntimeRegistry runtime) {
@@ -61,16 +56,26 @@ public class GateRegistry {
             validateManifest(manifest, registration.handlers());
             if (nodeActions.containsKey(manifest.nodeId()))
                 throw new IllegalArgumentException("Duplicate Node ID in registration batch");
-            java.util.List<String> actions = manifest.entries().stream().map(NodeManifest.Entry::action).toList();
+            java.util.List<String> actions =
+                    manifest.entries().stream().map(NodeManifest.Entry::action).toList();
             nodeActions.put(manifest.nodeId(), actions);
             for (NodeManifest.Entry entry : manifest.entries()) {
-                RegisteredEntry registered = new RegisteredEntry(
-                    manifest.nodeId(), manifest.nodeType(), entry, registration.handlers().get(entry.action()));
-                AuthPolicyRegistry.Policy policy = new AuthPolicyRegistry.Policy(manifest.nodeId(),
-                    entry.clientAuthentication(), entry.humanAuthentication(), entry.authorization());
+                RegisteredEntry registered =
+                        new RegisteredEntry(
+                                manifest.nodeId(),
+                                manifest.nodeType(),
+                                entry,
+                                registration.handlers().get(entry.action()));
+                AuthPolicyRegistry.Policy policy =
+                        new AuthPolicyRegistry.Policy(
+                                manifest.nodeId(),
+                                entry.clientAuthentication(),
+                                entry.humanAuthentication(),
+                                entry.authorization());
                 if (entries.putIfAbsent(entry.action(), registered) != null
-                    || policies.putIfAbsent(entry.action(), policy) != null)
-                    throw new IllegalArgumentException("Duplicate action across plugin Node contributions: " + entry.action());
+                        || policies.putIfAbsent(entry.action(), policy) != null)
+                    throw new IllegalArgumentException(
+                            "Duplicate action across plugin Node contributions: " + entry.action());
             }
         }
         runtime.publishBatch(nodeActions, entries, policies);
@@ -95,9 +100,9 @@ public class GateRegistry {
 
     public java.util.List<RegisteredEntry> externalEntries() {
         return runtime.entries().stream()
-            .filter(entry -> entry.declaration().exposure() == NodeManifest.Exposure.EXTERNAL)
-            .sorted(java.util.Comparator.comparing(entry -> entry.declaration().action()))
-            .toList();
+                .filter(entry -> entry.declaration().exposure() == NodeManifest.Exposure.EXTERNAL)
+                .sorted(java.util.Comparator.comparing(entry -> entry.declaration().action()))
+                .toList();
     }
 
     public GateRuntimeRegistry.InvocationLease acquire(String action) {
@@ -125,12 +130,18 @@ public class GateRegistry {
 
         var actions = new java.util.HashSet<String>();
         for (NodeManifest.Entry entry : manifest.entries()) {
-            if (entry == null || entry.action() == null || !ACTION_PATTERN.matcher(entry.action()).matches())
+            if (entry == null
+                    || entry.action() == null
+                    || !ACTION_PATTERN.matcher(entry.action()).matches())
                 throw new IllegalArgumentException("Invalid action identifier");
-            if (!actions.add(entry.action())) throw new IllegalArgumentException("Duplicate action in manifest");
-            if (entry.exposure() == null || entry.clientAuthentication() == null
-                || entry.humanAuthentication() == null || entry.authorization() == null)
-                throw new IllegalArgumentException("Entry exposure and security requirements are mandatory");
+            if (!actions.add(entry.action()))
+                throw new IllegalArgumentException("Duplicate action in manifest");
+            if (entry.exposure() == null
+                    || entry.clientAuthentication() == null
+                    || entry.humanAuthentication() == null
+                    || entry.authorization() == null)
+                throw new IllegalArgumentException(
+                        "Entry exposure and security requirements are mandatory");
             assertSchema(entry.inputSchema(), "inputSchema");
             assertSchema(entry.outputSchema(), "outputSchema");
             if (!handlers.containsKey(entry.action()) || handlers.get(entry.action()) == null)

@@ -12,8 +12,13 @@ public class IntegrationConnectionAccessConfiguration {
     public static final String CONTRACT_VERSION = IntegrationConnectionAccess.CONTRACT_VERSION;
 
     @Bean
-    PluginServiceExport<IntegrationConnectionAccess> integrationHostService(IntegrationConnectionService implementation) {
-        return new PluginServiceExport<>("io.framework.integration", SERVICE_ID, CONTRACT_VERSION,
-            IntegrationConnectionAccess.class, implementation);
+    PluginServiceExport<IntegrationConnectionAccess> integrationHostService(
+            IntegrationConnectionService implementation) {
+        return new PluginServiceExport<>(
+                "io.framework.integration",
+                SERVICE_ID,
+                CONTRACT_VERSION,
+                IntegrationConnectionAccess.class,
+                implementation);
     }
 }

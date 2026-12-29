@@ -1,15 +1,12 @@
 package io.framework.integration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-
 import java.net.URI;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
-/**
- * http.rest 连接凭证：由 Secret 明文 JSON 解析，不得经 Gate 回传。
- */
+/** http.rest 连接凭证：由 Secret 明文 JSON 解析，不得经 Gate 回传。 */
 final class HttpRestCredential {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final String ROOT_PATH = "/";
@@ -33,7 +30,8 @@ final class HttpRestCredential {
         try {
             json = MAPPER.readValue(plaintext, CredentialJson.class);
         } catch (Exception exception) {
-            throw new IllegalArgumentException("http.rest credential must be JSON object", exception);
+            throw new IllegalArgumentException(
+                    "http.rest credential must be JSON object", exception);
         }
         if (json.baseUrl() == null || json.baseUrl().isBlank())
             throw new IllegalArgumentException("http.rest credential.baseUrl is required");
@@ -41,21 +39,23 @@ final class HttpRestCredential {
         try {
             base = URI.create(json.baseUrl().trim());
         } catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException("http.rest credential.baseUrl is not a valid URI", exception);
+            throw new IllegalArgumentException(
+                    "http.rest credential.baseUrl is not a valid URI", exception);
         }
         if (base.getScheme() == null || base.getHost() == null || base.getHost().isBlank())
-            throw new IllegalArgumentException("http.rest credential.baseUrl must be absolute with host");
+            throw new IllegalArgumentException(
+                    "http.rest credential.baseUrl must be absolute with host");
         String scheme = base.getScheme().toLowerCase(Locale.ROOT);
         if (!HTTP_SCHEMES.contains(scheme))
-            throw new IllegalArgumentException("http.rest credential.baseUrl scheme must be http or https");
+            throw new IllegalArgumentException(
+                    "http.rest credential.baseUrl scheme must be http or https");
         if (base.getRawUserInfo() != null)
-            throw new IllegalArgumentException("http.rest credential.baseUrl must not include userinfo");
+            throw new IllegalArgumentException(
+                    "http.rest credential.baseUrl must not include userinfo");
         String auth = json.authorizationHeader();
-        if (auth != null && auth.isBlank())
-            auth = null;
+        if (auth != null && auth.isBlank()) auth = null;
         String webhookSecret = json.webhookHmacSecret();
-        if (webhookSecret != null && webhookSecret.isBlank())
-            webhookSecret = null;
+        if (webhookSecret != null && webhookSecret.isBlank()) webhookSecret = null;
         return new HttpRestCredential(base.normalize(), auth, webhookSecret);
     }
 
@@ -74,8 +74,7 @@ final class HttpRestCredential {
 
     URI resolve(String path, java.util.Map<String, String> query) {
         Objects.requireNonNull(path, "path");
-        if (!path.startsWith("/"))
-            throw new IllegalArgumentException("path must start with /");
+        if (!path.startsWith("/")) throw new IllegalArgumentException("path must start with /");
         if (path.contains("://") || path.startsWith("//"))
             throw new IllegalArgumentException("path must not include a scheme or authority");
         for (String segment : path.split("/")) {
@@ -83,14 +82,15 @@ final class HttpRestCredential {
                 throw new IllegalArgumentException("path must not contain .. segments");
         }
         String basePath = baseUrl.getRawPath();
-        if (basePath == null || basePath.isEmpty() || ROOT_PATH.equals(basePath))
-            basePath = "";
-        else if (basePath.endsWith("/"))
-            basePath = basePath.substring(0, basePath.length() - 1);
+        if (basePath == null || basePath.isEmpty() || ROOT_PATH.equals(basePath)) basePath = "";
+        else if (basePath.endsWith("/")) basePath = basePath.substring(0, basePath.length() - 1);
         String combinedPath = basePath + path;
-        StringBuilder target = new StringBuilder()
-            .append(baseUrl.getScheme()).append("://").append(baseUrl.getRawAuthority())
-            .append(combinedPath);
+        StringBuilder target =
+                new StringBuilder()
+                        .append(baseUrl.getScheme())
+                        .append("://")
+                        .append(baseUrl.getRawAuthority())
+                        .append(combinedPath);
         if (query != null && !query.isEmpty()) {
             boolean first = true;
             for (var entry : query.entrySet()) {
@@ -110,5 +110,6 @@ final class HttpRestCredential {
         return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8);
     }
 
-    private record CredentialJson(String baseUrl, String authorizationHeader, String webhookHmacSecret) {}
+    private record CredentialJson(
+            String baseUrl, String authorizationHeader, String webhookHmacSecret) {}
 }

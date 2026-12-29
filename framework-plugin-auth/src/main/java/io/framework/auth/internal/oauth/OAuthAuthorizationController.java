@@ -1,7 +1,14 @@
 package io.framework.auth.internal.oauth;
 
-import jakarta.servlet.http.HttpServletRequest;
 import io.framework.api.security.AuthenticatedContext;
+import io.framework.auth.internal.human.HumanBrowserSessionController;
+import io.framework.auth.internal.human.HumanTokenService;
+import jakarta.servlet.http.HttpServletRequest;
+import java.net.URI;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
@@ -20,14 +27,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.util.UriComponentsBuilder;
 
-import java.net.URI;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Set;
-import java.util.stream.Collectors;
-
-import io.framework.auth.internal.human.HumanBrowserSessionController;
-import io.framework.auth.internal.human.HumanTokenService;
 @RestController
 @RequestMapping("/oauth")
 public class OAuthAuthorizationController {
@@ -36,69 +35,91 @@ public class OAuthAuthorizationController {
     private final Set<String> allowedOrigins;
 
     public OAuthAuthorizationController(
-        HumanTokenService humanTokens,
-        OAuthAuthorizationService authorizations,
-        @Value("${framework.auth.browser.allowed-origins:}") String configuredOrigins
-    ) {
+            HumanTokenService humanTokens,
+            OAuthAuthorizationService authorizations,
+            @Value("${framework.auth.browser.allowed-origins:}") String configuredOrigins) {
         this.humanTokens = humanTokens;
         this.authorizations = authorizations;
-        this.allowedOrigins = Arrays.stream(configuredOrigins.split(","))
-            .map(String::trim).filter(value -> !value.isEmpty()).collect(Collectors.toUnmodifiableSet());
+        this.allowedOrigins =
+                Arrays.stream(configuredOrigins.split(","))
+                        .map(String::trim)
+                        .filter(value -> !value.isEmpty())
+                        .collect(Collectors.toUnmodifiableSet());
     }
 
     @GetMapping("/authorize")
     public ResponseEntity<?> authorize(
-        @CookieValue(name = HumanBrowserSessionController.ACCESS_COOKIE, required = false) String accessToken,
-        @RequestParam("response_type") String responseType,
-        @RequestParam("client_id") String clientId,
-        @RequestParam("redirect_uri") String redirectUri,
-        @RequestParam("resource") String resourceUri,
-        @RequestParam("scope") String scope,
-        @RequestParam("code_challenge") String codeChallenge,
-        @RequestParam("code_challenge_method") String codeChallengeMethod,
-        @RequestParam("state") String state,
-        @RequestHeader(value = HttpHeaders.ACCEPT, required = false) String accept,
-        HttpServletRequest servletRequest
-    ) {
+            @CookieValue(name = HumanBrowserSessionController.ACCESS_COOKIE, required = false)
+                    String accessToken,
+            @RequestParam("response_type") String responseType,
+            @RequestParam("client_id") String clientId,
+            @RequestParam("redirect_uri") String redirectUri,
+            @RequestParam("resource") String resourceUri,
+            @RequestParam("scope") String scope,
+            @RequestParam("code_challenge") String codeChallenge,
+            @RequestParam("code_challenge_method") String codeChallengeMethod,
+            @RequestParam("state") String state,
+            @RequestHeader(value = HttpHeaders.ACCEPT, required = false) String accept,
+            HttpServletRequest servletRequest) {
         if (!OAuthCodes.RESPONSE_CODE.equals(responseType))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Only response_type=code is supported");
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Only response_type=code is supported");
         AuthenticatedContext human;
         try {
             if (accessToken == null || accessToken.isBlank())
-                throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "HUMAN browser session is required");
+                throw new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED, "HUMAN browser session is required");
             human = humanTokens.validate(accessToken);
         } catch (ResponseStatusException exception) {
             if (exception.getStatusCode() != HttpStatus.UNAUTHORIZED) throw exception;
-            String returnTo = servletRequest.getRequestURI() + "?" + servletRequest.getQueryString();
-            String login = UriComponentsBuilder.fromPath("/auth/human/browser/continue")
-                .queryParam("return_to", returnTo).build().encode().toUriString();
-            return ResponseEntity.status(HttpStatus.FOUND).cacheControl(CacheControl.noStore())
-                .location(URI.create(login)).<Object>build();
+            String returnTo =
+                    servletRequest.getRequestURI() + "?" + servletRequest.getQueryString();
+            String login =
+                    UriComponentsBuilder.fromPath("/auth/human/browser/continue")
+                            .queryParam("return_to", returnTo)
+                            .build()
+                            .encode()
+                            .toUriString();
+            return ResponseEntity.status(HttpStatus.FOUND)
+                    .cacheControl(CacheControl.noStore())
+                    .location(URI.create(login))
+                    .<Object>build();
         }
-        List<String> scopes = Arrays.stream(scope.trim().split("\\s+"))
-            .filter(value -> !value.isBlank()).toList();
-        var pending = authorizations.begin(human, clientId, redirectUri, resourceUri,
-            scopes, codeChallenge, codeChallengeMethod, state);
+        List<String> scopes =
+                Arrays.stream(scope.trim().split("\\s+"))
+                        .filter(value -> !value.isBlank())
+                        .toList();
+        var pending =
+                authorizations.begin(
+                        human,
+                        clientId,
+                        redirectUri,
+                        resourceUri,
+                        scopes,
+                        codeChallenge,
+                        codeChallengeMethod,
+                        state);
         if (accept != null && accept.contains(MediaType.TEXT_HTML_VALUE)) {
             return ResponseEntity.ok()
-                .contentType(MediaType.TEXT_HTML)
-                .cacheControl(CacheControl.noStore())
-                .header("X-Frame-Options", "DENY")
-                .header("Content-Security-Policy",
-                    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
-                .body((Object) renderConsentPage(pending));
+                    .contentType(MediaType.TEXT_HTML)
+                    .cacheControl(CacheControl.noStore())
+                    .header("X-Frame-Options", "DENY")
+                    .header(
+                            "Content-Security-Policy",
+                            "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+                    .body((Object) renderConsentPage(pending));
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(pending);
     }
 
     @PostMapping("/authorize/decision")
     public ResponseEntity<?> decide(
-        @CookieValue(name = HumanBrowserSessionController.ACCESS_COOKIE, required = false) String accessToken,
-        @RequestParam("request_id") java.util.UUID requestId,
-        @RequestParam("csrf_token") String csrfToken,
-        @RequestParam("approved") boolean approved,
-        HttpServletRequest httpRequest
-    ) {
+            @CookieValue(name = HumanBrowserSessionController.ACCESS_COOKIE, required = false)
+                    String accessToken,
+            @RequestParam("request_id") java.util.UUID requestId,
+            @RequestParam("csrf_token") String csrfToken,
+            @RequestParam("approved") boolean approved,
+            HttpServletRequest httpRequest) {
         requireAllowedOrigin(httpRequest);
         try {
             AuthenticatedContext human = humanTokens.validate(requireAccessToken(accessToken));
@@ -108,56 +129,66 @@ public class OAuthAuthorizationController {
             // 302 decision URL in DevTools and appear stuck even when Location is correct.
             if (accept != null && accept.contains(MediaType.TEXT_HTML_VALUE)) {
                 return ResponseEntity.ok()
-                    .contentType(MediaType.TEXT_HTML)
-                    .cacheControl(CacheControl.noStore())
-                    .header("X-Frame-Options", "DENY")
-                    .header("Content-Security-Policy",
-                        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
-                    .body(renderRedirectContinuePage(redirect));
+                        .contentType(MediaType.TEXT_HTML)
+                        .cacheControl(CacheControl.noStore())
+                        .header("X-Frame-Options", "DENY")
+                        .header(
+                                "Content-Security-Policy",
+                                "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
+                        .body(renderRedirectContinuePage(redirect));
             }
             return ResponseEntity.status(HttpStatus.SEE_OTHER)
-                .cacheControl(CacheControl.noStore())
-                .location(URI.create(redirect))
-                .build();
+                    .cacheControl(CacheControl.noStore())
+                    .location(URI.create(redirect))
+                    .build();
         } catch (ResponseStatusException exception) {
             return decisionErrorResponse(exception.getStatusCode(), exception.getReason());
         }
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
-    public ResponseEntity<String> missingDecisionParameter(MissingServletRequestParameterException exception) {
-        return decisionErrorResponse(HttpStatus.BAD_REQUEST,
-            "Authorization form was incomplete (" + exception.getParameterName()
-                + "). Go back and click Approve or Deny once.");
+    public ResponseEntity<String> missingDecisionParameter(
+            MissingServletRequestParameterException exception) {
+        return decisionErrorResponse(
+                HttpStatus.BAD_REQUEST,
+                "Authorization form was incomplete ("
+                        + exception.getParameterName()
+                        + "). Go back and click Approve or Deny once.");
     }
 
-    private ResponseEntity<String> decisionErrorResponse(org.springframework.http.HttpStatusCode status, String reason) {
+    private ResponseEntity<String> decisionErrorResponse(
+            org.springframework.http.HttpStatusCode status, String reason) {
         HttpStatus httpStatus = HttpStatus.resolve(status.value());
         if (httpStatus == null) httpStatus = HttpStatus.BAD_REQUEST;
         return ResponseEntity.status(httpStatus)
-            .contentType(MediaType.TEXT_HTML)
-            .cacheControl(CacheControl.noStore())
-            .header("X-Frame-Options", "DENY")
-            .header("Content-Security-Policy",
-                "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
-            .body(renderDecisionErrorPage(reason));
+                .contentType(MediaType.TEXT_HTML)
+                .cacheControl(CacheControl.noStore())
+                .header("X-Frame-Options", "DENY")
+                .header(
+                        "Content-Security-Policy",
+                        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
+                .body(renderDecisionErrorPage(reason));
     }
 
     private String requireAccessToken(String value) {
         if (value == null || value.isBlank())
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "HUMAN browser session is required");
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED, "HUMAN browser session is required");
         return value;
     }
 
     private void requireAllowedOrigin(HttpServletRequest request) {
         String origin = request.getHeader(HttpHeaders.ORIGIN);
         if (origin == null || origin.isBlank() || !allowedOrigins.contains(origin))
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Browser request Origin is not allowed");
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Browser request Origin is not allowed");
     }
 
     private String renderConsentPage(OAuthAuthorizationService.PendingAuthorization pending) {
-        String scopes = pending.scopes().stream().map(this::escapeHtml)
-            .collect(java.util.stream.Collectors.joining(", "));
+        String scopes =
+                pending.scopes().stream()
+                        .map(this::escapeHtml)
+                        .collect(java.util.stream.Collectors.joining(", "));
         return """
             <!doctype html>
             <html lang="en">
@@ -189,8 +220,13 @@ public class OAuthAuthorizationController {
                 <button type="submit" name="approved" value="true">Approve</button>
               </form>
             </main></body></html>
-            """.formatted(escapeHtml(pending.clientName()), escapeHtml(pending.resourceUri()),
-                scopes, pending.requestId(), escapeHtml(pending.csrfToken()));
+            """
+                .formatted(
+                        escapeHtml(pending.clientName()),
+                        escapeHtml(pending.resourceUri()),
+                        scopes,
+                        pending.requestId(),
+                        escapeHtml(pending.csrfToken()));
     }
 
     private String renderRedirectContinuePage(String redirect) {
@@ -213,13 +249,15 @@ public class OAuthAuthorizationController {
               <p><a href="%s">Continue</a></p>
               <p class="muted">If nothing happens, click Continue.</p>
             </main></body></html>
-            """.formatted(safe, safe);
+            """
+                .formatted(safe, safe);
     }
 
     private String renderDecisionErrorPage(String reason) {
-        String message = reason == null || reason.isBlank()
-            ? "Authorization could not be completed."
-            : reason;
+        String message =
+                reason == null || reason.isBlank()
+                        ? "Authorization could not be completed."
+                        : reason;
         return """
             <!doctype html>
             <html lang="en"><head>
@@ -235,11 +273,17 @@ public class OAuthAuthorizationController {
               <p>%s</p>
               <p class="muted">Return to the test console and click 「授权 MCP」 again.</p>
             </main></body></html>
-            """.formatted(escapeHtml(message));
+            """
+                .formatted(escapeHtml(message));
     }
 
     private String escapeHtml(String value) {
-        return value == null ? "" : value.replace("&", "&amp;").replace("<", "&lt;")
-            .replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+        return value == null
+                ? ""
+                : value.replace("&", "&amp;")
+                        .replace("<", "&lt;")
+                        .replace(">", "&gt;")
+                        .replace("\"", "&quot;")
+                        .replace("'", "&#39;");
     }
 }

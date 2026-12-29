@@ -3,12 +3,10 @@ package io.framework.mcp.config;
 import java.net.URI;
 import java.util.Set;
 
-/**
- * MCP 部署端点的单一安全策略。默认只允许 HTTPS；隔离测试环境显式开启后，
- * HTTP 仍只允许 loopback 或 RFC1918 IPv4 字面地址。
- */
+/** MCP 部署端点的单一安全策略。默认只允许 HTTPS；隔离测试环境显式开启后， HTTP 仍只允许 loopback 或 RFC1918 IPv4 字面地址。 */
 final class McpEndpointPolicy {
-    private static final Set<String> LOOPBACK_HOSTS = Set.of("localhost", "127.0.0.1", "::1", "[::1]");
+    private static final Set<String> LOOPBACK_HOSTS =
+            Set.of("localhost", "127.0.0.1", "::1", "[::1]");
     private static final String HTTP_SCHEME = "http";
     private static final String HTTPS_SCHEME = "https";
     private static final String MCP_PATH = "/mcp";
@@ -30,8 +28,10 @@ final class McpEndpointPolicy {
 
     String requireResourceUri(String value) {
         URI uri = parse(value, "FRAMEWORK_MCP_RESOURCE_URI");
-        if (!isTransportAllowed(uri) || uri.getQuery() != null || uri.getFragment() != null
-            || !MCP_PATH.equals(stripTrailingSlash(uri.getPath()))) {
+        if (!isTransportAllowed(uri)
+                || uri.getQuery() != null
+                || uri.getFragment() != null
+                || !MCP_PATH.equals(stripTrailingSlash(uri.getPath()))) {
             throw invalid("FRAMEWORK_MCP_RESOURCE_URI");
         }
         return stripTrailingSlash(uri.normalize().toString());
@@ -41,8 +41,10 @@ final class McpEndpointPolicy {
         URI uri = parse(value, "MCP origin");
         String path = uri.getRawPath();
         if (!isTransportAllowed(uri)
-            || (path != null && !path.isEmpty() && !ROOT_PATH.equals(path))
-            || uri.getQuery() != null || uri.getFragment() != null || value.contains("*")) {
+                || (path != null && !path.isEmpty() && !ROOT_PATH.equals(path))
+                || uri.getQuery() != null
+                || uri.getFragment() != null
+                || value.contains("*")) {
             throw invalid("MCP origin");
         }
     }
@@ -55,7 +57,8 @@ final class McpEndpointPolicy {
         } catch (IllegalArgumentException exception) {
             throw new IllegalArgumentException(label + " is not a valid absolute URI", exception);
         }
-        if (!uri.isAbsolute() || uri.getHost() == null || uri.getUserInfo() != null) throw invalid(label);
+        if (!uri.isAbsolute() || uri.getHost() == null || uri.getUserInfo() != null)
+            throw invalid(label);
         return uri;
     }
 
@@ -75,8 +78,8 @@ final class McpEndpointPolicy {
             if (octets[index] > 255) return false;
         }
         return octets[0] == 10
-            || (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31)
-            || (octets[0] == 192 && octets[1] == 168);
+                || (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31)
+                || (octets[0] == 192 && octets[1] == 168);
     }
 
     private String stripTrailingSlash(String value) {
@@ -86,7 +89,8 @@ final class McpEndpointPolicy {
     }
 
     private IllegalArgumentException invalid(String label) {
-        return new IllegalArgumentException(label
-            + " must use HTTPS; HTTP is limited to loopback or explicitly enabled RFC1918 test addresses");
+        return new IllegalArgumentException(
+                label
+                        + " must use HTTPS; HTTP is limited to loopback or explicitly enabled RFC1918 test addresses");
     }
 }

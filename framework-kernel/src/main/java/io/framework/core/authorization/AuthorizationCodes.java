@@ -1,8 +1,8 @@
 package io.framework.core.authorization;
 
 /**
- * Protocol-stable authorization domain codes (relation types, node type identity, actor kinds)
- * used by App/Human Framework authorization checks.
+ * Protocol-stable authorization domain codes (relation types, node type identity, actor kinds) used
+ * by App/Human Framework authorization checks.
  */
 public final class AuthorizationCodes {
     private AuthorizationCodes() {}

@@ -1,5 +1,13 @@
 package io.framework.core.plugin;
 
+import static org.jooq.impl.DSL.currentOffsetDateTime;
+import static org.jooq.impl.DSL.field;
+import static org.jooq.impl.DSL.name;
+import static org.jooq.impl.DSL.table;
+
+import java.security.PublicKey;
+import java.time.OffsetDateTime;
+import java.util.List;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.springframework.http.HttpStatus;
@@ -7,18 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.security.PublicKey;
-import java.time.OffsetDateTime;
-import java.util.List;
-
-import static org.jooq.impl.DSL.currentOffsetDateTime;
-import static org.jooq.impl.DSL.field;
-import static org.jooq.impl.DSL.name;
-import static org.jooq.impl.DSL.table;
-
-/**
- * 发布者 Ed25519 受信公钥目录（ADR-0090）。仅存公钥材料。
- */
+/** 发布者 Ed25519 受信公钥目录（ADR-0090）。仅存公钥材料。 */
 @Service
 public class PluginPublisherKeyService {
     public static final String STATUS_ACTIVE = "ACTIVE";
@@ -26,17 +23,18 @@ public class PluginPublisherKeyService {
 
     private static final org.jooq.Table<?> TABLE = table(name("fw_plugin_publisher_key"));
     private static final org.jooq.Field<String> KEY_ID = field(name("key_id"), String.class);
-    private static final org.jooq.Field<String> DISPLAY_NAME = field(name("display_name"), String.class);
+    private static final org.jooq.Field<String> DISPLAY_NAME =
+            field(name("display_name"), String.class);
     private static final org.jooq.Field<String> PUBLIC_KEY =
-        field(name("public_key_ed25519"), String.class);
+            field(name("public_key_ed25519"), String.class);
     private static final org.jooq.Field<String> STATUS = field(name("status"), String.class);
     private static final org.jooq.Field<Long> REVISION = field(name("revision"), Long.class);
     private static final org.jooq.Field<OffsetDateTime> CREATED_AT =
-        field(name("created_at"), OffsetDateTime.class);
+            field(name("created_at"), OffsetDateTime.class);
     private static final org.jooq.Field<OffsetDateTime> UPDATED_AT =
-        field(name("updated_at"), OffsetDateTime.class);
+            field(name("updated_at"), OffsetDateTime.class);
     private static final org.jooq.Field<OffsetDateTime> REVOKED_AT =
-        field(name("revoked_at"), OffsetDateTime.class);
+            field(name("revoked_at"), OffsetDateTime.class);
 
     private final DSLContext dsl;
 
@@ -45,15 +43,14 @@ public class PluginPublisherKeyService {
     }
 
     public record PublisherKey(
-        String keyId,
-        String displayName,
-        String publicKeyEd25519,
-        String status,
-        long revision,
-        OffsetDateTime createdAt,
-        OffsetDateTime updatedAt,
-        OffsetDateTime revokedAt
-    ) {}
+            String keyId,
+            String displayName,
+            String publicKeyEd25519,
+            String status,
+            long revision,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt,
+            OffsetDateTime revokedAt) {}
 
     @Transactional
     public PublisherKey register(String keyId, String displayName, String publicKeyEd25519) {
@@ -63,28 +60,28 @@ public class PluginPublisherKeyService {
         if (dsl.fetchExists(dsl.selectOne().from(TABLE).where(KEY_ID.eq(id))))
             throw new ResponseStatusException(HttpStatus.CONFLICT, "publisher key already exists");
         if (dsl.fetchExists(dsl.selectOne().from(TABLE).where(PUBLIC_KEY.eq(material))))
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "publisher public key already registered");
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "publisher public key already registered");
         OffsetDateTime now = OffsetDateTime.now();
         dsl.insertInto(TABLE)
-            .set(KEY_ID, id)
-            .set(DISPLAY_NAME, name)
-            .set(PUBLIC_KEY, material)
-            .set(STATUS, STATUS_ACTIVE)
-            .set(REVISION, 1L)
-            .set(CREATED_AT, now)
-            .set(UPDATED_AT, now)
-            .execute();
+                .set(KEY_ID, id)
+                .set(DISPLAY_NAME, name)
+                .set(PUBLIC_KEY, material)
+                .set(STATUS, STATUS_ACTIVE)
+                .set(REVISION, 1L)
+                .set(CREATED_AT, now)
+                .set(UPDATED_AT, now)
+                .execute();
         return findRequired(id);
     }
 
     @Transactional(readOnly = true)
     public List<PublisherKey> list(int limit) {
-        if (limit < 1 || limit > 200)
-            throw new IllegalArgumentException("limit must be 1..200");
+        if (limit < 1 || limit > 200) throw new IllegalArgumentException("limit must be 1..200");
         return dsl.selectFrom(TABLE)
-            .orderBy(CREATED_AT.asc(), KEY_ID.asc())
-            .limit(limit)
-            .fetch(this::toKey);
+                .orderBy(CREATED_AT.asc(), KEY_ID.asc())
+                .limit(limit)
+                .fetch(this::toKey);
     }
 
     @Transactional
@@ -92,26 +89,30 @@ public class PluginPublisherKeyService {
         String id = requireKeyId(keyId);
         if (expectedRevision < 1)
             throw new IllegalArgumentException("expectedRevision must be positive");
-        int updated = dsl.update(TABLE)
-            .set(STATUS, STATUS_REVOKED)
-            .set(REVOKED_AT, currentOffsetDateTime())
-            .set(REVISION, expectedRevision + 1)
-            .set(UPDATED_AT, currentOffsetDateTime())
-            .where(KEY_ID.eq(id)
-                .and(STATUS.eq(STATUS_ACTIVE))
-                .and(REVISION.eq(expectedRevision)))
-            .execute();
+        int updated =
+                dsl.update(TABLE)
+                        .set(STATUS, STATUS_REVOKED)
+                        .set(REVOKED_AT, currentOffsetDateTime())
+                        .set(REVISION, expectedRevision + 1)
+                        .set(UPDATED_AT, currentOffsetDateTime())
+                        .where(
+                                KEY_ID.eq(id)
+                                        .and(STATUS.eq(STATUS_ACTIVE))
+                                        .and(REVISION.eq(expectedRevision)))
+                        .execute();
         if (updated != 1)
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "publisher key revision conflict");
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "publisher key revision conflict");
         return findRequired(id);
     }
 
     @Transactional(readOnly = true)
     public List<PublicKey> listActivePublicKeys() {
-        List<String> materials = dsl.select(PUBLIC_KEY)
-            .from(TABLE)
-            .where(STATUS.eq(STATUS_ACTIVE))
-            .fetch(PUBLIC_KEY);
+        List<String> materials =
+                dsl.select(PUBLIC_KEY)
+                        .from(TABLE)
+                        .where(STATUS.eq(STATUS_ACTIVE))
+                        .fetch(PUBLIC_KEY);
         return PluginReleaseManifestSignature.parsePublicKeys(materials);
     }
 
@@ -126,14 +127,14 @@ public class PluginPublisherKeyService {
 
     private PublisherKey toKey(Record row) {
         return new PublisherKey(
-            row.get(KEY_ID),
-            row.get(DISPLAY_NAME),
-            row.get(PUBLIC_KEY),
-            row.get(STATUS),
-            row.get(REVISION),
-            row.get(CREATED_AT),
-            row.get(UPDATED_AT),
-            row.get(REVOKED_AT));
+                row.get(KEY_ID),
+                row.get(DISPLAY_NAME),
+                row.get(PUBLIC_KEY),
+                row.get(STATUS),
+                row.get(REVISION),
+                row.get(CREATED_AT),
+                row.get(UPDATED_AT),
+                row.get(REVOKED_AT));
     }
 
     static String requireParsablePublicKey(String publicKeyEd25519) {
@@ -143,11 +144,12 @@ public class PluginPublisherKeyService {
         if (material.length() > 512)
             throw new IllegalArgumentException("publicKeyEd25519 is too long");
         try {
-            List<PublicKey> keys = PluginReleaseManifestSignature.parsePublicKeys(List.of(material));
-            if (keys.isEmpty())
-                throw new IllegalArgumentException("publicKeyEd25519 is invalid");
+            List<PublicKey> keys =
+                    PluginReleaseManifestSignature.parsePublicKeys(List.of(material));
+            if (keys.isEmpty()) throw new IllegalArgumentException("publicKeyEd25519 is invalid");
         } catch (PluginScanException ex) {
-            throw new IllegalArgumentException("publicKeyEd25519 is invalid: " + ex.getMessage(), ex);
+            throw new IllegalArgumentException(
+                    "publicKeyEd25519 is invalid: " + ex.getMessage(), ex);
         }
         return material;
     }

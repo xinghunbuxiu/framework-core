@@ -12,8 +12,14 @@ public class IntegrationConnectionLookupAccessConfiguration {
     public static final String CONTRACT_VERSION = "1.0.0";
 
     @Bean
-    PluginServiceExport<IntegrationConnectionLookup> connectionLookupExport(IntegrationConnectionLookupService implementation) {
-        return new PluginServiceExport<>("io.framework.integration", SERVICE_ID, CONTRACT_VERSION,
-            IntegrationConnectionLookup.class, implementation, true);
+    PluginServiceExport<IntegrationConnectionLookup> connectionLookupExport(
+            IntegrationConnectionLookupService implementation) {
+        return new PluginServiceExport<>(
+                "io.framework.integration",
+                SERVICE_ID,
+                CONTRACT_VERSION,
+                IntegrationConnectionLookup.class,
+                implementation,
+                true);
     }
 }

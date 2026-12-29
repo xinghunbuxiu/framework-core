@@ -1,9 +1,9 @@
 package io.framework.integration;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import org.junit.jupiter.api.Test;
 
 class WebhookHmacTest {
 
@@ -18,10 +18,12 @@ class WebhookHmacTest {
     @Test
     void rejectsMissingOrMismatchedWhenSecretConfigured() {
         String payload = "{\"ok\":true}";
-        assertThrows(IllegalArgumentException.class,
-            () -> WebhookHmac.verifyOrThrow("whsec_test", payload, null));
-        assertThrows(IllegalArgumentException.class,
-            () -> WebhookHmac.verifyOrThrow("whsec_test", payload, "00"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> WebhookHmac.verifyOrThrow("whsec_test", payload, null));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> WebhookHmac.verifyOrThrow("whsec_test", payload, "00"));
     }
 
     @Test

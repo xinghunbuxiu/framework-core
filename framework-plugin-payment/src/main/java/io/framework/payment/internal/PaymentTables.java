@@ -1,12 +1,11 @@
 package io.framework.payment.internal;
 
+import java.time.OffsetDateTime;
+import java.util.UUID;
 import org.jooq.Field;
 import org.jooq.JSONB;
 import org.jooq.Table;
 import org.jooq.impl.DSL;
-
-import java.time.OffsetDateTime;
-import java.util.UUID;
 
 /** 支付账户、绑定、订单与退款表的内部字段模型。 */
 final class PaymentTables {

@@ -1,19 +1,15 @@
 package io.framework.core.secret;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
-
 import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
-/**
- * 受控 Key Ring：活动密钥用于新加密；历史密钥仅用于按 keyVersion 解密。
- * 未知版本或缺失密钥一律 fail-closed。
- */
+/** 受控 Key Ring：活动密钥用于新加密；历史密钥仅用于按 keyVersion 解密。 未知版本或缺失密钥一律 fail-closed。 */
 public final class SecretMaterialKeyRing {
     private final String activeVersion;
     private final Map<String, byte[]> keysByVersion;
@@ -25,30 +21,38 @@ public final class SecretMaterialKeyRing {
 
     public static SecretMaterialKeyRing from(SecretMaterialProperties properties) {
         Objects.requireNonNull(properties, "properties");
-        String activeVersion = requireVersionLabel(properties.getKeyVersion(), "framework.secret-material.key-version");
-        byte[] activeKey = decodeKey(properties.getMasterKey(), "framework.secret-material.master-key");
+        String activeVersion =
+                requireVersionLabel(
+                        properties.getKeyVersion(), "framework.secret-material.key-version");
+        byte[] activeKey =
+                decodeKey(properties.getMasterKey(), "framework.secret-material.master-key");
         Map<String, byte[]> keys = new LinkedHashMap<>();
         keys.put(activeVersion, activeKey);
         Map<String, String> previous = properties.getPreviousKeys();
         if (previous != null) {
             for (Map.Entry<String, String> entry : previous.entrySet()) {
-                String version = requireVersionLabel(entry.getKey(), "framework.secret-material.previous-keys key");
+                String version =
+                        requireVersionLabel(
+                                entry.getKey(), "framework.secret-material.previous-keys key");
                 if (activeVersion.equals(version))
                     throw new IllegalStateException(
-                        "framework.secret-material.previous-keys must not repeat the active key-version");
+                            "framework.secret-material.previous-keys must not repeat the active key-version");
                 if (keys.containsKey(version))
                     throw new IllegalStateException(
-                        "Duplicate secret-material key version: " + version);
-                keys.put(version, decodeKey(entry.getValue(),
-                    "framework.secret-material.previous-keys." + version));
+                            "Duplicate secret-material key version: " + version);
+                keys.put(
+                        version,
+                        decodeKey(
+                                entry.getValue(),
+                                "framework.secret-material.previous-keys." + version));
             }
         }
         return new SecretMaterialKeyRing(activeVersion, keys);
     }
 
     /** 测试与程序化构造入口。 */
-    public static SecretMaterialKeyRing of(String activeVersion, byte[] activeKey,
-                                           Map<String, byte[]> previousKeys) {
+    public static SecretMaterialKeyRing of(
+            String activeVersion, byte[] activeKey, Map<String, byte[]> previousKeys) {
         String version = requireVersionLabel(activeVersion, "activeVersion");
         if (activeKey == null || activeKey.length != 32)
             throw new IllegalArgumentException("activeKey must be exactly 32 bytes");
@@ -58,11 +62,12 @@ public final class SecretMaterialKeyRing {
             for (Map.Entry<String, byte[]> entry : previousKeys.entrySet()) {
                 String previousVersion = requireVersionLabel(entry.getKey(), "previousKeys key");
                 if (version.equals(previousVersion))
-                    throw new IllegalArgumentException("previousKeys must not repeat activeVersion");
+                    throw new IllegalArgumentException(
+                            "previousKeys must not repeat activeVersion");
                 byte[] key = entry.getValue();
                 if (key == null || key.length != 32)
                     throw new IllegalArgumentException(
-                        "previous key for " + previousVersion + " must be exactly 32 bytes");
+                            "previous key for " + previousVersion + " must be exactly 32 bytes");
                 keys.put(previousVersion, key.clone());
             }
         }
@@ -83,13 +88,14 @@ public final class SecretMaterialKeyRing {
 
     public byte[] requireKey(String keyVersion) {
         if (keyVersion == null || keyVersion.isBlank())
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
-                "Secret material keyVersion is required");
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR, "Secret material keyVersion is required");
         String version = keyVersion.trim();
         byte[] key = keysByVersion.get(version);
         if (key == null)
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
-                "Unknown secret material keyVersion: " + version);
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "Unknown secret material keyVersion: " + version);
         return key.clone();
     }
 

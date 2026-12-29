@@ -1,10 +1,10 @@
 package io.framework.payment.internal;
 
-import org.junit.jupiter.api.Test;
-import org.springframework.web.server.ResponseStatusException;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
 
 class PaymentCodesTest {
 
@@ -17,6 +17,6 @@ class PaymentCodesTest {
     @Test
     void rejectsUnknownChannel() {
         assertThatThrownBy(() -> PaymentCodes.requireChannel("UNIONPAY"))
-            .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(ResponseStatusException.class);
     }
 }

@@ -2,13 +2,12 @@ package io.framework.event.internal;
 
 import io.framework.api.event.EventBusPublisher;
 import jakarta.annotation.PreDestroy;
+import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
-import java.util.Locale;
 
 @Configuration
 public class EventBusConfiguration {
@@ -17,15 +16,15 @@ public class EventBusConfiguration {
 
     @Bean
     EventBusPublisher eventBusPublisher(
-        @Value("${framework.event.bus.mode:noop}") String mode,
-        @Value("${framework.event.bus.bootstrap-servers:}") String bootstrapServers,
-        @Value("${framework.event.bus.topic:framework.events}") String topic
-    ) {
+            @Value("${framework.event.bus.mode:noop}") String mode,
+            @Value("${framework.event.bus.bootstrap-servers:}") String bootstrapServers,
+            @Value("${framework.event.bus.topic:framework.events}") String topic) {
         BusMode busMode = BusMode.parse(mode);
-        this.publisher = switch (busMode) {
-            case NOOP -> new NoopEventBusPublisher();
-            case KAFKA -> new KafkaEventBusPublisher(bootstrapServers, topic);
-        };
+        this.publisher =
+                switch (busMode) {
+                    case NOOP -> new NoopEventBusPublisher();
+                    case KAFKA -> new KafkaEventBusPublisher(bootstrapServers, topic);
+                };
         return this.publisher;
     }
 
@@ -51,13 +50,13 @@ public class EventBusConfiguration {
         }
 
         private static BusMode parse(String value) {
-            String normalized = value == null ? NOOP.wireValue : value.trim().toLowerCase(Locale.ROOT);
+            String normalized =
+                    value == null ? NOOP.wireValue : value.trim().toLowerCase(Locale.ROOT);
             for (BusMode mode : values()) {
-                if (mode.wireValue.equals(normalized))
-                    return mode;
+                if (mode.wireValue.equals(normalized)) return mode;
             }
             throw new IllegalStateException(
-                "framework.event.bus.mode must be noop or kafka, got: " + value);
+                    "framework.event.bus.mode must be noop or kafka, got: " + value);
         }
     }
 }

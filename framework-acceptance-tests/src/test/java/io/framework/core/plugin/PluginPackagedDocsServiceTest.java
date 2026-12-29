@@ -1,11 +1,11 @@
 package io.framework.core.plugin;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.web.server.ResponseStatusException;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -13,11 +13,10 @@ import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.web.server.ResponseStatusException;
 
 class PluginPackagedDocsServiceTest {
     @TempDir Path directory;
@@ -26,13 +25,24 @@ class PluginPackagedDocsServiceTest {
     void listsAndReadsPackagedDocsFromStoredArtifact() throws Exception {
         String sha = writeStoredPluginJar();
         PluginInstallationService installations = mock(PluginInstallationService.class);
-        when(installations.findRequired("io.framework.demo")).thenReturn(
-            new PluginInstallationService.Installation(
-                "io.framework.demo", "0.1.0-SNAPSHOT", sha, sha + ".jar",
-                "ACTIVE", null, 1L, null, null));
+        when(installations.findRequired("io.framework.demo"))
+                .thenReturn(
+                        new PluginInstallationService.Installation(
+                                "io.framework.demo",
+                                "0.1.0-SNAPSHOT",
+                                sha,
+                                sha + ".jar",
+                                "ACTIVE",
+                                null,
+                                1L,
+                                null,
+                                null));
 
-        PluginArtifactPipeline pipeline = new PluginArtifactPipeline(
-            directory.resolve("staging"), directory.resolve("artifacts"), new ObjectMapper());
+        PluginArtifactPipeline pipeline =
+                new PluginArtifactPipeline(
+                        directory.resolve("staging"),
+                        directory.resolve("artifacts"),
+                        new ObjectMapper());
         @SuppressWarnings("unchecked")
         ObjectProvider<PluginArtifactPipeline> pipelines = mock(ObjectProvider.class);
         when(pipelines.getIfAvailable()).thenReturn(pipeline);
@@ -51,20 +61,31 @@ class PluginPackagedDocsServiceTest {
     void rejectsUnknownDocName() throws Exception {
         String sha = writeStoredPluginJar();
         PluginInstallationService installations = mock(PluginInstallationService.class);
-        when(installations.findRequired("io.framework.demo")).thenReturn(
-            new PluginInstallationService.Installation(
-                "io.framework.demo", "0.1.0-SNAPSHOT", sha, sha + ".jar",
-                "ACTIVE", null, 1L, null, null));
-        PluginArtifactPipeline pipeline = new PluginArtifactPipeline(
-            directory.resolve("staging"), directory.resolve("artifacts"), new ObjectMapper());
+        when(installations.findRequired("io.framework.demo"))
+                .thenReturn(
+                        new PluginInstallationService.Installation(
+                                "io.framework.demo",
+                                "0.1.0-SNAPSHOT",
+                                sha,
+                                sha + ".jar",
+                                "ACTIVE",
+                                null,
+                                1L,
+                                null,
+                                null));
+        PluginArtifactPipeline pipeline =
+                new PluginArtifactPipeline(
+                        directory.resolve("staging"),
+                        directory.resolve("artifacts"),
+                        new ObjectMapper());
         @SuppressWarnings("unchecked")
         ObjectProvider<PluginArtifactPipeline> pipelines = mock(ObjectProvider.class);
         when(pipelines.getIfAvailable()).thenReturn(pipeline);
         PluginPackagedDocsService docs = new PluginPackagedDocsService(installations, pipelines);
 
         assertThatThrownBy(() -> docs.get("io.framework.demo", "SECRET.md"))
-            .isInstanceOf(ResponseStatusException.class)
-            .hasMessageContaining("docName");
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("docName");
     }
 
     private String writeStoredPluginJar() throws Exception {
@@ -75,8 +96,11 @@ class PluginPackagedDocsServiceTest {
             put(out, PluginScanner.README_ENTRY, "# Demo plugin\n\nHuman notes.\n");
             put(out, PluginScanner.AI_CONTRACT_ENTRY, "# AI contract\n\nBoundary.\n");
         }
-        String sha = HexFormat.of().formatHex(
-            MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(jar)));
+        String sha =
+                HexFormat.of()
+                        .formatHex(
+                                MessageDigest.getInstance("SHA-256")
+                                        .digest(Files.readAllBytes(jar)));
         Path artifacts = directory.resolve("artifacts");
         Files.createDirectories(artifacts);
         Files.copy(jar, artifacts.resolve(sha + ".jar"));

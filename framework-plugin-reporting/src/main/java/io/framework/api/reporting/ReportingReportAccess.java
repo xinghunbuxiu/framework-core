@@ -15,29 +15,26 @@ public interface ReportingReportAccess {
     String SERVICE_ID = "framework.reporting.report";
     String CONTRACT_VERSION = "1.0.0";
 
-
     record Report(
-        String reportId,
-        String displayName,
-        String ownerAppCode,
-        String status,
-        long revision,
-        OffsetDateTime createdAt,
-        OffsetDateTime updatedAt
-    ) {}
+            String reportId,
+            String displayName,
+            String ownerAppCode,
+            String status,
+            long revision,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {}
 
     record Export(
-        String exportId,
-        String reportId,
-        String ownerAppCode,
-        String paramsJson,
-        String status,
-        String artifactJson,
-        String lastError,
-        long revision,
-        OffsetDateTime createdAt,
-        OffsetDateTime updatedAt
-    ) {}
+            String exportId,
+            String reportId,
+            String ownerAppCode,
+            String paramsJson,
+            String status,
+            String artifactJson,
+            String lastError,
+            long revision,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {}
 
     Report create(String reportId, String displayName, String ownerAppCode);
 
@@ -46,8 +43,8 @@ public interface ReportingReportAccess {
     Report disable(String reportId, long expectedRevision, String ownerAppCode);
 
     /**
-     * Host-internal enumeration of all ACTIVE reports（含跨 APP）。
-     * Gate 必须用 {@link #listActive(String)}。
+     * Host-internal enumeration of all ACTIVE reports（含跨 APP）。 Gate 必须用 {@link
+     * #listActive(String)}。
      */
     List<Report> listActive();
 
@@ -64,7 +61,8 @@ public interface ReportingReportAccess {
 
     List<Export> listAccepted(int limit);
 
-    Export markCompleted(String exportId, String ownerAppCode, long expectedRevision, String artifactJson);
+    Export markCompleted(
+            String exportId, String ownerAppCode, long expectedRevision, String artifactJson);
 
     Export markFailed(String exportId, String ownerAppCode, long expectedRevision, String error);
 }

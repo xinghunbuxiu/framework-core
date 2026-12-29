@@ -1,12 +1,12 @@
 package io.framework.core.node;
 
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
-
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class NodeRelationRuleValidatorTest {
     private NodeRelationRuleValidator validator;
@@ -19,7 +19,9 @@ class NodeRelationRuleValidatorTest {
 
     @Test
     void acceptsCompleteVersionTwoContract() throws Exception {
-        var rules = objectMapper.readTree("""
+        var rules =
+                objectMapper.readTree(
+                        """
             {
               "schemaVersion": 2,
               "outgoing": [{
@@ -43,7 +45,9 @@ class NodeRelationRuleValidatorTest {
 
     @Test
     void acceptsVersionTwoWithExplicitDeclarerPolicy() throws Exception {
-        var rules = objectMapper.readTree("""
+        var rules =
+                objectMapper.readTree(
+                        """
             {"schemaVersion":2,"outgoing":[
               {"type":"APP.REQUESTS_ACTION","targetTypes":["SYS/RESOURCE"],
                "cardinality":"MANY_TO_MANY","uniqueness":"GLOBAL",
@@ -55,43 +59,51 @@ class NodeRelationRuleValidatorTest {
 
     @Test
     void rejectsVersionTwoWithoutDeclarerPolicyOrWithUnknownPolicy() throws Exception {
-        var missing = objectMapper.readTree("""
+        var missing =
+                objectMapper.readTree(
+                        """
             {"schemaVersion":2,"outgoing":[
               {"type":"APP.REQUESTS_ACTION","targetTypes":[],"cardinality":"MANY_TO_MANY",
                "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false}
             ]}
             """);
-        var unknown = objectMapper.readTree("""
+        var unknown =
+                objectMapper.readTree(
+                        """
             {"schemaVersion":2,"outgoing":[
               {"type":"APP.REQUESTS_ACTION","targetTypes":[],"cardinality":"MANY_TO_MANY",
                "uniqueness":"GLOBAL","allowSelf":false,"acyclic":false,"declarerPolicy":"ANY_ACTIVE_NODE"}
             ]}
             """);
         assertThatThrownBy(() -> validator.validate(missing))
-            .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> validator.validate(unknown))
-            .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
     void rejectsUnversionedOrIncompleteRules() throws Exception {
         var unversioned = objectMapper.readTree("{\"outgoing\":[]}");
         var legacyV1 = objectMapper.readTree("{\"schemaVersion\":1,\"outgoing\":[]}");
-        var incomplete = objectMapper.readTree("""
+        var incomplete =
+                objectMapper.readTree(
+                        """
             {"schemaVersion":1,"outgoing":[{"type":"USES","targetTypes":[]}]}
             """);
 
         assertThatThrownBy(() -> validator.validate(unversioned))
-            .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> validator.validate(legacyV1))
-            .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(ResponseStatusException.class);
         assertThatThrownBy(() -> validator.validate(incomplete))
-            .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
     void rejectsDuplicateRelationTypes() throws Exception {
-        var duplicate = objectMapper.readTree("""
+        var duplicate =
+                objectMapper.readTree(
+                        """
             {
               "schemaVersion": 2,
               "outgoing": [
@@ -103,13 +115,15 @@ class NodeRelationRuleValidatorTest {
             }
             """);
         assertThatThrownBy(() -> validator.validate(duplicate))
-            .isInstanceOf(ResponseStatusException.class)
-            .hasMessageContaining("Duplicate outgoing relation type");
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Duplicate outgoing relation type");
     }
 
     @Test
     void rejectsInvalidNestedAttributesSchema() throws Exception {
-        var invalid = objectMapper.readTree("""
+        var invalid =
+                objectMapper.readTree(
+                        """
             {
               "schemaVersion": 2,
               "outgoing": [{
@@ -120,6 +134,6 @@ class NodeRelationRuleValidatorTest {
             }
             """);
         assertThatThrownBy(() -> validator.validate(invalid))
-            .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(ResponseStatusException.class);
     }
 }

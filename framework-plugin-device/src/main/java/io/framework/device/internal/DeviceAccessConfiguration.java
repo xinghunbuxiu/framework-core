@@ -13,7 +13,11 @@ public class DeviceAccessConfiguration {
 
     @Bean
     PluginServiceExport<DeviceAccess> deviceHostService(DeviceRegistryService implementation) {
-        return new PluginServiceExport<>("io.framework.device", SERVICE_ID, CONTRACT_VERSION,
-            DeviceAccess.class, implementation);
+        return new PluginServiceExport<>(
+                "io.framework.device",
+                SERVICE_ID,
+                CONTRACT_VERSION,
+                DeviceAccess.class,
+                implementation);
     }
 }

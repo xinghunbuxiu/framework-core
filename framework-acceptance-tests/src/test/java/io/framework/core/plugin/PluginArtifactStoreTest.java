@@ -1,15 +1,14 @@
 package io.framework.core.plugin;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class PluginArtifactStoreTest {
     @TempDir Path directory;
@@ -17,7 +16,8 @@ class PluginArtifactStoreTest {
     @Test
     void storesVerifiedBytesUnderTheirContentAddressAndReusesThem() throws Exception {
         Path source = directory.resolve("upload.jar");
-        byte[] bytes = "immutable plugin artifact".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] bytes =
+                "immutable plugin artifact".getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Files.write(source, bytes);
         String digest = sha256(bytes);
         PluginArtifactStore store = new PluginArtifactStore(directory.resolve("store"));
@@ -39,8 +39,8 @@ class PluginArtifactStoreTest {
         PluginArtifactStore store = new PluginArtifactStore(directory.resolve("store"));
 
         assertThatThrownBy(() -> store.put(source, "0".repeat(64)))
-            .isInstanceOf(PluginLoadException.class)
-            .hasMessageContaining("does not match");
+                .isInstanceOf(PluginLoadException.class)
+                .hasMessageContaining("does not match");
         assertThat(directory.resolve("store").resolve("0".repeat(64) + ".jar")).doesNotExist();
     }
 
@@ -59,8 +59,8 @@ class PluginArtifactStoreTest {
         Files.writeString(replacement, "different bytes");
 
         assertThatThrownBy(() -> store.put(replacement, digest))
-            .isInstanceOf(PluginLoadException.class)
-            .hasMessageContaining("does not match");
+                .isInstanceOf(PluginLoadException.class)
+                .hasMessageContaining("does not match");
         assertThat(Files.readString(stored.path())).isEqualTo("corrupted");
     }
 
@@ -73,11 +73,11 @@ class PluginArtifactStoreTest {
         PluginArtifactStore store = new PluginArtifactStore(directory.resolve("store"));
 
         assertThatThrownBy(() -> store.put(link, sha256(Files.readAllBytes(source))))
-            .isInstanceOf(PluginLoadException.class)
-            .hasMessageContaining("non-symbolic");
+                .isInstanceOf(PluginLoadException.class)
+                .hasMessageContaining("non-symbolic");
         assertThatThrownBy(() -> store.verify("../plugin.jar"))
-            .isInstanceOf(PluginLoadException.class)
-            .hasMessageContaining("artifact key");
+                .isInstanceOf(PluginLoadException.class)
+                .hasMessageContaining("artifact key");
     }
 
     private String sha256(byte[] bytes) throws Exception {

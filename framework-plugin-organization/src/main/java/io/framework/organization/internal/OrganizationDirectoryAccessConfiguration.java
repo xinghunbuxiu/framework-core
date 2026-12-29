@@ -12,8 +12,13 @@ public class OrganizationDirectoryAccessConfiguration {
     public static final String CONTRACT_VERSION = OrganizationDirectoryAccess.CONTRACT_VERSION;
 
     @Bean
-    PluginServiceExport<OrganizationDirectoryAccess> organizationHostService(OrganizationDirectoryService implementation) {
-        return new PluginServiceExport<>("io.framework.organization", SERVICE_ID, CONTRACT_VERSION,
-            OrganizationDirectoryAccess.class, implementation);
+    PluginServiceExport<OrganizationDirectoryAccess> organizationHostService(
+            OrganizationDirectoryService implementation) {
+        return new PluginServiceExport<>(
+                "io.framework.organization",
+                SERVICE_ID,
+                CONTRACT_VERSION,
+                OrganizationDirectoryAccess.class,
+                implementation);
     }
 }

@@ -13,23 +13,25 @@ import java.nio.file.Path;
  */
 public final class PluginReleaseRegistrySyncMain {
     private static final String CURRENT_ALIAS = "current";
+
     private PluginReleaseRegistrySyncMain() {}
 
     public static void main(String[] args) throws Exception {
         if (args.length < 2 || args.length > 3)
             throw new IllegalArgumentException(
-                "Usage: PluginReleaseRegistrySyncMain <registryRoot> <targetReleaseRoot> [releaseId|current]");
+                    "Usage: PluginReleaseRegistrySyncMain <registryRoot> <targetReleaseRoot> [releaseId|current]");
         Path registry = Path.of(args[0]);
         Path target = Path.of(args[1]);
         String releaseId = null;
-        if (args.length == 3 && !args[2].isBlank()
-            && !CURRENT_ALIAS.equalsIgnoreCase(args[2].trim()))
-            releaseId = args[2].trim();
+        if (args.length == 3
+                && !args[2].isBlank()
+                && !CURRENT_ALIAS.equalsIgnoreCase(args[2].trim())) releaseId = args[2].trim();
         PluginReleaseRegistry.syncToReleaseRoot(registry, target, releaseId);
-        String resolved = releaseId == null
-            ? PluginReleaseRegistry.resolveCurrent(registry)
-            : PluginReleaseRegistry.requireReleaseId(releaseId);
-        System.out.println("Synced releaseId=" + resolved
-            + " -> " + target.toAbsolutePath().normalize());
+        String resolved =
+                releaseId == null
+                        ? PluginReleaseRegistry.resolveCurrent(registry)
+                        : PluginReleaseRegistry.requireReleaseId(releaseId);
+        System.out.println(
+                "Synced releaseId=" + resolved + " -> " + target.toAbsolutePath().normalize());
     }
 }

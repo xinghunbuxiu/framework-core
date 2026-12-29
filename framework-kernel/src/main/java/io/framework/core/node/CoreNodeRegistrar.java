@@ -5,23 +5,20 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.node.NodeHandler;
 import io.framework.api.node.NodeManifest;
 import io.framework.core.authorization.PlatformAdministratorGuard;
-import io.framework.core.observability.RuntimeEventRepository;
-import io.framework.core.observability.DatabaseDiagnosticsService;
 import io.framework.core.gate.GateRegistry;
-import org.springframework.boot.context.event.ApplicationReadyEvent;
-import org.springframework.context.event.EventListener;
-import org.springframework.stereotype.Component;
-
+import io.framework.core.observability.DatabaseDiagnosticsService;
+import io.framework.core.observability.RuntimeEventRepository;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
 
 /**
- * 通过受保护的 Gate 边界暴露平台注册表管理能力。
- * 每个 Handler 在 Gate 精确 Action 授权之后再次校验平台管理员身份，
- * 避免其他角色的授权授予平台管理权。
- * Handler 入参经 record 的 {@code treeToValue} 映射，禁止离散字段名字面量读取。
+ * 通过受保护的 Gate 边界暴露平台注册表管理能力。 每个 Handler 在 Gate 精确 Action 授权之后再次校验平台管理员身份， 避免其他角色的授权授予平台管理权。 Handler
+ * 入参经 record 的 {@code treeToValue} 映射，禁止离散字段名字面量读取。
  */
 @Component
 public class CoreNodeRegistrar {
@@ -60,11 +57,17 @@ public class CoreNodeRegistrar {
     private final PlatformAdministratorGuard administrators;
     private final ObjectMapper mapper;
 
-    public CoreNodeRegistrar(GateRegistry gate, NodeAvailability availability,
-                             NodeService nodes, NodeTypeService nodeTypes,
-                             NodeAttrService attributes, AppRegistryService apps,
-                             RuntimeEventRepository runtimeEvents, DatabaseDiagnosticsService databaseDiagnostics,
-                             PlatformAdministratorGuard administrators, ObjectMapper mapper) {
+    public CoreNodeRegistrar(
+            GateRegistry gate,
+            NodeAvailability availability,
+            NodeService nodes,
+            NodeTypeService nodeTypes,
+            NodeAttrService attributes,
+            AppRegistryService apps,
+            RuntimeEventRepository runtimeEvents,
+            DatabaseDiagnosticsService databaseDiagnostics,
+            PlatformAdministratorGuard administrators,
+            ObjectMapper mapper) {
         this.gate = gate;
         this.availability = availability;
         this.nodes = nodes;
@@ -80,10 +83,14 @@ public class CoreNodeRegistrar {
     @EventListener(ApplicationReadyEvent.class)
     public void register() {
         if (!availability.isActive(PlatformBootstrap.PLATFORM_NODE_ID))
-            throw new IllegalStateException("Platform root Node must be active before Core administration Gate registration");
+            throw new IllegalStateException(
+                    "Platform root Node must be active before Core administration Gate registration");
 
-        List<NodeManifest.Entry> entries = List.of(
-            entry(NODE_CREATE, """
+        List<NodeManifest.Entry> entries =
+                List.of(
+                        entry(
+                                NODE_CREATE,
+                                """
                 {"type":"object","additionalProperties":false,
                  "required":["typeId","ownerNodeId","parentNodeId","name"],
                  "properties":{
@@ -93,20 +100,26 @@ public class CoreNodeRegistrar {
                    "name":{"type":"string","minLength":1,"maxLength":200},
                    "description":{"type":["string","null"]},
                    "attributes":{"type":"object"}}}
-                """, nodeViewSchema()),
-            entry(NODE_GET, uuidInput("id"), nodeViewSchema()),
-            entry(NODE_UPDATE, """
+                """,
+                                nodeViewSchema()),
+                        entry(NODE_GET, uuidInput("id"), nodeViewSchema()),
+                        entry(
+                                NODE_UPDATE,
+                                """
                 {"type":"object","additionalProperties":false,
                  "required":["id","name","expectedRevision"],
                  "properties":{"id":{"type":"string","format":"uuid"},
                    "name":{"type":"string","minLength":1,"maxLength":200},
                    "description":{"type":["string","null"]},
                    "expectedRevision":{"type":"integer","minimum":1}}}
-                """, nodeViewSchema()),
-            entry(NODE_ACTIVATE, transitionInput("id"), nodeViewSchema()),
-            entry(NODE_ARCHIVE, transitionInput("id"), nodeViewSchema()),
-            entry(NODE_DELETE, transitionInput("id"), flagSchema("deleted")),
-            entry(NODE_LIST, """
+                """,
+                                nodeViewSchema()),
+                        entry(NODE_ACTIVATE, transitionInput("id"), nodeViewSchema()),
+                        entry(NODE_ARCHIVE, transitionInput("id"), nodeViewSchema()),
+                        entry(NODE_DELETE, transitionInput("id"), flagSchema("deleted")),
+                        entry(
+                                NODE_LIST,
+                                """
                 {"type":"object","additionalProperties":false,
                  "required":["page","size"],
                  "properties":{"parentId":{"type":"string","format":"uuid"},
@@ -114,8 +127,11 @@ public class CoreNodeRegistrar {
                    "status":{"type":"string","enum":["PENDING","ACTIVE","ARCHIVED","DELETED"]},
                    "page":{"type":"integer","minimum":0},
                    "size":{"type":"integer","minimum":1,"maximum":200}}}
-                """, nodePageSchema()),
-            entry(APP_REGISTER, """
+                """,
+                                nodePageSchema()),
+                        entry(
+                                APP_REGISTER,
+                                """
                 {"type":"object","additionalProperties":false,
                  "required":["appCode","appName","instanceName","identityName"],
                  "properties":{
@@ -125,7 +141,8 @@ public class CoreNodeRegistrar {
                    "instanceName":{"type":"string","minLength":1,"maxLength":200},
                    "identityName":{"type":"string","minLength":1,"maxLength":200},
                    "description":{"type":["string","null"],"maxLength":1000}}}
-                """, """
+                """,
+                                """
                 {"type":"object","additionalProperties":false,
                  "required":["appNodeId","instanceNodeId","identityNodeId","appCode","appName","instanceName","identityName","relationIds"],
                  "properties":{"appNodeId":{"type":"string","format":"uuid"},
@@ -135,12 +152,17 @@ public class CoreNodeRegistrar {
                    "appName":{"type":"string"},"instanceName":{"type":"string"},"identityName":{"type":"string"},
                    "relationIds":{"type":"array","minItems":3,"maxItems":3,"items":{"type":"string","format":"uuid"}}}}
                 """),
-            entry(APP_LIST, """
+                        entry(
+                                APP_LIST,
+                                """
                 {"type":"object","additionalProperties":false,
                  "required":["page","size"],
                  "properties":{"page":{"type":"integer","minimum":0},"size":{"type":"integer","minimum":1,"maximum":200}}}
-                """, nodePageSchema()),
-            entry(RUNTIME_EVENT_LIST, """
+                """,
+                                nodePageSchema()),
+                        entry(
+                                RUNTIME_EVENT_LIST,
+                                """
                 {"type":"object","additionalProperties":false,
                  "required":["page","size"],
                  "properties":{
@@ -152,12 +174,17 @@ public class CoreNodeRegistrar {
                    "occurredUntil":{"type":"string","format":"date-time"},
                    "page":{"type":"integer","minimum":0},
                    "size":{"type":"integer","minimum":1,"maximum":100}}}
-                """, runtimeEventPageSchema()),
-            entry(DATABASE_DIAGNOSTICS, """
+                """,
+                                runtimeEventPageSchema()),
+                        entry(
+                                DATABASE_DIAGNOSTICS,
+                                """
                 {"type":"object","additionalProperties":false}
-                """, databaseDiagnosticsSchema()),
-
-            entry(TYPE_CREATE, """
+                """,
+                                databaseDiagnosticsSchema()),
+                        entry(
+                                TYPE_CREATE,
+                                """
                 {"type":"object","additionalProperties":false,
                  "required":["namespace","code","name","attributesSchema","relationRules","lifecycleRules","parentRules"],
                  "properties":{
@@ -169,9 +196,12 @@ public class CoreNodeRegistrar {
                    "lifecycleRules":{"type":"object"},
                    "parentRules":{"type":"object"},
                    "description":{"type":["string","null"]}}}
-                """, nodeTypeViewSchema()),
-            entry(TYPE_GET, uuidInput("id"), nodeTypeViewSchema()),
-            entry(TYPE_UPDATE, """
+                """,
+                                nodeTypeViewSchema()),
+                        entry(TYPE_GET, uuidInput("id"), nodeTypeViewSchema()),
+                        entry(
+                                TYPE_UPDATE,
+                                """
                 {"type":"object","additionalProperties":false,
                  "required":["id","name","attributesSchema","relationRules","lifecycleRules","parentRules","expectedRevision"],
                  "properties":{"id":{"type":"string","format":"uuid"},
@@ -182,160 +212,330 @@ public class CoreNodeRegistrar {
                    "parentRules":{"type":"object"},
                    "description":{"type":["string","null"]},
                    "expectedRevision":{"type":"integer","minimum":1}}}
-                """, nodeTypeViewSchema()),
-            entry(TYPE_RETIRE, transitionInput("id"), flagSchema("retired")),
-            entry(TYPE_LIST, """
+                """,
+                                nodeTypeViewSchema()),
+                        entry(TYPE_RETIRE, transitionInput("id"), flagSchema("retired")),
+                        entry(
+                                TYPE_LIST,
+                                """
                 {"type":"object","additionalProperties":false,
                  "required":["page","size"],
                  "properties":{"namespace":{"type":"string","minLength":1},
                    "status":{"type":"string","enum":["ACTIVE","RETIRED"]},
                    "page":{"type":"integer","minimum":0},
                    "size":{"type":"integer","minimum":1,"maximum":200}}}
-                """, nodeTypePageSchema()),
-
-            entry(ATTR_GET, uuidInput("nodeId"), nodeAttrViewSchema()),
-            entry(ATTR_REPLACE, """
+                """,
+                                nodeTypePageSchema()),
+                        entry(ATTR_GET, uuidInput("nodeId"), nodeAttrViewSchema()),
+                        entry(
+                                ATTR_REPLACE,
+                                """
                 {"type":"object","additionalProperties":false,
                  "required":["nodeId","attributes","expectedVersion"],
                  "properties":{"nodeId":{"type":"string","format":"uuid"},
                    "attributes":{"type":"object"},
                    "expectedVersion":{"type":"integer","minimum":1}}}
-                """, nodeAttrViewSchema()),
-            entry(ATTR_PATCH, """
+                """,
+                                nodeAttrViewSchema()),
+                        entry(
+                                ATTR_PATCH,
+                                """
                 {"type":"object","additionalProperties":false,
                  "required":["nodeId","patch","expectedVersion"],
                  "properties":{"nodeId":{"type":"string","format":"uuid"},
                    "patch":{"type":"object"},
                    "expectedVersion":{"type":"integer","minimum":1}}}
-                """, nodeAttrViewSchema()),
-            entry(ATTR_CLEAR, """
+                """,
+                                nodeAttrViewSchema()),
+                        entry(
+                                ATTR_CLEAR,
+                                """
                 {"type":"object","additionalProperties":false,
                  "required":["nodeId","expectedVersion"],
                  "properties":{"nodeId":{"type":"string","format":"uuid"},
                    "expectedVersion":{"type":"integer","minimum":1}}}
-                """, nodeAttrViewSchema()),
-            entry(ATTR_BATCH_GET, """
+                """,
+                                nodeAttrViewSchema()),
+                        entry(
+                                ATTR_BATCH_GET,
+                                """
                 {"type":"object","additionalProperties":false,
                  "required":["nodeIds"],
                  "properties":{"nodeIds":{"type":"array","minItems":1,"maxItems":200,
                    "items":{"type":"string","format":"uuid"}}}}
-                """, nodeAttrBatchSchema())
-        );
+                """,
+                                nodeAttrBatchSchema()));
 
-        Map<String, NodeHandler> handlers = Map.ofEntries(
-            Map.entry(NODE_CREATE, admin((input, context) -> mapper.valueToTree(
-                nodes.create(read(input, NodeDtos.CreateRequest.class))))),
-            Map.entry(NODE_GET, admin((input, context) -> {
-                IdRequest request = read(input, IdRequest.class);
-                return mapper.valueToTree(nodes.get(request.id()));
-            })),
-            Map.entry(NODE_UPDATE, admin((input, context) -> {
-                NodeUpdateInput request = read(input, NodeUpdateInput.class);
-                return mapper.valueToTree(nodes.update(request.id(),
-                    new NodeDtos.UpdateRequest(request.name(), request.description(),
-                        request.expectedRevision())));
-            })),
-            Map.entry(NODE_ACTIVATE, admin((input, context) -> {
-                IdRevisionRequest request = read(input, IdRevisionRequest.class);
-                return mapper.valueToTree(nodes.activatePending(request.id(), request.expectedRevision()));
-            })),
-            Map.entry(NODE_ARCHIVE, admin((input, context) -> {
-                IdRevisionRequest request = read(input, IdRevisionRequest.class);
-                return mapper.valueToTree(nodes.archive(request.id(), request.expectedRevision()));
-            })),
-            Map.entry(NODE_DELETE, admin((input, context) -> {
-                IdRevisionRequest request = read(input, IdRevisionRequest.class);
-                nodes.delete(request.id(), request.expectedRevision());
-                return mapper.valueToTree(new NodeDeleteResponse(true));
-            })),
-            Map.entry(NODE_LIST, admin((input, context) -> {
-                NodeListRequest request = read(input, NodeListRequest.class);
-                return mapper.valueToTree(nodes.list(
-                    request.parentId(), request.typeId(), request.status(),
-                    request.page(), request.size()));
-            })),
-            Map.entry(APP_REGISTER, admin((input, context) -> {
-                AppRegisterRequest request = read(input, AppRegisterRequest.class);
-                return mapper.valueToTree(apps.register(
-                    request.appCode(), request.appName(), request.instanceName(),
-                    request.identityName(), request.description()));
-            })),
-            Map.entry(APP_LIST, admin((input, context) -> {
-                PageRequest request = read(input, PageRequest.class);
-                return mapper.valueToTree(apps.list(request.page(), request.size()));
-            })),
-            Map.entry(RUNTIME_EVENT_LIST, admin((input, context) -> {
-                RuntimeEventListRequest request = read(input, RuntimeEventListRequest.class);
-                return mapper.valueToTree(runtimeEvents.findAll(
-                    request.toFilter(), request.page(), request.size()));
-            })),
-            Map.entry(DATABASE_DIAGNOSTICS, admin((input, context) ->
-                mapper.valueToTree(databaseDiagnostics.inspect()))),
+        Map<String, NodeHandler> handlers =
+                Map.ofEntries(
+                        Map.entry(
+                                NODE_CREATE,
+                                admin(
+                                        (input, context) ->
+                                                mapper.valueToTree(
+                                                        nodes.create(
+                                                                read(
+                                                                        input,
+                                                                        NodeDtos.CreateRequest
+                                                                                .class))))),
+                        Map.entry(
+                                NODE_GET,
+                                admin(
+                                        (input, context) -> {
+                                            IdRequest request = read(input, IdRequest.class);
+                                            return mapper.valueToTree(nodes.get(request.id()));
+                                        })),
+                        Map.entry(
+                                NODE_UPDATE,
+                                admin(
+                                        (input, context) -> {
+                                            NodeUpdateInput request =
+                                                    read(input, NodeUpdateInput.class);
+                                            return mapper.valueToTree(
+                                                    nodes.update(
+                                                            request.id(),
+                                                            new NodeDtos.UpdateRequest(
+                                                                    request.name(),
+                                                                    request.description(),
+                                                                    request.expectedRevision())));
+                                        })),
+                        Map.entry(
+                                NODE_ACTIVATE,
+                                admin(
+                                        (input, context) -> {
+                                            IdRevisionRequest request =
+                                                    read(input, IdRevisionRequest.class);
+                                            return mapper.valueToTree(
+                                                    nodes.activatePending(
+                                                            request.id(),
+                                                            request.expectedRevision()));
+                                        })),
+                        Map.entry(
+                                NODE_ARCHIVE,
+                                admin(
+                                        (input, context) -> {
+                                            IdRevisionRequest request =
+                                                    read(input, IdRevisionRequest.class);
+                                            return mapper.valueToTree(
+                                                    nodes.archive(
+                                                            request.id(),
+                                                            request.expectedRevision()));
+                                        })),
+                        Map.entry(
+                                NODE_DELETE,
+                                admin(
+                                        (input, context) -> {
+                                            IdRevisionRequest request =
+                                                    read(input, IdRevisionRequest.class);
+                                            nodes.delete(request.id(), request.expectedRevision());
+                                            return mapper.valueToTree(new NodeDeleteResponse(true));
+                                        })),
+                        Map.entry(
+                                NODE_LIST,
+                                admin(
+                                        (input, context) -> {
+                                            NodeListRequest request =
+                                                    read(input, NodeListRequest.class);
+                                            return mapper.valueToTree(
+                                                    nodes.list(
+                                                            request.parentId(),
+                                                            request.typeId(),
+                                                            request.status(),
+                                                            request.page(),
+                                                            request.size()));
+                                        })),
+                        Map.entry(
+                                APP_REGISTER,
+                                admin(
+                                        (input, context) -> {
+                                            AppRegisterRequest request =
+                                                    read(input, AppRegisterRequest.class);
+                                            return mapper.valueToTree(
+                                                    apps.register(
+                                                            request.appCode(),
+                                                            request.appName(),
+                                                            request.instanceName(),
+                                                            request.identityName(),
+                                                            request.description()));
+                                        })),
+                        Map.entry(
+                                APP_LIST,
+                                admin(
+                                        (input, context) -> {
+                                            PageRequest request = read(input, PageRequest.class);
+                                            return mapper.valueToTree(
+                                                    apps.list(request.page(), request.size()));
+                                        })),
+                        Map.entry(
+                                RUNTIME_EVENT_LIST,
+                                admin(
+                                        (input, context) -> {
+                                            RuntimeEventListRequest request =
+                                                    read(input, RuntimeEventListRequest.class);
+                                            return mapper.valueToTree(
+                                                    runtimeEvents.findAll(
+                                                            request.toFilter(),
+                                                            request.page(),
+                                                            request.size()));
+                                        })),
+                        Map.entry(
+                                DATABASE_DIAGNOSTICS,
+                                admin(
+                                        (input, context) ->
+                                                mapper.valueToTree(databaseDiagnostics.inspect()))),
+                        Map.entry(
+                                TYPE_CREATE,
+                                admin(
+                                        (input, context) -> {
+                                            NodeTypeCreateInput request =
+                                                    read(input, NodeTypeCreateInput.class);
+                                            return mapper.valueToTree(
+                                                    nodeTypes.create(
+                                                            new NodeTypeDtos.CreateRequest(
+                                                                    request.namespace(),
+                                                                    request.code(),
+                                                                    request.name(),
+                                                                    PlatformBootstrap
+                                                                            .PLATFORM_NODE_ID,
+                                                                    request.attributesSchema(),
+                                                                    request.relationRules(),
+                                                                    request.lifecycleRules(),
+                                                                    request.parentRules(),
+                                                                    request.description())));
+                                        })),
+                        Map.entry(
+                                TYPE_GET,
+                                admin(
+                                        (input, context) -> {
+                                            IdRequest request = read(input, IdRequest.class);
+                                            return mapper.valueToTree(nodeTypes.get(request.id()));
+                                        })),
+                        Map.entry(
+                                TYPE_UPDATE,
+                                admin(
+                                        (input, context) -> {
+                                            NodeTypeUpdateInput request =
+                                                    read(input, NodeTypeUpdateInput.class);
+                                            return mapper.valueToTree(
+                                                    nodeTypes.update(
+                                                            request.id(),
+                                                            new NodeTypeDtos.UpdateRequest(
+                                                                    request.name(),
+                                                                    request.attributesSchema(),
+                                                                    request.relationRules(),
+                                                                    request.lifecycleRules(),
+                                                                    request.parentRules(),
+                                                                    request.description(),
+                                                                    request.expectedRevision())));
+                                        })),
+                        Map.entry(
+                                TYPE_RETIRE,
+                                admin(
+                                        (input, context) -> {
+                                            IdRevisionRequest request =
+                                                    read(input, IdRevisionRequest.class);
+                                            nodeTypes.retire(
+                                                    request.id(), request.expectedRevision());
+                                            return mapper.valueToTree(
+                                                    new NodeTypeRetireResponse(true));
+                                        })),
+                        Map.entry(
+                                TYPE_LIST,
+                                admin(
+                                        (input, context) -> {
+                                            NodeTypeListRequest request =
+                                                    read(input, NodeTypeListRequest.class);
+                                            return mapper.valueToTree(
+                                                    nodeTypes.list(
+                                                            request.namespace(),
+                                                            request.status(),
+                                                            request.page(),
+                                                            request.size()));
+                                        })),
+                        Map.entry(
+                                ATTR_GET,
+                                admin(
+                                        (input, context) -> {
+                                            NodeIdRequest request =
+                                                    read(input, NodeIdRequest.class);
+                                            return mapper.valueToTree(
+                                                    attributes.get(request.nodeId()));
+                                        })),
+                        Map.entry(
+                                ATTR_REPLACE,
+                                admin(
+                                        (input, context) -> {
+                                            AttrReplaceInput request =
+                                                    read(input, AttrReplaceInput.class);
+                                            return mapper.valueToTree(
+                                                    attributes.replace(
+                                                            request.nodeId(),
+                                                            new NodeAttrDtos.ReplaceRequest(
+                                                                    request.attributes(),
+                                                                    request.expectedVersion())));
+                                        })),
+                        Map.entry(
+                                ATTR_PATCH,
+                                admin(
+                                        (input, context) -> {
+                                            AttrPatchInput request =
+                                                    read(input, AttrPatchInput.class);
+                                            return mapper.valueToTree(
+                                                    attributes.patch(
+                                                            request.nodeId(),
+                                                            new NodeAttrDtos.PatchRequest(
+                                                                    request.patch(),
+                                                                    request.expectedVersion())));
+                                        })),
+                        Map.entry(
+                                ATTR_CLEAR,
+                                admin(
+                                        (input, context) -> {
+                                            AttrClearInput request =
+                                                    read(input, AttrClearInput.class);
+                                            return mapper.valueToTree(
+                                                    attributes.clear(
+                                                            request.nodeId(),
+                                                            request.expectedVersion()));
+                                        })),
+                        Map.entry(
+                                ATTR_BATCH_GET,
+                                admin(
+                                        (input, context) -> {
+                                            NodeAttrDtos.BatchGetRequest request =
+                                                    read(input, NodeAttrDtos.BatchGetRequest.class);
+                                            return mapper.valueToTree(
+                                                    attributes.batchGet(request.nodeIds()));
+                                        })));
 
-            Map.entry(TYPE_CREATE, admin((input, context) -> {
-                NodeTypeCreateInput request = read(input, NodeTypeCreateInput.class);
-                return mapper.valueToTree(nodeTypes.create(new NodeTypeDtos.CreateRequest(
-                    request.namespace(), request.code(), request.name(),
-                    PlatformBootstrap.PLATFORM_NODE_ID,
-                    request.attributesSchema(), request.relationRules(),
-                    request.lifecycleRules(), request.parentRules(),
-                    request.description())));
-            })),
-            Map.entry(TYPE_GET, admin((input, context) -> {
-                IdRequest request = read(input, IdRequest.class);
-                return mapper.valueToTree(nodeTypes.get(request.id()));
-            })),
-            Map.entry(TYPE_UPDATE, admin((input, context) -> {
-                NodeTypeUpdateInput request = read(input, NodeTypeUpdateInput.class);
-                return mapper.valueToTree(nodeTypes.update(request.id(),
-                    new NodeTypeDtos.UpdateRequest(request.name(),
-                        request.attributesSchema(), request.relationRules(),
-                        request.lifecycleRules(), request.parentRules(),
-                        request.description(), request.expectedRevision())));
-            })),
-            Map.entry(TYPE_RETIRE, admin((input, context) -> {
-                IdRevisionRequest request = read(input, IdRevisionRequest.class);
-                nodeTypes.retire(request.id(), request.expectedRevision());
-                return mapper.valueToTree(new NodeTypeRetireResponse(true));
-            })),
-            Map.entry(TYPE_LIST, admin((input, context) -> {
-                NodeTypeListRequest request = read(input, NodeTypeListRequest.class);
-                return mapper.valueToTree(nodeTypes.list(
-                    request.namespace(), request.status(), request.page(), request.size()));
-            })),
-
-            Map.entry(ATTR_GET, admin((input, context) -> {
-                NodeIdRequest request = read(input, NodeIdRequest.class);
-                return mapper.valueToTree(attributes.get(request.nodeId()));
-            })),
-            Map.entry(ATTR_REPLACE, admin((input, context) -> {
-                AttrReplaceInput request = read(input, AttrReplaceInput.class);
-                return mapper.valueToTree(attributes.replace(request.nodeId(),
-                    new NodeAttrDtos.ReplaceRequest(request.attributes(), request.expectedVersion())));
-            })),
-            Map.entry(ATTR_PATCH, admin((input, context) -> {
-                AttrPatchInput request = read(input, AttrPatchInput.class);
-                return mapper.valueToTree(attributes.patch(request.nodeId(),
-                    new NodeAttrDtos.PatchRequest(request.patch(), request.expectedVersion())));
-            })),
-            Map.entry(ATTR_CLEAR, admin((input, context) -> {
-                AttrClearInput request = read(input, AttrClearInput.class);
-                return mapper.valueToTree(attributes.clear(
-                    request.nodeId(), request.expectedVersion()));
-            })),
-            Map.entry(ATTR_BATCH_GET, admin((input, context) -> {
-                NodeAttrDtos.BatchGetRequest request = read(input, NodeAttrDtos.BatchGetRequest.class);
-                return mapper.valueToTree(attributes.batchGet(request.nodeIds()));
-            }))
-        );
-
-        gate.register(new NodeManifest("1", PlatformBootstrap.PLATFORM_NODE_ID, "SYS/PLATFORM", entries), handlers);
+        gate.register(
+                new NodeManifest("1", PlatformBootstrap.PLATFORM_NODE_ID, "SYS/PLATFORM", entries),
+                handlers);
     }
 
     public static List<String> administrativeActionIds() {
-        return List.of(NODE_CREATE, NODE_GET, NODE_UPDATE, NODE_ACTIVATE, NODE_ARCHIVE, NODE_DELETE, NODE_LIST,
-            APP_REGISTER, APP_LIST, RUNTIME_EVENT_LIST, DATABASE_DIAGNOSTICS, TYPE_CREATE, TYPE_GET, TYPE_UPDATE, TYPE_RETIRE, TYPE_LIST,
-            ATTR_GET, ATTR_REPLACE, ATTR_PATCH, ATTR_CLEAR, ATTR_BATCH_GET);
+        return List.of(
+                NODE_CREATE,
+                NODE_GET,
+                NODE_UPDATE,
+                NODE_ACTIVATE,
+                NODE_ARCHIVE,
+                NODE_DELETE,
+                NODE_LIST,
+                APP_REGISTER,
+                APP_LIST,
+                RUNTIME_EVENT_LIST,
+                DATABASE_DIAGNOSTICS,
+                TYPE_CREATE,
+                TYPE_GET,
+                TYPE_UPDATE,
+                TYPE_RETIRE,
+                TYPE_LIST,
+                ATTR_GET,
+                ATTR_REPLACE,
+                ATTR_PATCH,
+                ATTR_CLEAR,
+                ATTR_BATCH_GET);
     }
 
     private NodeHandler admin(NodeHandler operation) {
@@ -346,16 +546,22 @@ public class CoreNodeRegistrar {
     }
 
     private NodeManifest.Entry entry(String action, String inputSchema, String outputSchema) {
-        return new NodeManifest.Entry(action, NodeManifest.Exposure.EXTERNAL,
-            NodeManifest.Requirement.NOT_REQUIRED, NodeManifest.Requirement.REQUIRED,
-            NodeManifest.Requirement.REQUIRED, schema(inputSchema), schema(outputSchema));
+        return new NodeManifest.Entry(
+                action,
+                NodeManifest.Exposure.EXTERNAL,
+                NodeManifest.Requirement.NOT_REQUIRED,
+                NodeManifest.Requirement.REQUIRED,
+                NodeManifest.Requirement.REQUIRED,
+                schema(inputSchema),
+                schema(outputSchema));
     }
 
     private String uuidInput(String field) {
         return """
             {"type":"object","additionalProperties":false,"required":["%s"],
              "properties":{"%s":{"type":"string","format":"uuid"}}}
-            """.formatted(field, field);
+            """
+                .formatted(field, field);
     }
 
     private String transitionInput(String field) {
@@ -363,13 +569,16 @@ public class CoreNodeRegistrar {
             {"type":"object","additionalProperties":false,"required":["%s","expectedRevision"],
              "properties":{"%s":{"type":"string","format":"uuid"},
                "expectedRevision":{"type":"integer","minimum":1}}}
-            """.formatted(field, field);
+            """
+                .formatted(field, field);
     }
 
     private JsonNode schema(String value) {
-        try { return mapper.readTree(value); }
-        catch (Exception exception) {
-            throw new IllegalStateException("Invalid built-in Core administration Manifest schema", exception);
+        try {
+            return mapper.readTree(value);
+        } catch (Exception exception) {
+            throw new IllegalStateException(
+                    "Invalid built-in Core administration Manifest schema", exception);
         }
     }
 
@@ -399,9 +608,9 @@ public class CoreNodeRegistrar {
             {"type":"object","additionalProperties":false,"required":["items","page","size","total"],
              "properties":{"items":{"type":"array","items":%s},
                "page":{"type":"integer"},"size":{"type":"integer"},"total":{"type":"integer"}}}
-            """.formatted(nodeViewSchema());
+            """
+                .formatted(nodeViewSchema());
     }
-
 
     private String databaseDiagnosticsSchema() {
         return """
@@ -486,7 +695,8 @@ public class CoreNodeRegistrar {
             {"type":"object","additionalProperties":false,"required":["items","page","size","total"],
              "properties":{"items":{"type":"array","items":%s},
                "page":{"type":"integer"},"size":{"type":"integer"},"total":{"type":"integer"}}}
-            """.formatted(nodeTypeViewSchema());
+            """
+                .formatted(nodeTypeViewSchema());
     }
 
     private String nodeAttrViewSchema() {
@@ -503,14 +713,16 @@ public class CoreNodeRegistrar {
         return """
             {"type":"object","additionalProperties":false,"required":["items"],
              "properties":{"items":{"type":"array","items":%s}}}
-            """.formatted(nodeAttrViewSchema());
+            """
+                .formatted(nodeAttrViewSchema());
     }
 
     private String flagSchema(String field) {
         return """
             {"type":"object","additionalProperties":false,"required":["%s"],
              "properties":{"%s":{"type":"boolean"}}}
-            """.formatted(field, field);
+            """
+                .formatted(field, field);
     }
 
     /** 将 Gate 入参 JsonNode 映射为强类型 record。 */
@@ -518,7 +730,8 @@ public class CoreNodeRegistrar {
         try {
             return mapper.treeToValue(input, type);
         } catch (Exception exception) {
-            throw new IllegalArgumentException("Invalid input for " + type.getSimpleName(), exception);
+            throw new IllegalArgumentException(
+                    "Invalid input for " + type.getSimpleName(), exception);
         }
     }
 
@@ -528,54 +741,56 @@ public class CoreNodeRegistrar {
 
     private record NodeIdRequest(UUID nodeId) {}
 
-    private record NodeUpdateInput(UUID id, String name, String description, Long expectedRevision) {}
+    private record NodeUpdateInput(
+            UUID id, String name, String description, Long expectedRevision) {}
 
     private record NodeListRequest(UUID parentId, UUID typeId, String status, int page, int size) {}
 
     private record AppRegisterRequest(
-        String appCode, String appName, String instanceName, String identityName, String description) {}
+            String appCode,
+            String appName,
+            String instanceName,
+            String identityName,
+            String description) {}
 
     private record PageRequest(int page, int size) {}
 
     /** 运行时事件分页查询入参。 */
     private record RuntimeEventListRequest(
-        UUID correlationId,
-        String eventType,
-        String severity,
-        String outcome,
-        OffsetDateTime occurredFrom,
-        OffsetDateTime occurredUntil,
-        int page,
-        int size
-    ) {
+            UUID correlationId,
+            String eventType,
+            String severity,
+            String outcome,
+            OffsetDateTime occurredFrom,
+            OffsetDateTime occurredUntil,
+            int page,
+            int size) {
         RuntimeEventRepository.EventFilter toFilter() {
             return new RuntimeEventRepository.EventFilter(
-                correlationId, eventType, severity, outcome, occurredFrom, occurredUntil);
+                    correlationId, eventType, severity, outcome, occurredFrom, occurredUntil);
         }
     }
 
     /** Gate 入参：创建 NodeType（registeredBy 由平台常量注入）。 */
     private record NodeTypeCreateInput(
-        String namespace,
-        String code,
-        String name,
-        JsonNode attributesSchema,
-        JsonNode relationRules,
-        JsonNode lifecycleRules,
-        JsonNode parentRules,
-        String description
-    ) {}
+            String namespace,
+            String code,
+            String name,
+            JsonNode attributesSchema,
+            JsonNode relationRules,
+            JsonNode lifecycleRules,
+            JsonNode parentRules,
+            String description) {}
 
     private record NodeTypeUpdateInput(
-        UUID id,
-        String name,
-        JsonNode attributesSchema,
-        JsonNode relationRules,
-        JsonNode lifecycleRules,
-        JsonNode parentRules,
-        String description,
-        Long expectedRevision
-    ) {}
+            UUID id,
+            String name,
+            JsonNode attributesSchema,
+            JsonNode relationRules,
+            JsonNode lifecycleRules,
+            JsonNode parentRules,
+            String description,
+            Long expectedRevision) {}
 
     private record NodeTypeListRequest(String namespace, String status, int page, int size) {}
 

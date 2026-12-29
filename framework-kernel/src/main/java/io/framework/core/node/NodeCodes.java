@@ -1,8 +1,8 @@
 package io.framework.core.node;
 
 /**
- * Protocol-stable node-domain codes (namespaces, type codes, relation types, audit vocabulary)
- * used by Node lifecycle and relation services.
+ * Protocol-stable node-domain codes (namespaces, type codes, relation types, audit vocabulary) used
+ * by Node lifecycle and relation services.
  */
 public final class NodeCodes {
     private NodeCodes() {}
@@ -43,7 +43,8 @@ public final class NodeCodes {
     public static final String PLUGIN_INSTALLATION_UNINSTALL = "plugin.installation.uninstall";
     public static final String PLUGIN_RUNTIME_ENABLE = "plugin.runtime.enable";
     public static final String PLUGIN_INSTALLATION_INSTALL = "plugin.installation.install";
-    public static final String PLUGIN_INSTALLATION_RELEASES_LIST = "plugin.installation.releases.list";
+    public static final String PLUGIN_INSTALLATION_RELEASES_LIST =
+            "plugin.installation.releases.list";
     public static final String PLUGIN_PUBLISHER_KEY_REGISTER = "plugin.publisher-key.register";
     public static final String PLUGIN_PUBLISHER_KEY_LIST = "plugin.publisher-key.list";
     public static final String PLUGIN_PUBLISHER_KEY_REVOKE = "plugin.publisher-key.revoke";
@@ -58,13 +59,21 @@ public final class NodeCodes {
     public static final String SECRET_KEY_RING_STATUS = "secret.key-ring.status";
 
     public static java.util.List<String> secretAdministrationActionIds() {
-        return java.util.List.of(SECRET_REF_REGISTER, SECRET_REF_LIST, SECRET_REF_GET,
-            SECRET_MATERIAL_PUT, SECRET_MATERIAL_REENCRYPT, SECRET_KEY_RING_STATUS);
+        return java.util.List.of(
+                SECRET_REF_REGISTER,
+                SECRET_REF_LIST,
+                SECRET_REF_GET,
+                SECRET_MATERIAL_PUT,
+                SECRET_MATERIAL_REENCRYPT,
+                SECRET_KEY_RING_STATUS);
     }
 
     public static java.util.List<String> pluginServiceGrantActionIds() {
-        return java.util.List.of(PLUGIN_SERVICE_GRANT_CREATE, PLUGIN_SERVICE_GRANT_REVOKE,
-            PLUGIN_SERVICE_GRANT_REGRANT, PLUGIN_SERVICE_GRANT_GET);
+        return java.util.List.of(
+                PLUGIN_SERVICE_GRANT_CREATE,
+                PLUGIN_SERVICE_GRANT_REVOKE,
+                PLUGIN_SERVICE_GRANT_REGRANT,
+                PLUGIN_SERVICE_GRANT_GET);
     }
 
     public static java.util.List<String> pluginInstallationReadActionIds() {
@@ -76,8 +85,11 @@ public final class NodeCodes {
     }
 
     public static java.util.List<String> pluginRuntimeLifecycleActionIds() {
-        return java.util.List.of(PLUGIN_RUNTIME_DISABLE, PLUGIN_RUNTIME_CLEANUP_RETRY,
-            PLUGIN_INSTALLATION_UNINSTALL, PLUGIN_RUNTIME_ENABLE);
+        return java.util.List.of(
+                PLUGIN_RUNTIME_DISABLE,
+                PLUGIN_RUNTIME_CLEANUP_RETRY,
+                PLUGIN_INSTALLATION_UNINSTALL,
+                PLUGIN_RUNTIME_ENABLE);
     }
 
     public static java.util.List<String> pluginInstallationWriteActionIds() {
@@ -86,19 +98,21 @@ public final class NodeCodes {
 
     public static java.util.List<String> pluginPublisherKeyActionIds() {
         return java.util.List.of(
-            PLUGIN_PUBLISHER_KEY_REGISTER, PLUGIN_PUBLISHER_KEY_LIST, PLUGIN_PUBLISHER_KEY_REVOKE);
+                PLUGIN_PUBLISHER_KEY_REGISTER,
+                PLUGIN_PUBLISHER_KEY_LIST,
+                PLUGIN_PUBLISHER_KEY_REVOKE);
     }
 
     public static java.util.List<String> pluginAdministrationActionIds() {
         return java.util.stream.Stream.of(
-            pluginServiceGrantActionIds().stream(),
-            pluginInstallationReadActionIds().stream(),
-            pluginDocsActionIds().stream(),
-            pluginRuntimeLifecycleActionIds().stream(),
-            pluginInstallationWriteActionIds().stream(),
-            pluginPublisherKeyActionIds().stream())
-            .flatMap(java.util.function.Function.identity())
-            .toList();
+                        pluginServiceGrantActionIds().stream(),
+                        pluginInstallationReadActionIds().stream(),
+                        pluginDocsActionIds().stream(),
+                        pluginRuntimeLifecycleActionIds().stream(),
+                        pluginInstallationWriteActionIds().stream(),
+                        pluginPublisherKeyActionIds().stream())
+                .flatMap(java.util.function.Function.identity())
+                .toList();
     }
 
     public static final String ATTR_ACTION_ID = "actionId";
@@ -132,7 +146,7 @@ public final class NodeCodes {
 
     public static boolean isActionScopedRelation(String relationType) {
         return AUTH_GRANTS_ACTION.equals(relationType)
-            || APP_GRANTS_ACTION.equals(relationType)
-            || APP_REQUESTS_ACTION.equals(relationType);
+                || APP_GRANTS_ACTION.equals(relationType)
+                || APP_REQUESTS_ACTION.equals(relationType);
     }
 }

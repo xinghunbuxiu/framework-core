@@ -1,9 +1,9 @@
 package io.framework.storage;
 
-import org.junit.jupiter.api.Test;
-
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import org.junit.jupiter.api.Test;
 
 class S3CredentialTest {
 
@@ -16,7 +16,7 @@ class S3CredentialTest {
 
     @Test
     void rejectsMissingFields() {
-        assertThrows(IllegalArgumentException.class,
-            () -> S3Credential.parse("{\"accessKey\":\"ak\"}"));
+        assertThrows(
+                IllegalArgumentException.class, () -> S3Credential.parse("{\"accessKey\":\"ak\"}"));
     }
 }

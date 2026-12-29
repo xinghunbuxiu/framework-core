@@ -4,9 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.storage.StorageObjectAccess;
 
-/**
- * Secret 明文 JSON：{@code {"accessKey":"...","secretKey":"..."}}。
- */
+/** Secret 明文 JSON：{@code {"accessKey":"...","secretKey":"..."}}。 */
 final class S3Credential {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
@@ -20,7 +18,8 @@ final class S3Credential {
             String accessKey = text(root, "accessKey");
             String secretKey = text(root, "secretKey");
             if (accessKey == null || secretKey == null)
-                throw new IllegalArgumentException("S3 credential requires accessKey and secretKey");
+                throw new IllegalArgumentException(
+                        "S3 credential requires accessKey and secretKey");
             return new StorageObjectAccess.S3Credentials(accessKey, secretKey);
         } catch (IllegalArgumentException exception) {
             throw exception;

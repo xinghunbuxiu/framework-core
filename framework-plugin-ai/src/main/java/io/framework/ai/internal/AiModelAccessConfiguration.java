@@ -13,7 +13,11 @@ public class AiModelAccessConfiguration {
 
     @Bean
     PluginServiceExport<AiModelAccess> aiHostService(AiModelService implementation) {
-        return new PluginServiceExport<>("io.framework.ai", SERVICE_ID, CONTRACT_VERSION,
-            AiModelAccess.class, implementation);
+        return new PluginServiceExport<>(
+                "io.framework.ai",
+                SERVICE_ID,
+                CONTRACT_VERSION,
+                AiModelAccess.class,
+                implementation);
     }
 }

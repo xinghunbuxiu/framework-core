@@ -1,16 +1,15 @@
 package io.framework.core.plugin;
 
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class PluginArtifactStagerTest {
     @TempDir Path directory;
@@ -27,7 +26,8 @@ class PluginArtifactStagerTest {
         try (var staged = stager.stage(source)) {
             Path stagedArtifact = staged.directory().resolve("alpha.jar");
             assertThat(Files.readAllBytes(stagedArtifact)).containsExactly(original);
-            assertThat(Files.readString(staged.directory().resolve("alpha.jar.sha256"))).isEqualTo(sha256(original));
+            assertThat(Files.readString(staged.directory().resolve("alpha.jar.sha256")))
+                    .isEqualTo(sha256(original));
 
             Files.writeString(artifact, "mutated source");
             assertThat(Files.readAllBytes(stagedArtifact)).containsExactly(original);
@@ -46,8 +46,8 @@ class PluginArtifactStagerTest {
 
         PluginArtifactStager stager = new PluginArtifactStager(directory.resolve("staging"));
         assertThatThrownBy(() -> stager.stage(source))
-            .isInstanceOf(PluginScanException.class)
-            .hasMessageContaining("checksum does not match");
+                .isInstanceOf(PluginScanException.class)
+                .hasMessageContaining("checksum does not match");
         try (var children = Files.list(directory.resolve("staging"))) {
             assertThat(children).isEmpty();
         }
@@ -58,14 +58,15 @@ class PluginArtifactStagerTest {
         Path source = Files.createDirectory(directory.resolve("source"));
         Path outside = directory.resolve("outside.jar");
         Files.writeString(outside, "plugin bytes");
-        Files.writeString(directory.resolve("outside.jar.sha256"), sha256(Files.readAllBytes(outside)));
+        Files.writeString(
+                directory.resolve("outside.jar.sha256"), sha256(Files.readAllBytes(outside)));
         Files.createSymbolicLink(source.resolve("alpha.jar"), outside);
         Files.copy(directory.resolve("outside.jar.sha256"), source.resolve("alpha.jar.sha256"));
 
         PluginArtifactStager stager = new PluginArtifactStager(directory.resolve("staging"));
         assertThatThrownBy(() -> stager.stage(source))
-            .isInstanceOf(PluginScanException.class)
-            .hasMessageContaining("non-symbolic");
+                .isInstanceOf(PluginScanException.class)
+                .hasMessageContaining("non-symbolic");
     }
 
     @Test
@@ -84,8 +85,9 @@ class PluginArtifactStagerTest {
 
         assertThat(stagedArtifact).exists();
         assertThat(Files.readAllBytes(stagedArtifact)).containsExactly(bytes);
-        assertThatThrownBy(staged::retain).isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("closing");
+        assertThatThrownBy(staged::retain)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("closing");
 
         lease.close();
         assertThat(stagedArtifact).doesNotExist();
@@ -100,7 +102,8 @@ class PluginArtifactStagerTest {
         Files.write(artifact, bytes);
         Files.writeString(source.resolve("alpha.jar.sha256"), sha256(bytes));
 
-        var staged = new PluginArtifactStager(directory.resolve("multi-lease-staging")).stage(source);
+        var staged =
+                new PluginArtifactStager(directory.resolve("multi-lease-staging")).stage(source);
         Path stagedArtifact = staged.directory().resolve("alpha.jar");
         var first = staged.retain();
         var second = staged.retain();

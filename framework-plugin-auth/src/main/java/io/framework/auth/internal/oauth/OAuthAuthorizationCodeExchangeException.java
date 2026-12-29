@@ -1,9 +1,8 @@
 package io.framework.auth.internal.oauth;
 
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
-
-import java.util.UUID;
 
 /** Safe failure metadata for recording OAuth code exchange rejection after rollback. */
 final class OAuthAuthorizationCodeExchangeException extends ResponseStatusException {
@@ -14,9 +13,13 @@ final class OAuthAuthorizationCodeExchangeException extends ResponseStatusExcept
     private final String reasonCode;
 
     public OAuthAuthorizationCodeExchangeException(
-        HttpStatus status, String message, String clientId, UUID authorizationCodeId,
-        UUID grantId, String outcome, String reasonCode
-    ) {
+            HttpStatus status,
+            String message,
+            String clientId,
+            UUID authorizationCodeId,
+            UUID grantId,
+            String outcome,
+            String reasonCode) {
         super(status, message);
         this.clientId = clientId;
         this.authorizationCodeId = authorizationCodeId;
@@ -25,9 +28,23 @@ final class OAuthAuthorizationCodeExchangeException extends ResponseStatusExcept
         this.reasonCode = reasonCode;
     }
 
-    public UUID authorizationCodeId() { return authorizationCodeId; }
-    public UUID grantId() { return grantId; }
-    public String clientId() { return clientId; }
-    public String outcome() { return outcome; }
-    public String reasonCode() { return reasonCode; }
+    public UUID authorizationCodeId() {
+        return authorizationCodeId;
+    }
+
+    public UUID grantId() {
+        return grantId;
+    }
+
+    public String clientId() {
+        return clientId;
+    }
+
+    public String outcome() {
+        return outcome;
+    }
+
+    public String reasonCode() {
+        return reasonCode;
+    }
 }

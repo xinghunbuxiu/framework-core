@@ -1,14 +1,13 @@
 package io.framework.integration;
 
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.ConnectException;
 import java.net.UnknownHostException;
 import java.net.http.HttpTimeoutException;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
 
 class OutboundFailureTest {
     @Test
@@ -21,26 +20,33 @@ class OutboundFailureTest {
 
     @Test
     void classifiesThrowables() {
-        assertEquals(OutboundFailure.Kind.TIMEOUT,
-            OutboundFailure.fromThrowable(new HttpTimeoutException("timed out")));
-        assertEquals(OutboundFailure.Kind.DNS,
-            OutboundFailure.fromThrowable(new UnknownHostException("x.example")));
-        assertEquals(OutboundFailure.Kind.NETWORK,
-            OutboundFailure.fromThrowable(new ConnectException("refused")));
-        assertEquals(OutboundFailure.Kind.INTERRUPTED,
-            OutboundFailure.fromThrowable(new InterruptedException("stop")));
-        assertEquals(OutboundFailure.Kind.INVOKE,
-            OutboundFailure.fromThrowable(new RuntimeException("other")));
+        assertEquals(
+                OutboundFailure.Kind.TIMEOUT,
+                OutboundFailure.fromThrowable(new HttpTimeoutException("timed out")));
+        assertEquals(
+                OutboundFailure.Kind.DNS,
+                OutboundFailure.fromThrowable(new UnknownHostException("x.example")));
+        assertEquals(
+                OutboundFailure.Kind.NETWORK,
+                OutboundFailure.fromThrowable(new ConnectException("refused")));
+        assertEquals(
+                OutboundFailure.Kind.INTERRUPTED,
+                OutboundFailure.fromThrowable(new InterruptedException("stop")));
+        assertEquals(
+                OutboundFailure.Kind.INVOKE,
+                OutboundFailure.fromThrowable(new RuntimeException("other")));
     }
 
     @Test
     void redactsBearerAndAbsoluteUri() {
-        String scrubbed = OutboundFailure.redact(
-            "failed https://partner.example/x?token=1 with Bearer super-secret");
+        String scrubbed =
+                OutboundFailure.redact(
+                        "failed https://partner.example/x?token=1 with Bearer super-secret");
         assertFalse(scrubbed.contains("super-secret"));
         assertFalse(scrubbed.contains("https://"));
         assertTrue(scrubbed.contains("Bearer ***"));
-        assertTrue(OutboundFailure.message(OutboundFailure.Kind.TIMEOUT, scrubbed)
-            .startsWith("http.rest[TIMEOUT]:"));
+        assertTrue(
+                OutboundFailure.message(OutboundFailure.Kind.TIMEOUT, scrubbed)
+                        .startsWith("http.rest[TIMEOUT]:"));
     }
 }

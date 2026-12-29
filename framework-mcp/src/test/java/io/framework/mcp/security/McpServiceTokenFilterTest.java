@@ -1,25 +1,23 @@
 package io.framework.mcp.security;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.*;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.mcp.gate.ActionCatalog;
 import io.framework.mcp.gate.GateClient;
 import io.framework.mcp.gate.OAuthTokenIntrospection;
 import io.modelcontextprotocol.server.transport.DefaultServerTransportSecurityValidator;
+import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockFilterChain;
-import org.springframework.web.client.HttpClientErrorException;
-
-import java.util.List;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.*;
 
 class McpServiceTokenFilterTest {
     private final GateClient gate = mock(GateClient.class);
-    private final FrameworkServiceTokenProvider serviceTokens = mock(FrameworkServiceTokenProvider.class);
+    private final FrameworkServiceTokenProvider serviceTokens =
+            mock(FrameworkServiceTokenProvider.class);
     private static final String RESOURCE = "https://mcp.example.test/mcp";
     private static final String SERVICE = "Bearer internal-service-token";
 
@@ -45,7 +43,7 @@ class McpServiceTokenFilterTest {
         when(serviceTokens.authorization()).thenReturn(SERVICE);
         when(gate.catalog(SERVICE)).thenReturn(new ActionCatalog(2, List.of(), List.of()));
         when(gate.introspect("invalid-oauth-token", RESOURCE, SERVICE))
-            .thenReturn(new OAuthTokenIntrospection(false, null, null, null, null, null, 0));
+                .thenReturn(new OAuthTokenIntrospection(false, null, null, null, null, null, 0));
         var filter = filter(validator());
         MockHttpServletRequest request = request();
         request.addHeader("Host", "localhost:8080");
@@ -62,7 +60,8 @@ class McpServiceTokenFilterTest {
 
     @Test
     void failsClosedWhenFrameworkServiceIdentityCannotBeObtained() throws Exception {
-        when(serviceTokens.authorization()).thenThrow(new IllegalStateException("missing server credential"));
+        when(serviceTokens.authorization())
+                .thenThrow(new IllegalStateException("missing server credential"));
         var filter = filter(validator());
         MockHttpServletRequest request = request();
         request.addHeader("Host", "localhost:8080");
@@ -89,7 +88,7 @@ class McpServiceTokenFilterTest {
 
         assertThat(response.getStatus()).isEqualTo(401);
         assertThat(response.getHeader("WWW-Authenticate"))
-            .contains("https://mcp.example.test/.well-known/oauth-protected-resource/mcp");
+                .contains("https://mcp.example.test/.well-known/oauth-protected-resource/mcp");
         assertThat(chain.getRequest()).isNull();
         verifyNoInteractions(gate, serviceTokens);
     }
@@ -99,8 +98,15 @@ class McpServiceTokenFilterTest {
         when(serviceTokens.authorization()).thenReturn(SERVICE);
         when(gate.catalog(SERVICE)).thenReturn(new ActionCatalog(2, List.of(), List.of()));
         when(gate.introspect("oauth-token-for-other-resource", RESOURCE, SERVICE))
-            .thenReturn(new OAuthTokenIntrospection(true, "client-a", "human-a", "session-a",
-                "https://other.example.test/mcp", "mcp:tools", 1_900_000_000L));
+                .thenReturn(
+                        new OAuthTokenIntrospection(
+                                true,
+                                "client-a",
+                                "human-a",
+                                "session-a",
+                                "https://other.example.test/mcp",
+                                "mcp:tools",
+                                1_900_000_000L));
         MockHttpServletRequest request = request();
         request.addHeader("Host", "localhost:8080");
         request.addHeader("Authorization", "Bearer oauth-token-for-other-resource");
@@ -135,8 +141,15 @@ class McpServiceTokenFilterTest {
         when(serviceTokens.authorization()).thenReturn(SERVICE);
         when(gate.catalog(SERVICE)).thenReturn(new ActionCatalog(2, List.of(), List.of()));
         when(gate.introspect("oauth-token", RESOURCE, SERVICE))
-            .thenReturn(new OAuthTokenIntrospection(true, "client-a", "human-a", "session-a",
-                RESOURCE, "openid profile", 1_900_000_000L));
+                .thenReturn(
+                        new OAuthTokenIntrospection(
+                                true,
+                                "client-a",
+                                "human-a",
+                                "session-a",
+                                RESOURCE,
+                                "openid profile",
+                                1_900_000_000L));
         MockHttpServletRequest request = request();
         request.addHeader("Host", "localhost:8080");
         request.addHeader("Authorization", "Bearer oauth-token");
@@ -146,7 +159,8 @@ class McpServiceTokenFilterTest {
         filter(validator()).doFilter(request, response, chain);
 
         assertThat(response.getStatus()).isEqualTo(403);
-        assertThat(response.getHeader("WWW-Authenticate")).contains("insufficient_scope", "mcp:tools");
+        assertThat(response.getHeader("WWW-Authenticate"))
+                .contains("insufficient_scope", "mcp:tools");
         assertThat(chain.getRequest()).isNull();
     }
 
@@ -155,8 +169,15 @@ class McpServiceTokenFilterTest {
         when(serviceTokens.authorization()).thenReturn(SERVICE);
         when(gate.catalog(SERVICE)).thenReturn(new ActionCatalog(2, List.of(), List.of()));
         when(gate.introspect("oauth-token", RESOURCE, SERVICE))
-            .thenReturn(new OAuthTokenIntrospection(true, "client-a", "human-a", "session-a",
-                RESOURCE, "mcp:tools", 1_900_000_000L));
+                .thenReturn(
+                        new OAuthTokenIntrospection(
+                                true,
+                                "client-a",
+                                "human-a",
+                                "session-a",
+                                RESOURCE,
+                                "mcp:tools",
+                                1_900_000_000L));
         MockHttpServletRequest request = request();
         request.addHeader("Host", "localhost:8080");
         request.addHeader("Authorization", "Bearer oauth-token");
@@ -169,11 +190,11 @@ class McpServiceTokenFilterTest {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(chain.getRequest()).isSameAs(request);
         assertThat(request.getAttribute(McpServiceTokenFilter.SERVICE_AUTHORIZATION_ATTRIBUTE))
-            .isEqualTo(SERVICE);
+                .isEqualTo(SERVICE);
         assertThat(request.getAttribute(McpServiceTokenFilter.OAUTH_ACCESS_TOKEN_ATTRIBUTE))
-            .isEqualTo("oauth-token");
+                .isEqualTo("oauth-token");
         assertThat(request.getAttribute(McpServiceTokenFilter.CORRELATION_ATTRIBUTE))
-            .isEqualTo("00000000-0000-4000-8000-000000000099");
+                .isEqualTo("00000000-0000-4000-8000-000000000099");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         verify(gate, never()).delegateHuman(anyString(), anyString(), anyString());
     }
@@ -197,14 +218,15 @@ class McpServiceTokenFilterTest {
     }
 
     private McpServiceTokenFilter filter(DefaultServerTransportSecurityValidator validator) {
-        return new McpServiceTokenFilter(gate, serviceTokens, validator, new ObjectMapper(), RESOURCE);
+        return new McpServiceTokenFilter(
+                gate, serviceTokens, validator, new ObjectMapper(), RESOURCE);
     }
 
     private DefaultServerTransportSecurityValidator validator() {
         return DefaultServerTransportSecurityValidator.builder()
-            .allowedOrigins(List.of("https://console.example.test"))
-            .allowedHosts(List.of("localhost:*"))
-            .build();
+                .allowedOrigins(List.of("https://console.example.test"))
+                .allowedHosts(List.of("localhost:*"))
+                .build();
     }
 
     private MockHttpServletRequest request() {

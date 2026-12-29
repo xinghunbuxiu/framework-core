@@ -7,7 +7,8 @@ import org.springframework.context.annotation.Configuration;
 /** Test fixture owned by an independently named company package. */
 @Configuration(proxyBeanMethods = false)
 public class CompanyStartupFixture {
-    public static final java.util.concurrent.atomic.AtomicBoolean SCHEMA_READY = new java.util.concurrent.atomic.AtomicBoolean();
+    public static final java.util.concurrent.atomic.AtomicBoolean SCHEMA_READY =
+            new java.util.concurrent.atomic.AtomicBoolean();
 
     @Bean
     static StartupPluginDefinition companyStartupDefinition() {
@@ -16,7 +17,8 @@ public class CompanyStartupFixture {
 
     @Bean
     CompanyRuntime companyRuntime() {
-        if (!SCHEMA_READY.get()) throw new IllegalStateException("Runtime initialized before its schema");
+        if (!SCHEMA_READY.get())
+            throw new IllegalStateException("Runtime initialized before its schema");
         return new CompanyRuntime();
     }
 

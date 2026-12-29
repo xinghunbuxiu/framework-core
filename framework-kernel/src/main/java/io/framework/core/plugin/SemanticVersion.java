@@ -4,21 +4,22 @@ import java.math.BigInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-public record SemanticVersion(BigInteger major, BigInteger minor, BigInteger patch, boolean snapshot)
-    implements Comparable<SemanticVersion> {
+public record SemanticVersion(
+        BigInteger major, BigInteger minor, BigInteger patch, boolean snapshot)
+        implements Comparable<SemanticVersion> {
 
-    private static final Pattern FORMAT = Pattern.compile(
-        "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-SNAPSHOT)?$");
+    private static final Pattern FORMAT =
+            Pattern.compile("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-SNAPSHOT)?$");
 
     public static SemanticVersion parse(String value) {
         if (value == null) throw new PluginScanException("Semantic version is required");
         Matcher matcher = FORMAT.matcher(value);
         if (!matcher.matches()) throw new PluginScanException("Invalid semantic version: " + value);
         return new SemanticVersion(
-            new BigInteger(matcher.group(1)),
-            new BigInteger(matcher.group(2)),
-            new BigInteger(matcher.group(3)),
-            matcher.group(4) != null);
+                new BigInteger(matcher.group(1)),
+                new BigInteger(matcher.group(2)),
+                new BigInteger(matcher.group(3)),
+                matcher.group(4) != null);
     }
 
     @Override

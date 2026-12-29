@@ -18,21 +18,27 @@ public final class LoadedPlugin implements AutoCloseable {
     private boolean leaseReleased;
     private boolean closed;
 
-    LoadedPlugin(URLClassLoader classLoader, FrameworkPluginProvider provider,
-                 Map<String, NodeContribution> contributions) {
+    LoadedPlugin(
+            URLClassLoader classLoader,
+            FrameworkPluginProvider provider,
+            Map<String, NodeContribution> contributions) {
         this(classLoader, provider, contributions, null);
     }
 
-    LoadedPlugin(URLClassLoader classLoader, FrameworkPluginProvider provider,
-                 Map<String, NodeContribution> contributions,
-                 PluginArtifactStager.StagedPluginSet.Lease artifactLease) {
+    LoadedPlugin(
+            URLClassLoader classLoader,
+            FrameworkPluginProvider provider,
+            Map<String, NodeContribution> contributions,
+            PluginArtifactStager.StagedPluginSet.Lease artifactLease) {
         this(classLoader, provider, contributions, artifactLease, null);
     }
 
-    LoadedPlugin(URLClassLoader classLoader, FrameworkPluginProvider provider,
-                 Map<String, NodeContribution> contributions,
-                 PluginArtifactStager.StagedPluginSet.Lease artifactLease,
-                 PluginApplicationFactory.PluginApplication application) {
+    LoadedPlugin(
+            URLClassLoader classLoader,
+            FrameworkPluginProvider provider,
+            Map<String, NodeContribution> contributions,
+            PluginArtifactStager.StagedPluginSet.Lease artifactLease,
+            PluginApplicationFactory.PluginApplication application) {
         this.classLoader = classLoader;
         this.provider = provider;
         this.contributions = Map.copyOf(contributions);
@@ -56,13 +62,18 @@ public final class LoadedPlugin implements AutoCloseable {
         if (!applicationClosed && !closed && application != null) application.quiesce();
     }
 
-    public synchronized boolean awaitStopped(java.time.Duration timeout) throws InterruptedException {
-        return applicationClosed || closed || application == null || application.awaitStopped(timeout);
+    public synchronized boolean awaitStopped(java.time.Duration timeout)
+            throws InterruptedException {
+        return applicationClosed
+                || closed
+                || application == null
+                || application.awaitStopped(timeout);
     }
 
     public synchronized void start(io.framework.api.plugin.PluginContext context) {
         if (closed) throw new IllegalStateException("Plugin is closed");
-        if (startAttempted) throw new IllegalStateException("Plugin start has already been attempted");
+        if (startAttempted)
+            throw new IllegalStateException("Plugin start has already been attempted");
         startAttempted = true;
         provider.start(context);
     }
@@ -78,7 +89,9 @@ public final class LoadedPlugin implements AutoCloseable {
             } catch (RuntimeException e) {
                 failure = new PluginLoadException("Plugin stop failed: " + provider.pluginId(), e);
             } catch (LinkageError e) {
-                failure = new PluginLoadException("Plugin stop linkage failed: " + provider.pluginId(), e);
+                failure =
+                        new PluginLoadException(
+                                "Plugin stop linkage failed: " + provider.pluginId(), e);
             }
         }
         // A failed stop may still own resources; retain the loader and lease for a retry.

@@ -1,10 +1,9 @@
 package io.framework.payment.internal;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
-
 import java.util.Locale;
 import java.util.Set;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 /** 收款账户协议稳定编码。 */
 public final class PaymentCodes {
@@ -24,8 +23,7 @@ public final class PaymentCodes {
     public static final String REFUND_COMPLETED = "COMPLETED";
     public static final String REFUND_FAILED = "FAILED";
 
-    public static final Set<String> CHANNELS =
-        Set.of(CHANNEL_WECHAT, CHANNEL_ALIPAY);
+    public static final Set<String> CHANNELS = Set.of(CHANNEL_WECHAT, CHANNEL_ALIPAY);
 
     private PaymentCodes() {}
 

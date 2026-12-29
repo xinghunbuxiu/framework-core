@@ -3,9 +3,7 @@ package io.framework.organization;
 import java.util.Locale;
 import java.util.Set;
 
-/**
- * 组织目录层级规则（插件域能力，非 Core Host store）。ADR-0032/0073。
- */
+/** 组织目录层级规则（插件域能力，非 Core Host store）。ADR-0032/0073。 */
 public final class OrganizationHierarchy {
     public static final String KIND_MERCHANT = "MERCHANT";
     public static final String KIND_ORGANIZATION = "ORGANIZATION";
@@ -13,13 +11,13 @@ public final class OrganizationHierarchy {
     public static final String KIND_CENTRAL_WAREHOUSE = "CENTRAL_WAREHOUSE";
     public static final String KIND_CENTRAL_KITCHEN = "CENTRAL_KITCHEN";
 
-    private static final Set<String> KINDS = Set.of(
-        KIND_MERCHANT,
-        KIND_ORGANIZATION,
-        KIND_STORE,
-        KIND_CENTRAL_WAREHOUSE,
-        KIND_CENTRAL_KITCHEN
-    );
+    private static final Set<String> KINDS =
+            Set.of(
+                    KIND_MERCHANT,
+                    KIND_ORGANIZATION,
+                    KIND_STORE,
+                    KIND_CENTRAL_WAREHOUSE,
+                    KIND_CENTRAL_KITCHEN);
 
     private OrganizationHierarchy() {}
 
@@ -27,8 +25,7 @@ public final class OrganizationHierarchy {
         if (unitKind == null || unitKind.isBlank())
             throw new IllegalArgumentException("unitKind is required");
         String kind = unitKind.trim().toUpperCase(Locale.ROOT);
-        if (!KINDS.contains(kind))
-            throw new IllegalArgumentException("unitKind is invalid");
+        if (!KINDS.contains(kind)) throw new IllegalArgumentException("unitKind is invalid");
         return kind;
     }
 
@@ -41,21 +38,23 @@ public final class OrganizationHierarchy {
             return;
         }
         String parent = requireKind(parentKind);
-        boolean allowed = switch (parent) {
-            case KIND_MERCHANT -> KIND_MERCHANT.equals(child)
-                || KIND_ORGANIZATION.equals(child)
-                || KIND_STORE.equals(child)
-                || KIND_CENTRAL_WAREHOUSE.equals(child)
-                || KIND_CENTRAL_KITCHEN.equals(child);
-            case KIND_ORGANIZATION -> KIND_ORGANIZATION.equals(child)
-                || KIND_STORE.equals(child)
-                || KIND_CENTRAL_WAREHOUSE.equals(child)
-                || KIND_CENTRAL_KITCHEN.equals(child);
-            case KIND_STORE, KIND_CENTRAL_WAREHOUSE, KIND_CENTRAL_KITCHEN ->
-                KIND_ORGANIZATION.equals(child);
-            default -> false;
-        };
-        if (!allowed)
-            throw new IllegalArgumentException(parent + " cannot host " + child);
+        boolean allowed =
+                switch (parent) {
+                    case KIND_MERCHANT ->
+                            KIND_MERCHANT.equals(child)
+                                    || KIND_ORGANIZATION.equals(child)
+                                    || KIND_STORE.equals(child)
+                                    || KIND_CENTRAL_WAREHOUSE.equals(child)
+                                    || KIND_CENTRAL_KITCHEN.equals(child);
+                    case KIND_ORGANIZATION ->
+                            KIND_ORGANIZATION.equals(child)
+                                    || KIND_STORE.equals(child)
+                                    || KIND_CENTRAL_WAREHOUSE.equals(child)
+                                    || KIND_CENTRAL_KITCHEN.equals(child);
+                    case KIND_STORE, KIND_CENTRAL_WAREHOUSE, KIND_CENTRAL_KITCHEN ->
+                            KIND_ORGANIZATION.equals(child);
+                    default -> false;
+                };
+        if (!allowed) throw new IllegalArgumentException(parent + " cannot host " + child);
     }
 }

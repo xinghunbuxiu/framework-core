@@ -1,25 +1,5 @@
 package io.framework.auth.internal.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.framework.api.app.CallerApp;
-import io.framework.api.app.CallerApps;
-import io.framework.api.security.AuthenticatedContext;
-import io.framework.api.app.CallerAppLookup;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
-
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -28,6 +8,25 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.framework.api.app.CallerApp;
+import io.framework.api.app.CallerAppLookup;
+import io.framework.api.app.CallerApps;
+import io.framework.api.security.AuthenticatedContext;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 class ServiceTokenAudienceTest {
     private static final String SECRET = "shared-test-signing-secret-at-least-32-bytes";
@@ -42,27 +41,29 @@ class ServiceTokenAudienceTest {
     @BeforeEach
     void setUp() {
         reset(credentials, callerApps);
-        principal = new ServiceCredentialDtos.CredentialPrincipal(
-            UUID.randomUUID(),
-            "svc-client",
-            UUID.randomUUID(),
-            UUID.randomUUID(),
-            UUID.randomUUID(),
-            3L,
-            2L,
-            1L,
-            4L);
+        principal =
+                new ServiceCredentialDtos.CredentialPrincipal(
+                        UUID.randomUUID(),
+                        "svc-client",
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        UUID.randomUUID(),
+                        3L,
+                        2L,
+                        1L,
+                        4L);
         when(credentials.authenticate("svc-client", "svc-secret")).thenReturn(principal);
         when(credentials.validateTokenCredential(principal.credentialId())).thenReturn(principal);
-        when(callerApps.find(principal.appNodeId())).thenReturn(
-            Optional.of(new CallerApp(principal.appNodeId(), "demo.app")));
+        when(callerApps.find(principal.appNodeId()))
+                .thenReturn(Optional.of(new CallerApp(principal.appNodeId(), "demo.app")));
     }
 
     @Test
     void blankAudienceFailsClosedAtConstruction() {
-        assertThatThrownBy(() -> new ServiceTokenService(credentials, callerApps, mapper, SECRET, " "))
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("framework.auth.gate-audience-uri");
+        assertThatThrownBy(
+                        () -> new ServiceTokenService(credentials, callerApps, mapper, SECRET, " "))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("framework.auth.gate-audience-uri");
         verify(credentials, never()).authenticate(any(), any());
         verify(credentials, never()).validateTokenCredential(any());
     }
@@ -102,8 +103,10 @@ class ServiceTokenAudienceTest {
 
     @Test
     void sharedSigningKeyDifferentAudienceIsRejectedAcrossDeployments() {
-        var deploymentA = new ServiceTokenService(credentials, callerApps, mapper, SECRET, AUDIENCE_A);
-        var deploymentB = new ServiceTokenService(credentials, callerApps, mapper, SECRET, AUDIENCE_B);
+        var deploymentA =
+                new ServiceTokenService(credentials, callerApps, mapper, SECRET, AUDIENCE_A);
+        var deploymentB =
+                new ServiceTokenService(credentials, callerApps, mapper, SECRET, AUDIENCE_B);
 
         String tokenForA = deploymentA.issue("svc-client", "svc-secret").accessToken();
         AuthenticatedContext accepted = deploymentA.validate("Bearer " + tokenForA);
@@ -150,20 +153,23 @@ class ServiceTokenAudienceTest {
         String unsigned = header + "." + body;
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-        String signature = Base64.getUrlEncoder().withoutPadding()
-            .encodeToString(mac.doFinal(unsigned.getBytes(StandardCharsets.US_ASCII)));
+        String signature =
+                Base64.getUrlEncoder()
+                        .withoutPadding()
+                        .encodeToString(mac.doFinal(unsigned.getBytes(StandardCharsets.US_ASCII)));
         return unsigned + "." + signature;
     }
 
     private String encode(Object value) throws Exception {
-        return Base64.getUrlEncoder().withoutPadding()
-            .encodeToString(mapper.writeValueAsBytes(value));
+        return Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(mapper.writeValueAsBytes(value));
     }
 
     private static void assertUnauthorized(Runnable action) {
         assertThatThrownBy(action::run)
-            .isInstanceOf(ResponseStatusException.class)
-            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
-            .isEqualTo(HttpStatus.UNAUTHORIZED);
+                .isInstanceOf(ResponseStatusException.class)
+                .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 }

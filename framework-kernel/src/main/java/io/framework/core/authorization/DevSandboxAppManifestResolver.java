@@ -5,9 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.app.AppManifestResolver;
 import io.framework.api.app.AppManifestSnapshot;
 import io.framework.core.gate.GateRegistry;
-import org.springframework.core.io.DefaultResourceLoader;
-import org.springframework.core.io.Resource;
-
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
@@ -20,10 +17,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.core.io.DefaultResourceLoader;
+import org.springframework.core.io.Resource;
 
 /**
- * Developer / isolated-deployment App Manifest projection (ADR-0110).
- * Not a production registry.
+ * Developer / isolated-deployment App Manifest projection (ADR-0110). Not a production registry.
  */
 public final class DevSandboxAppManifestResolver implements AppManifestResolver {
     public static final String SANDBOX_VERSION = "sandbox-1";
@@ -36,11 +34,10 @@ public final class DevSandboxAppManifestResolver implements AppManifestResolver 
     private final boolean globalIncludeAllExternal;
 
     private DevSandboxAppManifestResolver(
-        GateRegistry gate,
-        Map<UUID, AppEntry> apps,
-        boolean openMode,
-        boolean globalIncludeAllExternal
-    ) {
+            GateRegistry gate,
+            Map<UUID, AppEntry> apps,
+            boolean openMode,
+            boolean globalIncludeAllExternal) {
         this.gate = gate;
         this.apps = Map.copyOf(apps);
         this.openMode = openMode;
@@ -52,7 +49,7 @@ public final class DevSandboxAppManifestResolver implements AppManifestResolver 
     }
 
     public static DevSandboxAppManifestResolver fromManifestFile(GateRegistry gate, String location)
-        throws IOException {
+            throws IOException {
         ObjectMapper mapper = new ObjectMapper();
         JsonNode root;
         Path path = Path.of(location);
@@ -87,8 +84,11 @@ public final class DevSandboxAppManifestResolver implements AppManifestResolver 
                             permissions.add(p.asText().trim());
                     }
                 }
-                boolean entryIncludeAll = entry.path("includeAllExternalActions").asBoolean(includeAll);
-                apps.put(appId, new AppEntry(version, hash, Set.copyOf(permissions), entryIncludeAll));
+                boolean entryIncludeAll =
+                        entry.path("includeAllExternalActions").asBoolean(includeAll);
+                apps.put(
+                        appId,
+                        new AppEntry(version, hash, Set.copyOf(permissions), entryIncludeAll));
             }
         }
         if (apps.isEmpty())
@@ -98,21 +98,20 @@ public final class DevSandboxAppManifestResolver implements AppManifestResolver 
 
     @Override
     public Optional<AppManifestSnapshot> resolveCurrent(UUID appNodeId) {
-        if (appNodeId == null)
-            return Optional.empty();
+        if (appNodeId == null) return Optional.empty();
         if (openMode) {
-            return Optional.of(new AppManifestSnapshot(
-                appNodeId, SANDBOX_VERSION, openPermissions(), SANDBOX_HASH));
+            return Optional.of(
+                    new AppManifestSnapshot(
+                            appNodeId, SANDBOX_VERSION, openPermissions(), SANDBOX_HASH));
         }
         AppEntry entry = apps.get(appNodeId);
-        if (entry == null)
-            return Optional.empty();
+        if (entry == null) return Optional.empty();
         Set<String> permissions = new HashSet<>(entry.permissions());
         permissions.add(ACTION_APP_REQUEST_SUBMIT);
         if (entry.includeAllExternal() || globalIncludeAllExternal)
             permissions.addAll(externalActionIds());
-        return Optional.of(new AppManifestSnapshot(
-            appNodeId, entry.version(), permissions, entry.hash()));
+        return Optional.of(
+                new AppManifestSnapshot(appNodeId, entry.version(), permissions, entry.hash()));
     }
 
     private Set<String> openPermissions() {
@@ -123,22 +122,18 @@ public final class DevSandboxAppManifestResolver implements AppManifestResolver 
     }
 
     private Set<String> externalActionIds() {
-        return new HashSet<>(gate.externalEntries().stream()
-            .map(entry -> entry.declaration().action())
-            .toList());
+        return new HashSet<>(
+                gate.externalEntries().stream()
+                        .map(entry -> entry.declaration().action())
+                        .toList());
     }
 
     private static String textOr(JsonNode node, String field, String fallback) {
         JsonNode value = node.get(field);
-        if (value == null || !value.isTextual() || value.asText().isBlank())
-            return fallback;
+        if (value == null || !value.isTextual() || value.asText().isBlank()) return fallback;
         return value.asText().trim();
     }
 
     private record AppEntry(
-        String version,
-        String hash,
-        Set<String> permissions,
-        boolean includeAllExternal
-    ) {}
+            String version, String hash, Set<String> permissions, boolean includeAllExternal) {}
 }

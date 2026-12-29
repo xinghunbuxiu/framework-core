@@ -15,39 +15,35 @@ public interface SearchIndexAccess {
     String SERVICE_ID = "framework.search.index";
     String CONTRACT_VERSION = "1.0.0";
 
-
     record Index(
-        String indexId,
-        String displayName,
-        String ownerAppCode,
-        String status,
-        long revision,
-        OffsetDateTime createdAt,
-        OffsetDateTime updatedAt
-    ) {}
+            String indexId,
+            String displayName,
+            String ownerAppCode,
+            String status,
+            long revision,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {}
 
     record Document(
-        String indexId,
-        String documentId,
-        String ownerAppCode,
-        String bodyJson,
-        long revision,
-        OffsetDateTime createdAt,
-        OffsetDateTime updatedAt
-    ) {}
+            String indexId,
+            String documentId,
+            String ownerAppCode,
+            String bodyJson,
+            long revision,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {}
 
     record Query(
-        String queryId,
-        String indexId,
-        String ownerAppCode,
-        String queryJson,
-        String status,
-        String resultJson,
-        String lastError,
-        long revision,
-        OffsetDateTime createdAt,
-        OffsetDateTime updatedAt
-    ) {}
+            String queryId,
+            String indexId,
+            String ownerAppCode,
+            String queryJson,
+            String status,
+            String resultJson,
+            String lastError,
+            long revision,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {}
 
     Index create(String indexId, String displayName, String ownerAppCode);
 
@@ -56,8 +52,8 @@ public interface SearchIndexAccess {
     Index disable(String indexId, long expectedRevision, String ownerAppCode);
 
     /**
-     * Host-internal enumeration of all ACTIVE indexes（含跨 APP）。
-     * Gate 必须用 {@link #listActive(String)}。
+     * Host-internal enumeration of all ACTIVE indexes（含跨 APP）。 Gate 必须用 {@link
+     * #listActive(String)}。
      */
     List<Index> listActive();
 
@@ -68,7 +64,8 @@ public interface SearchIndexAccess {
 
     Optional<Index> findActive(String indexId, String ownerAppCode);
 
-    Document upsertDocument(String indexId, String documentId, String ownerAppCode, String bodyJson);
+    Document upsertDocument(
+            String indexId, String documentId, String ownerAppCode, String bodyJson);
 
     boolean deleteDocument(String indexId, String documentId, String ownerAppCode);
 
@@ -82,7 +79,8 @@ public interface SearchIndexAccess {
 
     List<Query> listAccepted(int limit);
 
-    Query markCompleted(String queryId, String ownerAppCode, long expectedRevision, String resultJson);
+    Query markCompleted(
+            String queryId, String ownerAppCode, long expectedRevision, String resultJson);
 
     Query markFailed(String queryId, String ownerAppCode, long expectedRevision, String error);
 }

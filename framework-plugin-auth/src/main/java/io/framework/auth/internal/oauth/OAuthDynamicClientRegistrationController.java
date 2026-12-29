@@ -14,47 +14,50 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Public RFC 7591 endpoint; bean is absent unless the deployment explicitly enables DCR. */
 @RestController
-@ConditionalOnProperty(prefix = "framework.auth.oauth.dynamic-registration", name = "enabled",
-    havingValue = "true")
+@ConditionalOnProperty(
+        prefix = "framework.auth.oauth.dynamic-registration",
+        name = "enabled",
+        havingValue = "true")
 public class OAuthDynamicClientRegistrationController {
     private final OAuthDynamicClientRegistrationService registrations;
 
-    public OAuthDynamicClientRegistrationController(OAuthDynamicClientRegistrationService registrations) {
+    public OAuthDynamicClientRegistrationController(
+            OAuthDynamicClientRegistrationService registrations) {
         this.registrations = registrations;
     }
 
-    @PostMapping(value = "/register", consumes = MediaType.APPLICATION_JSON_VALUE,
-        produces = MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(
+            value = "/register",
+            consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<OAuthDynamicClientRegistrationDtos.RegistrationResponse> register(
-        @RequestBody OAuthDynamicClientRegistrationDtos.RegistrationRequest request
-    ) {
+            @RequestBody OAuthDynamicClientRegistrationDtos.RegistrationRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
-            .cacheControl(CacheControl.noStore())
-            .header(HttpHeaders.PRAGMA, "no-cache")
-            .body(registrations.register(request));
+                .cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .body(registrations.register(request));
     }
 
     @ExceptionHandler(OAuthDynamicClientRegistrationException.class)
     public ResponseEntity<OAuthDynamicClientRegistrationDtos.ErrorResponse> registrationError(
-        OAuthDynamicClientRegistrationException exception
-    ) {
+            OAuthDynamicClientRegistrationException exception) {
         return error(exception.status(), exception.error(), exception.getMessage());
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<OAuthDynamicClientRegistrationDtos.ErrorResponse> malformedJson() {
-        return error(HttpStatus.BAD_REQUEST,
-            OAuthDynamicRegistrationCodes.ERROR_INVALID_CLIENT_METADATA,
-            "Registration metadata must be valid JSON");
+        return error(
+                HttpStatus.BAD_REQUEST,
+                OAuthDynamicRegistrationCodes.ERROR_INVALID_CLIENT_METADATA,
+                "Registration metadata must be valid JSON");
     }
 
     private ResponseEntity<OAuthDynamicClientRegistrationDtos.ErrorResponse> error(
-        HttpStatus status, String code, String description
-    ) {
+            HttpStatus status, String code, String description) {
         return ResponseEntity.status(status)
-            .contentType(MediaType.APPLICATION_JSON)
-            .cacheControl(CacheControl.noStore())
-            .header(HttpHeaders.PRAGMA, "no-cache")
-            .body(new OAuthDynamicClientRegistrationDtos.ErrorResponse(code, description));
+                .contentType(MediaType.APPLICATION_JSON)
+                .cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.PRAGMA, "no-cache")
+                .body(new OAuthDynamicClientRegistrationDtos.ErrorResponse(code, description));
     }
 }

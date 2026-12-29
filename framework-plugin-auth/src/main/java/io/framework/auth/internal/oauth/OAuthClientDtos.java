@@ -8,12 +8,11 @@ public final class OAuthClientDtos {
     private OAuthClientDtos() {}
 
     public record CreateRequest(
-        String clientName,
-        String clientType,
-        List<String> redirectUris,
-        List<String> allowedScopes,
-        List<String> allowedResources
-    ) {
+            String clientName,
+            String clientType,
+            List<String> redirectUris,
+            List<String> allowedScopes,
+            List<String> allowedResources) {
         public CreateRequest {
             redirectUris = immutableCopy(redirectUris);
             allowedScopes = immutableCopy(allowedScopes);
@@ -22,20 +21,19 @@ public final class OAuthClientDtos {
     }
 
     public record IssuedClient(
-        UUID id,
-        String clientId,
-        String clientSecret,
-        String clientName,
-        String clientType,
-        String tokenEndpointAuthMethod,
-        List<String> redirectUris,
-        List<String> grantTypes,
-        List<String> responseTypes,
-        List<String> allowedScopes,
-        List<String> allowedResources,
-        String status,
-        long revision
-    ) {
+            UUID id,
+            String clientId,
+            String clientSecret,
+            String clientName,
+            String clientType,
+            String tokenEndpointAuthMethod,
+            List<String> redirectUris,
+            List<String> grantTypes,
+            List<String> responseTypes,
+            List<String> allowedScopes,
+            List<String> allowedResources,
+            String status,
+            long revision) {
         public IssuedClient {
             redirectUris = immutableCopy(redirectUris);
             grantTypes = immutableCopy(grantTypes);
@@ -46,23 +44,22 @@ public final class OAuthClientDtos {
     }
 
     public record ClientView(
-        UUID id,
-        String clientId,
-        String clientName,
-        String clientType,
-        String tokenEndpointAuthMethod,
-        List<String> redirectUris,
-        List<String> grantTypes,
-        List<String> responseTypes,
-        List<String> allowedScopes,
-        List<String> allowedResources,
-        String status,
-        long revision,
-        UUID createdByNodeId,
-        String registrationSource,
-        OffsetDateTime createdAt,
-        OffsetDateTime updatedAt
-    ) {
+            UUID id,
+            String clientId,
+            String clientName,
+            String clientType,
+            String tokenEndpointAuthMethod,
+            List<String> redirectUris,
+            List<String> grantTypes,
+            List<String> responseTypes,
+            List<String> allowedScopes,
+            List<String> allowedResources,
+            String status,
+            long revision,
+            UUID createdByNodeId,
+            String registrationSource,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {
         public ClientView {
             redirectUris = immutableCopy(redirectUris);
             grantTypes = immutableCopy(grantTypes);

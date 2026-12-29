@@ -12,8 +12,13 @@ public class MessagingChannelAccessConfiguration {
     public static final String CONTRACT_VERSION = MessagingChannelAccess.CONTRACT_VERSION;
 
     @Bean
-    PluginServiceExport<MessagingChannelAccess> messagingHostService(MessagingChannelService implementation) {
-        return new PluginServiceExport<>("io.framework.messaging", SERVICE_ID, CONTRACT_VERSION,
-            MessagingChannelAccess.class, implementation);
+    PluginServiceExport<MessagingChannelAccess> messagingHostService(
+            MessagingChannelService implementation) {
+        return new PluginServiceExport<>(
+                "io.framework.messaging",
+                SERVICE_ID,
+                CONTRACT_VERSION,
+                MessagingChannelAccess.class,
+                implementation);
     }
 }

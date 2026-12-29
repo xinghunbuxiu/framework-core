@@ -1,7 +1,6 @@
 package io.framework.core.plugin;
 
 import io.framework.api.plugin.PluginManifest;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -12,8 +11,8 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * 从可信 catalog 展开选择性部署所需的插件闭包（ADR-0071 / REL-01）。
- * 仅处理 {@code plugin.json} 声明的 JAR 依赖；Host SPI 组合不在此展开。
+ * 从可信 catalog 展开选择性部署所需的插件闭包（ADR-0071 / REL-01）。 仅处理 {@code plugin.json} 声明的 JAR 依赖；Host SPI
+ * 组合不在此展开。
  */
 public final class SelectiveReleasePlanner {
 
@@ -35,8 +34,7 @@ public final class SelectiveReleasePlanner {
         List<PluginArtifact> ordered = new ArrayList<>();
         Set<String> visited = new LinkedHashSet<>();
         Set<String> visiting = new LinkedHashSet<>();
-        for (String pluginId : required)
-            visit(pluginId, byId, visited, visiting, ordered);
+        for (String pluginId : required) visit(pluginId, byId, visited, visiting, ordered);
         return new Plan(List.copyOf(ordered));
     }
 
@@ -54,16 +52,14 @@ public final class SelectiveReleasePlanner {
     }
 
     private static void collectTransitive(
-        String pluginId,
-        Map<String, PluginArtifact> byId,
-        Set<String> required,
-        Set<String> stack
-    ) {
-        if (!required.add(pluginId))
-            return;
+            String pluginId,
+            Map<String, PluginArtifact> byId,
+            Set<String> required,
+            Set<String> stack) {
+        if (!required.add(pluginId)) return;
         if (!stack.add(pluginId))
             throw new PluginScanException(
-                "Plugin dependency cycle: " + String.join(" -> ", stack) + " -> " + pluginId);
+                    "Plugin dependency cycle: " + String.join(" -> ", stack) + " -> " + pluginId);
         PluginArtifact artifact = byId.get(pluginId);
         if (artifact == null)
             throw new PluginScanException("Missing plugin dependency in catalog: " + pluginId);
@@ -71,32 +67,37 @@ public final class SelectiveReleasePlanner {
             PluginArtifact target = byId.get(dependency.pluginId());
             if (target == null)
                 throw new PluginScanException(
-                    "Missing plugin dependency " + dependency.pluginId()
-                        + " required by " + pluginId);
+                        "Missing plugin dependency "
+                                + dependency.pluginId()
+                                + " required by "
+                                + pluginId);
             SemanticVersion version = SemanticVersion.parse(target.manifest().pluginVersion());
             SemanticVersion minimum = SemanticVersion.parse(dependency.minimumInclusive());
             SemanticVersion maximum = SemanticVersion.parse(dependency.maximumExclusive());
             if (version.compareTo(minimum) < 0 || version.compareTo(maximum) >= 0)
                 throw new PluginScanException(
-                    "Plugin dependency version is incompatible: " + dependency.pluginId()
-                        + " required by " + pluginId);
+                        "Plugin dependency version is incompatible: "
+                                + dependency.pluginId()
+                                + " required by "
+                                + pluginId);
             collectTransitive(dependency.pluginId(), byId, required, stack);
         }
         stack.remove(pluginId);
     }
 
     private static void visit(
-        String pluginId,
-        Map<String, PluginArtifact> byId,
-        Set<String> visited,
-        Set<String> visiting,
-        List<PluginArtifact> ordered
-    ) {
-        if (visited.contains(pluginId))
-            return;
+            String pluginId,
+            Map<String, PluginArtifact> byId,
+            Set<String> visited,
+            Set<String> visiting,
+            List<PluginArtifact> ordered) {
+        if (visited.contains(pluginId)) return;
         if (!visiting.add(pluginId))
             throw new PluginScanException(
-                "Plugin dependency cycle: " + String.join(" -> ", visiting) + " -> " + pluginId);
+                    "Plugin dependency cycle: "
+                            + String.join(" -> ", visiting)
+                            + " -> "
+                            + pluginId);
         PluginArtifact plugin = byId.get(pluginId);
         for (PluginManifest.PluginDependency dependency : plugin.manifest().dependencies())
             visit(dependency.pluginId(), byId, visited, visiting, ordered);

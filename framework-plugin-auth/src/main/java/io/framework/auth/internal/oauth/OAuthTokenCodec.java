@@ -3,8 +3,6 @@ package io.framework.auth.internal.oauth;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.jooq.JSONB;
-
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -13,6 +11,7 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import org.jooq.JSONB;
 
 /** OAuth token 的随机值、摘要、PKCE 与 JSON 编解码边界。 */
 final class OAuthTokenCodec {
@@ -24,14 +23,17 @@ final class OAuthTokenCodec {
     }
 
     boolean validVerifier(String verifier) {
-        return verifier != null && verifier.length() >= 43 && verifier.length() <= 128
-            && verifier.matches("[A-Za-z0-9._~-]+");
+        return verifier != null
+                && verifier.length() >= 43
+                && verifier.length() <= 128
+                && verifier.matches("[A-Za-z0-9._~-]+");
     }
 
     String pkceChallenge(String verifier) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                .digest(verifier.getBytes(StandardCharsets.US_ASCII));
+            byte[] digest =
+                    MessageDigest.getInstance("SHA-256")
+                            .digest(verifier.getBytes(StandardCharsets.US_ASCII));
             return Base64.getUrlEncoder().withoutPadding().encodeToString(digest);
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is unavailable", exception);
@@ -62,8 +64,10 @@ final class OAuthTokenCodec {
 
     String hash(String value) {
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(value.getBytes(StandardCharsets.UTF_8)));
+            return HexFormat.of()
+                    .formatHex(
+                            MessageDigest.getInstance("SHA-256")
+                                    .digest(value.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException exception) {
             throw new IllegalStateException("SHA-256 is unavailable", exception);
         }

@@ -1,16 +1,15 @@
 package io.framework.core.database;
 
-import org.jooq.Field;
-import org.jooq.JSONB;
-
-import java.util.UUID;
-
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.inline;
 
+import java.util.UUID;
+import org.jooq.Field;
+import org.jooq.JSONB;
+
 /**
- * Reusable SQL expressions that are not schema metadata.
- * Static tables and columns must always come from jOOQ Codegen.
+ * Reusable SQL expressions that are not schema metadata. Static tables and columns must always come
+ * from jOOQ Codegen.
  */
 public final class JooqExpressions {
     private JooqExpressions() {}

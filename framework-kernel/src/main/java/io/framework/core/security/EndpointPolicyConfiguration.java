@@ -9,7 +9,9 @@ import org.springframework.context.annotation.Configuration;
 public class EndpointPolicyConfiguration {
     @Bean
     FrameworkEndpointPolicy frameworkEndpointPolicy(
-        @Value("${framework.security.allow-private-http:${framework.auth.allow-private-http:false}}") boolean allowPrivateHttp) {
+            @Value(
+                            "${framework.security.allow-private-http:${framework.auth.allow-private-http:false}}")
+                    boolean allowPrivateHttp) {
         return new FrameworkEndpointPolicy(allowPrivateHttp);
     }
 }

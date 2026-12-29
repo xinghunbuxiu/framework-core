@@ -17,7 +17,7 @@ public enum NodeRelationStatus {
 
     /** Live (non-terminal) statuses that participate in uniqueness / cardinality / expiry. */
     public static String[] liveCodes() {
-        return new String[] { ACTIVE.code(), SUSPENDED.code() };
+        return new String[] {ACTIVE.code(), SUSPENDED.code()};
     }
 
     public boolean isLive() {

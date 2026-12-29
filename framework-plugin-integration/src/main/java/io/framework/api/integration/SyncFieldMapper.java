@@ -3,15 +3,14 @@ package io.framework.api.integration;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-
 import java.util.Arrays;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 声明式 Sync 字段映射（ADR-0120/0121）：copy / const / coalesce；缺路径 fail closed。
- * Host LOCAL INBOUND 与插件 OUTBOUND execute 共用。
+ * 声明式 Sync 字段映射（ADR-0120/0121）：copy / const / coalesce；缺路径 fail closed。 Host LOCAL INBOUND 与插件
+ * OUTBOUND execute 共用。
  */
 public final class SyncFieldMapper {
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -29,7 +28,8 @@ public final class SyncFieldMapper {
             throw new IllegalArgumentException("mapping rules must be a JSON array");
         JsonNode source;
         try {
-            source = MAPPER.readTree(sourceJson == null || sourceJson.isBlank() ? "{}" : sourceJson);
+            source =
+                    MAPPER.readTree(sourceJson == null || sourceJson.isBlank() ? "{}" : sourceJson);
         } catch (Exception exception) {
             throw new IllegalArgumentException("mapping source must be JSON", exception);
         }
@@ -49,10 +49,8 @@ public final class SyncFieldMapper {
             throw new IllegalArgumentException("mapping spec.request must be an array");
         if (!spec.has(FIELD_RESPONSE) || !spec.get(FIELD_RESPONSE).isArray())
             throw new IllegalArgumentException("mapping spec.response must be an array");
-        for (JsonNode rule : spec.get(FIELD_REQUEST))
-            validateRuleShape(rule);
-        for (JsonNode rule : spec.get(FIELD_RESPONSE))
-            validateRuleShape(rule);
+        for (JsonNode rule : spec.get(FIELD_REQUEST)) validateRuleShape(rule);
+        for (JsonNode rule : spec.get(FIELD_RESPONSE)) validateRuleShape(rule);
     }
 
     private static MappingOperation validateRuleShape(JsonNode rule) {
@@ -69,10 +67,12 @@ public final class SyncFieldMapper {
             case COALESCE -> {
                 JsonNode fromNode = rule.get(FIELD_SOURCE);
                 if (fromNode == null || !fromNode.isArray() || fromNode.isEmpty())
-                    throw new IllegalArgumentException("mapping coalesce requires non-empty from array");
+                    throw new IllegalArgumentException(
+                            "mapping coalesce requires non-empty from array");
                 for (JsonNode pathNode : fromNode) {
                     if (pathNode == null || !pathNode.isTextual() || pathNode.asText().isBlank())
-                        throw new IllegalArgumentException("mapping coalesce from entries must be paths");
+                        throw new IllegalArgumentException(
+                                "mapping coalesce from entries must be paths");
                 }
             }
         }
@@ -90,8 +90,8 @@ public final class SyncFieldMapper {
                     throw new IllegalArgumentException("mapping copy missing path: " + from);
                 writePath(target, to, value.deepCopy());
             }
-            case CONST -> writePath(target, text(rule, FIELD_TARGET),
-                rule.get(FIELD_VALUE).deepCopy());
+            case CONST ->
+                    writePath(target, text(rule, FIELD_TARGET), rule.get(FIELD_VALUE).deepCopy());
             case COALESCE -> {
                 JsonNode chosen = null;
                 for (JsonNode pathNode : rule.get(FIELD_SOURCE)) {
@@ -119,8 +119,7 @@ public final class SyncFieldMapper {
         String[] parts = splitPath(path);
         JsonNode current = root;
         for (String part : parts) {
-            if (current == null || !current.isObject())
-                return null;
+            if (current == null || !current.isObject()) return null;
             current = current.get(part);
         }
         return current;
@@ -164,8 +163,10 @@ public final class SyncFieldMapper {
         COALESCE("coalesce");
 
         private static final Map<String, MappingOperation> BY_WIRE_VALUE =
-            Arrays.stream(values()).collect(Collectors.toUnmodifiableMap(
-                MappingOperation::wireValue, Function.identity()));
+                Arrays.stream(values())
+                        .collect(
+                                Collectors.toUnmodifiableMap(
+                                        MappingOperation::wireValue, Function.identity()));
 
         private final String wireValue;
 

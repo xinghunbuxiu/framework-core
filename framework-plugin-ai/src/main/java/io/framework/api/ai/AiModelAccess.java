@@ -15,40 +15,41 @@ public interface AiModelAccess {
     String SERVICE_ID = "framework.ai.model";
     String CONTRACT_VERSION = "1.0.0";
 
-
     record Model(
-        String modelId,
-        String displayName,
-        String providerRef,
-        String ownerAppCode,
-        String status,
-        long revision,
-        OffsetDateTime createdAt,
-        OffsetDateTime updatedAt
-    ) {}
+            String modelId,
+            String displayName,
+            String providerRef,
+            String ownerAppCode,
+            String status,
+            long revision,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {}
 
     record Invocation(
-        String invocationId,
-        String modelId,
-        String ownerAppCode,
-        String inputJson,
-        String status,
-        String outputJson,
-        String lastError,
-        long revision,
-        OffsetDateTime createdAt,
-        OffsetDateTime updatedAt
-    ) {}
+            String invocationId,
+            String modelId,
+            String ownerAppCode,
+            String inputJson,
+            String status,
+            String outputJson,
+            String lastError,
+            long revision,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {}
 
     Model create(String modelId, String displayName, String providerRef, String ownerAppCode);
 
-    Model update(String modelId, String displayName, String providerRef, long expectedRevision, String ownerAppCode);
+    Model update(
+            String modelId,
+            String displayName,
+            String providerRef,
+            long expectedRevision,
+            String ownerAppCode);
 
     Model disable(String modelId, long expectedRevision, String ownerAppCode);
 
     /**
-     * Host-internal enumeration of all ACTIVE models（含跨 APP）。
-     * Gate 必须用 {@link #listActive(String)}。
+     * Host-internal enumeration of all ACTIVE models（含跨 APP）。 Gate 必须用 {@link #listActive(String)}。
      */
     List<Model> listActive();
 
@@ -59,13 +60,16 @@ public interface AiModelAccess {
 
     Optional<Model> findActive(String modelId, String ownerAppCode);
 
-    Invocation appendAccepted(String invocationId, String modelId, String ownerAppCode, String inputJson);
+    Invocation appendAccepted(
+            String invocationId, String modelId, String ownerAppCode, String inputJson);
 
     Optional<Invocation> findInvocation(String invocationId, String ownerAppCode);
 
     List<Invocation> listAccepted(int limit);
 
-    Invocation markCompleted(String invocationId, String ownerAppCode, long expectedRevision, String outputJson);
+    Invocation markCompleted(
+            String invocationId, String ownerAppCode, long expectedRevision, String outputJson);
 
-    Invocation markFailed(String invocationId, String ownerAppCode, long expectedRevision, String error);
+    Invocation markFailed(
+            String invocationId, String ownerAppCode, long expectedRevision, String error);
 }

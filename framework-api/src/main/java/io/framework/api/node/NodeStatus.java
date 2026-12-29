@@ -19,9 +19,7 @@ public enum NodeStatus {
 
     /** Statuses that block archival of an ancestor (live dependents that are not yet archived). */
     public static String[] archivableDependentCodes() {
-        return new String[] {
-            PENDING.code(), ACTIVE.code(), SUSPENDED.code(), DISABLED.code()
-        };
+        return new String[] {PENDING.code(), ACTIVE.code(), SUSPENDED.code(), DISABLED.code()};
     }
 
     /** Statuses from which a Node may transition into ARCHIVED. */
@@ -31,6 +29,6 @@ public enum NodeStatus {
 
     /** Statuses that forbid ordinary updates / tombstone. */
     public static String[] immutableMutationCodes() {
-        return new String[] { ARCHIVED.code(), TOMBSTONED.code() };
+        return new String[] {ARCHIVED.code(), TOMBSTONED.code()};
     }
 }

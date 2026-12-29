@@ -26,6 +26,8 @@ public class AuthenticationAutoConfiguration {
     @Configuration(proxyBeanMethods = false)
     @ComponentScan(basePackageClasses = AuthenticationActions.class)
     static class Runtime {
-        Runtime(StartupPluginReadiness readiness) { readiness.requireInitialized(PLUGIN_ID); }
+        Runtime(StartupPluginReadiness readiness) {
+            readiness.requireInitialized(PLUGIN_ID);
+        }
     }
 }

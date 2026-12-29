@@ -12,8 +12,14 @@ public class IntegrationConnectorCatalogAccessConfiguration {
     public static final String CONTRACT_VERSION = "1.0.0";
 
     @Bean
-    PluginServiceExport<IntegrationConnectorCatalogAccess> connectorCatalogExport(IntegrationConnectorCatalogService implementation) {
-        return new PluginServiceExport<>("io.framework.integration", SERVICE_ID, CONTRACT_VERSION,
-            IntegrationConnectorCatalogAccess.class, implementation, true);
+    PluginServiceExport<IntegrationConnectorCatalogAccess> connectorCatalogExport(
+            IntegrationConnectorCatalogService implementation) {
+        return new PluginServiceExport<>(
+                "io.framework.integration",
+                SERVICE_ID,
+                CONTRACT_VERSION,
+                IntegrationConnectorCatalogAccess.class,
+                implementation,
+                true);
     }
 }

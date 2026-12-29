@@ -11,10 +11,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/auth/service")
 public class ServiceTokenController {
     private final ServiceTokenService tokens;
-    public ServiceTokenController(ServiceTokenService tokens) { this.tokens = tokens; }
+
+    public ServiceTokenController(ServiceTokenService tokens) {
+        this.tokens = tokens;
+    }
 
     @PostMapping("/token")
-    public io.framework.api.security.ServiceAuthentication.TokenIssue issue(@Valid @RequestBody TokenRequest request) {
+    public io.framework.api.security.ServiceAuthentication.TokenIssue issue(
+            @Valid @RequestBody TokenRequest request) {
         return tokens.issue(request.clientId(), request.clientSecret());
     }
 

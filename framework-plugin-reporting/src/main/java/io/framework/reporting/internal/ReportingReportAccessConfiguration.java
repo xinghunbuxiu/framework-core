@@ -1,7 +1,7 @@
 package io.framework.reporting.internal;
 
-import io.framework.api.reporting.ReportingReportAccess;
 import io.framework.api.plugin.PluginServiceExport;
+import io.framework.api.reporting.ReportingReportAccess;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -12,8 +12,13 @@ public class ReportingReportAccessConfiguration {
     public static final String CONTRACT_VERSION = ReportingReportAccess.CONTRACT_VERSION;
 
     @Bean
-    PluginServiceExport<ReportingReportAccess> reportingHostService(ReportingReportService implementation) {
-        return new PluginServiceExport<>("io.framework.reporting", SERVICE_ID, CONTRACT_VERSION,
-            ReportingReportAccess.class, implementation);
+    PluginServiceExport<ReportingReportAccess> reportingHostService(
+            ReportingReportService implementation) {
+        return new PluginServiceExport<>(
+                "io.framework.reporting",
+                SERVICE_ID,
+                CONTRACT_VERSION,
+                ReportingReportAccess.class,
+                implementation);
     }
 }

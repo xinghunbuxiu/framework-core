@@ -1,21 +1,23 @@
 package io.framework.auth.internal.human;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.Test;
-
-import java.util.Base64;
-import java.util.UUID;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Base64;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
 
 class HumanDelegatedAccessTest {
     private final HumanSessionService sessions = mock(HumanSessionService.class);
     private final HumanRefreshTokenService refreshTokens = mock(HumanRefreshTokenService.class);
     private final ObjectMapper mapper = new ObjectMapper();
-    private final HumanTokenService tokens = new HumanTokenService(
-        sessions, refreshTokens, mapper,
-        "dGVzdC1zaWduaW5nLWtleS1mb3ItaHVtYW4tdG9rZW5z");
+    private final HumanTokenService tokens =
+            new HumanTokenService(
+                    sessions,
+                    refreshTokens,
+                    mapper,
+                    "dGVzdC1zaWduaW5nLWtleS1mb3ItaHVtYW4tdG9rZW5z");
 
     @Test
     void ordinaryHumanAccessTokenRemainsDistinctFromDelegatedAssertionContract() throws Exception {

@@ -13,7 +13,9 @@ public enum RuntimeEventSeverity {
     ERROR;
 
     private static final Set<String> CODES =
-        Arrays.stream(values()).map(RuntimeEventSeverity::code).collect(Collectors.toUnmodifiableSet());
+            Arrays.stream(values())
+                    .map(RuntimeEventSeverity::code)
+                    .collect(Collectors.toUnmodifiableSet());
 
     public String code() {
         return name();

@@ -1,18 +1,16 @@
 package io.framework.storage.internal;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
 class LocalStorageBlobStoreTest {
-    @TempDir
-    Path root;
+    @TempDir Path root;
 
     @Test
     void writesReadsAndDeletesInsideRoot() {
@@ -23,7 +21,7 @@ class LocalStorageBlobStoreTest {
         assertThat(store.read("apps/demo/ab/object")).isEqualTo(content);
         store.delete("apps/demo/ab/object");
         assertThatThrownBy(() -> store.read("apps/demo/ab/object"))
-            .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(ResponseStatusException.class);
     }
 
     @Test
@@ -31,7 +29,7 @@ class LocalStorageBlobStoreTest {
         LocalStorageBlobStore store = new LocalStorageBlobStore(root.toString());
 
         assertThatThrownBy(() -> store.write("../outside", new byte[] {1}))
-            .isInstanceOf(ResponseStatusException.class);
+                .isInstanceOf(ResponseStatusException.class);
         store.delete("../outside");
     }
 }

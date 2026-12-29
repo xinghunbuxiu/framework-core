@@ -1,8 +1,8 @@
 package io.framework.core.node;
 
 /**
- * Protocol-stable codes for fw_node_relation_audit_event actor_kind / operation / decision
- * (aligned with Flyway CHECKs).
+ * Protocol-stable codes for fw_node_relation_audit_event actor_kind / operation / decision (aligned
+ * with Flyway CHECKs).
  */
 public final class NodeRelationAuditCodes {
     private NodeRelationAuditCodes() {}

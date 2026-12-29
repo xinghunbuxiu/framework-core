@@ -22,16 +22,18 @@ public final class PluginReleaseManifestSignMain {
         if (args.length == 1 && GENERATE_KEYPAIR_OPTION.equals(args[0])) {
             KeyPairGenerator generator = KeyPairGenerator.getInstance("Ed25519");
             KeyPair pair = generator.generateKeyPair();
-            System.out.println("privateKeyPkcs8Base64="
-                + PluginReleaseManifestSignature.privateKeyBase64(pair.getPrivate()));
-            System.out.println("publicKeyX509Base64="
-                + PluginReleaseManifestSignature.publicKeyBase64(pair.getPublic()));
+            System.out.println(
+                    "privateKeyPkcs8Base64="
+                            + PluginReleaseManifestSignature.privateKeyBase64(pair.getPrivate()));
+            System.out.println(
+                    "publicKeyX509Base64="
+                            + PluginReleaseManifestSignature.publicKeyBase64(pair.getPublic()));
             return;
         }
         if (args.length != 2)
             throw new IllegalArgumentException(
-                "Usage: PluginReleaseManifestSignMain <releaseRoot> <privateKeyPkcs8Base64>"
-                    + " | PluginReleaseManifestSignMain --generate-keypair");
+                    "Usage: PluginReleaseManifestSignMain <releaseRoot> <privateKeyPkcs8Base64>"
+                            + " | PluginReleaseManifestSignMain --generate-keypair");
         Path root = Path.of(args[0]);
         PrivateKey privateKey = PluginReleaseManifestSignature.parsePrivateKey(args[1]);
         PluginReleaseManifestSignature.signAndWrite(root, privateKey);

@@ -1,12 +1,11 @@
 package io.framework.auth.internal.human;
 
-import org.springframework.stereotype.Component;
-
-import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.PBEKeySpec;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Base64;
+import javax.crypto.SecretKeyFactory;
+import javax.crypto.spec.PBEKeySpec;
+import org.springframework.stereotype.Component;
 
 @Component
 public class PasswordHashing {
@@ -20,9 +19,13 @@ public class PasswordHashing {
         byte[] salt = new byte[SALT_BYTES];
         random.nextBytes(salt);
         byte[] derived = derive(password, salt, ITERATIONS);
-        return ENCODING_ID + "$" + ITERATIONS + "$"
-            + Base64.getUrlEncoder().withoutPadding().encodeToString(salt) + "$"
-            + Base64.getUrlEncoder().withoutPadding().encodeToString(derived);
+        return ENCODING_ID
+                + "$"
+                + ITERATIONS
+                + "$"
+                + Base64.getUrlEncoder().withoutPadding().encodeToString(salt)
+                + "$"
+                + Base64.getUrlEncoder().withoutPadding().encodeToString(derived);
     }
 
     public boolean matches(String password, String encoded) {
@@ -44,7 +47,8 @@ public class PasswordHashing {
         PBEKeySpec spec = new PBEKeySpec(password.toCharArray(), salt, iterations, HASH_BITS);
         try {
             return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-                .generateSecret(spec).getEncoded();
+                    .generateSecret(spec)
+                    .getEncoded();
         } catch (Exception e) {
             throw new IllegalStateException("PBKDF2-HMAC-SHA256 is unavailable", e);
         } finally {

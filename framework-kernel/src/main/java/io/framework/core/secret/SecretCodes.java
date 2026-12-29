@@ -17,7 +17,7 @@ public final class SecretCodes {
     public static final String KIND_CERTIFICATE = "CERTIFICATE";
 
     public static final Set<String> USAGE_TYPES =
-        Set.of("INTEGRATION", "WEBHOOK", "JWT", "PAYMENT", "DEVICE", "OTHER");
+            Set.of("INTEGRATION", "WEBHOOK", "JWT", "PAYMENT", "DEVICE", "OTHER");
     public static final Set<String> PROVIDERS = Set.of(PROVIDER_MANAGED, PROVIDER_ENV);
 
     public static String requireUsageType(String usageType) {
@@ -33,8 +33,7 @@ public final class SecretCodes {
         if (provider == null || provider.isBlank())
             throw new IllegalArgumentException("provider is required");
         String value = provider.trim().toUpperCase(Locale.ROOT);
-        if (!PROVIDERS.contains(value))
-            throw new IllegalArgumentException("provider is invalid");
+        if (!PROVIDERS.contains(value)) throw new IllegalArgumentException("provider is invalid");
         return value;
     }
 }

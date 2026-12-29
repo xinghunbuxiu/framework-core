@@ -8,8 +8,8 @@ public final class OAuthDynamicClientRegistrationException extends RuntimeExcept
     private final String error;
     private final String auditReason;
 
-    public OAuthDynamicClientRegistrationException(HttpStatus status, String error,
-                                                   String description, String auditReason) {
+    public OAuthDynamicClientRegistrationException(
+            HttpStatus status, String error, String description, String auditReason) {
         super(description);
         this.status = status;
         this.error = error;

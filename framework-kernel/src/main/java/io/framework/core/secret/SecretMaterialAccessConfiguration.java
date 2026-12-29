@@ -7,9 +7,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
-/**
- * 为 Core 与已授权的一等插件注册进程内密钥材料 SPI。
- */
+/** 为 Core 与已授权的一等插件注册进程内密钥材料 SPI。 */
 @Component
 public class SecretMaterialAccessConfiguration {
     public static final String SERVICE_ID = "framework.secret.material";
@@ -18,7 +16,8 @@ public class SecretMaterialAccessConfiguration {
     private final PluginServiceRegistry registry;
     private final SecretMaterialAccess access;
 
-    public SecretMaterialAccessConfiguration(PluginServiceRegistry registry, SecretCenterService access) {
+    public SecretMaterialAccessConfiguration(
+            PluginServiceRegistry registry, SecretCenterService access) {
         this.registry = registry;
         this.access = access;
     }

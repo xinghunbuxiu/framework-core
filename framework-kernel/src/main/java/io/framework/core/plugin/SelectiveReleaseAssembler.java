@@ -1,7 +1,6 @@
 package io.framework.core.plugin;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9,14 +8,13 @@ import java.nio.file.StandardCopyOption;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
 /**
- * 将选择性部署计划复制到目标 release-root，并 fail-closed 复扫（ADR-0071）；
- * 写入 {@code release-manifest.json} 出处清单（ADR-0075）。
+ * 将选择性部署计划复制到目标 release-root，并 fail-closed 复扫（ADR-0071）； 写入 {@code release-manifest.json}
+ * 出处清单（ADR-0075）。
  */
 public final class SelectiveReleaseAssembler {
     private final ObjectMapper mapper;
@@ -30,11 +28,11 @@ public final class SelectiveReleaseAssembler {
     }
 
     public SelectiveReleasePlanner.Plan assemble(
-        Path catalogRoot,
-        Path targetReleaseRoot,
-        Collection<String> selectedPluginIds,
-        String frameworkApiVersion
-    ) throws IOException {
+            Path catalogRoot,
+            Path targetReleaseRoot,
+            Collection<String> selectedPluginIds,
+            String frameworkApiVersion)
+            throws IOException {
         Objects.requireNonNull(catalogRoot, "catalogRoot");
         Objects.requireNonNull(targetReleaseRoot, "targetReleaseRoot");
         Objects.requireNonNull(selectedPluginIds, "selectedPluginIds");
@@ -44,7 +42,8 @@ public final class SelectiveReleaseAssembler {
         Path catalog = catalogRoot.toAbsolutePath().normalize();
         Path target = targetReleaseRoot.toAbsolutePath().normalize();
         if (!Files.isDirectory(catalog))
-            throw new IllegalArgumentException("Catalog root must be an existing directory: " + catalog);
+            throw new IllegalArgumentException(
+                    "Catalog root must be an existing directory: " + catalog);
         if (catalog.equals(target))
             throw new IllegalArgumentException("Catalog root and target release-root must differ");
 
@@ -59,7 +58,8 @@ public final class SelectiveReleaseAssembler {
             Path sourceSidecar = sourceJar.resolveSibling(sourceJarName + ".sha256");
             if (!Files.isRegularFile(sourceJar) || !Files.isRegularFile(sourceSidecar))
                 throw new PluginScanException(
-                    "Catalog artifact or sidecar missing for " + artifact.manifest().pluginId());
+                        "Catalog artifact or sidecar missing for "
+                                + artifact.manifest().pluginId());
             Path destJar = target.resolve(sourceJarName);
             Path destSidecar = target.resolve(fileName(sourceSidecar));
             Files.copy(sourceJar, destJar, StandardCopyOption.REPLACE_EXISTING);
@@ -79,20 +79,22 @@ public final class SelectiveReleaseAssembler {
         }
         if (!plannedIds.equals(scannedIds))
             throw new PluginScanException(
-                "Assembled release-root plugin set mismatch; planned="
-                    + plan.pluginIds() + " scanned=" + scannedIds);
+                    "Assembled release-root plugin set mismatch; planned="
+                            + plan.pluginIds()
+                            + " scanned="
+                            + scannedIds);
         for (PluginArtifact planned : plan.artifacts()) {
             String pluginId = planned.manifest().pluginId();
             String scannedDigest = scannedDigests.get(pluginId);
             if (scannedDigest == null || !scannedDigest.equals(planned.sha256()))
-                throw new PluginScanException(
-                    "Assembled artifact digest mismatch for " + pluginId);
+                throw new PluginScanException("Assembled artifact digest mismatch for " + pluginId);
         }
 
-        PluginReleaseManifest.Document document = PluginReleaseManifest.fromArtifacts(
-            frameworkApiVersion, verified.plugins());
+        PluginReleaseManifest.Document document =
+                PluginReleaseManifest.fromArtifacts(frameworkApiVersion, verified.plugins());
         PluginReleaseManifest.write(target, document, mapper);
-        PluginReleaseManifest.verifyIfPresent(target, frameworkApiVersion, verified.plugins(), mapper);
+        PluginReleaseManifest.verifyIfPresent(
+                target, frameworkApiVersion, verified.plugins(), mapper);
         return plan;
     }
 
@@ -100,11 +102,12 @@ public final class SelectiveReleaseAssembler {
         try (var stream = Files.list(target)) {
             for (Path path : stream.toList()) {
                 String name = fileName(path);
-                if (name.endsWith(".jar") || name.endsWith(".jar.sha256")
-                    || PluginReleaseManifest.FILE_NAME.equals(name)
-                    || (PluginReleaseManifest.FILE_NAME + ".tmp").equals(name)
-                    || PluginReleaseManifestSignature.FILE_NAME.equals(name)
-                    || (PluginReleaseManifestSignature.FILE_NAME + ".tmp").equals(name))
+                if (name.endsWith(".jar")
+                        || name.endsWith(".jar.sha256")
+                        || PluginReleaseManifest.FILE_NAME.equals(name)
+                        || (PluginReleaseManifest.FILE_NAME + ".tmp").equals(name)
+                        || PluginReleaseManifestSignature.FILE_NAME.equals(name)
+                        || (PluginReleaseManifestSignature.FILE_NAME + ".tmp").equals(name))
                     Files.deleteIfExists(path);
             }
         }

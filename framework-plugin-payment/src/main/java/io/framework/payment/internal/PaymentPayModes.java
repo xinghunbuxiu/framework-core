@@ -15,8 +15,7 @@ public final class PaymentPayModes {
     private PaymentPayModes() {}
 
     public static String require(String payMode) {
-        if (payMode == null || payMode.isBlank())
-            return JSAPI;
+        if (payMode == null || payMode.isBlank()) return JSAPI;
         String value = payMode.trim().toUpperCase(Locale.ROOT);
         if (!MODES.contains(value))
             throw new IllegalArgumentException("payMode must be JSAPI|QR|H5|APP; got=" + payMode);

@@ -1,11 +1,10 @@
 package io.framework.storage.internal;
 
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
-
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 /** LOCAL provider 的受根目录约束的物理对象读写。 */
 final class LocalStorageBlobStore {
@@ -19,11 +18,9 @@ final class LocalStorageBlobStore {
         Path path = resolve(key);
         try {
             Path parent = path.getParent();
-            if (parent == null)
-                throw new IOException("Storage object path has no parent");
+            if (parent == null) throw new IOException("Storage object path has no parent");
             Files.createDirectories(parent);
-            if (!Files.exists(path))
-                Files.write(path, content);
+            if (!Files.exists(path)) Files.write(path, content);
         } catch (IOException exception) {
             throw failure("Failed to write object material", exception);
         }
@@ -55,7 +52,8 @@ final class LocalStorageBlobStore {
     private Path resolve(String key) {
         Path path = root.resolve(key).normalize();
         if (!path.startsWith(root))
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Invalid storage key");
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR, "Invalid storage key");
         return path;
     }
 

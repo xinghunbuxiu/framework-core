@@ -13,40 +13,36 @@ public interface OrganizationDirectoryAccess {
     String SERVICE_ID = "framework.organization.directory";
     String CONTRACT_VERSION = "1.0.0";
 
-
     record Unit(
-        String unitId,
-        String unitKind,
-        String displayName,
-        String parentUnitId,
-        String frameworkNodeId,
-        String parentRelationId,
-        String status,
-        long revision,
-        OffsetDateTime createdAt,
-        OffsetDateTime updatedAt
-    ) {}
+            String unitId,
+            String unitKind,
+            String displayName,
+            String parentUnitId,
+            String frameworkNodeId,
+            String parentRelationId,
+            String status,
+            long revision,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {}
 
     record Member(
-        String memberId,
-        String humanRef,
-        String unitId,
-        String status,
-        long revision,
-        OffsetDateTime createdAt,
-        OffsetDateTime updatedAt
-    ) {}
+            String memberId,
+            String humanRef,
+            String unitId,
+            String status,
+            long revision,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {}
 
     record DataScope(
-        String scopeId,
-        String memberId,
-        String scopeKind,
-        String unitIdsJson,
-        String status,
-        long revision,
-        OffsetDateTime createdAt,
-        OffsetDateTime updatedAt
-    ) {}
+            String scopeId,
+            String memberId,
+            String scopeKind,
+            String unitIdsJson,
+            String status,
+            long revision,
+            OffsetDateTime createdAt,
+            OffsetDateTime updatedAt) {}
 
     Unit create(String unitId, String unitKind, String displayName, String parentUnitId);
 
@@ -55,16 +51,14 @@ public interface OrganizationDirectoryAccess {
     /** 软禁用；受 revision 守卫。 */
     Unit disable(String unitId, long expectedRevision);
 
-    /**
-     * 绑定 Framework Node；若父子两端均已就绪则按 ADR-0106 自动物化 {@code CONTAINS}。
-     */
+    /** 绑定 Framework Node；若父子两端均已就绪则按 ADR-0106 自动物化 {@code CONTAINS}。 */
     Unit bindFrameworkNode(String unitId, String frameworkNodeId, long expectedRevision);
 
     Unit clearFrameworkNode(String unitId, long expectedRevision);
 
     /**
-     * 将目录父边镜像为 Core {@code CONTAINS}（ADR-0074/0106；修复/重物化）。
-     * 要求父子均已 bind-node；SoT 仍是 {@code parent_unit_id}。
+     * 将目录父边镜像为 Core {@code CONTAINS}（ADR-0074/0106；修复/重物化）。 要求父子均已 bind-node；SoT 仍是 {@code
+     * parent_unit_id}。
      */
     Unit materializeParentRelation(String unitId, long expectedRevision);
 
@@ -90,8 +84,6 @@ public interface OrganizationDirectoryAccess {
     /** 按 humanRef + unitId 判定是否允许（无 ACTIVE 成员或无 ACTIVE scope → false）。 */
     boolean resolveAllowed(String humanRef, String unitId);
 
-    /**
-     * 展开 humanRef 在全部 ACTIVE 成员 DataScope 下允许的 unitId（去重、仅 ACTIVE 单元）。
-     */
+    /** 展开 humanRef 在全部 ACTIVE 成员 DataScope 下允许的 unitId（去重、仅 ACTIVE 单元）。 */
     List<String> listAllowedUnits(String humanRef);
 }
