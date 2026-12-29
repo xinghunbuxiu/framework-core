@@ -4,6 +4,8 @@ These instructions apply to this repository and every module below it.
 
 1. Before editing, read `docs/engineering/CODE_STANDARDS.md`,
    `docs/engineering/module-boundaries.json`, and each affected module's `CODE_BASELINE.md`.
+   Every module must also have a root README.md explaining its actual responsibilities,
+   source entry points, usage and verification, with links to its baseline and common standards.
 2. Treat rule IDs marked MUST as acceptance requirements. Do not weaken a rule, exclude
    a module from validation, add a fallback, or update a baseline merely to hide a failure.
 3. framework-api contains only generic platform API; kernel owns generic runtime, authorization and isolation; core only assembles startup.

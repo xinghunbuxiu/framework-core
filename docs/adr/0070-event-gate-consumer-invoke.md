@@ -22,7 +22,8 @@ SERVICE authentication and Framework authorization fail-closed.
    → `{}`. Non-object JSON → delivery `FAILED`. Publishers must shape the payload to
    the target action's input schema (composition by caller context).
 4. **Principal**: Host-configured Client Credentials
-   (`framework.event.gate-invoke.client-id` + `framework.event.gate-invoke.client-secret`).
+   (`framework.gate.service-invoke.client-id` + `framework.gate.service-invoke.client-secret`).
+   The platform invoker owns these generic settings; the former event-specific aliases are not supported.
    The runner mints a short-lived SERVICE access token and supplies it on the
    invocation. HUMAN credentials are never synthesized.
 5. Target actions that require HUMAN (or reject a SERVICE-only principal) fail

@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { declaredDependencies, pluginDependencyViolations, sourceViolations } from './check-code-standards.mjs';
+import { declaredDependencies, moduleDocumentationViolations, pluginDependencyViolations, sourceViolations } from './check-code-standards.mjs';
 
 const policy = {
   modules: { 'framework-plugin-integration': { domain: 'integration' } },
   prohibitedKernelBusinessDomains: ['payment', 'integration'],
   platformApiAllowedPackages: ['app', 'gate', 'node', 'plugin', 'secret', 'security'],
 };
+
+test('module documentation requires a root entry and links to ownership and standards', () => {
+  assert.match(moduleDocumentationViolations(null)[0], /missing module-root README/);
+  assert.equal(moduleDocumentationViolations('# Module\n').length, 3);
+  const readme = '# Module\n\n## Responsibilities\n\n'
+    + '[Baseline](CODE_BASELINE.md) and [standards](../docs/engineering/CODE_STANDARDS.md).\n';
+  assert.deepEqual(moduleDocumentationViolations(readme), []);
+  assert.match(moduleDocumentationViolations(readme.replace('(CODE_BASELINE.md)', '(../CODE_BASELINE.md)'))[0], /own CODE_BASELINE/);
+});
 
 test('rejects a new business implementation or owner hardcoded into the kernel', () => {
   assert.equal(sourceViolations(

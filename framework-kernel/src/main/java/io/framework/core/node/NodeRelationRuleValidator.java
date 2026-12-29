@@ -24,7 +24,7 @@ public class NodeRelationRuleValidator {
     public NodeRelationRuleValidator(ObjectMapper objectMapper,
                                      NodeSchemaValidator attributeSchemaValidator) {
         this.attributeSchemaValidator = attributeSchemaValidator;
-        this.contract = loadContract(objectMapper, "schemas/node-relation-rules-v2.schema.json");
+        this.contract = loadContract(objectMapper, "schemas/node-relation-rules.schema.json");
     }
 
     private JsonSchema loadContract(ObjectMapper objectMapper, String resource) {

@@ -6,7 +6,8 @@ Clean implementation of the Framework Core platform. No legacy application code 
 
 Read [the repository baseline](CODE_BASELINE.md), [AI instructions](AGENTS.md),
 and [coding standards](docs/engineering/CODE_STANDARDS.md) before changing ownership or dependencies.
-Every module has its own `CODE_BASELINE.md`; `node scripts/check-code-standards.mjs` enforces boundaries.
+Every module has a root `README.md` and `CODE_BASELINE.md`;
+`node scripts/check-code-standards.mjs` checks documentation entries and module boundaries.
 
 - `framework-api`: generic platform API only; no domain plugin interfaces.
 - `framework-kernel`: Node, Gate, authorization, App registration, audit, Secret and generic plugin runtime.
@@ -18,6 +19,39 @@ Every module has its own `CODE_BASELINE.md`; `node scripts/check-code-standards.
 - `framework-acceptance-tests`: test-only composition and real plugin lifecycle/isolation tests.
 - `framework-mcp`: independent MCP protocol adapter using public Gate transport.
 - `framework-test-plugin`: stateless plugin fixture.
+
+## 模块说明索引
+
+README 说明用途、代码入口、构建和使用；CODE_BASELINE 约束修改边界。
+插件随包说明面向安装使用，不代替模块根文档。
+
+| 模块 | 说明 |
+| --- | --- |
+| [framework-api](framework-api/README.md) | 平台通用公共接口 |
+| [framework-kernel](framework-kernel/README.md) | Node、Gate、授权、隔离与通用运行时 |
+| [framework-persistence](framework-persistence/README.md) | 平台 jOOQ 生成模型 |
+| [framework-schema-history](framework-schema-history/README.md) | 平台迁移线路与历史 SQL |
+| [framework-core](framework-core/README.md) | 启动装配和独立启动插件加载 |
+| [framework-plugin-auth](framework-plugin-auth/README.md) | 认证、会话、Token、OAuth 与登录扩展 |
+| [framework-plugin-integration](framework-plugin-integration/README.md) | 连接器、连接、Webhook 和同步 |
+| [framework-plugin-organization](framework-plugin-organization/README.md) | 组织层级、成员和数据范围 |
+| [framework-plugin-payment](framework-plugin-payment/README.md) | 支付账户、订单、退款和渠道 |
+| [framework-plugin-storage](framework-plugin-storage/README.md) | 存储 Provider、对象和预签名访问 |
+| [framework-plugin-event](framework-plugin-event/README.md) | 类型、订阅、outbox 和投递 |
+| [framework-plugin-scheduler](framework-plugin-scheduler/README.md) | 任务调度与执行 |
+| [framework-plugin-messaging](framework-plugin-messaging/README.md) | 渠道、消息、回执和重放 |
+| [framework-plugin-workflow](framework-plugin-workflow/README.md) | 流程、实例和人工作业 |
+| [framework-plugin-search](framework-plugin-search/README.md) | 索引与查询 |
+| [framework-plugin-reporting](framework-plugin-reporting/README.md) | 报表定义与导出 |
+| [framework-plugin-ai](framework-plugin-ai/README.md) | 模型配置与调用 |
+| [framework-plugin-device](framework-plugin-device/README.md) | 设备、作用域绑定与命令 |
+| [framework-mcp](framework-mcp/README.md) | 独立 MCP HTTP 适配 |
+| [framework-acceptance-tests](framework-acceptance-tests/README.md) | 跨模块组合验收 |
+| [framework-test-plugin](framework-test-plugin/README.md) | 诊断插件样例 |
+| [framework-test-console](framework-test-console/README.md) | 独立静态测试客户端 |
+
+当前关系 Schema 只有 [一个入口](framework-kernel/src/main/resources/schemas/node-relation-rules.schema.json)，
+旧版文件已删除，不保留兼容加载；输入仍必须符合现行 `schemaVersion: 2` 和声明者权限策略。
 
 A new company plugin uses the generic installation pipeline. It requires no companion host/contract library,
 Core POM change or Core recompilation. See [plugin authoring](docs/PLUGIN_AUTHORING.md) and
@@ -119,11 +153,14 @@ Application startup idempotently creates the reserved SYS/PLATFORM NodeType and 
 
 ## Run
 
-Set `DATABASE_URL`, `DATABASE_USERNAME`, and `DATABASE_PASSWORD`, then run:
+Configure the database, signing secret, audience and administrator bootstrap as described in
+[the deployment runbook](docs/runbooks/CORE_V1_DEPLOYMENT.md), then build and load the independent authentication JAR:
 
 ```bash
-mvn -pl framework-core -am install
-mvn -pl framework-core spring-boot:run
+mvn -pl framework-core,framework-plugin-auth -am package
+mkdir -p /absolute/deployment/startup-plugins
+cp framework-plugin-auth/target/framework-plugin-auth-0.1.0-SNAPSHOT.jar /absolute/deployment/startup-plugins/
+LOADER_PATH=/absolute/deployment/startup-plugins java -jar framework-core/target/framework-core-0.1.0-SNAPSHOT.jar
 ```
 
 Run unit and PostgreSQL integration tests from the repository root:

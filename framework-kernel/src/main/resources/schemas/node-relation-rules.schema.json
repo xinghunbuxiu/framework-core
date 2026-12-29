@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://framework.invalid/schemas/node-relation-rules-v2.schema.json",
+  "$id": "https://framework.invalid/schemas/node-relation-rules.schema.json",
   "title": "Framework NodeType relation rules",
-  "description": "Version 2 contract for outgoing Node-to-Node relation rules.",
+  "description": "Current outgoing Node-to-Node relation rule contract; schemaVersion 2 requires an explicit declarer policy.",
   "type": "object",
   "required": ["schemaVersion", "outgoing"],
   "properties": {

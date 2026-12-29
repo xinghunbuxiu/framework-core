@@ -9,7 +9,7 @@ Framework 一等能力插件 `io.framework.organization`。
 
 ## 非目标
 
-第三方引擎、将产品树嵌入本插件核心行，以及插件→插件 JAR 依赖。
+第三方引擎、将产品树嵌入本插件核心行，以及将其他插件实现打入本插件。
 
 ## 构建
 
@@ -54,8 +54,9 @@ Schema：本包 `plugin.json`。运行时目录：`GET /gate/catalog`。
 
 ## 组合约定
 
-通过 Gate 调用；传递不透明调用方上下文（ADR-0038）。不要编译依赖其他
-`framework-plugin-*` 模块。
+通过 Gate 或已授权的公开服务调用；传递不透明调用方上下文（ADR-0038）。
+不导入其他插件实现或跨表访问；确需公开 API 编译依赖时使用 optional，排除全部传递依赖，
+制品只包含精确 API 子树，不包含对方实现、配置或迁移。
 
 `unitKind` 除 `MERCHANT` / `ORGANIZATION` / `STORE` 外，还包括
 `CENTRAL_WAREHOUSE` / `CENTRAL_KITCHEN`（ADR-0073）。

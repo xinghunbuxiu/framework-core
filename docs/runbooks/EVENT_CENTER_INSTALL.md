@@ -20,7 +20,7 @@ Actions：
 
 `consumerRef` 方案（ADR-0068/0070）：`noop:` / 不透明串 → DELIVERED；`log:` → Host 日志 +
 DELIVERED；`gate:<actionId>` → 进程内 Gate 调用，使用 Host Client Credentials
-（`framework.event.gate-invoke.client-id` / `client-secret`）。Payload JSON 须匹配目标
+（`framework.gate.service-invoke.client-id` / `client-secret`，不支持旧事件专属配置别名）。Payload JSON 须匹配目标
 action 输入 schema。凭证未配置或调用失败 → 投递 `FAILED`
 （outbox 仍完成 fan-out）。
 

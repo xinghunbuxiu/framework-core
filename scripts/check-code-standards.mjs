@@ -124,6 +124,18 @@ export function sourceViolations(source, module, rule, policy) {
   return violations;
 }
 
+export function moduleDocumentationViolations(readme) {
+  if (readme == null) return ['DOC-001: missing module-root README.md'];
+  const violations = [];
+  if (!/^#\s+\S/m.test(readme) || !/^##\s+\S/m.test(readme))
+    violations.push('DOC-001: README must describe the module with a title and sections');
+  if (!/\]\(CODE_BASELINE\.md\)/.test(readme))
+    violations.push('DOC-001: README must link to its own CODE_BASELINE.md');
+  if (!/\]\(\.\.\/docs\/engineering\/CODE_STANDARDS\.md\)/.test(readme))
+    violations.push('DOC-001: README must link to repository coding standards');
+  return violations;
+}
+
 function javaFiles(directory) {
   if (!fs.existsSync(directory)) return [];
   return fs.readdirSync(directory, { recursive: true })
@@ -138,6 +150,12 @@ export function checkRepository(root = repositoryRoot) {
   const modules = [...rootPom.matchAll(/<module>\s*([^<]+)\s*<\/module>/g)]
     .map(match => match[1].trim());
   const failures = [];
+  // The static console is not a Maven module but has the same documentation obligation.
+  for (const module of [...modules, 'framework-test-console']) {
+    const readme = path.join(root, module, 'README.md');
+    for (const violation of moduleDocumentationViolations(fs.existsSync(readme) ? fs.readFileSync(readme, 'utf8') : null))
+      failures.push(`${module}: ${violation}`);
+  }
   for (const module of modules) {
     const rule = policy.modules[module];
     if (!rule) {

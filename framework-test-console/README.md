@@ -2,6 +2,17 @@
 
 A static integration console for Framework Core REST Gate and the separately deployed framework-mcp Streamable HTTP adapter.
 
+## 模块维护入口
+
+本目录是静态测试客户端，不属于 Core 运行时。入口为 index.html、app.js 和样式文件，
+仅调用公开 REST/OAuth/Gate/MCP；客户端选项不能替代服务端授权。
+仓库根目录执行 `node --check framework-test-console/app.js` 检查语法，交互流程仍需浏览器验收。
+无需 Maven 或前端构建；部署和使用方式见下文。
+
+- [代码基线](CODE_BASELINE.md)
+- [共同代码规范](../docs/engineering/CODE_STANDARDS.md)
+- [隔离测试环境](../docs/FRAMEWORK_TEST_ENVIRONMENT.md)
+
 ## Cloudflare Pages deployment
 
 This repository is connected to the Cloudflare Pages project:

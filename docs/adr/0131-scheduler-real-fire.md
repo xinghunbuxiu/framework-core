@@ -35,5 +35,5 @@ misfire、重启后领取与执行历史。
 ## Consequences
 
 - 仅装 Scheduler 且未配 Gate 凭证时，仅 Event 目标可用；仅 Gate 目标依赖
-  `framework.event.gate-invoke.*`。
+  平台通用配置 `framework.gate.service-invoke.*`，不支持旧事件专属配置别名。
 - 迁移 V105 增加 gate/timezone/misfire/next/lock 与 run 表；旧任务无目标需运营补齐。

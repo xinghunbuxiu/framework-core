@@ -2,6 +2,16 @@
 
 Independent stateless MCP Streamable HTTP resource server for Framework Core.
 
+## 模块维护入口
+
+本模块只适配公开 Gate/OAuth HTTP 协议，不依赖内核实现或数据库，不自行授予业务权限。
+`src/main/java/` 是协议实现，`src/test/java/` 覆盖身份、传输与 SDK 调用；运行参数与构建见下文。
+认证协议端点由 Core 部署中的认证插件提供，平台 Gate 仍是最终授权边界。
+
+- [代码基线](CODE_BASELINE.md)
+- [共同代码规范](../docs/engineering/CODE_STANDARDS.md)
+- [Core 部署手册](../docs/runbooks/CORE_V1_DEPLOYMENT.md)
+
 ## Security contract
 
 - MCP endpoint: `/mcp` (Streamable HTTP protocol methods are protected; only CORS preflight `OPTIONS` bypasses bearer validation).

@@ -17,7 +17,7 @@ standards: ../docs/engineering/CODE_STANDARDS.md
 
 ## 依赖与边界
 
-内部依赖：framework-kernel, framework-schema-history, framework-plugin-ai, framework-plugin-device, framework-plugin-event, framework-plugin-integration, framework-plugin-messaging, framework-plugin-organization, framework-plugin-payment, framework-plugin-reporting, framework-plugin-scheduler, framework-plugin-search, framework-plugin-storage, framework-plugin-workflow。
+内部依赖：framework-kernel, framework-schema-history, framework-plugin-auth, framework-plugin-ai, framework-plugin-device, framework-plugin-event, framework-plugin-integration, framework-plugin-messaging, framework-plugin-organization, framework-plugin-payment, framework-plugin-reporting, framework-plugin-scheduler, framework-plugin-search, framework-plugin-storage, framework-plugin-workflow；均为 test scope。
 插件禁止 import io.framework.core 或其他插件实现；自己的实现允许使用 Spring/jOOQ。
 可选插件编译依赖只打包对方公开 API，不夹带其 provider、实现、配置、迁移或元数据。
 新插件不要求配套 host/contract 库，也不修改核心 POM 或 Bean 扫描。

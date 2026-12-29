@@ -9,7 +9,7 @@ Framework 一等能力插件 `io.framework.integration`。
 
 ## 非目标
 
-第三方引擎、将产品树嵌入本插件核心行、插件→插件 JAR 依赖、Webhook Sync/投递引擎。
+第三方引擎、将产品树嵌入本插件核心行、将其他插件实现打入本插件，以及未声明的外部同步/投递引擎。
 
 `http.rest` Secret JSON 可含可选 `webhookHmacSecret`（ADR-0108）；Gate 永不回显。
 
@@ -34,7 +34,7 @@ Framework 一等能力插件 `io.framework.integration`。
 
 - `framework.secret.material` / `1.0.0`
 - `framework.integration.connection` / `1.0.0`
-- `framework.integration.connector-catalog` / `1.0.0`（内核共享；Host 在本插件 ACTIVE 时登记 `http.rest`；其它已授权插件可贡献类型，ADR-0160）
+- `framework.integration.connector-catalog` / `1.0.0`（本插件拥有目录并在 ACTIVE 时贡献 `http.rest`；其它已授权插件可贡献类型，ADR-0160）
 
 ## Gate 动作
 
@@ -71,8 +71,9 @@ Schema：本包 `plugin.json`。运行时目录：`GET /gate/catalog`。
 
 ## 组合约定
 
-通过 Gate 调用；传递不透明调用方上下文（ADR-0038）。不要编译依赖其他
-`framework-plugin-*` 模块。
+通过 Gate 或已授权的公开服务调用；传递不透明调用方上下文（ADR-0038）。
+不导入其他插件实现或跨表访问；确需公开 API 编译依赖时使用 optional，排除全部传递依赖，
+制品只包含精确 API 子树，不包含对方实现、配置或迁移。
 
 ## 验收
 
