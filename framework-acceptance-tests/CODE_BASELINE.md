@@ -37,5 +37,5 @@ Secret 明文按 owner 原子解析。共享数据必须明确声明，不能擅
 
 ## 验证
 
-mvn -pl framework-acceptance-tests -am verify；组合行为在 framework-acceptance-tests。
+mvn -pl framework-core,framework-acceptance-tests -am clean verify；显式构建真实启动测试使用的 Core 制品，禁止依赖旧 target 文件。
 运行规范门禁及 git diff --check；未执行的数据库和并发测试不能宣称通过。

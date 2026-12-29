@@ -43,6 +43,8 @@ jobs:
           node scripts/check-code-standards.mjs
           node --test scripts/check-code-standards.test.mjs
           node --test scripts/deploy/startup-plugin-artifacts.test.mjs
+          node --test scripts/deploy/deploy-core.test.mjs
+          bash -n scripts/deploy/deploy-core.sh
           node --check framework-test-console/app.js
           sh -n scripts/build-test-plugin.sh
           sh -n scripts/jooq-codegen.sh

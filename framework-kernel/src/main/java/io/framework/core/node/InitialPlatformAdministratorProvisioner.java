@@ -58,7 +58,9 @@ public class InitialPlatformAdministratorProvisioner implements ApplicationRunne
     }
 
     @Override
+    @Transactional
     public void run(ApplicationArguments args) {
+        // ApplicationRunner is invoked through Spring's proxy; an internal call alone cannot start a transaction.
         provisionAfterPlatformBootstrap();
     }
 

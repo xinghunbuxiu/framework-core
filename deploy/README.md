@@ -15,7 +15,8 @@
 
 新 Core 使用 `framework_core_preprod` 和独立 PostgreSQL 16 容器。服务器当前 `sass_platform` 仍被旧 Framework、点餐、HCIS 和 KMS 使用，禁止直接删除。
 
-Framework Core 的运行时表结构唯一来源是 `framework-core` 自带 Flyway migrations。仓库只保留一份 schema-only 基线：
+平台表由 Core 选择的平台 Flyway 线路创建；认证表由独立认证启动插件迁移，业务表由各业务插件迁移。
+仓库只保留一份用于代码生成的 schema-only 基线：
 
 ```text
 framework-schema-history/src/main/resources/db/baseline/framework-schema.sql
@@ -33,7 +34,7 @@ V1–V129 迁移文件暂时保留。只有在确认所有已部署数据库都�
 ## 构建和部署
 
 ```bash
-JAVA_HOME=/path/to/jdk-17 mvn -pl framework-core -am package -DskipTests
+JAVA_HOME=/path/to/jdk-17 mvn -pl framework-core,framework-plugin-auth -am package -DskipTests
 JAVA_HOME=/path/to/jdk-17 mvn -pl framework-mcp -am package -DskipTests
 
 cp deploy/.env.example .env
@@ -43,6 +44,10 @@ docker compose --env-file .env -f deploy/docker-compose.preprod.yml build
 docker compose --env-file .env -f deploy/docker-compose.preprod.yml --profile mcp up -d postgres core mcp
 docker compose --env-file .env -f deploy/docker-compose.preprod.yml ps
 ```
+
+Core 镜像必须同时取得 Core JAR 和独立认证 JAR。Dockerfile 将后者放入
+`/opt/framework/startup-plugins` 并设置 `LOADER_PATH`；缺少任一制品会使镜像构建失败。
+认证实现不作为 Core 的 Maven 依赖，不能依赖本机恰好残留的插件 target 文件。
 
 Core 预上线地址：`http://192.168.32.151:18088/`。
 

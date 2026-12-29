@@ -102,6 +102,10 @@ Do not enable this fixture on production.
   snapshot. The deployment scripts keep a `.startup-plugins` directory beside each
   Core backup; retain both artifacts together. Restoring an older self-contained Core
   backup without that snapshot clears the startup-plugin directory.
+- The deployment script stages both candidate artifacts before stopping the runtime.
+  Failures during activation, startup or health validation restore the previous pair
+  and restart it. If stopping or recovery cannot be confirmed, the script reports a
+  failure requiring operator recovery; it never reports a successful deployment.
 - After restart, verify Core startup/migrations, authenticated Gate Catalog access and MCP discovery/call in the test environment before switching traffic.
 - Restore database and artifact-store backups together if plugin installation state must be recovered.
 

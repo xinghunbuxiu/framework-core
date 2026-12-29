@@ -15,12 +15,14 @@ auth 下剩余用例验证认证与平台的数据库组合行为。插件自己
 
 ## 构建与验证
 
-仓库根目录执行 `mvn -pl framework-acceptance-tests -am verify`。
+仓库根目录执行 `mvn -pl framework-core,framework-acceptance-tests -am clean verify`。
+Core 必须显式参与 reactor，真实启动测试读取本次构建的 Core JAR；验收模块不通过生产依赖
+把启动装配或插件实现重新接回核心。`clean` 避免误测上次残留的制品。
 完整数据库套件使用 Testcontainers，需要 Docker；缺失环境时不能把未运行的用例计为通过。
 单独排查关系 Schema 可执行：
 
 ```bash
-mvn -pl framework-acceptance-tests -am -Dtest=NodeRelationRuleValidatorTest -Dsurefire.failIfNoSpecifiedTests=false verify
+mvn -pl framework-core,framework-acceptance-tests -am -Dtest=NodeRelationRuleValidatorTest -Dsurefire.failIfNoSpecifiedTests=false verify
 ```
 
 真实制品测试依赖上游模块的 package 阶段，使用 verify 而非仅 test。

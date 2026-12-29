@@ -40,7 +40,7 @@
 
 仓库根目录执行 `mvn -pl framework-kernel -am verify`。
 关系校验、授权和真实插件安装测试位于 framework-acceptance-tests；组合验证使用
-`mvn -pl framework-acceptance-tests -am verify`，完整数据库套件需要 Docker。
+`mvn -pl framework-core,framework-acceptance-tests -am clean verify`，完整数据库套件需要 Docker。
 
 ## 文档
 

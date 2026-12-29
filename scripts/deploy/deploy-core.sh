@@ -51,69 +51,78 @@ startup_dir="$(startup_plugin_directory "$current_jar")"
 target_real="$(manager_canonicalize_jar_path "$TARGET_JAR")"
 current_real="$(manager_canonicalize_jar_path "$current_jar")"
 echo "Building Framework Core from $(git rev-parse HEAD)"
-# Skip tests on deploy hosts: CI already verified main; -pl framework-core -am
-# does not package sibling plugin modules required by HostInstallPostgresTest.
-if ! mvn -pl framework-core,framework-plugin-auth -am clean package -DskipTests; then
-  echo "ERROR: Maven build failed." >&2
-  if [[ "$target_real" == "$current_real" ]]; then
-    echo "Restoring the running JAR removed by the clean build." >&2
-    install -m 0640 "$backup_jar" "${current_jar}.restore"
-    mv -f "${current_jar}.restore" "$current_jar"
-    restore_startup_plugins "$current_jar" "$backup_jar"
+deployment_restore_core=false
+[[ "$target_real" != "$current_real" ]] || deployment_restore_core=true
+deployment_restore_plugins=false
+deployment_restart_required=false
+deployment_succeeded=false
+new_jar="${current_jar}.new"
+new_auth_jar="$startup_dir/framework-plugin-auth.jar.new"
+
+restore_deployment_core() {
+  install -m 0640 "$backup_jar" "${current_jar}.restore" \
+    && mv -f "${current_jar}.restore" "$current_jar"
+}
+
+# EXIT also covers failed copies, directory creation, renames and explicit exits.
+# Never replace artifacts if the runtime cannot first be confirmed stopped.
+finish_deployment() {
+  local result=$? recovery_ok=true
+  trap - EXIT
+  if (( result != 0 )) && ! $deployment_succeeded; then
+    echo "ERROR: deployment failed; recovering the previous release." >&2
+    if $deployment_restart_required && ! manager_stop; then
+      echo "ERROR: cannot confirm runtime stopped; artifacts were not restored. Manual recovery is required." >&2
+      recovery_ok=false
+    fi
+    if $recovery_ok; then
+      if $deployment_restore_core && ! restore_deployment_core; then
+        echo "ERROR: previous Core JAR could not be restored." >&2
+        recovery_ok=false
+      fi
+      if $deployment_restore_plugins && ! restore_startup_plugins "$current_jar" "$backup_jar"; then
+        echo "ERROR: previous startup plugins could not be restored." >&2
+        recovery_ok=false
+      fi
+      if $deployment_restart_required && $recovery_ok; then
+        if ! manager_start || ! manager_health_check >/dev/null; then
+          echo "ERROR: previous release failed to restart or pass health validation. Manual recovery is required." >&2
+        fi
+      fi
+    fi
+    manager_show_status || true
   fi
-  exit 1
-fi
-if [[ ! -s "$TARGET_JAR" || ! -s "$AUTH_JAR" ]]; then
-  echo "ERROR: expected build artifact missing: $TARGET_JAR" >&2
-  if [[ "$target_real" == "$current_real" ]]; then
-    echo "Restoring the running JAR because the build target is empty or missing." >&2
-    install -m 0640 "$backup_jar" "${current_jar}.restore"
-    mv -f "${current_jar}.restore" "$current_jar"
-    restore_startup_plugins "$current_jar" "$backup_jar"
-  fi
-  exit 1
-fi
+  rm -f "$new_jar" "$new_auth_jar" || echo "ERROR: candidate artifact cleanup failed." >&2
+  exit "$result"
+}
+trap finish_deployment EXIT
 
-if ! manager_stop; then
-  echo "ERROR: could not safely stop the current runtime; retaining previous startup plugins." >&2
-  install -m 0640 "$backup_jar" "${current_jar}.restore"
-  mv -f "${current_jar}.restore" "$current_jar"
-  restore_startup_plugins "$current_jar" "$backup_jar"
-  exit 1
-fi
+# CI verifies the full reactor; deployment builds only the paired runtime artifacts.
+mvn -pl framework-core,framework-plugin-auth -am clean package -DskipTests
+[[ -s "$TARGET_JAR" && -s "$AUTH_JAR" ]] || {
+  echo "ERROR: expected Core or authentication build artifact is missing." >&2; exit 1;
+}
 
-if [[ "$target_real" != "$current_real" ]]; then
-  new_jar="${current_jar}.new"
-  install -m 0640 "$TARGET_JAR" "$new_jar"
-  mv -f "$new_jar" "$current_jar"
-else
-  # Deploy path is the Maven target path; clean package already wrote the new artifact in place.
-  echo "Deploy JAR path is the build target; using built artifact in place."
-fi
-
+# Prepare both files on their destination filesystems while the old runtime is still active.
+install -m 0640 "$TARGET_JAR" "$new_jar"
 mkdir -p "$startup_dir"
-if ! install -m 0640 "$AUTH_JAR" "$startup_dir/framework-plugin-auth.jar.new" \
-   || ! mv -f "$startup_dir/framework-plugin-auth.jar.new" "$startup_dir/framework-plugin-auth.jar"; then
-  echo "ERROR: startup plugin installation failed; restoring the previous artifact pair." >&2
-  install -m 0640 "$backup_jar" "${current_jar}.restore"
-  mv -f "${current_jar}.restore" "$current_jar"
-  restore_startup_plugins "$current_jar" "$backup_jar"
-  manager_start || true
-  exit 1
+install -m 0640 "$AUTH_JAR" "$new_auth_jar"
+if $deployment_restore_core; then
+  # A deployment may run directly from Maven's target directory. Retain the built candidate,
+  # then put the previous JAR back until the runtime has been stopped successfully.
+  restore_deployment_core
+  deployment_restore_core=false
 fi
 
-if ! manager_start || ! manager_health_check >/dev/null; then
-  echo "ERROR: deployment failed; restoring previous JAR and restarting." >&2
-  manager_stop || true
-  install -m 0640 "$backup_jar" "${current_jar}.restore"
-  mv -f "${current_jar}.restore" "$current_jar"
-  restore_startup_plugins "$current_jar" "$backup_jar"
-  if manager_start; then manager_health_check >/dev/null || true; fi
-  manager_show_status
-  exit 1
-fi
-
+deployment_restart_required=true
+manager_stop
+deployment_restore_core=true
+mv -f "$new_jar" "$current_jar"
+deployment_restore_plugins=true
+mv -f "$new_auth_jar" "$startup_dir/framework-plugin-auth.jar"
+manager_start
 health_code="$(manager_health_check)"
+deployment_succeeded=true
 echo "DEPLOYMENT_OK"
 echo "Commit: $(git rev-parse HEAD)"
 echo "JAR: $current_jar"
