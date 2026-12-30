@@ -29,3 +29,7 @@ Codex 原生 OAuth discovery 拒绝发现的私网授权服务器。标准 mcp-r
 
 离线测试证明回调 state、准确 resource、DCR、token refresh、文件权限与 origin 边界；
 151 现场完成真实 HUMAN 授权、tools/list、core.app.list；不同 endpoint 的凭据不可交叉使用。
+
+## Refresh 结果未确定的恢复边界
+
+refresh 可能已经被服务器消费，但客户端因断连或进程中断未保存替换凭据。客户端必须在提交前持久化未决标记，且原子同步保存新会话；下次发现相同旧 refresh 的未决结果时，不得重放，须明确要求人员重新授权。若当前凭据已是另一枚 refresh，可清理已完成旧操作的残留标记。人员明确重新授权成功后替换会话并清理标记；失败不删除旧记录。服务器的 refresh 复用撤销保持不变，不得通过恢复数据库 grant 或放宽验证解决客户端结果丢失。

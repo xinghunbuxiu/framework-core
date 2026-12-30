@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createOAuthSession } from '../src/oauth-session.mjs';
@@ -16,7 +17,7 @@ test('private HTTP requires opt-in and cannot redirect OAuth to another origin',
   assert.throws(() => requireIssuerEndpoint('https://other.example/token', new URL('https://auth.example'), false));
 });
 
-async function fixture(t, { wrongState = false, changedIssuer = false } = {}) {
+async function fixture(t, { wrongState = false, changedIssuer = false, loseRefreshResponse = false } = {}) {
   const credentialRoot = await mkdtemp(path.join(tmpdir(), 'jtyd-oauth-test-'));
   const facts = { registrations: 0, exchanges: 0, refreshes: 0, requests: [] };
   let issuer;
@@ -47,6 +48,7 @@ async function fixture(t, { wrongState = false, changedIssuer = false } = {}) {
         facts.refreshes++;
         assert.equal(params.get('grant_type'), 'refresh_token');
         assert.equal(params.get('refresh_token'), 'test-refresh-token');
+        if (loseRefreshResponse) { response.destroy(); return; }
       }
       response.end(JSON.stringify({ token_type: 'Bearer', access_token: `test-access-${facts.exchanges + facts.refreshes}`,
         expires_in: 300, refresh_token: 'test-refresh-token', scope: 'mcp:tools', resource: `${issuer}/mcp` }));
@@ -109,4 +111,36 @@ test('explicit reauthorization performs a fresh public login rather than reusing
   assert.equal(facts.registrations, 2);
   assert.equal(facts.exchanges, 2);
   assert.equal(facts.refreshes, 0);
+});
+
+test('a consumed refresh with lost response cannot be replayed by a new session', async (t) => {
+  const {options,facts,advance}=await fixture(t,{loseRefreshResponse:true});
+  const session=createOAuthSession(options);
+  await session.accessToken();advance();
+  await assert.rejects(session.accessToken(),{code:'FRAMEWORK_OAUTH_REAUTHORIZATION_REQUIRED'});
+  assert.equal(facts.refreshes,1);
+  const pendingFile=path.join(path.dirname(session.storeFile),'refresh-pending.json');
+  const pending=await readFile(pendingFile,'utf8');
+  assert.equal(pending.includes('test-refresh-token'),false);
+  assert.equal((await stat(pendingFile)).mode & 0o777,0o600);
+  await assert.rejects(createOAuthSession(options).accessToken(),{code:'FRAMEWORK_OAUTH_REAUTHORIZATION_REQUIRED'});
+  assert.equal(facts.refreshes,1,'recovery must not send the consumed token again');
+  await session.accessToken({reauthorize:true});
+  assert.equal(facts.exchanges,2);
+  await assert.rejects(readFile(pendingFile),{code:'ENOENT'});
+});
+
+test('a leftover marker is removed only when a distinct replacement credential was saved',async(t)=>{
+  const {options,facts}=await fixture(t);const session=createOAuthSession(options);
+  await session.accessToken();
+  const pendingFile=path.join(path.dirname(session.storeFile),'refresh-pending.json');
+  const marker={version:1,resource:options.resource,issuer:options.issuer,
+    refreshIdentity:createHash('sha256').update('previous-consumed-refresh').digest('hex')};
+  await writeFile(pendingFile,JSON.stringify(marker),{mode:0o600});
+  assert.equal(await createOAuthSession(options).accessToken(),'test-access-1');
+  assert.equal(facts.refreshes,0);
+  await assert.rejects(readFile(pendingFile),{code:'ENOENT'});
+  await writeFile(pendingFile,JSON.stringify({...marker,refreshIdentity:undefined}),{mode:0o600});
+  await assert.rejects(createOAuthSession(options).accessToken(),{code:'FRAMEWORK_OAUTH_REAUTHORIZATION_REQUIRED'});
+  assert.equal(facts.refreshes,0);
 });

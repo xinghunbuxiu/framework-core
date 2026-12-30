@@ -1,7 +1,7 @@
 import * as oauth from 'openid-client';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
-import { chmod, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, open as openFile, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import open from 'open';
@@ -10,6 +10,16 @@ import { requireEndpoint, requireIssuerEndpoint } from './endpoint-policy.mjs';
 const SCOPE = 'mcp:tools';
 const STORE_VERSION = 1;
 const CLOCK_SKEW_SECONDS = 30;
+const REAUTHORIZATION_REQUIRED = 'FRAMEWORK_OAUTH_REAUTHORIZATION_REQUIRED';
+
+/** 结果丢失时停止旧 refresh 的重复消费，不以再次请求探测其是否已被使用。 */
+export class OAuthReauthorizationRequiredError extends Error {
+  constructor(options) {
+    super('Framework OAuth refresh result is uncertain or authorization was rejected; explicit reauthorization is required.', options);
+    this.name = 'OAuthReauthorizationRequiredError';
+    this.code = REAUTHORIZATION_REQUIRED;
+  }
+}
 
 /**
  * 每个 endpoint 一套用户凭据；锁覆盖注册、浏览器授权及 refresh，多个会话不会覆盖 refresh 链。
@@ -24,6 +34,7 @@ export function createOAuthSession({ resource, issuer, allowPrivateHttp = false,
   const key = createHash('sha256').update(JSON.stringify([resourceUrl.href, issuerValue])).digest('hex');
   const directory = path.join(credentialRoot, key);
   const storeFile = path.join(directory, 'session.json');
+  const pendingRefreshFile = path.join(directory, 'refresh-pending.json');
   const lockDirectory = path.join(directory, 'lock');
   let inFlight;
 
@@ -56,10 +67,39 @@ export function createOAuthSession({ resource, issuer, allowPrivateHttp = false,
     }
   };
   const save = async (stored) => {
-    const temporary = path.join(directory, `session.${process.pid}.tmp`);
-    await writeFile(temporary, JSON.stringify(stored), { mode: 0o600, flag: 'wx' });
-    await rename(temporary, storeFile);
-    await chmod(storeFile, 0o600);
+    const temporary = path.join(directory, `session.${randomUUID()}.tmp`);
+    try {
+      const file = await openFile(temporary, 'wx', 0o600);
+      try { await file.writeFile(JSON.stringify(stored)); await file.sync(); }
+      finally { await file.close(); }
+      await rename(temporary, storeFile);
+      await chmod(storeFile, 0o600);
+      const folder = await openFile(directory, 'r');
+      try { await folder.sync(); } finally { await folder.close(); }
+    } finally { await rm(temporary, { force: true }); }
+  };
+  const refreshIdentity = (token) => createHash('sha256').update(token).digest('hex');
+  const reconcilePendingRefresh = async (stored) => {
+    let pending;
+    try { pending = JSON.parse(await readFile(pendingRefreshFile, 'utf8')); }
+    catch (error) { if (error.code === 'ENOENT') return; throw error; }
+    if (!pending || Object.keys(pending).sort().join() !== ['version','resource','issuer','refreshIdentity'].sort().join()
+      || !/^[0-9a-f]{64}$/u.test(pending.refreshIdentity)
+      || pending.version !== STORE_VERSION || pending.resource !== resourceUrl.href || pending.issuer !== issuerValue
+      || !stored?.tokens?.refresh_token || pending.refreshIdentity === refreshIdentity(stored.tokens.refresh_token))
+      throw new OAuthReauthorizationRequiredError();
+    // 新会话已同步保存，但清理标记前进程中断；不再消费旧凭据即可安全清理。
+    await rm(pendingRefreshFile);
+  };
+  const beginRefresh = async (token) => {
+    const file = await openFile(pendingRefreshFile, 'wx', 0o600);
+    try {
+      await file.writeFile(JSON.stringify({ version: STORE_VERSION, resource: resourceUrl.href, issuer: issuerValue,
+        refreshIdentity: refreshIdentity(token) }));
+      await file.sync();
+    } finally { await file.close(); }
+    const folder = await openFile(directory, 'r');
+    try { await folder.sync(); } finally { await folder.close(); }
   };
   const metadata = async () => {
     const discoveryUrl = new URL(`/.well-known/oauth-authorization-server${issuerUrl.pathname.replace(/\/$/u, '')}`, issuerUrl);
@@ -122,6 +162,7 @@ export function createOAuthSession({ resource, issuer, allowPrivateHttp = false,
       const stored = { version: STORE_VERSION, resource: resourceUrl.href, issuer: issuerValue,
         client, tokens: { ...tokens, expires_at: Math.floor(clock() / 1000) + tokens.expires_in } };
       await save(stored);
+      await rm(pendingRefreshFile, { force: true });
       return stored.tokens.access_token;
     } finally {
       clearTimeout(timer);
@@ -159,18 +200,26 @@ export function createOAuthSession({ resource, issuer, allowPrivateHttp = false,
     await acquire();
     try {
       const stored = reauthorize ? undefined : await read();
+      if (!reauthorize) await reconcilePendingRefresh(stored);
       if (stored?.tokens?.access_token && stored.tokens.expires_at > clock() / 1000 + CLOCK_SKEW_SECONDS)
         return stored.tokens.access_token;
       const serverMetadata = await metadata();
       if (stored?.tokens?.refresh_token) {
-        const tokens = await oauth.refreshTokenGrant(configuration(serverMetadata, stored.client),
-          stored.tokens.refresh_token, { resource: resourceUrl.href });
-        validateTokens(tokens);
-        const next = { ...stored, tokens: { ...tokens,
-          refresh_token: tokens.refresh_token ?? stored.tokens.refresh_token,
-          expires_at: Math.floor(clock() / 1000) + tokens.expires_in } };
-        await save(next);
-        return next.tokens.access_token;
+        await beginRefresh(stored.tokens.refresh_token);
+        try {
+          const tokens = await oauth.refreshTokenGrant(configuration(serverMetadata, stored.client),
+            stored.tokens.refresh_token, { resource: resourceUrl.href });
+          validateTokens(tokens);
+          const next = { ...stored, tokens: { ...tokens,
+            refresh_token: tokens.refresh_token ?? stored.tokens.refresh_token,
+            expires_at: Math.floor(clock() / 1000) + tokens.expires_in } };
+          await save(next);
+          await rm(pendingRefreshFile);
+          return next.tokens.access_token;
+        } catch (cause) {
+          // 包括响应丢失、被撤销和落盘失败；保留标记，阻止后续进程重复使用同一旧 refresh。
+          throw new OAuthReauthorizationRequiredError({ cause });
+        }
       }
       return await login(serverMetadata);
     } finally {

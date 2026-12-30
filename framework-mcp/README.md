@@ -68,6 +68,15 @@ Deploy the adapter separately from Core. Production requires TLS. An isolated VP
 
 ## Verification
 
+### Enterprise agent
+
+`agent/src/cli.mjs` is the first-party private-HTTP OAuth client entry point, documented in
+[ADR-0175](../docs/adr/0175-explicit-enterprise-mcp-oauth-client.md). Build and test with
+`npm test` and `npm run build` in `agent/`. Credentials remain in the user's endpoint-specific directory.
+If a refresh response is lost, the client persists an unresolved marker and refuses to replay the old
+refresh token. `--login --reauthorize` starts a new browser approval; it does not restore a revoked grant.
+No password or token should be copied into chat or project configuration.
+
 The Maven test suite covers SDK-client discovery/list/call, Gate-denial mapping, invalid-input schema rejection before Gate dispatch, per-tool HUMAN delegation, exact OAuth resource matching, protected non-POST transport requests, inactive OAuth token rejection, and the adapter's server-side SERVICE identity boundary. Full repository CI is the release gate.
 
 Dynamic Client Registration is not enabled by this adapter; OAuth clients are provisioned through Framework Auth administration.

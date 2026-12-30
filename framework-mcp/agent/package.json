@@ -1,9 +1,11 @@
 {
   "name": "@jtyd/framework-mcp-agent",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20.19" },
+  "engines": {
+    "node": ">=20.19"
+  },
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "build": "node scripts/build.mjs"
@@ -13,5 +15,8 @@
     "openid-client": "6.9.1",
     "open": "10.2.0"
   },
-  "devDependencies": { "esbuild": "0.27.0", "@modelcontextprotocol/sdk": "1.32.3" }
+  "devDependencies": {
+    "esbuild": "0.27.0",
+    "@modelcontextprotocol/sdk": "1.32.3"
+  }
 }
