@@ -27,6 +27,9 @@
 认证插件回答“你是谁”；authorization 回答“你能否操作指定目标和动作”。
 平台授权与 App 隔离是 Gate 必须执行的边界，不随登录方式插件卸载。
 业务资源内的数据范围仍由所属插件根据可信 AppScope 校验。
+普通 App 可经 HUMAN-only Gate 动作 `auth.human.authorization-context` 读取当前有效角色ID与
+管理员事实；空输入且只返回本人，不能用它替代 Framework 精确 action grant 或业务资源校验。
+实现与验证边界见 [ADR-0178](../docs/adr/0178-human-authorization-facts.md)。
 关系变更的事务入口、规则与不变量锁、查询、审计分别由 NodeRelationService、
 NodeRelationRules、NodeRelationQueries 和 NodeRelationAuditService 负责。
 PluginRuntimeCleanup 在运行时协调器持有的同一锁下处理排空和失败重试。

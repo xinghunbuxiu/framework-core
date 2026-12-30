@@ -14,6 +14,7 @@ import io.framework.auth.internal.human.HumanIdentityService;
 import io.framework.auth.internal.service.ServiceCredentialService;
 import io.framework.core.FrameworkCoreApplication;
 import io.framework.core.authorization.FrameworkActionAuthorization;
+import io.framework.core.authorization.HumanAuthorizationContextActions;
 import io.framework.core.node.NodeDtos;
 import io.framework.core.node.NodeRelationService;
 import io.framework.core.node.NodeRelationTestFixtures;
@@ -1114,6 +1115,18 @@ class HumanGateIntegrationTest {
         mockMvc.perform(
                         get("/auth/human/session")
                                 .header("Authorization", "Bearer " + firstServiceToken))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(
+                        post("/gate/invoke")
+                                .header("Authorization", "Bearer " + firstServiceToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(
+                                        mapper.writeValueAsString(
+                                                Map.of(
+                                                        "action",
+                                                        HumanAuthorizationContextActions.ACTION,
+                                                        "input",
+                                                        Map.of()))))
                 .andExpect(status().isUnauthorized());
         JsonNode inputSchema =
                 mapper.readTree("{\"type\":\"object\",\"additionalProperties\":false}");

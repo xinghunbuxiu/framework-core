@@ -16,6 +16,8 @@ Node、Gate、授权审计、App 注册、Secret 和通用插件运行时。
 认证实现不属于内核；Gate 只依赖身份验证端口，必需端口缺失时拒绝启动。
 授权实现位于 core.authorization；系统 Gate 贡献由 SystemNodeRegistrar 聚合发布。
 业务能力通过安装独立插件 JAR 扩展，不加入本模块源码或生产依赖。
+`HumanAuthorizationFactsReader` 从现有角色关系读取当前 HUMAN 有效角色；只读 Gate 贡献
+`auth.human.authorization-context` 仅返回本人事实，不返回凭据或代替业务目标/action 授权，见 ADR-0178。
 关系规则只有 schemas/node-relation-rules.schema.json 一个运行时入口，要求 schemaVersion 2
 和显式 declarerPolicy；不保留旧版 Schema、兼容入口或降级解析。
 
