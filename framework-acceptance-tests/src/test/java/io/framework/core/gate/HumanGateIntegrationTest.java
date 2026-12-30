@@ -1,7 +1,9 @@
 package io.framework.core.gate;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -1094,6 +1096,25 @@ class HumanGateIntegrationTest {
                                         .getContentAsString())
                         .path("accessToken")
                         .asText();
+        var sessionResponse =
+                mockMvc.perform(
+                                get("/auth/human/session")
+                                        .header("Authorization", "Bearer " + firstHumanToken))
+                        .andExpect(status().isOk())
+                        .andExpect(header().string("Cache-Control", "no-store"))
+                        .andReturn()
+                        .getResponse();
+        JsonNode sessionInfo = mapper.readTree(sessionResponse.getContentAsString());
+        assertThat(sessionInfo.size()).isEqualTo(2);
+        assertThat(sessionInfo.path("humanNodeId").asText())
+                .isEqualTo(human.humanIdentityNodeId().toString());
+        assertThat(sessionInfo.path("sessionId").asText())
+                .isEqualTo(firstHumanLogin.path("sessionId").asText());
+        mockMvc.perform(get("/auth/human/session")).andExpect(status().isUnauthorized());
+        mockMvc.perform(
+                        get("/auth/human/session")
+                                .header("Authorization", "Bearer " + firstServiceToken))
+                .andExpect(status().isUnauthorized());
         JsonNode inputSchema =
                 mapper.readTree("{\"type\":\"object\",\"additionalProperties\":false}");
         JsonNode outputSchema =
@@ -1155,6 +1176,10 @@ class HumanGateIntegrationTest {
                                     .header("Authorization", "Bearer " + firstHumanToken))
                     .andExpect(status().isOk());
             mockMvc.perform(
+                            get("/auth/human/session")
+                                    .header("Authorization", "Bearer " + firstHumanToken))
+                    .andExpect(status().isUnauthorized());
+            mockMvc.perform(
                             post("/gate/invoke")
                                     .header("X-Human-Authorization", "Bearer " + firstHumanToken)
                                     .contentType(MediaType.APPLICATION_JSON)
@@ -1187,6 +1212,10 @@ class HumanGateIntegrationTest {
                 WHERE id=?
                 """,
                     expiringSessionId);
+            mockMvc.perform(
+                            get("/auth/human/session")
+                                    .header("Authorization", "Bearer " + expiringHumanToken))
+                    .andExpect(status().isUnauthorized());
             mockMvc.perform(
                             post("/gate/invoke")
                                     .header("X-Human-Authorization", "Bearer " + expiringHumanToken)

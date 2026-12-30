@@ -84,6 +84,16 @@ public class HumanTokenService implements io.framework.api.security.HumanAuthent
     }
 
     public AuthenticatedContext validate(String bearerToken) {
+        return verifySession(bearerToken).context();
+    }
+
+    /** Returns only authenticated identity/session IDs; authorization remains with Gate. */
+    public HumanSessionInfo currentSession(String bearerToken) {
+        VerifiedSession verified = verifySession(bearerToken);
+        return new HumanSessionInfo(verified.context().humanNodeId(), verified.sessionId());
+    }
+
+    private VerifiedSession verifySession(String bearerToken) {
         try {
             if (bearerToken == null || bearerToken.isBlank()) throw unauthorized();
             String token =
@@ -112,17 +122,19 @@ public class HumanTokenService implements io.framework.api.security.HumanAuthent
                     || current.credentialRevision() != c.path("cr").asLong(-1)
                     || current.identityRevision() != c.path("hr").asLong(-1)) throw unauthorized();
 
-            return new AuthenticatedContext(
-                    null,
-                    null,
-                    current.humanIdentityNodeId(),
-                    Map.of(
-                            "credentialId",
-                            current.credentialId().toString(),
-                            "sessionId",
-                            sessionId.toString(),
-                            "tokenId",
-                            c.path("jti").asText()));
+            return new VerifiedSession(
+                    new AuthenticatedContext(
+                            null,
+                            null,
+                            current.humanIdentityNodeId(),
+                            Map.of(
+                                    "credentialId",
+                                    current.credentialId().toString(),
+                                    "sessionId",
+                                    sessionId.toString(),
+                                    "tokenId",
+                                    c.path("jti").asText())),
+                    sessionId);
         } catch (ResponseStatusException e) {
             throw e;
         } catch (IllegalArgumentException | IOException e) {
@@ -188,4 +200,9 @@ public class HumanTokenService implements io.framework.api.security.HumanAuthent
             long expiresIn,
             UUID sessionId,
             String refreshToken) {}
+
+    /** Self-session facts only, without credentials, Token IDs or inferred permissions. */
+    public record HumanSessionInfo(UUID humanNodeId, UUID sessionId) {}
+
+    private record VerifiedSession(AuthenticatedContext context, UUID sessionId) {}
 }

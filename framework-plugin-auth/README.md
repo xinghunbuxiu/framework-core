@@ -29,6 +29,11 @@ HumanLoginMethod 当前交付 password 实现。邮箱、短信或 SSO 可通过
 具体发送、验证码校验和凭据存储由扩展负责；当前没有交付真实邮箱/短信登录业务。
 扩展不要求修改 Core，不代表任意登录扩展均支持热加载。
 
+普通 App 的人员会话读取使用 `GET /auth/human/session`，Authorization 为 HUMAN Bearer。
+成功只返回 `humanNodeId` 和 `sessionId`，响应为 no-store；过期、退出、撤销、身份/凭据变更
+与 Token 类型错误均沿用认证验证规则。该接口不返回权限，不替代 Gate 授权，也不允许借用
+内置 MCP transport 的 SERVICE introspection。
+
 ## 验证与文档
 
 本模块含认证单测；真实启动、身份禁用后旧令牌拒绝、会话与 OAuth 数据库行为在 framework-acceptance-tests。

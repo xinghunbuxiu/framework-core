@@ -5,8 +5,10 @@ import io.framework.api.security.CorrelationContext;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -105,13 +107,27 @@ public class HumanTokenController {
     @PostMapping("/logout")
     public void logout(
             @RequestHeader(value = "Authorization", required = false) String authorization) {
-        if (authorization == null || !authorization.startsWith("Bearer ")) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.UNAUTHORIZED,
-                    "HUMAN bearer token is required");
-        }
-        var context = tokens.validate(authorization);
+        var context = tokens.validate(requireHumanBearer(authorization));
         tokens.revokeSession(context);
+    }
+
+    /** Strict self-session read for Apps; it never grants access to business resources. */
+    @GetMapping("/session")
+    public ResponseEntity<HumanTokenService.HumanSessionInfo> session(
+            @RequestHeader(value = "Authorization", required = false) String authorization) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(tokens.currentSession(requireHumanBearer(authorization)));
+    }
+
+    private String requireHumanBearer(String authorization) {
+        if (authorization == null
+                || !authorization.startsWith("Bearer ")
+                || authorization.substring(7).isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED, "HUMAN bearer token is required");
+        }
+        return authorization;
     }
 
     private void emitLogin(

@@ -22,3 +22,8 @@ OAuthTokenIntrospectionService 验证当前令牌与身份快照，OAuthGrantLif
 拆分不改变授权锁顺序、刷新重放判断或审计与状态共同提交的事务要求。
 手写源码和测试必须通过父 POM 的 Spotless；生产源码还须通过 Checkstyle 命名、接口注释和复杂度规则。
 验证：插件单测、缺少认证拒绝启动、账号/会话/令牌撤销、OAuth、验证码并发/重放和完整平台验收。
+
+普通 App 可通过 `GET /auth/human/session` 读取当前 HUMAN 身份与会话标识。该端口只接受
+Authorization Bearer，复用完整 Token、会话、凭据和身份 revision 验证，并禁止缓存；
+不返回 Token、签名材料、认证属性或角色权限，不接受 SERVICE/OAuth Token 代替人员令牌。
+身份验证不等于业务授权，App 和 Gate 仍分别校验目标范围和实际动作权限。

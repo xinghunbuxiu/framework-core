@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.framework.api.security.AuthenticationEvents;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -107,5 +108,38 @@ class HumanTokenControllerTest {
 
         assertThat(response.getBody()).isSameAs(challenge);
         assertThat(response.getHeaders().getCacheControl()).contains("no-store");
+    }
+
+    @Test
+    void selfSessionReturnsOnlyVerifiedIdentityAndSessionWithoutCaching() {
+        var info = new HumanTokenService.HumanSessionInfo(UUID.randomUUID(), UUID.randomUUID());
+        when(tokens.currentSession("Bearer human-token")).thenReturn(info);
+
+        var response = controller.session("Bearer human-token");
+
+        assertThat(response.getBody()).isEqualTo(info);
+        assertThat(response.getHeaders().getCacheControl()).contains("no-store");
+        var json = new ObjectMapper().valueToTree(response.getBody());
+        assertThat(json.size()).isEqualTo(2);
+        assertThat(json.path("humanNodeId").asText()).isEqualTo(info.humanNodeId().toString());
+        assertThat(json.path("sessionId").asText()).isEqualTo(info.sessionId().toString());
+        verify(tokens).currentSession("Bearer human-token");
+    }
+
+    @Test
+    void selfSessionRequiresBearerAndPreservesAuthenticationRejection() {
+        for (String authorization : new String[] {null, "", "Basic invalid", "Bearer", "Bearer "}) {
+            assertThatThrownBy(() -> controller.session(authorization))
+                    .isInstanceOf(ResponseStatusException.class)
+                    .satisfies(
+                            error ->
+                                    assertThat(((ResponseStatusException) error).getStatusCode())
+                                            .isEqualTo(HttpStatus.UNAUTHORIZED));
+        }
+        verifyNoInteractions(tokens);
+        when(tokens.currentSession("Bearer rejected-token"))
+                .thenThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED));
+        assertThatThrownBy(() -> controller.session("Bearer rejected-token"))
+                .isInstanceOf(ResponseStatusException.class);
     }
 }
